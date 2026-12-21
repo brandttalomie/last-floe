@@ -2,7 +2,7 @@
 // Phones meet at public message relays (MQTT over secure WebSocket), so any network that can load
 // this page can play. Everything goes through every relay at once, so one being down doesn't matter.
 export const web = true;
-const RELAYS = window.__relays || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const RELAYS = window.__relays || ['wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://public:public@public.cloud.shiftr.io:443', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const LIVE = 10_000, LOBBY = 600_000, EXPIRE = 1800;          // ms, ms, seconds
 const base = c => `last-floe/v2/${c}/`;
 let clients = [], sent = {}, seen = new Map(), lib, readyAt = 0, stamp = 0, last = 0, queued = false; const subs = new Set();
@@ -12,7 +12,8 @@ const load = () => lib ||= new Promise((ok, no) => { const s = document.createEl
 async function connect() {
   if (clients.length) return; try { await load(); } catch { setTimeout(connect, 2000); return; } if (clients.length) return;
   clients = RELAYS.map(url => {
-    const c = window.mqtt.connect(url, { protocolVersion: window.__relays ? 4 : 5, clean: true, keepalive: 20, reconnectPeriod: 1500, connectTimeout: 8000, queueQoSZero: false, clientId: 'lf' + Math.random().toString(36).slice(2, 14) });
+    const v4 = window.__relays || url.includes('shiftr'), u = new URL(url), who = u.username ? { username: u.username, password: u.password } : {}; u.username = u.password = '';
+    const c = window.mqtt.connect(u.href, { ...who, protocolVersion: v4 ? 4 : 5, clean: true, keepalive: 20, reconnectPeriod: 1500, connectTimeout: 8000, queueQoSZero: false, clientId: 'lf' + Math.random().toString(36).slice(2, 14) });
     c.on('connect', () => { if (sent.code) enter(c); }); c.on('error', () => {});
     c.on('message', (topic, buf) => {
       const code = sent.code, pid = topic.split('/')[3]; if (!code || !topic.startsWith(base(code)) || pid === sent.pid) return;
@@ -28,7 +29,7 @@ async function connect() {
 function enter(c) { c.subscribe(base(sent.code) + '+', { qos: 0 }, e => { if (!e && !readyAt) readyAt = Date.now(); }); post([c]); }
 function post(to = up()) {                                    // kept by the relay, so late joiners get it at once
   if (!sent.code || !sent.pid) return; stamp = Math.max(stamp + 1, Date.now()); last = Date.now(); const s = JSON.stringify({ t: stamp, p: sent });
-  for (const c of to) c.publish(base(sent.code) + sent.pid, s, { qos: 0, retain: true, properties: { messageExpiryInterval: EXPIRE } });
+  for (const c of to) c.publish(base(sent.code) + sent.pid, s, { qos: 0, retain: true, ...(c.options.protocolVersion === 5 ? { properties: { messageExpiryInterval: EXPIRE } } : {}) });
 }
 function soon() { if (queued) return; queued = true; setTimeout(() => { queued = false; post(); }, 30); }
 setInterval(() => { if (sent.code && Date.now() - last > 2500) post(); }, 1000);
