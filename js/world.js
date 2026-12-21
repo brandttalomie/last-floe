@@ -1,6 +1,7 @@
 import * as T from 'three';
-import { reach, rocksOf } from './sim.js';
-import { MAPS } from './config.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { reach, rocksOf } from './sim.js?v=10';
+import { MAPS, POWERS, RULES } from './config.js?v=10';
 
 const SKY = {
   day: { sun: [.55, .52, .45], c: '#fff1dc', i: 3.6, env: 1.0, water: '#06303f', shelf: '#2fb3bd' },
@@ -12,33 +13,54 @@ const canvas = document.getElementById('view');
 export const phone = matchMedia('(pointer:coarse)').matches;
 const R = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = .95; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
-export const scene = new T.Scene(); export const cam = new T.PerspectiveCamera(50, 1, .3, 900);
+export const scene = new T.Scene(); export const deck = new T.Group(); scene.add(deck);   // everything standing on the ice bobs with it
+export const cam = new T.PerspectiveCamera(50, 1, .3, 900);
 const sun = new T.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 70 }); scene.add(sun, sun.target);
 
 const TL = new T.TextureLoader(), aniso = Math.min(8, R.capabilities.getMaxAnisotropy());
-const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
+const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=10'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
 const iceC = tex('ice_c', 1), iceD = tex('ice_d'), iceN = tex('ice_n'), watN = tex('water_n');
 
 // ---- materials ------------------------------------------------------------
 const topMat = new T.MeshPhysicalMaterial({ map: iceC, roughnessMap: iceD, normalMap: iceN, normalScale: new T.Vector2(.75, .75), roughness: 1, transparent: true, clearcoat: phone ? 0 : .5, clearcoatRoughness: .08, ior: 1.31, envMapIntensity: 1 });
-topMat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a = mix(.74, 1., texture2D(roughnessMap, vRoughnessMapUv).b);'); };
+const trk = document.createElement('canvas'); trk.width = trk.height = 512; const tk = trk.getContext('2d'); tk.fillStyle = '#000'; tk.fillRect(0, 0, 512, 512); tk.lineCap = 'round'; const trkT = new T.CanvasTexture(trk); trkT.generateMipmaps = false; trkT.minFilter = T.LinearFilter; let trkN = 0, trkD = false;
+export function track(x0, z0, x1, z1, w = .5, a = .1) {        // slides scuff the ice and stay visible for the round
+  const f = v => (v / TILE + .5) * 512; tk.strokeStyle = `rgba(255,255,255,${a})`; for (const [o, k] of [[0, w], [w * .28, .05], [-w * .22, .04]]) { const l = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / l * o, nz = (x1 - x0) / l * o; tk.lineWidth = k / TILE * 512; tk.beginPath(); tk.moveTo(f(x0 + nx), f(z0 + nz)); tk.lineTo(f(x1 + nx), f(z1 + nz)); tk.stroke(); } trkD = true;
+}
+export function clearTracks() { tk.fillStyle = '#000'; tk.fillRect(0, 0, 512, 512); trkD = true; }
+topMat.onBeforeCompile = s => {
+  s.uniforms.uTrk = { value: trkT };
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uTrk;').replace('#include <map_fragment>', `#include <map_fragment>
+      float sn = texture2D(roughnessMap, vRoughnessMapUv).b, scuff = texture2D(uTrk, vMapUv).r; vec4 fine = texture2D(map, vMapUv * 7.3);
+      diffuseColor.rgb *= .86 + .32 * fine.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .83, .89), scuff * .8);
+      diffuseColor.a = mix(.72, 1., max(sn, scuff));`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .62, scuff);')
+    .replace('#include <opaque_fragment>', `vec2 cell = floor(vMapUv * 2300.); float hh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); vec3 vd = normalize(vViewPosition);
+      float glint = step(.988, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.25, .9, sn) * smoothstep(30., 9., vViewPosition.z); outgoingLight += vec3(1.1, 1.15, 1.2) * glint;
+      #include <opaque_fragment>`);
+};
 const deepMat = new T.MeshStandardMaterial({ map: iceC, color: '#4c8ea0', roughness: .8 });
 const sideMat = new T.MeshStandardMaterial({ vertexColors: true, normalMap: iceN, normalScale: new T.Vector2(1.6, 1.6), roughness: .32, emissive: '#0a4a5c', emissiveIntensity: .5, side: T.DoubleSide });
 const rockMat = new T.MeshPhysicalMaterial({ color: '#a9dbe8', normalMap: iceN, normalScale: new T.Vector2(1.4, 1.4), roughness: .2, clearcoat: .6, emissive: '#0d5468', emissiveIntensity: .35, flatShading: false });
-const wu = { t: { value: 0 }, shelf: { value: new T.Color() }, R: { value: 7 }, hole: { value: 0 }, sq: { value: 0 } };
+const wu = { t: { value: 0 }, shelf: { value: new T.Color() }, R: { value: 7 }, hole: { value: 0 }, sq: { value: 0 }, rip: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, -99, 0)) } };
 const waterMat = new T.MeshStandardMaterial({ roughness: .07, metalness: 0, normalMap: watN, transparent: true, normalScale: new T.Vector2(.55, .55) });
 waterMat.onBeforeCompile = s => {
-  Object.assign(s.uniforms, { uT: wu.t, uShelf: wu.shelf, uR: wu.R, uHole: wu.hole, uSq: wu.sq });
+  s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor + clamp(foam, 0., 1.) * .6, .3, smoothstep(14., 110., r));');
+  Object.assign(s.uniforms, { uT: wu.t, uShelf: wu.shelf, uR: wu.R, uHole: wu.hole, uSq: wu.sq, uRip: wu.rip });
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position.xz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform float uT,uR,uHole,uSq; uniform vec3 uShelf;')
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform float uT,uR,uHole,uSq; uniform vec3 uShelf; uniform vec4 uRip[4];')
     .replace('#include <map_fragment>', `float r = length(vW); vec2 d = vW / max(r, .001);
       float e = uSq > 1.5 ? .98 + .13 * (4.*d.y*d.y*d.y - 3.*d.y) : uSq > .5 ? min(.88 / max(abs(d.x), abs(d.y)), 1.12) : 1.;
       float q = max(r - uR * e, uHole - r); if (q < -.22) discard;
-      diffuseColor.rgb = mix(diffuseColor.rgb, uShelf, exp(-max(q, 0.) * 1.9) * .68);
+      diffuseColor.rgb = mix(diffuseColor.rgb, uShelf, exp(-max(q, 0.) * 1.7) * .5 + exp(-max(q, 0.) * .45) * .10);
+      vec2 fo = texture2D(normalMap, vW * .55 + uT * vec2(.02, -.014)).xy + texture2D(normalMap, vW * 1.3 - uT * vec2(.03, .02)).xy; float lap = .5 + .5 * sin(uT * .9 + d.x * 3. + d.y * 5.);
+      float foam = smoothstep(.34 + .16 * lap, .0, q) * smoothstep(.93, 1.12, fo.x) * .8 + smoothstep(.05, .0, abs(q - .03)) * .35; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .94, .96), clamp(foam, 0., 1.));
       diffuseColor.a = 1. - smoothstep(55., 190., r);`)
     .replace('#include <normal_fragment_maps>', `vec2 a1 = texture2D(normalMap, vW * .085 + uT * vec2(.012, .017)).xy + texture2D(normalMap, vW * .19 - uT * vec2(.021, .009)).xy + texture2D(normalMap, vW * .021 + uT * vec2(-.004, .006)).xy - 1.5;
-      float far = 1. / (1. + r * .025); vec3 wn = normalize(vec3(a1.x * .5 * far, 1., a1.y * .5 * far)); normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`);
+      float far = 1. / (1. + r * .045); vec2 wv = a1 * .5 * far; float sw = sin(vW.x * .35 + uT * .7) * .02 + sin(vW.y * .27 - uT * .55 + vW.x * .1) * .02; wv += sw * far;
+      for (int i = 0; i < 4; i++) { float w = uT - uRip[i].z; if (w < 4.) { vec2 rd = vW - uRip[i].xy; float rl = length(rd), rk = rl - w * 1.9; wv += rd / max(rl, .01) * cos(rk * 8.) * exp(-rk * rk * 2.2 - w * 1.1) * .55; } }
+      vec3 wn = normalize(vec3(wv.x, 1., wv.y)); normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`);
 };
 const water = new T.Mesh(new T.RingGeometry(0, 200, 96, 24).rotateX(-Math.PI / 2), waterMat); water.position.y = -.42; water.receiveShadow = false; water.renderOrder = -1; scene.add(water);
 
@@ -66,7 +88,7 @@ function strip(shape, r0, r1, a0, a1, hole, full) {   // slab of ice between two
   if (full) { const d = new T.Mesh(top, deepMat); d.position.y = -2.2; d.scale.set(1.0, 1, 1.0); g.add(d); }
   return g;
 }
-const free = g => { scene.remove(g); g.traverse(o => o.geometry?.dispose()); };
+const free = g => { g.parent?.remove(g); g.traverse(o => o.geometry?.dispose()); };
 let floe, rocks = [], warn, map = MAPS[0], curR = 7, chunks = [], curSky;
 function rockMesh(k) {
   const g = new T.IcosahedronGeometry(1, 5), p = g.attributes.position, v = new T.Vector3();
@@ -75,8 +97,8 @@ function rockMesh(k) {
 }
 export function buildFloe(mapIx, R0, r, breaking) {
   const old = curR, was = map; map = MAPS[mapIx]; curR = r;
-  if (floe) free(floe); floe = strip(map.shape, map.hole, r, 0, Math.PI * 2, map.hole, true); scene.add(floe);
-  rocks.forEach(m => { scene.remove(m); m.geometry.dispose(); }); rocks = rocksOf(map, R0, r).map(rockMesh); rocks.forEach(m => scene.add(m));
+  if (floe) free(floe); floe = strip(map.shape, map.hole, r, 0, Math.PI * 2, map.hole, true); deck.add(floe); if (!breaking) clearTracks();
+  rocks.forEach(m => { deck.remove(m); m.geometry.dispose(); }); rocks = rocksOf(map, R0, r).map(rockMesh); rocks.forEach(m => deck.add(m));
   if (breaking && was === map && old > r + .01) {
     let a = Math.random(); const end = a + Math.PI * 2;
     while (a < end - .05) { let b = Math.min(end, a + .32 + Math.random() * .4); if (end - b < .2) b = end; const g = strip(map.shape, r, old, a, b, map.hole, false), m = (a + b) / 2; scene.add(g); chunks.push({ g, t: -Math.random() * .25, dx: Math.cos(m), dz: Math.sin(m), s: .5 + Math.random() * .7, rx: Math.random() - .5, rz: Math.random() - .5, px: Math.cos(m) * r, pz: Math.sin(m) * r }); a = b; }
@@ -86,9 +108,9 @@ export function buildFloe(mapIx, R0, r, breaking) {
 }
 const warnMat = new T.MeshBasicMaterial({ color: '#ff5a36', transparent: true, opacity: .75, depthWrite: false, toneMapped: false });
 export function showWarn(r) {
-  if (warn) { scene.remove(warn); warn.geometry.dispose(); warn = null; } if (!r) return;
+  if (warn) { deck.remove(warn); warn.geometry.dispose(); warn = null; } if (!r) return;
   const P = [], I = [], n = 150; for (let i = 0; i < n; i++) { const b = P.length / 3; for (const q of [0, .55]) for (const w of [-.03, .03]) { const th = (i + q) / n * 2 * Math.PI, k = r * reach(map.shape, Math.cos(th), Math.sin(th)) + w; P.push(Math.cos(th) * k, .012, Math.sin(th) * k); } I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I); warn = new T.Mesh(g, warnMat); warnMat.side = T.DoubleSide; warn.renderOrder = 3; scene.add(warn);
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I); warn = new T.Mesh(g, warnMat); warnMat.side = T.DoubleSide; warn.renderOrder = 3; deck.add(warn);
 }
 const pm = new T.PMREMGenerator(R), skies = {};
 export function setSky(id) {
@@ -97,8 +119,50 @@ export function setSky(id) {
   const use = k => { if (curSky !== id) return; scene.background = k.t; scene.environment = k.e; };
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
-  return TL.loadAsync('tex/' + id + '.jpg').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
+  return TL.loadAsync('tex/' + id + '.jpg?v=10').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
 }
+
+// ---- drifting ice and nearby bergs -------------------------------------------
+const seedR = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+{
+  const g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), s = 1 + .22 * Math.sin(x * 5 + 1) * Math.sin(z * 4) + .12 * Math.sin(y * 9 + x * 6); p.setXYZ(i, x * s, Math.min(y * .5, .34) * s, z * s); } g.computeVertexNormals();
+  const m = new T.MeshStandardMaterial({ color: '#dff0f6', normalMap: iceN, normalScale: new T.Vector2(1.2, 1.2), roughness: .4, emissive: '#1b6a7c', emissiveIntensity: .22 });
+  m.onBeforeCompile = s => { s.uniforms.uT = wu.t; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n transformed.y += sin(uT * .8 + instanceMatrix[3].x * 2.) * .18; transformed.x += sin(uT * .5 + instanceMatrix[3].z) * position.y * .12;\n#endif'); };
+  const n = phone ? 120 : 190, im = new T.InstancedMesh(g, m, n), o = new T.Object3D();
+  for (let i = 0; i < n; i++) { const a = seedR() * 6.283, r = 13.5 + Math.pow(seedR(), 1.5) * 50, s = .12 + Math.pow(seedR(), 3) * 1.1; o.position.set(Math.cos(a) * r, -.44, Math.sin(a) * r); o.scale.set(s, s * (.6 + seedR() * .6), s * (.6 + seedR() * .7)); o.rotation.y = seedR() * 6; o.updateMatrix(); im.setMatrixAt(i, o.matrix); } im.frustumCulled = false; scene.add(im);
+}
+{
+  const m = new T.MeshStandardMaterial({ vertexColors: true, normalMap: iceN, normalScale: new T.Vector2(1.5, 1.5), roughness: .5 }), cA = new T.Color('#1f8ea0'), cB = new T.Color('#9fd3e6'), cC = new T.Color('#f3f8fb'), c = new T.Color();
+  for (let b = 0; b < 6; b++) {
+    let g = new T.IcosahedronGeometry(1, 24); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); const p = g.attributes.position, col = [], k = b * 3.7, v = new T.Vector3(), uv = new T.BufferAttribute(new Float32Array(p.count * 2), 2); g.setAttribute('uv', uv);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); let h = 0, a = 1, f = 1.7; for (let q = 0; q < 5; q++) { h += a * (1 - Math.abs(Math.sin(v.x * f + k + q) * Math.cos(v.z * f * 1.1 + k * 2 - q) + .5 * Math.sin(v.y * f * 1.4 + q + k))); a *= .5; f *= 2.03; }
+      const s = .62 + .34 * h, tall = .75 + .75 * Math.max(0, Math.sin(v.x * 1.9 + k) * .6 + .5), y = v.y > 0 ? v.y * s * tall : v.y * .25; p.setXYZ(i, v.x * s, y, v.z * s); const l = Math.round(y * 9 + Math.sin(v.x * 3) * .7) % 2 ? .06 : 0;
+      c.copy(cA).lerp(cB, T.MathUtils.smoothstep(y, -.02, .05)).lerp(cC, T.MathUtils.smoothstep(y, .05, .3) - l); col.push(c.r, c.g, c.b); uv.setXY(i, v.x * s * 1.2 + v.z, y * 1.2);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); const a = b / 6 * 6.283 + seedR() * .7, r = 62 + seedR() * 55, s = 5 + seedR() * 7, x = new T.Mesh(g, m); x.position.set(Math.cos(a) * r, -.7, Math.sin(a) * r); x.scale.set(s, s * (.7 + seedR() * .5), s); x.rotation.y = seedR() * 6; scene.add(x);
+  }
+}
+// ---- soft contact shadows, power-ups and bumpers -------------------------------
+const blobT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(2,16,26,.75)'); g.addColorStop(.45, 'rgba(2,16,26,.36)'); g.addColorStop(1, 'rgba(2,16,26,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
+const blobM = new T.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, toneMapped: false }), blobG = new T.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2);
+export function blob() { const m = new T.Mesh(blobG, blobM); m.position.y = .008; m.renderOrder = 1; deck.add(m); return m; }
+const icons = POWERS.map(p => { const c = document.createElement('canvas'); c.width = c.height = 128; const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const i = new Image(); i.onload = () => { c.getContext('2d').drawImage(i, 12, 12, 104, 104); t.needsUpdate = true; }; i.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 24 24" fill="${p.color}" stroke="#06283a" stroke-width=".9" stroke-linejoin="round" paint-order="stroke">${p.icon}</svg>`); return t; });
+let items = [], bumps = [];
+const orbG = new T.IcosahedronGeometry(.5, 4), haloG = new T.RingGeometry(.42, .6, 40).rotateX(-Math.PI / 2);
+const orbM = POWERS.map(p => new T.MeshPhysicalMaterial({ color: p.color, transparent: true, opacity: .26, roughness: .04, clearcoat: 1, depthWrite: false, emissive: p.color, emissiveIntensity: .12 })), haloM = POWERS.map(p => new T.MeshBasicMaterial({ color: p.color, transparent: true, opacity: .5, depthWrite: false, toneMapped: false })), icM = icons.map(t => new T.SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
+export function setItems(I) {
+  items.forEach(o => deck.remove(o)); items = (I || []).map(([k, x, z]) => { const g = new T.Group(), s = new T.Sprite(icM[k]), o = new T.Mesh(orbG, orbM[k]), h = new T.Mesh(haloG, haloM[k]); s.scale.setScalar(.86); s.position.y = o.position.y = .62; s.renderOrder = 7; o.renderOrder = 6; h.position.y = .02; h.renderOrder = 2; g.add(s, o, h, Object.assign(new T.Mesh(blobG, blobM), { renderOrder: 1 })); g.position.set(x, 0, z); g.key = x + ',' + z; deck.add(g); return g; });
+}
+export function takeItem(x, z) { const i = items.findIndex(o => o.key === x + ',' + z); if (i >= 0) { deck.remove(items[i]); items.splice(i, 1); } for (let n = 0; n < 16; n++) puff(x, .6, z, rn() * 3, 1 + Math.random() * 2, rn() * 3, .1, .5); }
+const bumpG = [new T.LatheGeometry([[0, .42], [.2, .43], [.34, .4], [.43, .34], [.47, .25], [.46, .16], [.5, .08], [.5, 0]].reverse().map(([x, y]) => new T.Vector2(x, y)), 40), new T.TorusGeometry(.445, .045, 10, 40).rotateX(Math.PI / 2).translate(0, .24, 0), new T.CylinderGeometry(.17, .19, .05, 28).translate(0, .435, 0)];
+const bumpM = [new T.MeshStandardMaterial({ color: '#d8203c', roughness: .42 }), new T.MeshStandardMaterial({ color: '#f3f3ef', roughness: .5 }), new T.MeshStandardMaterial({ color: '#f3f3ef', roughness: .5 })];
+export function setBumpers(K) {
+  const key = k => k[0] + ',' + k[1], keep = new Set((K || []).map(key)); bumps = bumps.filter(b => keep.has(b.key) || (deck.remove(b), false));
+  for (const k of K || []) { let b = bumps.find(b => b.key === key(k)); if (b) continue; b = new T.Group(); bumpG.forEach((g, i) => { const m = new T.Mesh(g, bumpM[i]); m.castShadow = m.receiveShadow = true; b.add(m); }); const s = new T.Mesh(blobG, blobM); s.scale.setScalar(1.15); s.position.y = .009; s.renderOrder = 1; b.add(s); b.position.set(k[0], 0, k[1]); b.key = key(k); b.pop = 1; deck.add(b); bumps.push(b); }
+}
+export function boing(x, z) { const b = bumps.find(b => Math.hypot(b.position.x - x, b.position.z - z) < .1); if (b) b.pop = 1; }
+function bob(t, dt) { items.forEach((g, i) => { g.children[0].position.y = g.children[1].position.y = .62 + .07 * Math.sin(t * 2.2 + i * 2); g.children[1].rotation.y = t; g.children[2].scale.setScalar(1 + .12 * Math.sin(t * 3 + i)); }); bumps.forEach(b => { b.pop = Math.max(0, b.pop - dt * 2.2); const s = 1 + .28 * Math.sin(b.pop * 14) * b.pop; b.scale.set(s, 2 - s, s); }); }
 
 // ---- particles --------------------------------------------------------------
 const NP = 420, pp = new Float32Array(NP * 3).fill(-99), pa = new Float32Array(NP * 2), pv = []; let pi = 0; for (let i = 0; i < NP; i++) pv.push([0, 0, 0, 0, 1]);
@@ -109,7 +173,8 @@ pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
 function puff(x, y, z, vx, vy, vz, size, life) { const i = pi = (pi + 1) % NP; pp.set([x, y, z], i * 3); pv[i] = [vx, vy, vz, life, life]; pa[i * 2] = size; pa[i * 2 + 1] = .8; }
 const rn = () => Math.random() - .5;
 export function spray(x, z, vx, vz, n = 1, f = 1) { while (n--) puff(x + rn() * .4, .05, z + rn() * .4, vx * .25 + rn() * 2 * f, .4 + Math.random() * 1.7 * f, vz * .25 + rn() * 2 * f, .05 + Math.random() * .13, .35 + Math.random() * .4); }
-export function splash(x, z) { for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = .2 + Math.random() * .35; puff(x + Math.cos(a) * r, -.35, z + Math.sin(a) * r, Math.cos(a) * 1.5, 2 + Math.random() * 4.2, Math.sin(a) * 1.5, .08 + Math.random() * .2, .6 + Math.random() * .6); } }
+let rpi = 0; export function ripple(x, z) { wu.rip.value[rpi = (rpi + 1) % 4].set(x, z, wu.t.value, 0); }
+export function splash(x, z) { ripple(x, z); for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = .2 + Math.random() * .35; puff(x + Math.cos(a) * r, -.35, z + Math.sin(a) * r, Math.cos(a) * 1.5, 2 + Math.random() * 4.2, Math.sin(a) * 1.5, .08 + Math.random() * .2, .6 + Math.random() * .6); } }
 const NS = 260, sp = new Float32Array(NS * 3); for (let i = 0; i < NS; i++) sp.set([rn() * 34, Math.random() * 14, rn() * 34], i * 3);
 const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
 const snow = new T.Points(sg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: wu.t, s: scale }, vertexShader: 'uniform float t,s;varying float a;void main(){vec3 p=position;p.y=mod(p.y-t*(.6+fract(p.x*7.)*.5),14.);p.x+=sin(t*.6+p.z)*.7+mod(t*.5,34.);p.x=mod(p.x+17.,34.)-17.;vec4 m=modelViewMatrix*vec4(p,1.);a=smoothstep(2.,5.,-m.z)*smoothstep(0.,1.,p.y);gl_PointSize=(.03+.04*fract(p.z*5.))*s/-m.z+.6;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(1.,1.,1.,a*.75*smoothstep(.5,.1,length(gl_PointCoord-.5)));}' }));
@@ -132,6 +197,7 @@ export function frame(t, dt) {
   for (let i = 0; i < NP; i++) { const q = pv[i]; if (q[3] <= 0) continue; q[3] -= dt; q[1] -= 7 * dt; const k = i * 3; pp[k] += q[0] * dt; pp[k + 1] += q[1] * dt; pp[k + 2] += q[2] * dt; pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * .85; if (q[3] <= 0) pp[k + 1] = -99; }
   pg.attributes.position.needsUpdate = pg.attributes.k.needsUpdate = true;
   chunks = chunks.filter(k => { k.t += dt; const u = Math.max(0, k.t); if (u > 3.4) { free(k.g); return false; } const s = u * k.s; k.g.position.set(k.dx * s * .9, -.02 * u - Math.max(0, u - .5) ** 2 * .22, k.dz * s * .9); k.g.rotation.set(k.rx * .12 * u, 0, k.rz * .12 * u); return true; });
+  deck.position.y = Math.sin(t * .7) * .022; deck.rotation.set(Math.sin(t * .53) * .0045, 0, Math.sin(t * .61 + 1) * .0045); if (trkD && ++trkN % 3 === 0) { trkT.needsUpdate = true; trkD = false; } bob(t, dt);
   if (warn) warnMat.opacity = .5 + .3 * Math.sin(t * 5);
   R.render(scene, cam);
   // keep the frame rate up: drop internal resolution when a phone can't keep pace

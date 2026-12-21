@@ -32,14 +32,15 @@ small{color:var(--soft);font-size:14px}
 #open button{width:100%;display:flex;justify-content:space-between;align-items:center;background:#e9f7fc;color:#06222e;margin-top:6px}
 </style>
 <section id="home" class="scr">
-  <div class="top"><div><h1>Last<br>Floe</h1><p>Aim. Launch. Don’t get wet.</p></div><claude-share></claude-share></div>
+  <div class="top"><div><h1>Last<br>Floe</h1><p>Aim. Launch. Don’t get wet.</p></div></div>
   <div class="sp"></div>
   <div class="card">
     <label><small>Your name</small><input type="text" id="nick" maxlength="12" autocomplete="off" placeholder="Player"></label>
     <div id="open"></div>
     <button class="go" id="bInvite" hidden></button>
-    <div class="row" id="rowNew"><button class="go x" id="bCreate">Start a game</button><button class="x" id="bSolo" style="min-height:56px">Practice vs bots</button></div>
-    <div class="row" id="rowCode"><input type="text" id="code" maxlength="4" placeholder="Game code" autocomplete="off" autocapitalize="characters"><button id="bJoin">Join</button></div>
+    <button class="go" id="bBack" hidden></button>
+    <div class="row" id="rowNew"><button class="go x" id="bCreate">Start a room</button><button class="x" id="bSolo" style="min-height:56px">Practice vs bots</button></div>
+    <div class="row" id="rowCode"><input type="text" id="code" maxlength="4" placeholder="Room code" autocomplete="off" autocapitalize="characters"><button id="bJoin">Join</button></div>
     <small id="netmsg">Connecting to other phones…</small>
   </div>
 </section>
@@ -57,21 +58,39 @@ input[type=range]{width:100%;accent-color:var(--go);height:32px}summary{min-heig
 .seg[aria-pressed=true]{background:#e9f7fc;color:#06222e}.step{display:flex;align-items:center;gap:6px}.step button{width:48px;padding:0;font-size:22px}
 </style>
 <section id="lobby" class="scr" hidden>
-  <div class="row"><button id="bLeave">Leave</button><div class="x"></div><button id="bShareTip" hidden></button></div>
+  <div class="row"><button id="bLeave">Leave</button><div class="x"></div></div>
   <div class="sp"></div>
   <div class="card">
-    <div class="row" id="codeRow"><div class="x"><small>Game code</small><div id="lcode">----</div></div><small id="ltip" style="max-width:170px;text-align:right">Friends open this page and tap your game.</small><button class="go" id="bLink" hidden>Send link</button></div>
+    <div class="row" id="codeRow"><div class="x"><small>Room</small><div id="lcode">----</div></div><small id="ltip" hidden></small><button class="go" id="bLink" hidden>Send link</button></div>
     <div id="lp"></div>
-    <div id="hostOnly" style="display:grid;gap:10px">
-      <div class="row"><div class="x">Bots</div><div class="step"><button id="bm" aria-label="Fewer bots">−</button><b id="bn" style="width:24px;text-align:center">0</b><button id="bp" aria-label="More bots">+</button></div></div>
-      <div class="row"><button class="x seg" id="t1">Take turns</button><button class="x seg" id="t0">All at once</button></div>
-      <div id="maps"></div>
-      <details><summary>Tune the ice</summary><div id="sl"></div></details>
-      <button class="go" id="bStart">Start</button>
-    </div>
-    <small id="wait" hidden>Waiting for the host to start.</small>
+    <button id="bSet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/></svg><span>Game settings<small id="sum"></small></span></button>
+    <button class="go" id="bStart">Start</button>
   </div>
 </section>
+
+<style>
+#bSet{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 14px}#bSet svg{width:26px;flex:none}#bSet small,.tg small,#bPow small{display:block;font-weight:500;line-height:1.3}
+#lp b{margin-left:auto;font-size:13px;color:var(--soft)}
+#set{position:fixed;inset:0;z-index:5;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:rgba(4,24,35,.985);padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+#set>div{max-width:480px;margin:0 auto;display:grid;gap:12px}#set h2{margin:0;font-size:28px;font-weight:850}#set h3{margin:12px 0 0;font-size:18px}
+#set .hd{position:sticky;top:calc(env(safe-area-inset-top) * -1 - 12px);background:rgb(4,24,35);padding:calc(env(safe-area-inset-top) + 12px) 0 8px;margin-top:calc(env(safe-area-inset-top) * -1 - 12px);z-index:1}
+#set #maps{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+#pws{display:grid;gap:8px}.tg{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;width:100%}.tg svg,#bPow svg{width:32px;height:32px;flex:none}.tg span{flex:1}
+.tg u{width:50px;height:30px;border-radius:15px;background:rgba(200,235,248,.25);position:relative;flex:none;transition:background .15s}.tg u::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}.tg[aria-checked=true] u{background:#26b36b}.tg[aria-checked=true] u::after{transform:translateX(20px)}
+</style>
+<section id="set" hidden aria-label="Game settings"><div>
+  <div class="row hd"><h2 class="x">Game settings</h2><button id="bSetX">Done</button></div>
+  <small>Anyone in the room can change these.</small>
+  <div class="row"><button class="x seg" id="t1">Take turns</button><button class="x seg" id="t0">All at once</button></div>
+  <div class="row"><div class="x"><b>Bots</b></div><div class="step"><button id="bm" aria-label="Fewer bots">−</button><b id="bn" style="width:24px;text-align:center">0</b><button id="bp" aria-label="More bots">+</button></div></div>
+  <h3>Superpowers</h3>
+  <button class="tg" id="tPow" role="switch"><span>Superpowers<small>Slide over one to pick it up, then use it on a launch</small></span><u></u></button>
+  <div id="pws"></div>
+  <button class="tg" id="tGive" role="switch"><span>Start with one<small>Everyone begins each round holding a random power</small></span><u></u></button>
+  <h3>Map</h3><div id="maps"></div>
+  <h3>Ice and rounds</h3><div id="sl"></div>
+  <button class="go" id="bSetY">Done</button>
+</div></section>
 
 <style>
 #hud{justify-content:space-between}
@@ -84,16 +103,20 @@ input[type=range]{width:100%;accent-color:var(--go);height:32px}summary{min-heig
 #feed{display:grid;gap:4px;justify-items:center;font-size:15px;font-weight:650;pointer-events:none}#feed div{background:var(--glass);border-radius:10px;padding:4px 12px;animation:fd 3.6s forwards}@keyframes fd{0%{opacity:0;transform:translateY(-6px)}6%,85%{opacity:1;transform:none}100%{opacity:0}}
 #ban{position:fixed;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;gap:14px;padding:20px}#ban h2{margin:0;font-size:clamp(38px,11vw,72px);font-weight:900;font-stretch:80%;line-height:.95;text-shadow:0 3px 26px rgba(3,25,40,.9)}#ban p{margin:0;font-weight:650;text-shadow:0 1px 10px rgba(3,25,40,1)}#ban button{pointer-events:auto;justify-self:center;min-width:200px}
 #bt{display:grid;gap:8px;justify-items:center}#hint{font-weight:650;text-align:center;text-shadow:0 1px 8px rgba(3,25,40,1);pointer-events:none}#bLock{width:min(100%,340px)}
+#banB{display:grid;gap:10px;justify-items:center}#banB button{pointer-events:auto;min-width:240px}#bRoom{background:var(--glass)}#ban{z-index:3}
+#bPow{display:flex;align-items:center;gap:12px;text-align:left;width:min(100%,340px);background:var(--glass);padding:8px 14px;border:2px solid transparent}#bPow[aria-pressed=true]{border-color:#fff;background:rgba(18,92,120,.9)}#chips em{display:inline-flex}#chips em svg{width:18px;height:18px}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(2,18,30,.38) 100%)}.scr{z-index:1}
 .mini{min-height:44px;border-radius:12px;background:var(--glass);font-size:14px}
 #fps{font-size:13px;color:#fff;opacity:.75;text-shadow:0 1px 4px #04202e;font-variant-numeric:tabular-nums}
 </style>
 <section id="hud" class="scr" hidden>
   <div class="tp"><div class="row"><button class="mini" id="bQuit">Leave</button><div class="x" style="text-align:center"><span id="fps"></span></div><button class="mini" id="bMute">Sound on</button></div>
   <div id="chips"></div><div id="turn" aria-live="polite"></div><div id="clock"></div><div id="feed" aria-live="polite"></div></div>
-  <div id="bt"><div id="hint"></div><button class="go" id="bLock">Lock in</button></div>
+  <div id="bt"><div id="hint"></div><button id="bPow" hidden></button><button class="go" id="bLock">Lock in</button></div>
 </section>
-<div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><button class="go" id="bAgain" hidden>Play again</button></div>
+<div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><div id="banB" hidden><button class="go" id="bAgain">Play again</button><button id="bRoom">Room and settings</button></div></div>
+<div id="vig"></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
-<script type="module" src="js/main.js?v=5"></script>
+<script type="module" src="js/main.js?v=10"></script>
 </body></html>

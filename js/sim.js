@@ -1,5 +1,5 @@
 // Physics. Uses only + - * / sqrt, so every phone gets the same slide from the same aims.
-import { MAPS, RULES, friction } from './config.js';
+import { MAPS, RULES, GHOST, STONE, friction } from './config.js?v=10';
 export const DT = 1 / 120;
 
 export function reach(shape, x, z) {            // edge distance for unit direction (x,z), as a multiple of R
@@ -20,8 +20,10 @@ export function makeSim(g) {
   const B = g.P.map((p, i) => ({ i, o: p[0], x: p[1], z: p[2], on: !!p[3], r: RULES.penguinR, m: RULES.penguinM, grip: 1,
     vx: g.A[i] ? g.A[i][0] : 0, vz: g.A[i] ? g.A[i][1] : 0, hit: -1 }));
   for (const [o, x, z, vx, vz] of g.S || []) B.push({ i: -1, ball: true, fresh: true, o, x, z, on: true, r: RULES.ballR, m: RULES.ballM, grip: .7, vx, vz, hit: -1 });
+  for (const i of g.F || []) if (B[i]) { B[i].m = RULES.stoneM; B[i].stone = true; }                       // still stone from an earlier turn
+  for (const [i, k] of g.U || []) { const b = B[i]; if (!b) continue; if (k === GHOST) b.ghost = true; if (k === STONE) { b.m = RULES.stoneM; b.stone = true; } }
   const rocks = rocksOf(map, g.R0, g.R);
-  return { map, a, B, rocks, R: g.R, t: 0, done: false, events: [] };
+  return { map, a, B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])] };
 }
 export function step(s) {
   const { B, map, a } = s; let moving = false; s.t += DT;
@@ -36,7 +38,7 @@ export function step(s) {
   for (let i = 0; i < B.length; i++) {
     const p = B[i]; if (!p.on) continue;
     for (let j = i + 1; j < B.length; j++) {
-      const q = B[j]; if (!q.on) continue;
+      const q = B[j]; if (!q.on || p.ghost || q.ghost) continue;
       let dx = q.x - p.x, dz = q.z - p.z; const rr = p.r + q.r, d2 = dx * dx + dz * dz;
       if (d2 >= rr * rr) continue;
       let d = Math.sqrt(d2); if (d < 1e-5) { dx = 1; dz = 0; d = 1; }
@@ -61,6 +63,18 @@ export function step(s) {
   }
   for (const b of B) {
     if (!b.on) continue;
+    for (const k of s.K) {                                     // rubber bumpers fling whatever hits them
+      let dx = b.x - k.x, dz = b.z - k.z; const rr = b.r + k.r, d2 = dx * dx + dz * dz; if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2) || 1; dx /= d; dz /= d; b.x = k.x + dx * rr; b.z = k.z + dz * rr; const vn = b.vx * dx + b.vz * dz;
+      if (vn < -.05) { const out = Math.max(-vn * 1.25, 4.5); b.vx += (out - vn) * dx; b.vz += (out - vn) * dz; moving = true; s.events.push({ k: 'boing', x: k.x, z: k.z, f: out }); }
+    }
+    if (!b.ball && (b.vx || b.vz) && s.H[b.o] < 0) for (let n = 0; n < s.I.length; n++) {
+      const dx = b.x - s.I[n][1], dz = b.z - s.I[n][2], rr = b.r + RULES.itemR; if (dx * dx + dz * dz >= rr * rr) continue;
+      s.H[b.o] = s.I[n][0]; s.events.push({ k: 'pick', o: b.o, p: s.I[n][0], x: s.I[n][1], z: s.I[n][2] }); s.I.splice(n, 1); break;
+    }
+  }
+  for (const b of B) {
+    if (!b.on) continue;
     const ok = onIce(map, s.R, b.x, b.z);
     if (b.fresh) { if (ok) b.fresh = false; else if (s.t > 1.5) b.on = false; continue; }
     if (!ok) { b.on = false; s.events.push({ k: 'fall', b, by: b.hit }); }
@@ -81,7 +95,7 @@ export function botAim(g, i, tries = 16, alone = false) {
     const pw = RULES.launch * (k ? .3 + .7 * Math.random() : 0);
     const A = g.P.map(p => alone ? 0 : [-p[1] * .3 * Math.random(), -p[2] * .3 * Math.random()]);
     A[i] = [(dx / n + (Math.random() - .5) * j) * pw, (dz / n + (Math.random() - .5) * j) * pw];
-    const s = run({ ...g, A, S: [] }); let sc = Math.random() * .4;
+    const s = run({ ...g, A, S: [], U: [] }); let sc = Math.random() * .4;
     s.B.forEach((b, q) => {
       if (!g.P[q][3]) return; const safe = b.on && onIce(map, g.next, b.x, b.z);
       if (q === i) sc += safe ? 1.2 - Math.sqrt(b.x * b.x + b.z * b.z) / g.R : -5;

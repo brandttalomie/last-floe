@@ -4,7 +4,7 @@
 export const web = true;
 const RELAYS = window.__relays || ['wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://public:public@public.cloud.shiftr.io:443', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const LIVE = 10_000, LOBBY = 600_000, EXPIRE = 1800;          // ms, ms, seconds
-const base = c => `last-floe/v2/${c}/`;
+const base = c => `last-floe/v3/${c}/`;
 let clients = [], sent = {}, seen = new Map(), lib, readyAt = 0, stamp = 0, last = 0, queued = false; const subs = new Set();
 const tell = () => subs.forEach(f => f()), up = () => clients.filter(c => c.connected);
 const load = () => lib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/mqtt.min.js'; s.onload = ok; s.onerror = () => { lib = null; no(); }; document.head.append(s); });
@@ -51,5 +51,6 @@ export const net = {
     Object.assign(sent, patch); for (const k in sent) if (sent[k] === null) delete sent[k];
     if (sent.code !== was) { seen.clear(); readyAt = 0; if (sent.code) up().forEach(enter); } else if (sent.code) soon();
   },
+  age: pid => { const e = seen.get(pid); return e ? Date.now() - e.at : 1e9; },
   peers: () => { const n = Date.now(); return [...seen.values()].filter(e => n - e.at < (e.p.g?.ph === 'lobby' ? LOBBY : LIVE)).map(e => e.p); },
 };
