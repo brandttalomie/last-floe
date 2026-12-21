@@ -1,0 +1,93 @@
+// Physics. Uses only + - * / sqrt, so every phone gets the same slide from the same aims.
+import { MAPS, RULES, friction } from './config.js';
+export const DT = 1 / 120;
+
+export function reach(shape, x, z) {            // edge distance for unit direction (x,z), as a multiple of R
+  if (shape === 'square') { const m = Math.max(Math.abs(x), Math.abs(z)); return Math.min(.88 / m, 1.12); }
+  if (shape === 'trefoil') return .98 + .13 * (4 * z * z * z - 3 * z);
+  return 1;
+}
+export function onIce(map, R, x, z) {
+  const r = Math.sqrt(x * x + z * z);
+  if (r < 1e-6) return !map.hole;
+  return r < R * reach(map.shape, x / r, z / r) && r > map.hole;
+}
+export const rocksOf = (map, R0, R) => map.rocks.map(([x, z, r]) => ({ x: x * R0, z: z * R0, r }))
+  .filter(k => onIce(map, R, k.x * 1.04, k.z * 1.04) || (k.x === 0 && k.z === 0));
+
+export function makeSim(g) {
+  const map = MAPS[g.set.map], a = friction(g.set);
+  const B = g.P.map((p, i) => ({ i, o: p[0], x: p[1], z: p[2], on: !!p[3], r: RULES.penguinR, m: RULES.penguinM, grip: 1,
+    vx: g.A[i] ? g.A[i][0] : 0, vz: g.A[i] ? g.A[i][1] : 0, hit: -1 }));
+  for (const [o, x, z, vx, vz] of g.S || []) B.push({ i: -1, ball: true, fresh: true, o, x, z, on: true, r: RULES.ballR, m: RULES.ballM, grip: .7, vx, vz, hit: -1 });
+  const rocks = rocksOf(map, g.R0, g.R);
+  return { map, a, B, rocks, R: g.R, t: 0, done: false, events: [] };
+}
+export function step(s) {
+  const { B, map, a } = s; let moving = false; s.t += DT;
+  for (const b of B) {
+    if (!b.on) continue;
+    const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+    if (v > 0) {
+      const n = Math.max(0, v - a * b.grip * DT) / v; b.vx *= n; b.vz *= n;
+      b.x += b.vx * DT; b.z += b.vz * DT; if (n > 0) moving = true;
+    }
+  }
+  for (let i = 0; i < B.length; i++) {
+    const p = B[i]; if (!p.on) continue;
+    for (let j = i + 1; j < B.length; j++) {
+      const q = B[j]; if (!q.on) continue;
+      let dx = q.x - p.x, dz = q.z - p.z; const rr = p.r + q.r, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) continue;
+      let d = Math.sqrt(d2); if (d < 1e-5) { dx = 1; dz = 0; d = 1; }
+      dx /= d; dz /= d;
+      const w = 1 / p.m + 1 / q.m, o = (rr - d) / w;
+      p.x -= dx * o / p.m; p.z -= dz * o / p.m; q.x += dx * o / q.m; q.z += dz * o / q.m;
+      const rv = (q.vx - p.vx) * dx + (q.vz - p.vz) * dz;
+      if (rv < 0) {
+        const J = -(1 + RULES.bounce) * rv / w;
+        p.vx -= J * dx / p.m; p.vz -= J * dz / p.m; q.vx += J * dx / q.m; q.vz += J * dz / q.m;
+        if (p.o !== q.o) { p.hit = q.o; q.hit = p.o; } 
+        moving = true; s.events.push({ k: 'hit', x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, f: -rv });
+      }
+    }
+    for (const k of s.rocks) {
+      let dx = p.x - k.x, dz = p.z - k.z; const rr = p.r + k.r, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2) || 1; dx /= d; dz /= d; p.x = k.x + dx * rr; p.z = k.z + dz * rr;
+      const vn = p.vx * dx + p.vz * dz;
+      if (vn < 0) { p.vx -= 1.85 * vn * dx; p.vz -= 1.85 * vn * dz; s.events.push({ k: 'rock', x: k.x + dx * k.r, z: k.z + dz * k.r, f: -vn }); }
+    }
+  }
+  for (const b of B) {
+    if (!b.on) continue;
+    const ok = onIce(map, s.R, b.x, b.z);
+    if (b.fresh) { if (ok) b.fresh = false; else if (s.t > 1.5) b.on = false; continue; }
+    if (!ok) { b.on = false; s.events.push({ k: 'fall', b, by: b.hit }); }
+  }
+  if (!moving || s.t > 7) s.done = true;
+}
+export function run(g) { const s = makeSim(g); while (!s.done) step(s); return s; }
+
+// ---- bots: try some launches in a rough simulation, keep the best one ------
+export function botAim(g, i, tries = 16, alone = false) {
+  const me = g.P[i], map = MAPS[g.set.map]; let best = [0, 0], bs = -1e9;
+  const foes = g.P.filter(p => p[3] && p[0] !== me[0]);
+  for (let k = 0; k < tries; k++) {
+    let dx, dz;
+    if (k % 3 < 2 && foes.length) { const f = foes[Math.random() * foes.length | 0]; dx = f[1] - me[1]; dz = f[2] - me[2]; }
+    else { dx = -me[1]; dz = -me[2]; }
+    const n = Math.sqrt(dx * dx + dz * dz) || 1, j = .22;
+    const pw = RULES.launch * (k ? .3 + .7 * Math.random() : 0);
+    const A = g.P.map(p => alone ? 0 : [-p[1] * .3 * Math.random(), -p[2] * .3 * Math.random()]);
+    A[i] = [(dx / n + (Math.random() - .5) * j) * pw, (dz / n + (Math.random() - .5) * j) * pw];
+    const s = run({ ...g, A, S: [] }); let sc = Math.random() * .4;
+    s.B.forEach((b, q) => {
+      if (!g.P[q][3]) return; const safe = b.on && onIce(map, g.next, b.x, b.z);
+      if (q === i) sc += safe ? 1.2 - Math.sqrt(b.x * b.x + b.z * b.z) / g.R : -5;
+      else if (b.o === me[0]) sc += safe ? 0 : -3; else sc += safe ? 0 : 3;
+    });
+    if (sc > bs) { bs = sc; best = A[i]; }
+  }
+  return best;
+}

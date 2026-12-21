@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Last Floe</title>
+<meta name="claude:search" content="A live multiplayer penguin game for 2 to 6 phones. Take turns launching penguins to knock everyone else off the ice while the floe shrinks until one player is left. Realistic 3D ice, water and mountains, four maps, practice bots, join by code. Like Knockout or sumo on ice.">
+<meta property="og:title" content="Last Floe"><meta property="og:description" content="Aim. Launch. Don’t get wet. A penguin game for 2 to 6 phones.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f3f9fc;--soft:#b7d0dc;--glass:rgba(6,28,40,.66);--line:rgba(200,235,248,.2);--go:#ff6a3d;--claude-color:#f3f9fc;--claude-background:rgba(6,28,40,.6)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#7fa9c4;overscroll-behavior:none}
+body{color:var(--ink);font:500 16px/1.4 Archivo,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;min-height:48px;border-radius:14px;background:rgba(200,235,248,.14);padding:0 16px;font-weight:650}
+input{user-select:text;-webkit-user-select:text}button:active{transform:scale(.97)}button:disabled{opacity:.45}:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.go{background:var(--go);color:#220a02;font-weight:800;font-size:18px;min-height:56px}
+input[type=text]{width:100%;height:48px;border-radius:14px;border:1px solid var(--line);background:rgba(0,14,22,.5);padding:0 14px}
+[hidden]{display:none!important}
+.scr{position:fixed;inset:0;display:flex;flex-direction:column;pointer-events:none;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 14px)}
+.scr>*{pointer-events:auto}
+.card{background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:22px;padding:14px;width:100%;max-width:440px;margin:0 auto;display:grid;gap:10px}
+.row{display:flex;gap:10px;align-items:center}.row>.x{flex:1}
+small{color:var(--soft);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<style>
+#home h1{margin:0;font-size:clamp(52px,17vw,92px);line-height:.86;font-weight:900;font-stretch:80%;letter-spacing:-.02em;color:#06283a}
+#home p{margin:8px 0 0;font-size:17px;font-weight:700;color:#06283a}
+#home .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}#home .sp{flex:1;pointer-events:none}
+#open button{width:100%;display:flex;justify-content:space-between;align-items:center;background:#e9f7fc;color:#06222e;margin-top:6px}
+</style>
+<section id="home" class="scr">
+  <div class="top"><div><h1>Last<br>Floe</h1><p>Aim. Launch. Don’t get wet.</p></div><claude-share></claude-share></div>
+  <div class="sp"></div>
+  <div class="card">
+    <label><small>Your name</small><input type="text" id="nick" maxlength="12" autocomplete="off" placeholder="Player"></label>
+    <div id="open"></div>
+    <button class="go" id="bInvite" hidden></button>
+    <div class="row" id="rowNew"><button class="go x" id="bCreate">Start a game</button><button class="x" id="bSolo" style="min-height:56px">Practice vs bots</button></div>
+    <div class="row" id="rowCode"><input type="text" id="code" maxlength="4" placeholder="Game code" autocomplete="off" autocapitalize="characters"><button id="bJoin">Join</button></div>
+    <small id="netmsg">Connecting to other phones…</small>
+  </div>
+</section>
+
+<style>
+#home::before{content:'';position:absolute;inset:0 0 auto;height:260px;background:linear-gradient(rgba(225,241,250,.75),transparent);z-index:-1}#lobby{overflow-y:auto}#bLeave{background:var(--glass)}#lobby .sp{flex:1;min-height:12vh;pointer-events:none}
+#lcode{font-size:46px;font-weight:900;letter-spacing:.1em;line-height:1}
+#lp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#lp div{display:flex;gap:8px;align-items:center;background:rgba(200,235,248,.1);border-radius:12px;padding:9px 12px;font-weight:650;white-space:nowrap;overflow:hidden}
+i.d{width:14px;height:14px;border-radius:50%;flex:none;display:inline-block}
+#maps{display:grid;grid-auto-flow:column;grid-auto-columns:132px;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:2px}
+#maps button{scroll-snap-align:start;height:94px;padding:8px 10px;background-size:cover;background-position:center;display:flex;flex-direction:column;justify-content:flex-end;text-align:left;line-height:1.15;border:2px solid transparent;text-shadow:0 1px 6px #04202e,0 0 2px #04202e}
+#maps button[aria-pressed=true]{border-color:#fff}#maps span{font-size:13px;font-weight:550}
+.sl{display:grid;grid-template-columns:104px 1fr 48px;gap:10px;align-items:center;min-height:44px}.sl output{text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--go);height:32px}summary{min-height:36px;display:flex;align-items:center;font-weight:650;cursor:pointer}
+.seg[aria-pressed=true]{background:#e9f7fc;color:#06222e}.step{display:flex;align-items:center;gap:6px}.step button{width:48px;padding:0;font-size:22px}
+</style>
+<section id="lobby" class="scr" hidden>
+  <div class="row"><button id="bLeave">Leave</button><div class="x"></div><button id="bShareTip" hidden></button></div>
+  <div class="sp"></div>
+  <div class="card">
+    <div class="row" id="codeRow"><div class="x"><small>Game code</small><div id="lcode">----</div></div><small id="ltip" style="max-width:170px;text-align:right">Friends open this page and tap your game.</small><button class="go" id="bLink" hidden>Send link</button></div>
+    <div id="lp"></div>
+    <div id="hostOnly" style="display:grid;gap:10px">
+      <div class="row"><div class="x">Bots</div><div class="step"><button id="bm" aria-label="Fewer bots">−</button><b id="bn" style="width:24px;text-align:center">0</b><button id="bp" aria-label="More bots">+</button></div></div>
+      <div class="row"><button class="x seg" id="t1">Take turns</button><button class="x seg" id="t0">All at once</button></div>
+      <div id="maps"></div>
+      <details><summary>Tune the ice</summary><div id="sl"></div></details>
+      <button class="go" id="bStart">Start</button>
+    </div>
+    <small id="wait" hidden>Waiting for the host to start.</small>
+  </div>
+</section>
+
+<style>
+#hud{justify-content:space-between}
+#chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;pointer-events:none}
+#chips div{background:var(--glass);border-radius:12px;padding:5px 10px;font-size:14px;font-weight:700;display:flex;gap:7px;align-items:center;border:2px solid transparent}
+#chips .me{border-color:#fff}#chips .out{opacity:.5;text-decoration:line-through}#chips b{font-variant-numeric:tabular-nums}
+#hud .tp{display:grid;gap:8px;pointer-events:none}#hud .tp button{pointer-events:auto}
+#turn{text-align:center;font-size:21px;font-weight:800;text-shadow:0 1px 10px rgba(3,25,40,1);min-height:28px}#chips .up{background:#e9f7fc;color:#06222e}#clock{font-size:44px;font-weight:900;line-height:1;text-align:center;text-shadow:0 2px 14px rgba(4,30,45,.8);font-variant-numeric:tabular-nums;min-height:44px}
+#clock.low{color:#ffb39a}
+#feed{display:grid;gap:4px;justify-items:center;font-size:15px;font-weight:650;pointer-events:none}#feed div{background:var(--glass);border-radius:10px;padding:4px 12px;animation:fd 3.6s forwards}@keyframes fd{0%{opacity:0;transform:translateY(-6px)}6%,85%{opacity:1;transform:none}100%{opacity:0}}
+#ban{position:fixed;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;gap:14px;padding:20px}#ban h2{margin:0;font-size:clamp(38px,11vw,72px);font-weight:900;font-stretch:80%;line-height:.95;text-shadow:0 3px 26px rgba(3,25,40,.9)}#ban p{margin:0;font-weight:650;text-shadow:0 1px 10px rgba(3,25,40,1)}#ban button{pointer-events:auto;justify-self:center;min-width:200px}
+#bt{display:grid;gap:8px;justify-items:center}#hint{font-weight:650;text-align:center;text-shadow:0 1px 8px rgba(3,25,40,1);pointer-events:none}#bLock{width:min(100%,340px)}
+.mini{min-height:44px;border-radius:12px;background:var(--glass);font-size:14px}
+#fps{font-size:13px;color:#fff;opacity:.75;text-shadow:0 1px 4px #04202e;font-variant-numeric:tabular-nums}
+</style>
+<section id="hud" class="scr" hidden>
+  <div class="tp"><div class="row"><button class="mini" id="bQuit">Leave</button><div class="x" style="text-align:center"><span id="fps"></span></div><button class="mini" id="bMute">Sound on</button></div>
+  <div id="chips"></div><div id="turn" aria-live="polite"></div><div id="clock"></div><div id="feed" aria-live="polite"></div></div>
+  <div id="bt"><div id="hint"></div><button class="go" id="bLock">Lock in</button></div>
+</section>
+<div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><button class="go" id="bAgain" hidden>Play again</button></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<script type="module" src="js/main.js"></script>
+</body></html>
