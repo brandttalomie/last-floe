@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { COLORS, MAPS, DEFAULTS, RULES } from './config.js';
 import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
-import { net, web } from './link.js';
+import { net, web } from './link.js?v=4';
 import { scene, frame, view, buildFloe, showWarn, spray, splash, toIce, stats } from './world.js';
 import { Penguin, snowball } from './penguin.js';
 
