@@ -28,9 +28,13 @@ front=(1-sm(edge-.075,edge+.075,a+j))*(1-sm(.70,.735,t+j*.12))
 w=white+(cream-white)*(sm(.50,.70,t)*.92)[...,None]; w=w*(1-.13*(1-sm(0,.13,t)))[...,None]; w=w+(dirty-w)*(np.clip((1-sm(.02,.3,t))*(n1*.9),0,.5))[...,None]; w*= (.93+.09*s1+.10*(n2-.5))[...,None]
 col=col*(1-front[...,None])+w*front[...,None]
 band=np.exp(-((a+j-edge-.07)/.045)**2)*(1-sm(.62,.7,t)); col*=(1-.55*band)[...,None]           # dark flank line
-ed=np.sqrt(((a-1.46+j*.8)/(.33-.9*(.785-t)))**2+((t-.782+j*.12)/np.where(t>.782,.062,.085))**2); ear=1-sm(.72,1.05,ed); ec=cream+(gold-cream)*sm(.70,.78,t)[...,None]; col=col*(1-ear[...,None])+ec*(.88+.2*s1[...,None])*ear[...,None]
+ed=np.sqrt(((a-1.46+j*.8)/(.33-.9*(.785-t)))**2+((t-.772+j*.12)/np.where(t>.782,.062,.085))**2); ear=1-sm(.72,1.05,ed); ec=cream+(gold-cream)*sm(.70,.78,t)[...,None]; col=col*(1-ear[...,None])+ec*(.88+.2*s1[...,None])*ear[...,None]
+# baby face: white mask around each eye, black cap with a widow's peak, pink cheeks
+eye=np.sqrt(((a-.50+j*.5)/.50)**2+((t-.862+j*.05)/.070)**2); low=np.sqrt((a/.62)**2+((t-.808)/.045)**2); mask=np.maximum(1-sm(.80,1.0,eye),1-sm(.8,1.0,low))
+face=hx('#fbf7ee'); col=col*(1-mask[...,None])+face*(.94+.07*s1[...,None])*mask[...,None]
+ck=np.exp(-(((a-1.0)/.17)**2+((t-.815)/.020)**2)); col=col*(1-.75*ck[...,None])+hx('#ff8f93')*.75*ck[...,None]
 col*=(.90+.14*s1+.10*(fine-.5))[...,None]
 def out(n,c,q): cv2.imwrite(n,(np.clip(c,0,1)[::-1,:,::-1]**(1/2.2)*255+.5).astype(np.uint8),[1,q])
-out('../last-floe/tex/skin_c.jpg',col,90)
+out('tex/skin_c.jpg',col,90)
 h=(s1*.9+fine*.35+n2*.5)*(1-.35*sm(.7,.8,t)); gx=(np.roll(h,1,1)-np.roll(h,-1,1))*1.1; gy=(np.roll(h,1,0)-np.roll(h,-1,0))*1.1; l=np.sqrt(gx*gx+gy*gy+1)
-nm=np.stack([gx/l,gy/l,1/l],-1)*.5+.5; cv2.imwrite('../last-floe/tex/skin_n.jpg',(nm[::-1,:,::-1]*255).astype(np.uint8),[1,86])
+nm=np.stack([gx/l,gy/l,1/l],-1)*.5+.5; cv2.imwrite('tex/skin_n.jpg',(nm[::-1,:,::-1]*255).astype(np.uint8),[1,86])

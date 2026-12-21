@@ -35,7 +35,7 @@ small{color:var(--soft);font-size:14px}
   <div class="top"><div><h1>Last<br>Floe</h1><p>Aim. Launch. Don’t get wet.</p></div></div>
   <div class="sp"></div>
   <div class="card">
-    <label><small>Your name</small><input type="text" id="nick" maxlength="12" autocomplete="off" placeholder="Player"></label>
+    <div class="row" style="align-items:flex-end"><label class="x"><small>Your name</small><input type="text" id="nick" maxlength="12" autocomplete="off" placeholder="Player"></label><button id="bFitH">Outfit</button></div>
     <div id="open"></div>
     <button class="go" id="bInvite" hidden></button>
     <button class="go" id="bBack" hidden></button>
@@ -63,6 +63,8 @@ input[type=range]{width:100%;accent-color:var(--go);height:32px}summary{min-heig
   <div class="card">
     <div class="row" id="codeRow"><div class="x"><small>Room</small><div id="lcode">----</div></div><small id="ltip" hidden></small><button class="go" id="bLink" hidden>Send link</button></div>
     <div id="lp"></div>
+    <div id="riv" hidden></div>
+    <div class="row"><button class="x" id="bFit">Outfit</button><button id="emoL" aria-label="Emotes" style="font-size:22px">😂</button></div>
     <button id="bSet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/></svg><span>Game settings<small id="sum"></small></span></button>
     <button class="go" id="bStart">Start</button>
   </div>
@@ -84,9 +86,12 @@ input[type=range]{width:100%;accent-color:var(--go);height:32px}summary{min-heig
   <div class="row"><button class="x seg" id="t1">Take turns</button><button class="x seg" id="t0">All at once</button></div>
   <div class="row"><div class="x"><b>Bots</b></div><div class="step"><button id="bm" aria-label="Fewer bots">−</button><b id="bn" style="width:24px;text-align:center">0</b><button id="bp" aria-label="More bots">+</button></div></div>
   <h3>Superpowers</h3>
-  <button class="tg" id="tPow" role="switch"><span>Superpowers<small>Slide over one to pick it up, then use it on a launch</small></span><u></u></button>
+  <button class="tg" id="tPow" role="switch"><span>Superpowers<small>Slide through a mystery box to win one, then use it on a launch</small></span><u></u></button>
   <div id="pws"></div>
   <button class="tg" id="tGive" role="switch"><span>Start with one<small>Everyone begins each round holding a random power</small></span><u></u></button>
+  <h3>Weather and surprises</h3><div class="wrap" id="wxs"></div>
+  <button class="tg" id="tSeal" role="switch"><span>Grumpy seal<small>Pops up through the ice and scatters anyone nearby</small></span><u></u></button>
+  <button class="tg" id="tTeam" role="switch"><span>Teams<small>Every other player is on the same team. Best with 4 or 6.</small></span><u></u></button>
   <h3>Map</h3><div id="maps"></div>
   <h3>Ice and rounds</h3><div id="sl"></div>
   <button class="go" id="bSetY">Done</button>
@@ -110,13 +115,22 @@ input[type=range]{width:100%;accent-color:var(--go);height:32px}summary{min-heig
 #fps{font-size:13px;color:#fff;opacity:.75;text-shadow:0 1px 4px #04202e;font-variant-numeric:tabular-nums}
 </style>
 <section id="hud" class="scr" hidden>
-  <div class="tp"><div class="row"><button class="mini" id="bQuit">Leave</button><div class="x" style="text-align:center"><span id="fps"></span></div><button class="mini" id="bMute">Sound on</button></div>
-  <div id="chips"></div><div id="turn" aria-live="polite"></div><div id="clock"></div><div id="feed" aria-live="polite"></div></div>
+  <div class="tp"><div class="row"><button class="mini" id="bQuit">Leave</button><div class="x" style="text-align:center"><span id="fps"></span></div><button class="mini" id="emo" aria-label="Emotes" style="font-size:22px">😂</button><button class="mini" id="bMute">Sound on</button></div>
+  <div id="chips"></div><div id="wind" hidden></div><div id="turn" aria-live="polite"></div><div id="clock"></div><div id="feed" aria-live="polite"></div></div>
   <div id="bt"><div id="hint"></div><button id="bPow" hidden></button><button class="go" id="bLock">Lock in</button></div>
 </section>
 <div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><div id="banB" hidden><button class="go" id="bAgain">Play again</button><button id="bRoom">Room and settings</button></div></div>
-<div id="vig"></div>
+<div id="vig"></div><div id="slot" hidden></div><div id="tray" hidden></div>
+<style>
+.wrap{display:flex;flex-wrap:wrap;gap:8px}.wrap button{flex:1 1 auto}.wrap small{display:block;font-weight:500;font-size:13px;line-height:1.1}
+#riv{font-size:14px;color:var(--soft);line-height:1.45}
+#wind{justify-self:center;display:flex;gap:6px;align-items:center;background:var(--glass);border-radius:12px;padding:4px 12px;font-size:14px;font-weight:700}#wind svg{width:22px;height:22px}
+#tray{position:fixed;z-index:6;left:50%;top:38%;transform:translate(-50%,-50%);display:grid;grid-template-columns:repeat(3,64px);gap:8px;background:rgba(6,28,40,.9);border:1px solid var(--line);border-radius:22px;padding:12px}#tray button{font-size:32px;height:60px;padding:0}
+#slot{position:fixed;z-index:4;left:50%;top:44%;transform:translate(-50%,-50%);width:132px;min-height:132px;border-radius:28px;background:linear-gradient(135deg,#ff5fa2,#ffb03a,#5fe08c,#49c2ff,#a98bff);padding:14px;display:grid;justify-items:center;pointer-events:none;box-shadow:0 8px 40px rgba(0,20,40,.5)}#slot svg{width:76px;height:76px;background:#06283a;border-radius:20px;padding:10px}#slot b{color:#06222e;font-weight:850;font-size:16px;line-height:1.1;margin-top:6px;text-align:center}#slot.won{animation:won .35s}@keyframes won{40%{transform:translate(-50%,-50%) scale(1.25)}}
+#fit{position:fixed;z-index:5;inset:auto 0 0;padding:0 16px calc(env(safe-area-inset-bottom) + 14px)}#fit .card{max-height:52vh;overflow-y:auto}#fit h3{margin:2px 0 0;font-size:17px}
+</style>
+<section id="fit" hidden aria-label="Outfit"><div class="card"><div class="row"><h3 class="x" style="font-size:22px">Outfit</h3><button id="bFitX">Done</button></div><h3>Hat</h3><div class="wrap" id="hats"></div><h3>Scarf</h3><div class="wrap" id="scarves"></div><small id="fitN"></small></div></section>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
-<script type="module" src="js/main.js?v=10"></script>
+<script type="module" src="js/main.js?v=11"></script>
 </body></html>

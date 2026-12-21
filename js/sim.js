@@ -1,5 +1,5 @@
 // Physics. Uses only + - * / sqrt, so every phone gets the same slide from the same aims.
-import { MAPS, RULES, GHOST, STONE, friction } from './config.js?v=10';
+import { MAPS, RULES, GHOST, STONE, SWAP, RING, GIANT, friction } from './config.js?v=11';
 export const DT = 1 / 120;
 
 export function reach(shape, x, z) {            // edge distance for unit direction (x,z), as a multiple of R
@@ -21,17 +21,25 @@ export function makeSim(g) {
     vx: g.A[i] ? g.A[i][0] : 0, vz: g.A[i] ? g.A[i][1] : 0, hit: -1 }));
   for (const [o, x, z, vx, vz] of g.S || []) B.push({ i: -1, ball: true, fresh: true, o, x, z, on: true, r: RULES.ballR, m: RULES.ballM, grip: .7, vx, vz, hit: -1 });
   for (const i of g.F || []) if (B[i]) { B[i].m = RULES.stoneM; B[i].stone = true; }                       // still stone from an earlier turn
-  for (const [i, k] of g.U || []) { const b = B[i]; if (!b) continue; if (k === GHOST) b.ghost = true; if (k === STONE) { b.m = RULES.stoneM; b.stone = true; } }
+  for (const i of g.L || []) if (B[i]) B[i].ring = true;
+  for (const [i, k, j] of g.U || []) { const b = B[i]; if (!b) continue; if (k === RING) b.ring = true; if (k === GIANT) { b.giant = true; b.r = RULES.giantR; b.m = RULES.giantM; }
+    if (k === SWAP && B[j]) { const x = b.x, z = b.z; b.x = B[j].x; b.z = B[j].z; B[j].x = x; B[j].z = z; } if (k === GHOST) b.ghost = true; if (k === STONE) { b.m = RULES.stoneM; b.stone = true; } }
   const rocks = rocksOf(map, g.R0, g.R);
-  return { map, a, B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])] };
+  return { map, a, B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])], Q: g.Q || [], w: g.w, Z: g.Z && g.Z[2] === 0 ? g.Z : null };
 }
 export function step(s) {
-  const { B, map, a } = s; let moving = false; s.t += DT;
+  const { B, map, a } = s; let moving = false;
+  if (s.t === 0 && s.Z) {                                     // the seal bursts up and scatters everyone nearby
+    s.events.push({ k: 'seal', x: s.Z[0], z: s.Z[1] });
+    for (const b of B) { let dx = b.x - s.Z[0], dz = b.z - s.Z[1]; const d = Math.sqrt(dx * dx + dz * dz); if (!b.on || b.ball || d > RULES.sealR) continue; if (d < .01) { dx = 1; dz = 0; } else { dx /= d; dz /= d; } const f = RULES.sealKick * (1.15 - d / RULES.sealR * .6) / b.m; b.vx += dx * f; b.vz += dz * f; }
+  }
+  s.t += DT;
   for (const b of B) {
     if (!b.on) continue;
     const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
     if (v > 0) {
-      const n = Math.max(0, v - a * b.grip * DT) / v; b.vx *= n; b.vz *= n;
+      let gr = b.grip; for (const q of s.Q) { const dx = b.x - q[0], dz = b.z - q[1]; if (dx * dx + dz * dz < RULES.slickR * RULES.slickR) gr *= RULES.slickGrip; }
+      const n = Math.max(0, v - a * gr * DT) / v; b.vx *= n; b.vz *= n; if (s.w && n > 0 && !b.stone) { b.vx += s.w[0] * DT; b.vz += s.w[1] * DT; }
       b.x += b.vx * DT; b.z += b.vz * DT; if (n > 0) moving = true;
     }
   }
@@ -50,7 +58,7 @@ export function step(s) {
         const J = -(1 + RULES.bounce) * rv / w;
         p.vx -= J * dx / p.m; p.vz -= J * dz / p.m; q.vx += J * dx / q.m; q.vz += J * dz / q.m;
         if (p.o !== q.o) { p.hit = q.o; q.hit = p.o; } 
-        moving = true; s.events.push({ k: 'hit', x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, f: -rv });
+        moving = true; s.events.push({ k: 'hit', a: p.i, b: q.i, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, f: -rv });
       }
     }
     for (const k of s.rocks) {
@@ -58,7 +66,7 @@ export function step(s) {
       if (d2 >= rr * rr) continue;
       const d = Math.sqrt(d2) || 1; dx /= d; dz /= d; p.x = k.x + dx * rr; p.z = k.z + dz * rr;
       const vn = p.vx * dx + p.vz * dz;
-      if (vn < 0) { p.vx -= 1.85 * vn * dx; p.vz -= 1.85 * vn * dz; s.events.push({ k: 'rock', x: k.x + dx * k.r, z: k.z + dz * k.r, f: -vn }); }
+      if (vn < 0) { p.vx -= 1.85 * vn * dx; p.vz -= 1.85 * vn * dz; s.events.push({ k: 'rock', a: p.i, x: k.x + dx * k.r, z: k.z + dz * k.r, f: -vn }); }
     }
   }
   for (const b of B) {
@@ -66,7 +74,7 @@ export function step(s) {
     for (const k of s.K) {                                     // rubber bumpers fling whatever hits them
       let dx = b.x - k.x, dz = b.z - k.z; const rr = b.r + k.r, d2 = dx * dx + dz * dz; if (d2 >= rr * rr) continue;
       const d = Math.sqrt(d2) || 1; dx /= d; dz /= d; b.x = k.x + dx * rr; b.z = k.z + dz * rr; const vn = b.vx * dx + b.vz * dz;
-      if (vn < -.05) { const out = Math.max(-vn * 1.25, 4.5); b.vx += (out - vn) * dx; b.vz += (out - vn) * dz; moving = true; s.events.push({ k: 'boing', x: k.x, z: k.z, f: out }); }
+      if (vn < -.05) { const out = Math.max(-vn * 1.25, 4.5); b.vx += (out - vn) * dx; b.vz += (out - vn) * dz; moving = true; s.events.push({ k: 'boing', a: b.i, x: k.x, z: k.z, f: out }); }
     }
     if (!b.ball && (b.vx || b.vz) && s.H[b.o] < 0) for (let n = 0; n < s.I.length; n++) {
       const dx = b.x - s.I[n][1], dz = b.z - s.I[n][2], rr = b.r + RULES.itemR; if (dx * dx + dz * dz >= rr * rr) continue;
@@ -77,7 +85,9 @@ export function step(s) {
     if (!b.on) continue;
     const ok = onIce(map, s.R, b.x, b.z);
     if (b.fresh) { if (ok) b.fresh = false; else if (s.t > 1.5) b.on = false; continue; }
-    if (!ok) { b.on = false; s.events.push({ k: 'fall', b, by: b.hit }); }
+    if (ok) { b.lx = b.x; b.lz = b.z; }
+    else if (b.ring && b.lx !== undefined) { b.ring = false; b.x = b.lx; b.z = b.lz; b.vx = -b.vx * .15; b.vz = -b.vz * .15; s.events.push({ k: 'save', b }); }
+    else { b.on = false; s.events.push({ k: 'fall', b, by: b.hit }); }
   }
   if (!moving || s.t > 7) s.done = true;
 }
@@ -86,7 +96,7 @@ export function run(g) { const s = makeSim(g); while (!s.done) step(s); return s
 // ---- bots: try some launches in a rough simulation, keep the best one ------
 export function botAim(g, i, tries = 16, alone = false) {
   const me = g.P[i], map = MAPS[g.set.map]; let best = [0, 0], bs = -1e9;
-  const foes = g.P.filter(p => p[3] && p[0] !== me[0]);
+  const tm = o => g.set.team ? o % 2 : o, foes = g.P.filter(p => p[3] && tm(p[0]) !== tm(me[0]));
   for (let k = 0; k < tries; k++) {
     let dx, dz;
     if (k % 3 < 2 && foes.length) { const f = foes[Math.random() * foes.length | 0]; dx = f[1] - me[1]; dz = f[2] - me[2]; }
@@ -99,7 +109,7 @@ export function botAim(g, i, tries = 16, alone = false) {
     s.B.forEach((b, q) => {
       if (!g.P[q][3]) return; const safe = b.on && onIce(map, g.next, b.x, b.z);
       if (q === i) sc += safe ? 1.2 - Math.sqrt(b.x * b.x + b.z * b.z) / g.R : -5;
-      else if (b.o === me[0]) sc += safe ? 0 : -3; else sc += safe ? 0 : 3;
+      else if (tm(b.o) === tm(me[0])) sc += safe ? 0 : -3; else sc += safe ? 0 : 3;
     });
     if (sc > bs) { bs = sc; best = A[i]; }
   }

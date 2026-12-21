@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { reach, rocksOf } from './sim.js?v=10';
-import { MAPS, POWERS, RULES } from './config.js?v=10';
+import { reach, rocksOf } from './sim.js?v=11';
+import { MAPS, RULES } from './config.js?v=11';
 
 const SKY = {
   day: { sun: [.55, .52, .45], c: '#fff1dc', i: 3.6, env: 1.0, water: '#06303f', shelf: '#2fb3bd' },
@@ -19,7 +19,7 @@ const sun = new T.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.
 Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 70 }); scene.add(sun, sun.target);
 
 const TL = new T.TextureLoader(), aniso = Math.min(8, R.capabilities.getMaxAnisotropy());
-const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=10'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
+const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=11'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
 const iceC = tex('ice_c', 1), iceD = tex('ice_d'), iceN = tex('ice_n'), watN = tex('water_n');
 
 // ---- materials ------------------------------------------------------------
@@ -116,10 +116,10 @@ const pm = new T.PMREMGenerator(R), skies = {};
 export function setSky(id) {
   if (id === curSky) return; curSky = id; const s = SKY[id];
   sun.color.set(s.c); sun.intensity = s.i; sun.position.set(...s.sun).normalize().multiplyScalar(36); waterMat.color.set(s.water); wu.shelf.value.set(s.shelf); scene.environmentIntensity = s.env;
-  const use = k => { if (curSky !== id) return; scene.background = k.t; scene.environment = k.e; };
+  const use = k => { if (curSky !== id) return; if (!scene.fog) scene.background = k.t; scene.environment = k.e; };
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
-  return TL.loadAsync('tex/' + id + '.jpg?v=10').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
+  return TL.loadAsync('tex/' + id + '.jpg?v=11').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
 }
 
 // ---- drifting ice and nearby bergs -------------------------------------------
@@ -147,14 +147,36 @@ const seedR = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 
 const blobT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(2,16,26,.75)'); g.addColorStop(.45, 'rgba(2,16,26,.36)'); g.addColorStop(1, 'rgba(2,16,26,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
 const blobM = new T.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, toneMapped: false }), blobG = new T.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2);
 export function blob() { const m = new T.Mesh(blobG, blobM); m.position.y = .008; m.renderOrder = 1; deck.add(m); return m; }
-const icons = POWERS.map(p => { const c = document.createElement('canvas'); c.width = c.height = 128; const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const i = new Image(); i.onload = () => { c.getContext('2d').drawImage(i, 12, 12, 104, 104); t.needsUpdate = true; }; i.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 24 24" fill="${p.color}" stroke="#06283a" stroke-width=".9" stroke-linejoin="round" paint-order="stroke">${p.icon}</svg>`); return t; });
-let items = [], bumps = [];
-const orbG = new T.IcosahedronGeometry(.5, 4), haloG = new T.RingGeometry(.42, .6, 40).rotateX(-Math.PI / 2);
-const orbM = POWERS.map(p => new T.MeshPhysicalMaterial({ color: p.color, transparent: true, opacity: .26, roughness: .04, clearcoat: 1, depthWrite: false, emissive: p.color, emissiveIntensity: .12 })), haloM = POWERS.map(p => new T.MeshBasicMaterial({ color: p.color, transparent: true, opacity: .5, depthWrite: false, toneMapped: false })), icM = icons.map(t => new T.SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
+let items = [], bumps = [], slicks = [], sealO = null, sealP = 0;
+// ---- mystery boxes: clear rainbow cubes with a glowing question mark -------------
+const qT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.font = '900 104px Archivo, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 16; x.lineJoin = 'round'; x.strokeStyle = 'rgba(20,40,90,.85)'; x.strokeText('?', 64, 70); x.fillStyle = '#fff'; x.fillText('?', 64, 70); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
+const boxT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 128); ['#ff5fa2', '#ffb03a', '#fff06a', '#5fe08c', '#49c2ff', '#a98bff'].forEach((k, n) => g.addColorStop(n / 5, k)); x.fillStyle = g; x.fillRect(0, 0, 128, 128);  x.strokeStyle = '#fff'; x.lineWidth = 9; x.strokeRect(5, 5, 118, 118); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
+const cubeG = new T.BoxGeometry(.74, .74, .74), cubeM = new T.MeshBasicMaterial({ map: boxT, transparent: true, opacity: .9, toneMapped: false }), qM = new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false, toneMapped: false }), haloG = new T.RingGeometry(.34, .5, 40).rotateX(-Math.PI / 2), haloM = new T.MeshBasicMaterial({ color: '#ffe680', transparent: true, opacity: .55, depthWrite: false, toneMapped: false });
 export function setItems(I) {
-  items.forEach(o => deck.remove(o)); items = (I || []).map(([k, x, z]) => { const g = new T.Group(), s = new T.Sprite(icM[k]), o = new T.Mesh(orbG, orbM[k]), h = new T.Mesh(haloG, haloM[k]); s.scale.setScalar(.86); s.position.y = o.position.y = .62; s.renderOrder = 7; o.renderOrder = 6; h.position.y = .02; h.renderOrder = 2; g.add(s, o, h, Object.assign(new T.Mesh(blobG, blobM), { renderOrder: 1 })); g.position.set(x, 0, z); g.key = x + ',' + z; deck.add(g); return g; });
+  const want = (I || []).map(i => i[1] + ',' + i[2]); items = items.filter(o => want.includes(o.key) || (deck.remove(o), false));
+  for (const [, x, z] of I || []) { if (items.some(o => o.key === x + ',' + z)) continue; const g = new T.Group(), q = new T.Sprite(qM), o = new T.Mesh(cubeG, cubeM), h = new T.Mesh(haloG, haloM); q.scale.setScalar(.68); q.renderOrder = 8; o.renderOrder = 7; h.position.y = .02; h.renderOrder = 2; g.add(q, o, h, Object.assign(new T.Mesh(blobG, blobM), { renderOrder: 1 })); g.position.set(x, 0, z); g.key = x + ',' + z; g.born = wu.t.value; deck.add(g); items.push(g); }
 }
-export function takeItem(x, z) { const i = items.findIndex(o => o.key === x + ',' + z); if (i >= 0) { deck.remove(items[i]); items.splice(i, 1); } for (let n = 0; n < 16; n++) puff(x, .6, z, rn() * 3, 1 + Math.random() * 2, rn() * 3, .1, .5); }
+const PARTY = ['#ff5fa2', '#ffb03a', '#fff06a', '#5fe08c', '#49c2ff', '#a98bff'].map(c => new T.Color(c));
+export function takeItem(x, z) { const i = items.findIndex(o => o.key === x + ',' + z); if (i >= 0) { deck.remove(items[i]); items.splice(i, 1); } for (let n = 0; n < 34; n++) puff(x, .6, z, rn() * 5, 1.5 + Math.random() * 3.5, rn() * 5, .13, .8, PARTY[n % 6]); }
+export function confetti(x = 0, z = 0, n = 70) { while (n--) puff(x + rn() * 7, 3 + Math.random() * 2.5, z + rn() * 7, rn() * 2, 1 + Math.random() * 2.5, rn() * 2, .16, 2.2, PARTY[n % 6], 2.2); }
+export function hearts(x, z) { for (let n = 0; n < 10; n++) puff(x, 1.4, z, rn() * 2, 1 + Math.random() * 2, rn() * 2, .12, .8, PARTY[0], 1); }
+// ---- slick puddles --------------------------------------------------------------
+const slickM = new T.MeshPhysicalMaterial({ color: '#8fe0ff', transparent: true, opacity: .55, roughness: .02, clearcoat: 1, depthWrite: false, normalMap: watN, normalScale: new T.Vector2(.25, .25) });
+export function setSlicks(Q) { slicks.forEach(m => deck.remove(m)); slicks = (Q || []).map(([x, z]) => { const s = new T.Shape(); for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.283, r = RULES.slickR * (1 + .06 * Math.sin(a * 5 + x) + .05 * Math.sin(a * 3 + z)); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } const m = new T.Mesh(new T.ShapeGeometry(s).rotateX(-Math.PI / 2), slickM); m.position.set(x, .014, z); m.renderOrder = 2; deck.add(m); return m; }); }
+// ---- the seal -------------------------------------------------------------------
+function makeSeal() {
+  const g = new T.Group(), fur = new T.MeshStandardMaterial({ color: '#8d99a6', roughness: .35, normalMap: iceN, normalScale: new T.Vector2(.25, .25) }), dk = new T.MeshStandardMaterial({ color: '#0b0a0c', roughness: .12 }), lt = new T.MeshStandardMaterial({ color: '#e9edf0', roughness: .5 }), wh = new T.MeshBasicMaterial({ color: '#fff' }), m = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, to = body) => { const o = new T.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; to.add(o); return o; }, S = new T.SphereGeometry(1, 28, 22), body = new T.Group();
+  m(S, fur, 0, -.35, 0, .55, .95, .52); m(S, fur, 0, .62, .06, .43, .38, .42); m(S, lt, -.13, .52, .40, .17, .13, .14); m(S, lt, .13, .52, .40, .17, .13, .14); m(S, dk, 0, .62, .49, .075, .055, .05); for (const s of [-1, 1]) { m(S, dk, s * .2, .72, .36, .085, .1, .06); m(S, wh, s * .2 - .025, .76, .41, .026, .03, .02); for (let i = 0; i < 3; i++) { const w = m(new T.CylinderGeometry(.006, .003, .34, 5), lt, s * .32, .5 + i * .035, .43); w.rotation.z = Math.PI / 2 + s * (.18 - i * .16); } const f = m(S, fur, s * .55, .02, .12, .1, .3, .18); f.rotation.z = s * .9; }
+  const hole = new T.Mesh(new T.CircleGeometry(.78, 30).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: '#04202e', roughness: .06 })), rimM = new T.Mesh(new T.TorusGeometry(.8, .09, 8, 26).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: '#e9f6fb', roughness: .5, normalMap: iceN })); hole.position.y = .012; rimM.scale.y = .7; const warnR = new T.Mesh(new T.RingGeometry(RULES.sealR - .07, RULES.sealR, 60).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: .8, depthWrite: false, toneMapped: false })); warnR.position.y = .013; warnR.renderOrder = 2; g.add(body, hole, rimM, warnR); g.body = body; g.warn = warnR; g.visible = false; deck.add(g); return g;
+}
+export function setSeal(Z) { if (Z && !sealO) sealO = makeSeal(); if (!sealO) return; if (sealP > 0 && !Z) return; sealO.visible = !!Z; if (Z) { sealO.position.set(Z[0], 0, Z[1]); sealO.soon = Z[2] === 0; sealO.warn.visible = true; sealP = 0; } }
+export function popSeal() { if (!sealO) return; sealO.visible = true; sealP = 2.6; sealO.warn.visible = false; const { x, z } = sealO.position; for (let i = 0; i < 60; i++) { const a = Math.random() * 6.28; puff(x + Math.cos(a) * .5, .1, z + Math.sin(a) * .5, Math.cos(a) * 2.6, 2 + Math.random() * 5, Math.sin(a) * 2.6, .16, .9); } }
+export function hideSeal() { sealP = 0; if (sealO) sealO.visible = false; }
+// ---- weather ----------------------------------------------------------------------
+let wx = 0; const windU = { value: new T.Vector3(0, 0, 0) }, fogC = new T.Color(); let blz = 0;
+export function setWeather(type, w) { wx = type; windU.value.set(w ? w[0] * 3.2 : type === 2 ? 5 : 0, w ? w[1] * 3.2 : type === 2 ? 2 : 0, type === 2 ? 1 : w ? .35 : 0); snow.geometry.setDrawRange(0, type === 2 ? NS : type === 1 ? 420 : 240); }
+export const viewAz = () => c.az;
+export function edgeAt(x, z) { const l = Math.hypot(x, z) || 1; return curR * reach(map.shape, x / l, z / l); }
 const bumpG = [new T.LatheGeometry([[0, .42], [.2, .43], [.34, .4], [.43, .34], [.47, .25], [.46, .16], [.5, .08], [.5, 0]].reverse().map(([x, y]) => new T.Vector2(x, y)), 40), new T.TorusGeometry(.445, .045, 10, 40).rotateX(Math.PI / 2).translate(0, .24, 0), new T.CylinderGeometry(.17, .19, .05, 28).translate(0, .435, 0)];
 const bumpM = [new T.MeshStandardMaterial({ color: '#d8203c', roughness: .42 }), new T.MeshStandardMaterial({ color: '#f3f3ef', roughness: .5 }), new T.MeshStandardMaterial({ color: '#f3f3ef', roughness: .5 })];
 export function setBumpers(K) {
@@ -162,46 +184,53 @@ export function setBumpers(K) {
   for (const k of K || []) { let b = bumps.find(b => b.key === key(k)); if (b) continue; b = new T.Group(); bumpG.forEach((g, i) => { const m = new T.Mesh(g, bumpM[i]); m.castShadow = m.receiveShadow = true; b.add(m); }); const s = new T.Mesh(blobG, blobM); s.scale.setScalar(1.15); s.position.y = .009; s.renderOrder = 1; b.add(s); b.position.set(k[0], 0, k[1]); b.key = key(k); b.pop = 1; deck.add(b); bumps.push(b); }
 }
 export function boing(x, z) { const b = bumps.find(b => Math.hypot(b.position.x - x, b.position.z - z) < .1); if (b) b.pop = 1; }
-function bob(t, dt) { items.forEach((g, i) => { g.children[0].position.y = g.children[1].position.y = .62 + .07 * Math.sin(t * 2.2 + i * 2); g.children[1].rotation.y = t; g.children[2].scale.setScalar(1 + .12 * Math.sin(t * 3 + i)); }); bumps.forEach(b => { b.pop = Math.max(0, b.pop - dt * 2.2); const s = 1 + .28 * Math.sin(b.pop * 14) * b.pop; b.scale.set(s, 2 - s, s); }); }
+function bob(t, dt) {
+  items.forEach((g, i) => { const a = Math.min(1, (t - g.born) * 1.6), pop = a < 1 ? 1 - Math.pow(1 - a, 3) * Math.cos(a * 9) : 1; g.scale.setScalar(Math.max(.01, pop)); g.children[0].position.y = g.children[1].position.y = .7 + .09 * Math.sin(t * 2.4 + i * 2); g.children[1].rotation.set(.35, t * 1.1 + i, .2); g.children[2].scale.setScalar(1 + .14 * Math.sin(t * 3 + i)); });
+  if (sealO?.visible) { if (sealP > 0) { sealP -= dt; const k = Math.min(1, (2.6 - sealP) * 5) * Math.min(1, Math.max(0, sealP) * 2.2); sealO.body.position.y = -1.5 + 1.75 * k; sealO.body.rotation.y = Math.sin(t * 5) * .5; if (sealP <= 0) sealO.visible = false; } else { sealO.body.position.y = sealO.soon ? -.78 + .07 * Math.sin(t * 9) : -1.12 + .05 * Math.sin(t * 3); sealO.warn.material.opacity = sealO.soon ? .55 + .4 * Math.sin(t * 11) : .3; } sealO.body.rotation.y ||= 0; }
+  slicks.forEach(m => m.material.normalMap.offset.set(0, 0)); blz += ((wx === 2 ? 1 : 0) - blz) * Math.min(1, dt * 1.2);
+  if (blz > .02) { const d = cam.position.length(), night = curSky === 'night'; fogC.set(night ? '#31506b' : curSky === 'dusk' ? '#cdbcc8' : '#dfeaf1'); scene.fog ||= new T.Fog(fogC, 1, 100); scene.fog.color.copy(fogC); scene.fog.near = d - curR * .15 + (1 - blz) * 60; scene.fog.far = d + curR * .72 + (1 - blz) * 160; scene.background = fogC; } else if (scene.fog) { scene.fog = null; scene.background = skies[curSky]?.t || scene.background; }
+ bumps.forEach(b => { b.pop = Math.max(0, b.pop - dt * 2.2); const s = 1 + .28 * Math.sin(b.pop * 14) * b.pop; b.scale.set(s, 2 - s, s); }); }
 
 // ---- particles --------------------------------------------------------------
-const NP = 420, pp = new Float32Array(NP * 3).fill(-99), pa = new Float32Array(NP * 2), pv = []; let pi = 0; for (let i = 0; i < NP; i++) pv.push([0, 0, 0, 0, 1]);
-const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pp, 3)); pg.setAttribute('k', new T.BufferAttribute(pa, 2));
+const NP = 620, pp = new Float32Array(NP * 3).fill(-99), pa = new Float32Array(NP * 2), pv = []; let pi = 0; for (let i = 0; i < NP; i++) pv.push([0, 0, 0, 0, 1]);
+const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pp, 3)); pg.setAttribute('k', new T.BufferAttribute(pa, 2)); const pc = new Float32Array(NP * 3).fill(1); pg.setAttribute('c', new T.BufferAttribute(pc, 3));
 const scale = { value: 600 };
-const pts = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { s: scale }, vertexShader: 'attribute vec2 k;varying float a;uniform float s;void main(){a=k.y;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=k.x*s/-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(.93,.97,1.,a*smoothstep(.5,.08,d));}' }));
+const pts = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { s: scale }, vertexShader: 'attribute vec2 k;attribute vec3 c;varying vec3 vc;varying float a;uniform float s;void main(){a=k.y;vc=c;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=k.x*s/-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float a;varying vec3 vc;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vc,a*smoothstep(.5,.08,d));}' }));
 pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
-function puff(x, y, z, vx, vy, vz, size, life) { const i = pi = (pi + 1) % NP; pp.set([x, y, z], i * 3); pv[i] = [vx, vy, vz, life, life]; pa[i * 2] = size; pa[i * 2 + 1] = .8; }
+const SNOWC = new T.Color(.93, .97, 1);
+function puff(x, y, z, vx, vy, vz, size, life, col = SNOWC, g = 7) { const i = pi = (pi + 1) % NP; pp.set([x, y, z], i * 3); pv[i] = [vx, vy, vz, life, life, g]; col.toArray(pc, i * 3); pa[i * 2] = size; pa[i * 2 + 1] = .8; }
 const rn = () => Math.random() - .5;
 export function spray(x, z, vx, vz, n = 1, f = 1) { while (n--) puff(x + rn() * .4, .05, z + rn() * .4, vx * .25 + rn() * 2 * f, .4 + Math.random() * 1.7 * f, vz * .25 + rn() * 2 * f, .05 + Math.random() * .13, .35 + Math.random() * .4); }
 let rpi = 0; export function ripple(x, z) { wu.rip.value[rpi = (rpi + 1) % 4].set(x, z, wu.t.value, 0); }
 export function splash(x, z) { ripple(x, z); for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = .2 + Math.random() * .35; puff(x + Math.cos(a) * r, -.35, z + Math.sin(a) * r, Math.cos(a) * 1.5, 2 + Math.random() * 4.2, Math.sin(a) * 1.5, .08 + Math.random() * .2, .6 + Math.random() * .6); } }
-const NS = 260, sp = new Float32Array(NS * 3); for (let i = 0; i < NS; i++) sp.set([rn() * 34, Math.random() * 14, rn() * 34], i * 3);
+const NS = 1100, sp = new Float32Array(NS * 3); for (let i = 0; i < NS; i++) sp.set([rn() * 34, Math.random() * 14, rn() * 34], i * 3);
 const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
-const snow = new T.Points(sg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: wu.t, s: scale }, vertexShader: 'uniform float t,s;varying float a;void main(){vec3 p=position;p.y=mod(p.y-t*(.6+fract(p.x*7.)*.5),14.);p.x+=sin(t*.6+p.z)*.7+mod(t*.5,34.);p.x=mod(p.x+17.,34.)-17.;vec4 m=modelViewMatrix*vec4(p,1.);a=smoothstep(2.,5.,-m.z)*smoothstep(0.,1.,p.y);gl_PointSize=(.03+.04*fract(p.z*5.))*s/-m.z+.6;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(1.,1.,1.,a*.75*smoothstep(.5,.1,length(gl_PointCoord-.5)));}' }));
-snow.frustumCulled = false; snow.renderOrder = 6; scene.add(snow);
+const snow = new T.Points(sg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: wu.t, s: scale, w: windU }, vertexShader: 'uniform float t,s;uniform vec3 w;varying float a;void main(){vec3 p=position;p.y=mod(p.y-t*(.6+fract(p.x*7.)*.5+w.z*2.),14.);p.x+=sin(t*.6+p.z)*.7+t*(.5+w.x);p.z+=t*w.y;p.x=mod(p.x+17.,34.)-17.;p.z=mod(p.z+17.,34.)-17.;vec4 m=modelViewMatrix*vec4(p,1.);a=smoothstep(2.,5.,-m.z)*smoothstep(0.,1.,p.y);gl_PointSize=(.03+.04*fract(position.z*5.))*(1.+w.z)*s/-m.z+.6;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(1.,1.,1.,a*.75*smoothstep(.5,.1,length(gl_PointCoord-.5)));}' }));
+snow.frustumCulled = false; sg.setDrawRange(0, 240); snow.renderOrder = 6; scene.add(snow);
 
 // ---- camera and frame loop ---------------------------------------------------
-export const view = { mode: 'home', az: Math.PI / 2, shake: 0 }; const c = { p: .16, d: 13, az: 1.2, fov: 50, ty: 1, w: 0 }; let W = 0, Hh = 0, pr = Math.min(devicePixelRatio || 1, 2), slow = 0, warm = 0; export const stats = { fps: 60, scale: 1 };
-const basePr = pr;
+export const view = { mode: 'home', az: Math.PI / 2, shake: 0, focus: null }; const c = { p: .16, d: 13, az: 1.2, fov: 50, ty: 1, tx: 0, tz: 0 }; let W = 0, Hh = 0, pr = Math.min(devicePixelRatio || 1, 2), slow = 0, warm = 0; export const stats = { fps: 60, scale: 1 };
+const basePr = pr; let avg = .016, was = 0, dud = 0, fixed = false;
 function size() { const w = innerWidth, h = innerHeight; if (w === W && h === Hh && R.getPixelRatio() === pr) return; W = w; Hh = h; R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h; }
 export function frame(t, dt) {
   size(); wu.t.value = t; const asp = W / Hh, home = view.mode === 'home';
-  const want = home ? { p: .13, fov: asp < 1 ? 58 : 42 } : view.mode === 'aim' ? { p: .92, fov: asp < 1 ? 50 : 38 } : { p: asp < 1 ? .5 : .42, fov: asp < 1 ? 58 : 42 };
-  const e = 1 - Math.exp(-dt * 2.6); c.p += (want.p - c.p) * e; c.fov += (want.fov - c.fov) * e;
+  const close = view.mode === 'replay' || view.mode === 'dress', want = view.mode === 'replay' ? { p: .34, fov: asp < 1 ? 58 : 40 } : view.mode === 'dress' ? { p: .16, fov: asp < 1 ? 50 : 36 } : home ? { p: .13, fov: asp < 1 ? 58 : 42 } : view.mode === 'aim' ? { p: .92, fov: asp < 1 ? 50 : 38 } : { p: asp < 1 ? .5 : .42, fov: asp < 1 ? 58 : 42 };
+  const e = 1 - Math.exp(-dt * (view.mode === 'replay' ? 7 : 2.6)); c.p += (want.p - c.p) * e; c.fov += (want.fov - c.fov) * e;
   const tv = Math.tan(c.fov * Math.PI / 360), hw = (Math.max(curR, 4.2) * (map.shape === 'square' ? 1.08 : 1.06) + .5);
-  const fit = home ? (asp < 1 ? 12.5 : 11) : Math.max(hw / (tv * asp), hw * Math.sin(c.p) * 1.42 / tv) + hw * .1; c.d += (fit - c.d) * e;
+  const fit = view.mode === 'replay' ? (asp < 1 ? 8.5 : 7) : view.mode === 'dress' ? 4.6 : home ? (asp < 1 ? 12.5 : 11) : Math.max(hw / (tv * asp), hw * Math.sin(c.p) * 1.42 / tv) + hw * .1; c.d += (fit - c.d) * e;
   let az = home ? t * .035 + 1.2 : view.az; if (home) c.az = az; else { let d = ((az - c.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; c.az += d * e; }
-  c.ty += ((home ? (asp < 1 ? -1.1 : 1.2) : 0) - c.ty) * e; view.shake *= Math.exp(-dt * 7);
-  cam.fov = c.fov; cam.position.set(Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake, Math.sin(c.p) * c.d + (home ? .5 : 0) + rn() * view.shake, Math.sin(c.az) * Math.cos(c.p) * c.d); cam.lookAt(0, c.ty, 0); cam.updateProjectionMatrix();
+  c.ty += ((view.mode === 'dress' ? (asp < 1 ? -.15 : .6) : close ? .4 : home ? (asp < 1 ? -1.1 : 1.2) : 0) - c.ty) * e; c.tx += ((close && view.focus ? view.focus[0] : 0) - c.tx) * e; c.tz += ((close && view.focus ? view.focus[1] : 0) - c.tz) * e; view.shake *= Math.exp(-dt * 7);
+  cam.fov = c.fov; cam.position.set(c.tx + Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake, Math.sin(c.p) * c.d + (home ? .5 : 0) + rn() * view.shake, c.tz + Math.sin(c.az) * Math.cos(c.p) * c.d); cam.lookAt(c.tx, c.ty, c.tz); cam.updateProjectionMatrix();
   scale.value = Hh * pr / (2 * tv);
-  for (let i = 0; i < NP; i++) { const q = pv[i]; if (q[3] <= 0) continue; q[3] -= dt; q[1] -= 7 * dt; const k = i * 3; pp[k] += q[0] * dt; pp[k + 1] += q[1] * dt; pp[k + 2] += q[2] * dt; pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * .85; if (q[3] <= 0) pp[k + 1] = -99; }
-  pg.attributes.position.needsUpdate = pg.attributes.k.needsUpdate = true;
+  for (let i = 0; i < NP; i++) { const q = pv[i]; if (q[3] <= 0) continue; q[3] -= dt; q[1] -= (q[5] || 7) * dt; const k = i * 3; pp[k] += q[0] * dt; pp[k + 1] += q[1] * dt; pp[k + 2] += q[2] * dt; pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * .85; if (q[3] <= 0) pp[k + 1] = -99; }
+  pg.attributes.position.needsUpdate = pg.attributes.k.needsUpdate = pg.attributes.c.needsUpdate = true;
   chunks = chunks.filter(k => { k.t += dt; const u = Math.max(0, k.t); if (u > 3.4) { free(k.g); return false; } const s = u * k.s; k.g.position.set(k.dx * s * .9, -.02 * u - Math.max(0, u - .5) ** 2 * .22, k.dz * s * .9); k.g.rotation.set(k.rx * .12 * u, 0, k.rz * .12 * u); return true; });
   deck.position.y = Math.sin(t * .7) * .022; deck.rotation.set(Math.sin(t * .53) * .0045, 0, Math.sin(t * .61 + 1) * .0045); if (trkD && ++trkN % 3 === 0) { trkT.needsUpdate = true; trkD = false; } bob(t, dt);
   if (warn) warnMat.opacity = .5 + .3 * Math.sin(t * 5);
   R.render(scene, cam);
   // keep the frame rate up: drop internal resolution when a phone can't keep pace
-  if (dt < .24) { if ((warm += dt) > 3) { slow = dt > .0195 ? slow + 1 : Math.max(0, slow - .6); if (slow > 40 && pr > basePr * .45) { pr = Math.max(basePr * .45, pr * .86); slow = 0; warm = 1.5; } } } stats.scale = pr / basePr;
+  avg += (dt - avg) * .06;   // if lowering it doesn't help (a phone capped at 30 fps to save power), go back to sharp
+  if (dt < .24) { if ((warm += dt) > 3) { slow = dt > .0195 ? slow + 1 : Math.max(0, slow - .6); if (slow > 40 && !fixed && pr > basePr * .45) { if (was && avg > was * .93 && ++dud > 1) { pr = basePr; fixed = true; } else { was = avg; pr = Math.max(basePr * .45, pr * .86); } slow = 0; warm = 1.5; } } } stats.scale = pr / basePr;
 }
 export const ray = new T.Raycaster(); const plane = new T.Plane(new T.Vector3(0, 1, 0), 0), hit = new T.Vector3();
 export function toIce(px, py) { ray.setFromCamera({ x: px / innerWidth * 2 - 1, y: 1 - py / innerHeight * 2 }, cam); return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : null; }

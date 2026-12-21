@@ -22,13 +22,23 @@ export const POWERS = [
   { id: 'speed', name: 'Speed boost', blurb: 'Launch 50% harder', color: '#ffd23f', icon: '<path d="M13.5 2 5 13.5h5.5L9 22l9.5-12.5H13z"/>' },
   { id: 'stone', name: 'Stone', blurb: 'Heavy, and nearly impossible to move until your next turn', color: '#c4ccd4', icon: '<path d="M7 5.5 14.5 4l5 5.5L21 17l-4 3.5H6L3 15l1-6z"/><path d="m7 5.5 3.5 5.5L4 9m6.500 2 9-1.500M10.500 11 9 20.500" fill="none" stroke="#06283a" stroke-width="1.300"/>' },
   { id: 'bumper', name: 'Rubber bumper', blurb: 'Leaves a bouncy bumper where you launched from', color: '#ff6a8a', icon: '<circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="12" r="5.500" fill="#fff"/><circle cx="12" cy="12" r="2.500"/>' },
+  { id: 'swap', name: 'Swap', blurb: 'Trade places with the rival nearest your arrow’s tip', color: '#b78bff', icon: '<path d="M4 8.500 9 4v3h9v3.200H9V13zM20 15.500 15 11v3H6v3.200h9V20z"/>' },
+  { id: 'ring', name: 'Life ring', blurb: 'Saves this penguin from one fall', color: '#ff9a3d', icon: '<path fill-rule="evenodd" d="M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zm0 5.500a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/><path d="M9.500 3v5.500M14.500 3v5.500M9.500 15.500V21M14.500 15.500V21M3 9.500h5.500M3 14.500h5.500M15.500 9.500H21M15.500 14.500H21" stroke="#fff" stroke-width="1.600"/>' },
+  { id: 'slick', name: 'Slick patch', blurb: 'Leaves a super-slippery puddle where you launched from', color: '#5cc8ff', icon: '<path d="M12 2.500c4 5 6.500 8.300 6.500 12a6.500 6.500 0 0 1-13 0c0-3.700 2.500-7 6.500-12z"/><path d="M9 15a3 3 0 0 0 2.500 3" fill="none" stroke="#fff" stroke-width="1.600" stroke-linecap="round"/>' },
+  { id: 'giant', name: 'Giant fish', blurb: 'Eat up! Twice the penguin for one launch', color: '#4fdc8b', icon: '<path d="M2.500 12c3-5 9.500-6.500 14-2l4.500-3.500v11L16.500 14c-4.500 4.500-11 3-14-2z"/><circle cx="7.500" cy="11" r="1.200" fill="#06283a"/>' },
 ];
-export const [GHOST, SPEED, STONE, BUMPER] = [0, 1, 2, 3];
+export const [GHOST, SPEED, STONE, BUMPER, SWAP, RING, SLICK, GIANT] = [0, 1, 2, 3, 4, 5, 6, 7];
+export const WEATHER = ['Clear', 'Wind', 'Blizzard', 'Surprise'];
+export const TEAMS = [{ n: 'Team Frost', c: '#6fd3ff' }, { n: 'Team Ember', c: '#ff8a4c' }];
+export const EMOTES = ['😂', '😎', '😱', '😭', '😡', '❤️'];
+// Outfits: need = matches won on this phone to unlock it.
+export const HATS = [['none', 'No hat', 0], ['beanie', 'Beanie', 0], ['santa', 'Santa hat', 0], ['bow', 'Bow', 0], ['party', 'Party hat', 1], ['prop', 'Propeller cap', 2], ['phones', 'Headphones', 3], ['top', 'Top hat', 5], ['viking', 'Viking', 8], ['crown', 'Crown', 12]];
+export const SCARVES = [['solid', 'Plain', 0], ['stripe', 'Stripes', 1], ['dots', 'Dots', 3], ['check', 'Checks', 6]];
 
 // turns: 1 = one player at a time, 0 = everyone at once. pow: superpowers on or off.
 // pw: each power on or off. give: everyone starts a round holding one.
-export const DEFAULTS = { map: 0, size: 100, slip: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 1, pow: 1, pw: [1, 1, 1, 1], give: 0 };
-export const LIMITS = { map: [0, MAPS.length - 1], size: [80, 130], slip: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1] };
+export const DEFAULTS = { map: 0, size: 100, slip: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 1, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 0, team: 0 };
+export const LIMITS = { map: [0, MAPS.length - 1], size: [80, 130], slip: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1] };
 
 export const RULES = {
   maxPlayers: 6,
@@ -40,6 +50,7 @@ export const RULES = {
   ballR: .36, ballM: .5, // snowballs thrown by players who are out
   bounce: .9,
   speedBoost: 1.5, stoneM: 14, stoneSpeed: .75,
-  bumperR: .5, bumperLasts: 3, itemR: .42, maxItems: 2,
+  bumperR: .5, bumperLasts: 3, itemR: .46, maxItems: 3,
+  giantR: .92, giantM: 3.4, slickR: 1.35, slickGrip: .2, slickLasts: 3, wind: 1.9, sealR: 1.9, sealKick: 7,
 };
 export const friction = s => 7.4 - s.slip * .058;   // m/s², higher stops sooner
