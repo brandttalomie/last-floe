@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { COLORS, MAPS, DEFAULTS, RULES } from './config.js';
 import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
-import { net, web } from './net.js';
+import { net, web } from './link.js';
 import { scene, frame, view, buildFloe, showWarn, spray, splash, toIce, stats } from './world.js';
 import { Penguin, snowball } from './penguin.js';
 
@@ -59,7 +59,7 @@ const homeAngle = (o, n) => Math.PI / 2 + o / n * 2 * Math.PI;
 const shrink = R => q3(Math.max(RULES.minRadius + MAPS[g.set.map].hole, R * (1 - g.set.melt / 100)));
 const clampAim = v => { let x = +v?.[0] || 0, z = +v?.[1] || 0; const m = Math.sqrt(x * x + z * z); if (!Number.isFinite(m)) return [0, 0]; if (m > RULES.launch) { x *= RULES.launch / m; z *= RULES.launch / m; } return [q3(x), q3(z)]; };
 function tick() {
-  if (!g) { if (joinAt && now() - joinAt > (web ? 75 : 14)) { const c = code; leave(true); say('Game ' + c + ' isn’t open right now. Ask for a new link, or try again.'); } else if (joinAt && web && now() - joinAt > 8) say('Still looking. The person who sent the link needs the game open on their screen.'); return; }
+  if (!g) { if (joinAt && now() - joinAt > (web ? 75 : 14)) { const c = code; leave(true); say('Game ' + c + ' isn’t open right now. Ask for a new link, or try again.'); } else if (joinAt && web && now() - joinAt > 8) say(net.relays() ? 'Connected, but that game isn’t showing up yet. Ask for a fresh link if this keeps up.' : 'This phone can’t reach the game service. Check your connection or try cell data.'); return; }
   const el = now() - gAt;
   if (!isHost()) {                                            // host vanished or stalled: the next player takes over
     const ps = away(), here = ps.map(p => p.pid), boss = ps.find(p => p.pid === g.host), gone = !boss || !valid(boss.g), stuck = (g.ph === 'aim' && el > g.set.time + 9) || (g.ph === 'slide' && el > 15) || (g.ph === 'round' && el > 12);
