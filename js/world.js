@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { reach, rocksOf } from './sim.js?v=11';
-import { MAPS, RULES } from './config.js?v=11';
+import { reach, rocksOf } from './sim.js?v=12';
+import { MAPS, RULES } from './config.js?v=12';
 
 const SKY = {
   day: { sun: [.55, .52, .45], c: '#fff1dc', i: 3.6, env: 1.0, water: '#06303f', shelf: '#2fb3bd' },
@@ -19,7 +19,7 @@ const sun = new T.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.
 Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 70 }); scene.add(sun, sun.target);
 
 const TL = new T.TextureLoader(), aniso = Math.min(8, R.capabilities.getMaxAnisotropy());
-const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=11'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
+const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=12'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
 const iceC = tex('ice_c', 1), iceD = tex('ice_d'), iceN = tex('ice_n'), watN = tex('water_n');
 
 // ---- materials ------------------------------------------------------------
@@ -119,7 +119,7 @@ export function setSky(id) {
   const use = k => { if (curSky !== id) return; if (!scene.fog) scene.background = k.t; scene.environment = k.e; };
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
-  return TL.loadAsync('tex/' + id + '.jpg?v=11').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
+  return TL.loadAsync('tex/' + id + '.jpg?v=12').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
 }
 
 // ---- drifting ice and nearby bergs -------------------------------------------
@@ -150,11 +150,11 @@ export function blob() { const m = new T.Mesh(blobG, blobM); m.position.y = .008
 let items = [], bumps = [], slicks = [], sealO = null, sealP = 0;
 // ---- mystery boxes: clear rainbow cubes with a glowing question mark -------------
 const qT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.font = '900 104px Archivo, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 16; x.lineJoin = 'round'; x.strokeStyle = 'rgba(20,40,90,.85)'; x.strokeText('?', 64, 70); x.fillStyle = '#fff'; x.fillText('?', 64, 70); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
-const boxT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 128); ['#ff5fa2', '#ffb03a', '#fff06a', '#5fe08c', '#49c2ff', '#a98bff'].forEach((k, n) => g.addColorStop(n / 5, k)); x.fillStyle = g; x.fillRect(0, 0, 128, 128);  x.strokeStyle = '#fff'; x.lineWidth = 9; x.strokeRect(5, 5, 118, 118); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
-const cubeG = new T.BoxGeometry(.74, .74, .74), cubeM = new T.MeshBasicMaterial({ map: boxT, transparent: true, opacity: .9, toneMapped: false }), qM = new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false, toneMapped: false }), haloG = new T.RingGeometry(.34, .5, 40).rotateX(-Math.PI / 2), haloM = new T.MeshBasicMaterial({ color: '#ffe680', transparent: true, opacity: .55, depthWrite: false, toneMapped: false });
+const boxT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 128); ['#ff5fa2', '#ffb03a', '#fff06a', '#5fe08c', '#49c2ff', '#a98bff'].forEach((k, n) => g.addColorStop(n / 5, k)); x.fillStyle = g; x.fillRect(0, 0, 128, 128);  x.strokeStyle = '#fff'; x.lineWidth = 9; x.strokeRect(5, 5, 118, 118); x.font = '900 92px Archivo, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 16; x.lineJoin = 'round'; x.strokeStyle = 'rgba(20,40,90,.9)'; x.strokeText('?', 64, 69); x.fillStyle = '#fff'; x.fillText('?', 64, 69); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
+const cubeG = new T.BoxGeometry(.74, .74, .74), cubeM = new T.MeshBasicMaterial({ map: boxT, transparent: true, opacity: .94, toneMapped: false }), qM = new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false, toneMapped: false }), haloG = new T.RingGeometry(.34, .5, 40).rotateX(-Math.PI / 2), haloM = new T.MeshBasicMaterial({ color: '#ffe680', transparent: true, opacity: .55, depthWrite: false, toneMapped: false });
 export function setItems(I) {
   const want = (I || []).map(i => i[1] + ',' + i[2]); items = items.filter(o => want.includes(o.key) || (deck.remove(o), false));
-  for (const [, x, z] of I || []) { if (items.some(o => o.key === x + ',' + z)) continue; const g = new T.Group(), q = new T.Sprite(qM), o = new T.Mesh(cubeG, cubeM), h = new T.Mesh(haloG, haloM); q.scale.setScalar(.68); q.renderOrder = 8; o.renderOrder = 7; h.position.y = .02; h.renderOrder = 2; g.add(q, o, h, Object.assign(new T.Mesh(blobG, blobM), { renderOrder: 1 })); g.position.set(x, 0, z); g.key = x + ',' + z; g.born = wu.t.value; deck.add(g); items.push(g); }
+  for (const [, x, z] of I || []) { if (items.some(o => o.key === x + ',' + z)) continue; const g = new T.Group(), q = new T.Sprite(qM), o = new T.Mesh(cubeG, cubeM), h = new T.Mesh(haloG, haloM); q.visible = false; q.renderOrder = 8; o.renderOrder = 7; h.position.y = .02; h.renderOrder = 2; g.add(q, o, h, Object.assign(new T.Mesh(blobG, blobM), { renderOrder: 1 })); g.position.set(x, 0, z); g.key = x + ',' + z; g.born = wu.t.value; deck.add(g); items.push(g); }
 }
 const PARTY = ['#ff5fa2', '#ffb03a', '#fff06a', '#5fe08c', '#49c2ff', '#a98bff'].map(c => new T.Color(c));
 export function takeItem(x, z) { const i = items.findIndex(o => o.key === x + ',' + z); if (i >= 0) { deck.remove(items[i]); items.splice(i, 1); } for (let n = 0; n < 34; n++) puff(x, .6, z, rn() * 5, 1.5 + Math.random() * 3.5, rn() * 5, .13, .8, PARTY[n % 6]); }
@@ -185,7 +185,7 @@ export function setBumpers(K) {
 }
 export function boing(x, z) { const b = bumps.find(b => Math.hypot(b.position.x - x, b.position.z - z) < .1); if (b) b.pop = 1; }
 function bob(t, dt) {
-  items.forEach((g, i) => { const a = Math.min(1, (t - g.born) * 1.6), pop = a < 1 ? 1 - Math.pow(1 - a, 3) * Math.cos(a * 9) : 1; g.scale.setScalar(Math.max(.01, pop)); g.children[0].position.y = g.children[1].position.y = .7 + .09 * Math.sin(t * 2.4 + i * 2); g.children[1].rotation.set(.35, t * 1.1 + i, .2); g.children[2].scale.setScalar(1 + .14 * Math.sin(t * 3 + i)); });
+  items.forEach((g, i) => { const a = Math.min(1, (t - g.born) * 1.6), pop = a < 1 ? 1 - Math.pow(1 - a, 3) * Math.cos(a * 9) : 1; g.scale.setScalar(Math.max(.01, pop)); g.children[0].position.y = g.children[1].position.y = .7 + .09 * Math.sin(t * 2.4 + i * 2); g.children[1].rotation.set(.5, view.az * -1 + Math.PI / 2 + Math.sin(t * .9 + i) * .7, .1 * Math.sin(t * 1.7 + i), 'YXZ'); g.children[2].scale.setScalar(1 + .14 * Math.sin(t * 3 + i)); });
   if (sealO?.visible) { if (sealP > 0) { sealP -= dt; const k = Math.min(1, (2.6 - sealP) * 5) * Math.min(1, Math.max(0, sealP) * 2.2); sealO.body.position.y = -1.5 + 1.75 * k; sealO.body.rotation.y = Math.sin(t * 5) * .5; if (sealP <= 0) sealO.visible = false; } else { sealO.body.position.y = sealO.soon ? -.78 + .07 * Math.sin(t * 9) : -1.12 + .05 * Math.sin(t * 3); sealO.warn.material.opacity = sealO.soon ? .55 + .4 * Math.sin(t * 11) : .3; } sealO.body.rotation.y ||= 0; }
   slicks.forEach(m => m.material.normalMap.offset.set(0, 0)); blz += ((wx === 2 ? 1 : 0) - blz) * Math.min(1, dt * 1.2);
   if (blz > .02) { const d = cam.position.length(), night = curSky === 'night'; fogC.set(night ? '#31506b' : curSky === 'dusk' ? '#cdbcc8' : '#dfeaf1'); scene.fog ||= new T.Fog(fogC, 1, 100); scene.fog.color.copy(fogC); scene.fog.near = d - curR * .15 + (1 - blz) * 60; scene.fog.far = d + curR * .72 + (1 - blz) * 160; scene.background = fogC; } else if (scene.fog) { scene.fog = null; scene.background = skies[curSky]?.t || scene.background; }

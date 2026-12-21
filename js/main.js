@@ -1,9 +1,9 @@
 import * as T from 'three';
-import { COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, SLICK, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES } from './config.js?v=11';
-import { makeSim, step, run, onIce, botAim, DT } from './sim.js?v=11';
-import { net, web } from './link.js?v=11';
-import { scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts } from './world.js?v=11';
-import { Penguin, snowball, wrapAng } from './penguin.js?v=11';
+import { COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, SLICK, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES } from './config.js?v=12';
+import { makeSim, step, run, onIce, botAim, DT } from './sim.js?v=12';
+import { net, web } from './link.js?v=12';
+import { scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts } from './world.js?v=12';
+import { Penguin, snowball, wrapAng } from './penguin.js?v=12';
 
 const $ = id => document.getElementById(id), now = () => performance.now() / 1000;
 const keep = (s, k, v) => { try { return v === undefined ? s.getItem(k) : s.setItem(k, v); } catch { return null; } };
@@ -274,7 +274,7 @@ function chips() { const c = $('chips'); c.replaceChildren(...g.pl.map((p, o) =>
 // ---- lobby and home ----------------------------------------------------------------
 function show(id) { if (id !== 'lobby') sheet(false); if (id === 'hud' && !$('fit').hidden) dress(false); if ($('hud').hidden !== (id !== 'hud')) $('tray').hidden = true; if (id !== 'hud') { setWeather(0); $('wind').hidden = true; } for (const s of ['home', 'lobby', 'hud']) $(s).hidden = s !== id; if (id !== 'hud') $('ban').hidden = true; if (id === 'home') { view.mode = 'home'; demo(true); redemo(); } }
 const SL = [['size', 'Floe size', 80, 130, 5, '%'], ['slip', 'Slipperiness', 0, 100, 5, ''], ['melt', 'Melt speed', 0, 25, 1, '%'], ['time', 'Aim time', 5, 40, 5, 's'], ['win', 'Rounds to win', 1, 7, 1, '']];
-$('maps').append(...MAPS.map((m, i) => { const b = document.createElement('button'); b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=11)`; b.append(m.name); const s = document.createElement('span'); s.textContent = m.blurb; b.append(s); b.onclick = () => tune({ map: i }); return b; }));
+$('maps').append(...MAPS.map((m, i) => { const b = document.createElement('button'); b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=12)`; b.append(m.name); const s = document.createElement('span'); s.textContent = m.blurb; b.append(s); b.onclick = () => tune({ map: i }); return b; }));
 $('sl').append(...SL.map(([k, n, a, z, st, u]) => { const l = document.createElement('label'); l.className = 'sl'; l.append(n); const r = Object.assign(document.createElement('input'), { type: 'range', min: a, max: z, step: st, id: 's-' + k }), o = document.createElement('output'); r.oninput = () => { o.textContent = r.value + u; }; r.onchange = () => tune({ [k]: +r.value }); l.append(r, o); return l; }));
 function tune(p) { if (g?.ph !== 'lobby') return; keep(localStorage, 'lf-set3', JSON.stringify({ ...g.set, ...p })); ask('set', p); }
 const toggle = (id, on, fn) => { const b = $(id); b.setAttribute('aria-checked', !!on); b.onclick = fn; };
