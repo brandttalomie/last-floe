@@ -42,6 +42,7 @@ export const net = {
   live: () => true,
   connected: () => up().length > 0 && readyAt > 0 && Date.now() - readyAt > 2500,
   relays: () => up().length,
+  status: () => RELAYS.map((u, i) => [new URL(u).hostname, !!clients[i]?.connected]),
   onChange: f => subs.add(f),
   publish(patch) {
     const was = sent.code;
