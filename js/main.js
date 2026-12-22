@@ -1,9 +1,10 @@
 import * as T from 'three';
-import { friction, COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, BLAST, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES } from './config.js';
+import { friction, COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, BLAST, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES, GEAR, BEASTS } from './config.js';
 import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
 import { net, web, load } from './link.js';
 import { jobs, url } from './assets.js';
 import { renderer, scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, boom, raft, unraft, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts, unblob, setGraphics, skyReady, prewarm, flyIn, danceBits, swirl, sparkle } from './world.js';
+import { stalk, bite, beastTick, clearBeasts, readyBeasts, goreMats, gore } from './beasts.js';
 import { Penguin, snowball, wrapAng, warmMats } from './penguin.js';
 import { stand, track3, drop3, dulls } from './batch.js';
 import { stage as scenery, title, opening, poke, spot, isBack, tagAt, stageMat } from './stage.js';
@@ -18,8 +19,8 @@ const nick = () => $('nick').value.trim().slice(0, 12) || 'Player';
 // ---- shared game state ------------------------------------------------------
 // g is the whole match. One phone (g.host) writes it; the others follow the newest copy.
 let g = null, code = null, solo = false, gAt = 0, aims = {}, locked = false, sim = null, acc = 0, phaseEnd = 0, botPlans = {}, joinAt = 0, lostAt = 0, use = {}, /* use: which of my penguins are using their power this turn */ done = {}, lastG = null, rep = null, em = null;
-let fit = { h: 'beanie', p: 'solid' }; try { Object.assign(fit, JSON.parse(keep(localStorage, 'lf-fit') || '{}')); } catch {}
-const myWins = () => +(keep(localStorage, 'lf-wins') || 0), okHat = h => HATS.some(x => x[0] === h) ? h : 'none', okScarf = p => SCARVES.some(x => x[0] === p) ? p : 'solid';
+let fit = { h: 'beanie', p: 'solid', x: 'none' }; try { Object.assign(fit, JSON.parse(keep(localStorage, 'lf-fit') || '{}')); } catch {}
+const myWins = () => +(keep(localStorage, 'lf-wins') || 0), okHat = h => HATS.some(x => x[0] === h) ? h : 'none', okScarf = p => SCARVES.some(x => x[0] === p) ? p : 'solid', okGear = x => GEAR.some(q => q[0] === x) ? x : 'none', wears = p => ({ h: p.h, p: p.p, x: p.x });
 const tm = o => g.set.team ? o % 2 : o;
 const turnly = () => g.set.turns !== 0, canAim = o => o >= 0 && (!turnly() || g.act === o);
 const isHost = () => g && g.host === pid, mine = () => g ? g.pl.findIndex(p => p.id === pid) : -1;
@@ -57,10 +58,10 @@ const setHash = c => { if (web) try { history.replaceState(null, '', c ? '#' + c
 function leave(keepLink) { code = null; g = null; solo = false; sim = null; joinAt = 0; clearStage(); if (keepLink !== true) setHash(null); keep(sessionStorage, 'lf-g', ''); net.publish({ code: null, g: null, aim: null }); show('home'); home(); }
 const say = t => { $('netmsg').textContent = t; };
 function roster() {
-  const ps = [{ id: pid, n: nick(), t: born, h: fit.h, p: fit.p }, ...(solo ? [] : away().filter(p => net.age(p.pid) < 12000).map(p => ({ id: p.pid, n: String(p.nick).slice(0, 12), t: +p.born || 0, h: okHat(p.fit?.h), p: okScarf(p.fit?.p) })))];
+  const ps = [{ id: pid, n: nick(), t: born, h: fit.h, p: fit.p, x: fit.x }, ...(solo ? [] : away().filter(p => net.age(p.pid) < 12000).map(p => ({ id: p.pid, n: String(p.nick).slice(0, 12), t: +p.born || 0, h: okHat(p.fit?.h), p: okScarf(p.fit?.p), x: okGear(p.fit?.x) })))];
   const old = g.pl.filter(p => !p.b).map(p => ps.find(x => x.id === p.id)).filter(Boolean), all = [...old, ...ps.filter(p => !old.includes(p)).sort((a, b) => a.t - b.t)].slice(0, RULES.maxPlayers);
   const bots = ['Pebble', 'Biscuit', 'Admiral', 'Squid', 'Waffles'].slice(0, Math.min(g.set.bots, RULES.maxPlayers - all.length));
-  return [...all.map(p => ({ id: p.id, n: p.n, h: p.h, p: p.p, s: 0, k: 0, w: g.tw?.[p.id] || 0 })), ...bots.map((n, i) => ({ id: 'bot' + i, n, h: ['santa', 'prop', 'top', 'party', 'viking'][i], p: ['stripe', 'dots', 'solid', 'check', 'stripe'][i], b: 1, s: 0, k: 0, w: g.tw?.['bot' + i] || 0 }))];
+  return [...all.map(p => ({ id: p.id, n: p.n, h: p.h, p: p.p, x: p.x, s: 0, k: 0, w: g.tw?.[p.id] || 0 })), ...bots.map((n, i) => ({ id: 'bot' + i, n, h: ['santa', 'prop', 'top', 'wizard', 'viking'][i], x: ['none', 'shades', 'none', 'none', 'cape'][i], p: ['stripe', 'dots', 'solid', 'check', 'stripe'][i], b: 1, s: 0, k: 0, w: g.tw?.['bot' + i] || 0 }))];
 }
 function valid(s) { return s && typeof s === 'object' && Number.isFinite(s.v) && Array.isArray(s.pl) && s.pl.length <= 6 && Array.isArray(s.P) && s.P.length <= 24 && s.set && MAPS[s.set.map] && Array.isArray(s.set.pw) && ['I', 'K', 'H', 'F', 'U', 'J', 'L'].every(k => s[k] === undefined || (Array.isArray(s[k]) && s[k].length <= 30)) && ['lobby', 'aim', 'slide', 'round', 'over'].includes(s.ph); }
 // Launches must feel instant. The slide plays out the same on every phone, so as soon as a phone hears the
@@ -94,7 +95,7 @@ function round(rd) {
   const n = g.pl.length, R0 = q3(RULES.radius[n] * g.set.size / 100), k = RULES.penguins[n], P = [], map = MAPS[g.set.map];
   for (let o = 0; o < n; o++) { const a = homeAngle(o, n), r = R0 * (n > 4 ? .7 : .62); for (let i = 0; i < k; i++) { const w = (i - (k - 1) / 2) * Math.min(1.6, R0 * .24); let x = Math.cos(a) * r - Math.sin(a) * w, z = Math.sin(a) * r + Math.cos(a) * w; for (let j = 0; j < 30 && !onIce(map, R0 * .93, x, z); j++) { x *= .96; z *= .96; } P.push([o, q3(x), q3(z), 1]); } }
   g = { ...g, R0 }; const on = powers(), H = P.map(() => -1), wt = g.set.wx === 3 ? pick([0, 1, 2]) : g.set.wx; if (on.length && g.set.give) for (let o = 0; o < n; o++) H[pick(P.map((_, i) => i).filter(i => P[i][0] === o))] = pick(on); let I = []; for (let i = 0; i < (n > 2 ? 3 : 2); i++) I = spawn(I, P, [], R0 * .9);
-  return { I, H, K: [], F: [], U: [], J: [], L: [], Z: Math.random() < .4 ? sealAt(R0) : null, rp: 0, wt, w: wt === 1 ? gust() : null, ph: 'aim', rd, T: 1, act: (rd - 1) % n, first: (rd - 1) % n, R0, R: R0, next: R0, P, A: [], S: [], W: -1 };
+  return { M: null, I, H, K: [], F: [], U: [], J: [], L: [], Z: Math.random() < .4 ? sealAt(R0) : null, rp: 0, wt, w: wt === 1 ? gust() : null, ph: 'aim', rd, T: 1, act: (rd - 1) % n, first: (rd - 1) % n, R0, R: R0, next: R0, P, A: [], S: [], W: -1 };
 }
 const homeAngle = (o, n) => Math.PI / 2 + o / n * 2 * Math.PI;
 const shrink = R => q3(Math.max(RULES.minRadius + MAPS[g.set.map].hole, R * (1 - g.set.melt / 100)));
@@ -122,7 +123,7 @@ function tick() {
     const n = g.P.findIndex((p, i) => p[3] && g.pl[p[0]].b && !botPlans[i]); if (n >= 0) botPlans[n] = clampAim(botAim(g, n)); else if (bp?.k !== key()) { bp = planBots(); if (!solo && g.pl.some(p => p.b)) net.publish({ bp }); }
     const { acts, all } = choices(true); if (bp?.k !== key() || (!all && el < g.set.time + (solo ? 0 : .9))) return; push(resolve(acts, bp));
   } else if (g.ph === 'slide') {
-    if (!phaseEnd) phaseEnd = run(g).t + 1 + leadOf(); if (el < phaseEnd) return;
+    if (!phaseEnd) phaseEnd = run(g).t + (g.M ? 2.6 : 1) + leadOf(); if (el < phaseEnd) return;
     const s = run(g), here = away().map(p => p.pid);
     // anyone who dropped off is played by a bot (b: 2) until they come back
     const pl = g.pl.map(p => { const ok = p.id === pid || (here.includes(p.id) && net.age(p.id) < 14000); return { ...p, b: p.b === 1 ? 1 : ok ? 0 : 2 }; }); s.events.forEach(e => { if (e.k === 'fall' && !e.b.ball && e.by >= 0 && tm(e.by) !== tm(e.b.o)) pl[e.by].k++; });
@@ -130,7 +131,7 @@ function tick() {
     const left = () => [...new Set(P.filter(p => p[3]).map(p => tm(p[0])))]; let R = g.R, L = left();
     // power-ups used this turn: bumpers get left behind, stone lasts until that player's next go
     let K = g.K.map(k => [...k]), F = turnly() ? [...g.F] : [], J = []; for (const [i, k] of g.U || []) { if (k === BUMPER) K.push([g.P[i][1], g.P[i][2], RULES.bumperLasts]); if (k === STONE && turnly() && !F.includes(i)) F.push(i); }
-    const more = { H: P.map((p, i) => p[3] ? s.H[i] ?? -1 : -1), I: s.I, K, F: F.filter(i => P[i][3]), U: [], J, L: s.B.filter(b => !b.ball && b.ring && b.on).map(b => b.i), Z: g.Z && g.Z[2] === 0 ? null : g.Z, rp: s.events.some(e => e.k === 'fall' && !e.b.ball) ? 1 : 0 };
+    const more = { H: P.map((p, i) => p[3] ? s.H[i] ?? -1 : -1), I: s.I, K, F: F.filter(i => P[i][3]), U: [], J, L: s.B.filter(b => !b.ball && b.ring && b.on).map(b => b.i), Z: g.Z && g.Z[2] === 0 ? null : g.Z, M: hunt(P), rp: s.events.some(e => e.k === 'fall' && !e.b.ball) ? 1 : 0 };
     if (turnly()) return L.length > 1 ? next(P, pl, more) : endRound(P, R, pl, L, more);
     if (L.length > 1) { R = shrink(g.R); [P, more.L] = breakIce(P, R, more.L); L = left(); if (L.length < 2) more.rp = 0; }
     if (L.length > 1) { const ic = settle(more, P, R); return push(welcome({ ph: 'aim', T: g.T + 1, P, R, pl, A: [], S: [], next: shrink(R), ...more, ...ic, rp: 0 })); }
@@ -156,11 +157,16 @@ function boost(A, i, k) { const f = k === SPEED ? RULES.speedBoost : k === STONE
 function sealAt(R, wait = turnly() ? 1 : 0) {
   if (!g.set.seal) return null; const map = MAPS[g.set.map]; for (let n = 0; n < 40; n++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * R * .66, x = q3(Math.cos(a) * r), z = q3(Math.sin(a) * r); if (onIce({ ...map, hole: map.hole && map.hole + .9 }, R * .85, x, z) && !map.rocks.some(k => Math.hypot(k[0] * g.R0 - x, k[1] * g.R0 - z) < k[2] + 1)) return [x, z, wait]; } return null;
 }
+// Ultra violence: now and then something hungry comes for a random penguin next turn. Never anybody's last one.
+function hunt(P) {
+  if (!g.set.gore || Math.random() > (turnly() ? .3 : .6)) return null; const n = {}; P.forEach(p => { if (p[3]) n[p[0]] = (n[p[0]] || 0) + 1; }); const c = P.map((p, i) => i).filter(i => P[i][3] && n[P[i][0]] > 1);
+  return c.length ? [Math.random() * BEASTS.length | 0, pick(c), q3(1.25 + Math.random() * .5)] : null;
+}
 // Someone opened the link while a match is on: they take over a bot, or drift in on an ice raft at the start of the next turn.
 function welcome(m) {
   let pl = m.pl || g.pl, P = m.P, H = [...m.H], J = [];
   if (!solo) for (const q of away()) {
-    if (net.age(q.pid) > 12000 || pl.some(p => p.id === q.pid)) continue; const who = { id: q.pid, n: String(q.nick).slice(0, 12), h: okHat(q.fit?.h), p: okScarf(q.fit?.p), w: g.tw?.[q.pid] || 0 };
+    if (net.age(q.pid) > 12000 || pl.some(p => p.id === q.pid)) continue; const who = { id: q.pid, n: String(q.nick).slice(0, 12), h: okHat(q.fit?.h), p: okScarf(q.fit?.p), x: okGear(q.fit?.x), w: g.tw?.[q.pid] || 0 };
     if (pl.length >= RULES.maxPlayers) { const b = pl.findIndex(p => p.b === 1); if (b >= 0) pl = pl.map((p, i) => i === b ? { ...who, s: p.s, k: p.k } : p); continue; }
     const o = pl.length, up = P.filter(p => p[3]), n = up.length ? Math.max(1, Math.round(up.length / new Set(up.map(p => p[0])).size)) : 0; pl = [...pl, { ...who, s: 0, k: 0 }]; P = [...P];
     for (let c = 0; c < n && P.length < 24; c++) { let best = null, bd = -1; const map = MAPS[g.set.map], R = m.next || g.R; for (let t = 0; t < 60; t++) { const a = Math.random() * 6.283, r = R * (.6 + Math.random() * .22), x = q3(Math.cos(a) * r), z = q3(Math.sin(a) * r); if (!onIce({ ...map, hole: map.hole && map.hole + .7 }, R * .9, x, z) || map.rocks.some(k => Math.hypot(k[0] * g.R0 - x, k[1] * g.R0 - z) < k[2] + .7) || (m.I || []).some(b => Math.hypot(b[1] - x, b[2] - z) < 1.1) || (m.K || []).some(b => Math.hypot(b[0] - x, b[1] - z) < 1.2)) continue; const d = Math.min(9, ...P.filter(p => p[3]).map(p => Math.hypot(p[1] - x, p[2] - z))); if (d > bd) { bd = d; best = [x, z]; } } if (!best) break; J.push(P.length); P.push([o, ...best, 1]); H.push(-1); }
@@ -220,15 +226,15 @@ const ballHome = o => { const a = homeAngle(o, g.pl.length), r = g.R + 1.15; ret
 
 // ---- every phone: show whatever phase the match is in ------------------------------
 let pens = [], balls = [], rings = [], blobs = [], falls = [], stageKey = '', prevPos = [];
-function clearStage() { endRafts(); sim = null; pens.forEach(p => p.dispose()); balls.forEach(b => deck.remove(b)); rings.forEach(drop3); blobs.forEach(unblob); blobs = []; setItems([]); setBumpers([]); hideSeal(); rep = null; bubbles.forEach(b => b.s.parent?.remove(b.s)); bubbles = []; falls = []; pens = []; balls = []; rings = []; stageKey = ''; arrows.forEach(a => { a.visible = false; if (a.spot) a.spot.visible = false; }); marks.forEach(m => m.visible = false); reels = 0; cards = ''; trades = []; lead = 0; ballMesh && (ballMesh.visible = false); showWarn(0); }
+function clearStage() { endRafts(); clearBeasts(); sim = null; pens.forEach(p => p.dispose()); balls.forEach(b => deck.remove(b)); rings.forEach(drop3); blobs.forEach(unblob); blobs = []; setItems([]); setBumpers([]); hideSeal(); rep = null; bubbles.forEach(b => b.s.parent?.remove(b.s)); bubbles = []; falls = []; pens = []; balls = []; rings = []; stageKey = ''; arrows.forEach(a => { a.visible = false; if (a.spot) a.spot.visible = false; }); marks.forEach(m => m.visible = false); reels = 0; cards = ''; trades = []; lead = 0; ballMesh && (ballMesh.visible = false); showWarn(0); }
 const ringG = new T.RingGeometry(.56, .66, 40).rotateX(-Math.PI / 2), ringM = COLORS.map(c => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: .95, depthWrite: false, toneMapped: false }));
 const ringT = TEAMS.map(t => new T.MeshBasicMaterial({ color: t.c, transparent: true, opacity: .95, depthWrite: false, toneMapped: false }));
 function stage() {
   clearStage(); stageKey = g.id + g.rd; const n = g.pl.length;
-  g.P.forEach(p => { const k = new Penguin(p[0], { h: g.pl[p[0]].h, p: g.pl[p[0]].p }); k.x = p[1]; k.z = p[2]; blobs.push(blob()); k.yaw = Math.atan2(-p[1], -p[2]); k.dead = !p[3]; if (k.dead) { k.floating = true; k.y = -.86; } pens.push(k); const r = track3(stand(ringG, g.set.team ? ringT[p[0] % 2] : ringM[p[0]], { order: 2 })); r.position.y = .02; r.visible = false; rings.push(r); });
+  g.P.forEach(p => { const k = new Penguin(p[0], wears(g.pl[p[0]])); k.x = p[1]; k.z = p[2]; blobs.push(blob()); k.yaw = Math.atan2(-p[1], -p[2]); k.dead = !p[3]; if (k.dead) { k.floating = true; k.y = -.86; } pens.push(k); const r = track3(stand(ringG, g.set.team ? ringT[p[0] % 2] : ringM[p[0]], { order: 2 })); r.position.y = .02; r.visible = false; rings.push(r); });
   const i = mine(); view.az = homeAngle(Math.max(0, i), n);
 }
-function pen(p) { const k = new Penguin(p[0], { h: g.pl[p[0]].h, p: g.pl[p[0]].p }); k.x = p[1]; k.z = p[2]; blobs.push(blob()); k.yaw = Math.atan2(-p[1], -p[2]); pens.push(k); const r = track3(stand(ringG, g.set.team ? ringT[p[0] % 2] : ringM[p[0]], { order: 2 })); r.position.y = .02; r.visible = false; rings.push(r); return k; }
+function pen(p) { const k = new Penguin(p[0], wears(g.pl[p[0]])); k.x = p[1]; k.z = p[2]; blobs.push(blob()); k.yaw = Math.atan2(-p[1], -p[2]); pens.push(k); const r = track3(stand(ringG, g.set.team ? ringT[p[0] % 2] : ringM[p[0]], { order: 2 })); r.position.y = .02; r.visible = false; rings.push(r); return k; }
 // ---- latecomers: they drift in standing on a raft of ice, then hop across ---------------------------
 let rafts = []; const DRIFT = 2.1, HOP = .6;
 function floatIn(J) {
@@ -257,11 +263,12 @@ function begin(prev) {
   if (g.ph === 'lobby') { if (prev?.ph !== 'lobby') { clearStage(); $('ban').hidden = true; } if ($('fit').hidden) view.mode = 'lobby'; title(false); if (prev?.set?.map !== set.map || prev?.ph !== 'lobby') buildFloe(set.map, 6.6, 6.6); demo(true); show('lobby'); lobby(); return; }
   demo(false); title(false, true); show('hud'); $('ban').hidden = true;
   if (stageKey !== g.id + g.rd) { sim = null; buildFloe(set.map, g.R0, g.R); stage(); }
+  if (set.gore) readyBeasts();
   if (g.ph === 'aim') {
     sim = null; if (prev?.host === g.host || !prev) botPlans = {}; aims = {}; locked = false; use = {}; view.mode = 'aim'; balls.forEach(b => deck.remove(b)); balls = []; rep = null; setItems(g.I); setBumpers(g.K); setSeal(g.Z); setWeather(g.wt, g.w); wind(); pens.forEach((k, i) => { k.effect((g.F || []).includes(i) ? 'stone' : ''); k.bigTo = 1; k.ringOn = (g.L || []).includes(i); k.scared = 0; });
     if (prev && prev.R !== g.R && prev.id === g.id && prev.rd === g.rd) { buildFloe(set.map, g.R0, g.R, true); snd.crack(); view.shake = .25; }
     endRafts(); while (pens.length < g.P.length) pen(g.P[pens.length]);
-    g.P.forEach((p, i) => { if (p[3]) { const k = pens[i]; if (k.dead) { falls = falls.filter(f => f.k !== k); Object.assign(k, { dead: false, floating: false, spin: 0 }); } k.x = p[1]; k.z = p[2]; k.y = 0; } else drop(i, 0, 0); }); if (g.J?.length) floatIn(g.J); showWarn(g.next < g.R ? g.next : g.T === 1 ? shrink(g.R) : 0); botPlans = {};
+    g.P.forEach((p, i) => { if (p[3]) { const k = pens[i]; if (k.dead) { falls = falls.filter(f => f.k !== k); Object.assign(k, { dead: false, floating: false, spin: 0 }); k.show(true); } k.x = p[1]; k.z = p[2]; k.y = 0; } else drop(i, 0, 0); }); if (g.J?.length) floatIn(g.J); showWarn(g.next < g.R ? g.next : g.T === 1 ? shrink(g.R) : 0); botPlans = {};
     if (turnly() && g.act === mine()) { snd.turn(); try { navigator.vibrate?.(40); } catch {} }
     if (!solo) net.publish({ aim: { k: key(), a: {}, l: false } });
     if (g.T === 1 && g.rd === 1) { lowFps = 999; calm = now(); }
@@ -283,18 +290,20 @@ function trading(t, dt) {
 function startReplay() {                                     // rerun the last slide in slow motion, from just before the final splash
   const s = makeSim(lastG); let hit = null, seen = 0; while (!s.done) { step(s); for (; seen < s.events.length; seen++) { const e = s.events[seen]; if (e.k === 'fall' && !e.b.ball) hit = { t: s.t, x: e.b.x, z: e.b.z }; } } if (!hit) return false;
   trades = []; lead = 0; rep = { end: hit.t + .55, hit: hit.t }; sim = makeSim(lastG); while (sim.t < hit.t - 1 && !sim.done) step(sim); sim.events.length = 0; acc = 0;
-  falls = []; pens.forEach((k, i) => { const b = sim.B[i]; if (!b.on) return; Object.assign(k, { dead: false, floating: false, y: 0, spin: 0, x: b.x, z: b.z, cheer: 0 }); }); prevPos = sim.B.map(b => [b.x, b.z]);
+  falls = []; pens.forEach((k, i) => { const b = sim.B[i]; if (!b.on) return; Object.assign(k, { dead: false, floating: false, y: 0, spin: 0, x: b.x, z: b.z, cheer: 0 }); k.show(true); }); prevPos = sim.B.map(b => [b.x, b.z]);
   view.mode = 'replay'; view.focus = [hit.x * .92, hit.z * .92]; view.az = Math.atan2(hit.z, hit.x) + .75; showWarn(0); snd.rewind(); return true;
 }
 function endReplay() { rep = null; sim = null; view.mode = 'slide'; view.az = homeAngle(Math.max(0, mine()), g.pl.length); $('turn').textContent = ''; result(); }
 function result() {
   { const set = g.set; pens.forEach((k, i) => { k.effect(''); k.bigTo = 1; k.scared = 0; k.cheer = g.P[i][3] && g.W >= 0 && tm(g.P[i][0]) === tm(g.W) ? 1 : 0; }); g.P.forEach((p, i) => p[3] || drop(i, 0, 0)); showWarn(0); const w = g.pl[g.W], who = w && (set.team ? TEAMS[g.W % 2].n : w.n), best = [...g.pl].sort((a, b) => b.k - a.k)[0];
-    if (g.ph === 'over') { confetti(0, 0, 160); award(); banner(who + ' wins!', best.k ? `Most knockouts: ${best.n}, ${best.k}` : '', 0, true); snd.win(); } else { if (w) confetti(0, 0, 50); banner(w ? who + ' takes it' : 'Everybody’s wet', w ? `${w.s} of ${set.win}` : 'No point this round', 3.6); } }
+    if (g.ph === 'over') { confetti(0, 0, 160); const won = award(); banner(who + ' wins!', best.k ? `Most knockouts: ${best.n}, ${best.k}` : '', 0, true); $('banU').textContent = won; $('banU').hidden = !won; snd.win(); } else { if (w) confetti(0, 0, 50); banner(w ? who + ' takes it' : 'Everybody’s wet', w ? `${w.s} of ${set.win}` : 'No point this round', 3.6); } }
 }
-function award() {                                             // wins on this phone unlock outfits
-  const o = mine(); if (o < 0 || tm(o) !== tm(g.W)) return; const n = myWins() + 1; keep(localStorage, 'lf-wins', n); const u = [...HATS, ...SCARVES].filter(x => x[2] === n); if (u.length) setTimeout(() => feed('Unlocked: ' + u.map(x => x[1]).join(', ')), 1500);
+const ladder = () => [...HATS, ...SCARVES.map(x => [x[0], x[1] + ' scarf', x[2]]), ...GEAR, ...EMOTES.map(x => [x[0], x[0] + ' dance', x[1]])].sort((a, b) => a[2] - b[2]);
+function award() {                                             // wins on this phone unlock outfits and dances; returns what this win opened up
+  const o = mine(); if (o < 0 || tm(o) !== tm(g.W)) return ''; const n = myWins() + 1; keep(localStorage, 'lf-wins', n); const u = ladder().filter(x => x[2] === n), nx = ladder().find(x => x[2] > n); trays();
+  if (u.length) setTimeout(snd.win, 900); return u.length ? 'Unlocked: ' + u.map(x => x[1]).join(', ') + '!' : nx ? `${nx[1]} unlocks in ${nx[2] - n} more ${nx[2] - n === 1 ? 'win' : 'wins'}` : '';
 }
-let banT; function banner(h, p, s, again) { $('banH').textContent = h; $('banP').textContent = p; $('banB').hidden = !again; $('ban').hidden = false; clearTimeout(banT); if (s) banT = setTimeout(() => $('ban').hidden = true, s * 1000); }
+let banT; function banner(h, p, s, again) { $('banH').textContent = h; $('banP').textContent = p; $('banB').hidden = !again; $('banU').hidden = true; $('ban').hidden = false; clearTimeout(banT); if (s) banT = setTimeout(() => $('ban').hidden = true, s * 1000); }
 function feed(t) { const d = document.createElement('div'); d.textContent = t; $('feed').append(d); setTimeout(() => d.remove(), 3600); while ($('feed').children.length > 3) $('feed').firstChild.remove(); }
 // ---- rivalries: who dunks whom, remembered on this phone ------------------------------
 let riv = {}; try { riv = JSON.parse(keep(localStorage, 'lf-riv') || '{}'); } catch {}
@@ -312,7 +321,10 @@ function emote(o, i) {
   (up.length ? up : set).forEach(k => k.emote(i, face)); snd.dance(i);
 }
 function readEmotes() { if (!g || solo) return; for (const p of away()) { const e = p.em; if (!e || seenEm[p.pid] === e.n) continue; const first = !(p.pid in seenEm); seenEm[p.pid] = e.n; if (first && Math.abs(Date.now() - e.n) > 5000) continue; emote(g.pl.findIndex(x => x.id === p.pid), e.i | 0); } }
-$('tray').append(...EMOTES.map((e, i) => { const b = document.createElement('button'), m = document.createElement('img'), n = document.createElement('span'); m.src = `tex/dance${i}.webp?v=${__V__}`; m.alt = ''; n.textContent = e; b.append(m, n); b.onclick = () => { $('tray').hidden = true; emote(mine(), i); em = { n: Date.now(), i }; if (!solo) net.publish({ em }); }; return b; })); for (const id of ['emo', 'emoL']) { const m = document.createElement('img'); m.src = `tex/dance0.webp?v=${__V__}`; m.alt = ''; $(id).append(m); $(id).onclick = () => { audio(); $('tray').hidden = !$('tray').hidden; }; } addEventListener('pointerdown', e => { if (!$('tray').hidden && !e.target.closest('#tray,#emo,#emoL')) $('tray').hidden = true; });
+function trays() {
+  const w = myWins(); $('tray').replaceChildren(...EMOTES.map(([name, need], i) => { const b = document.createElement('button'), m = document.createElement('img'), n = document.createElement('span'), lock = need > w; m.src = `tex/dance${i}.webp?v=${__V__}`; m.alt = ''; n.textContent = lock ? need + ' wins' : name; b.append(m, n); b.className = lock ? 'lock' : ''; b.setAttribute('aria-label', lock ? `${name}, unlocks at ${need} wins` : name); b.onclick = () => { if (lock) { snd.tick(); return; } $('tray').hidden = true; emote(mine(), i); em = { n: Date.now(), i }; if (!solo) net.publish({ em }); }; return b; }));
+}
+trays(); for (const id of ['emo', 'emoL']) { const m = document.createElement('img'); m.src = `tex/dance0.webp?v=${__V__}`; m.alt = ''; $(id).append(m); $(id).onclick = () => { audio(); $('tray').hidden = !$('tray').hidden; }; } addEventListener('pointerdown', e => { if (!$('tray').hidden && !e.target.closest('#tray,#emo,#emoL')) $('tray').hidden = true; });
 function wind() { const w = $('wind'); w.hidden = !g.wt; if (!g.wt) return; if (g.w) { const a = view.az, f = [-Math.cos(a), -Math.sin(a)], r = [-f[1], f[0]], d = Math.atan2(g.w[0] * r[0] + g.w[1] * r[1], g.w[0] * f[0] + g.w[1] * f[1]); w.innerHTML = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l6 8h-4v12h-4V10H6z"/></svg><span>Wind</span>'; w.firstChild.style.transform = `rotate(${d}rad)`; } else w.textContent = 'Blizzard'; }
 // The powers your penguins hold sit in the corner. After a mystery box a new one spins there, out of the way, and lands on what you really got.
 let reels = 0; const disc = (k, name) => { const d = document.createElement('div'); d.innerHTML = `<svg viewBox="0 0 24 24" fill="${POWERS[k].color}">${POWERS[k].icon}</svg>`; if (name) { const b = document.createElement('b'); b.textContent = POWERS[k].name; d.append(b); } return d; };
@@ -323,6 +335,11 @@ function slot(k) {
 }
 function onEvent(e) {
   if (e.k === 'hit') { pens[e.a]?.bonk(e.f); pens[e.b]?.bonk(e.f); if (e.f > 3 && Math.random() < .7) snd.squeak(e.f); } else if (e.a >= 0) pens[e.a]?.bonk(e.f);
+  if (e.k === 'stalk' && !rep) stalk(e.beast, pens[e.i], snd);
+  if (e.k === 'maul') {
+    const k = pens[e.b.i], n = g.pl[e.b.o].n, who = BEASTS[e.beast]; if (e.res === 'eaten') { k.dead = true; k.ringOn = false; k.bigTo = 1; } if (rep) { if (e.res === 'eaten') { k.show(false); gore(k.x, .7, k.z, 40); } return; } bite(e.res);
+    feed(e.res === 'eaten' ? `${who} ate ${n}’s penguin` : e.res === 'stone' ? `${who} broke a tooth on ${n}` : e.res === 'ghost' ? `${who} bit right through ${n}` : `${who} missed`);
+  }
   if (e.k === 'seal') { popSeal(); snd.seal(); view.shake = .3; }
   if (e.k === 'save') { spray(e.b.x, e.b.z, 0, 0, 20, 1.6); const k = pens[e.b.i]; if (k) { k.ringOn = false; k.bonk(5); } snd.boing(); if (!rep) feed('Saved by the life ring!'); }
   if (e.k === 'hit' && e.f > .5) { spray(e.x, e.z, 0, 0, Math.min(14, e.f * 2 | 0), Math.min(1.8, e.f / 4)); snd.thud(e.f); view.shake = Math.max(view.shake, Math.min(.16, e.f * .016)); }
@@ -392,8 +409,8 @@ $('pws').append(...POWERS.map((p, i) => { const b = document.createElement('butt
 $('wxs').append(...WEATHER.map((w, i) => { const b = document.createElement('button'); b.className = 'seg'; b.textContent = w; b.onclick = () => tune({ wx: i }); return b; }));
 // ---- wardrobe ---------------------------------------------------------------------
 function wardrobe() {
-  const n = myWins(), fill = (id, list, key) => $(id).replaceChildren(...list.map(([v, name, need]) => { const b = document.createElement('button'), lock = need > n; b.className = 'seg'; b.disabled = lock; b.textContent = name; b.setAttribute('aria-pressed', fit[key] === v); if (lock) { const s = document.createElement('small'); s.textContent = `${need} win${need > 1 ? 's' : ''}`; b.append(s); } b.onclick = () => { fit = { ...fit, [key]: v }; keep(localStorage, 'lf-fit', JSON.stringify(fit)); me(); if (g?.ph === 'lobby' && mine() >= 0) g.pl[mine()] = { ...g.pl[mine()], h: fit.h, p: fit.p }; redemo(); wardrobe(); const k = demos[meDemo()]; k?.bonk(4); k?.emote(1); snd.chirp(1); }; return b; }));
-  fill('hats', HATS, 'h'); fill('scarves', SCARVES, 'p'); $('fitN').textContent = `Matches won on this phone: ${n}`;
+  const n = myWins(), fill = (id, list, key) => $(id).replaceChildren(...list.map(([v, name, need]) => { const b = document.createElement('button'), lock = need > n; b.className = 'seg'; b.disabled = lock; b.textContent = name; b.setAttribute('aria-pressed', fit[key] === v); if (lock) { const s = document.createElement('small'); s.textContent = `${need} win${need > 1 ? 's' : ''}`; b.append(s); } b.onclick = () => { fit = { ...fit, [key]: v }; keep(localStorage, 'lf-fit', JSON.stringify(fit)); me(); if (g?.ph === 'lobby' && mine() >= 0) g.pl[mine()] = { ...g.pl[mine()], ...wears(fit) }; redemo(); wardrobe(); const k = demos[meDemo()]; k?.bonk(4); k?.emote(key === 'x' && v !== 'none' && v !== 'shades' ? 2 : 0, 0); snd.box(); }; return b; }));
+  fill('hats', HATS, 'h'); fill('scarves', SCARVES, 'p'); fill('gears', GEAR, 'x'); const nx = ladder().find(x => x[2] > n); $('fitN').textContent = `${n} ${n === 1 ? 'win' : 'wins'} on this phone. ` + (nx ? `Next: ${nx[1]} at ${nx[2]}.` : 'You have unlocked everything!');
 }
 const meDemo = () => g?.ph === 'lobby' ? Math.max(0, mine()) : 0;
 function dress(on) { $('fit').hidden = !on; $('lobby').style.visibility = $('home').style.visibility = on ? 'hidden' : ''; if (!on) { demos.forEach(k => k.p.g.visible = !k.hidden); if (view.mode === 'dress') view.mode = g?.ph === 'lobby' ? 'lobby' : 'home'; return; } wardrobe(); redemo(); const k = demos[meDemo()]; view.focus = spot(meDemo(), g?.pl?.length || 1, g?.ph === 'lobby').slice(0, 2); view.az = Math.PI / 2 - .3; view.mode = 'dress'; }
@@ -406,7 +423,7 @@ scenery.onLeap = () => { snd.splash(); }; scenery.onSlam = () => { snd.blast(); 
 scenery.onBonk = () => { snd.thud(8); view.shake = Math.max(view.shake, .1); };
 function lobby() {
   $('sign').hidden = $('codeRow').hidden = solo; $('lcode').textContent = code; $('bLink').hidden = !web; $('ltip').hidden = web; if (!solo) { setHash(code); keep(localStorage, 'lf-room', code); } $('t1').setAttribute('aria-pressed', turnly()); $('t0').setAttribute('aria-pressed', !turnly()); const on = g.set.pw.filter(Boolean).length; $('sum').textContent = [MAPS[g.set.map].name, g.set.team ? 'teams' : '', turnly() ? 'take turns' : 'all at once', g.set.wx ? WEATHER[g.set.wx].toLowerCase() : '', g.set.seal ? 'seal' : '', `first to ${g.set.win}`, g.set.pow && on ? `${on} superpower${on > 1 ? 's' : ''}` : 'no superpowers'].filter(Boolean).join(', ');
-  toggle('tPow', g.set.pow, () => tune({ pow: g.set.pow ? 0 : 1 })); $('riv').replaceChildren(...rivals().map(t => { const d = document.createElement('div'); d.textContent = t; return d; })); $('riv').hidden = !$('riv').children.length; toggle('tSeal', g.set.seal, () => tune({ seal: g.set.seal ? 0 : 1 })); toggle('tTeam', g.set.team, () => tune({ team: g.set.team ? 0 : 1 })); [...$('wxs').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.wx)); toggle('tGive', g.set.give, () => tune({ give: g.set.give ? 0 : 1 })); $('pws').hidden = $('tGive').hidden = !g.set.pow; POWERS.forEach((_, i) => toggle('pw' + i, g.set.pw[i], () => tune({ pw: g.set.pw.map((v, j) => j === i ? (v ? 0 : 1) : v) })));
+  toggle('tPow', g.set.pow, () => tune({ pow: g.set.pow ? 0 : 1 })); $('riv').replaceChildren(...rivals().map(t => { const d = document.createElement('div'); d.textContent = t; return d; })); $('riv').hidden = !$('riv').children.length; toggle('tGore', g.set.gore, () => tune({ gore: g.set.gore ? 0 : 1 })); toggle('tSeal', g.set.seal, () => tune({ seal: g.set.seal ? 0 : 1 })); toggle('tTeam', g.set.team, () => tune({ team: g.set.team ? 0 : 1 })); [...$('wxs').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.wx)); toggle('tGive', g.set.give, () => tune({ give: g.set.give ? 0 : 1 })); $('pws').hidden = $('tGive').hidden = !g.set.pow; POWERS.forEach((_, i) => toggle('pw' + i, g.set.pw[i], () => tune({ pw: g.set.pw.map((v, j) => j === i ? (v ? 0 : 1) : v) })));
   redemo();
   $('lp').replaceChildren(...g.pl.map((p, o) => { const d = document.createElement('div'), n = document.createElement('span'); d.style.setProperty('--c', COLORS[o]); if (p.id === pid) d.className = 'me'; n.textContent = p.n; d.append(n); if (g.set.team) { d.style.setProperty('--t', TEAMS[o % 2].c); d.classList.add('tm'); } const s = p.id === pid ? 'you' : p.b ? 'bot' : '', w = p.w ? p.w + (p.w > 1 ? ' wins' : ' win') : ''; if (s || w) { const e = document.createElement('small'); e.textContent = [s, w].filter(Boolean).join(', '); d.append(e); } return d; }));
   $('bAdd').hidden = g.pl.length > 5; $('bLink').classList.toggle('calm', g.pl.filter(p => !p.b).length > 1);
@@ -427,7 +444,7 @@ $('bLeave').onclick = leave; $('bQuit').onclick = () => { menu(false); leave(); 
 $('bm').onclick = () => tune({ bots: Math.max(0, g.set.bots - 1) }); $('bp').onclick = () => tune({ bots: Math.min(5, g.pl.filter(p => !p.b).length + g.set.bots < 6 ? g.set.bots + 1 : g.set.bots) });
 let demos = [];
 function redemo() {                                            // the lineup behind the menus wears everyone's outfits
-  const lob = g?.ph === 'lobby'; demos.forEach((d, i) => { const p = lob ? g.pl[i] : i ? { h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i], p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i] } : fit, k = p ? p.h + p.p : 'x'; if (d.look0 !== k && p) { const n = new Penguin(d.ci, { h: p.h, p: p.p }); Object.assign(n, { x: d.x, y: d.y, z: d.z, fast: d.fast, act: d.act, wait: d.wait, drop: d.drop, yaw: d.yaw, blob: d.blob, ci: d.ci, seed: d.seed, look0: k }); d.dispose(); demos[i] = n; } const k0 = demos[i]; if (p && k0.hidden) { const s = spot(i, lob ? g.pl.length : 6, lob); k0.x = s[0] + (s[0] < 0 ? -6 : 6); k0.z = s[1]; k0.y = 0; k0.act = 0; } k0.show(!!p); k0.blob.visible = !!p; });
+  const lob = g?.ph === 'lobby'; demos.forEach((d, i) => { const p = lob ? g.pl[i] : i ? { h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i], p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i] } : fit, k = p ? [p.h, p.p, p.x].join() : 'x'; if (d.look0 !== k && p) { const n = new Penguin(d.ci, wears(p)); Object.assign(n, { x: d.x, y: d.y, z: d.z, fast: d.fast, act: d.act, wait: d.wait, drop: d.drop, yaw: d.yaw, blob: d.blob, ci: d.ci, seed: d.seed, look0: k }); d.dispose(); demos[i] = n; } const k0 = demos[i]; if (p && k0.hidden) { const s = spot(i, lob ? g.pl.length : 6, lob); k0.x = s[0] + (s[0] < 0 ? -6 : 6); k0.z = s[1]; k0.y = 0; k0.act = 0; } k0.show(!!p); k0.blob.visible = !!p; });
 }
 function demo(on) { if (on && !demos.length) demos = [0, 1, 2, 3, 4, 5].map(c => { const k = new Penguin(c), lob = g?.ph === 'lobby', [x, z] = spot(c, lob ? g.pl.length : 6, lob); k.ci = c; k.blob = blob(); k.x = lob || c < 2 ? x + (x < 0 ? -5 - c : 5 + c) : x; k.z = z; k.blob.position.set(k.x, .008, z); k.yaw = 0; return k; }); if (!on) { demos.forEach(d => { d.dispose(); unblob(d.blob); }); demos = []; } }
 
@@ -449,8 +466,12 @@ function tone(f, f2, len, vol, at = 0, type = 'sine') { if (mute || !ac) return;
 const snd = { dance: i => {                                  // a little tune for each dance
     if (i === 0) [523, 659, 784, 659, 880, 784, 988, 1047, 784, 1047, 1319, 1568].forEach((f, n) => { tone(f, f, .2, .11, n * .227, 'triangle'); if (n % 2 === 0) tone(f / 4, f / 4.4, .16, .2, n * .227); });
     else if (i === 1) { [[392, 370], [370, 349], [349, 330], [330, 196]].forEach(([a, b], n) => tone(a, b, n === 3 ? .7 : .32, .1, n * .36, 'sawtooth')); for (let n = 0; n < 7; n++) tone(620 + n % 2 * 90, 420, .15, .08, 1.7 + n * .17, 'triangle'); }
+    else if (i === 3) { tone(240, 980, .5, .13, .35); noise(700, .6, .5, .12, 'bandpass', 2400); tone(170, 60, .14, .3, 1.05); tone(240, 1300, .6, .13, 1.5); tone(170, 55, .16, .35, 2.25); [784, 988, 1175, 1568].forEach(f => tone(f, f, .5, .08, 2.45, 'triangle')); }
+    else if (i === 4) for (let n = 0; n < 13; n++) { tone([165, 196, 220, 247][n % 4], [165, 196, 220, 247][n % 4] * 1.5, .16, .13, .2 + n * .22, 'square'); if (n % 2) tone(880, 660, .06, .06, .3 + n * .22, 'triangle'); }
+    else if (i === 5) { [[0, 185], [.3, 185], [.45, 208], [.75, 247], [1.05, 208], [1.2, 185], [1.5, 185], [1.65, 208], [1.95, 247]].forEach(([a, f]) => tone(f, f, .2, .16, .15 + a, 'sawtooth')); tone(500, 1700, .45, .1, 2.35); [659, 831, 988].forEach(f => tone(f, f, .6, .08, 2.85, 'triangle')); }
     else { for (let n = 0; n < 12; n++) tone(n % 2 ? 330 : 220, n % 2 ? 495 : 262, .09, .09, .1 + n * .11, 'square'); tone(300, 1900, 1, .1, 1.5); [784, 988, 1175].forEach(f => tone(f, f, .5, .09, 2.75, 'triangle')); }
-  }, squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, .1, .12, 0, 'triangle'), fall: () => tone(1500, 300, .55, .13, 0, 'triangle'), seal: () => { tone(330, 210, .22, .3, .05, 'sawtooth'); tone(360, 220, .25, .3, .32, 'sawtooth'); noise(900, .5, .8, .5, 'lowpass', 250); }, box: () => { noise(4200, 2, .18, .25); [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, .1, .08, i * .04)); }, rewind: () => tone(200, 1400, .35, .1, 0, 'sawtooth'), power: () => { tone(300, 1200, .28, .13, 0, 'sawtooth'); }, swap: () => { tone(260, 1250, .5, .12, .05, 'triangle'); tone(1250, 300, .5, .12, .5, 'triangle'); noise(500, 1.2, 1, .22, 'bandpass', 2600); }, blast: () => { tone(150, 34, .55, .55); noise(420, .5, .5, .55, 'lowpass', 70); noise(3200, .8, .22, .2); }, arrive: () => { [659, 784, 988].forEach((f, i) => tone(f, f, .22, .1, i * .1, 'triangle')); noise(700, .5, .9, .14, 'lowpass', 240); }, wipe: () => noise(900, .6, .42, .13, 'bandpass', 3600), pick: () => [880, 1175, 1568].forEach((f, i) => tone(f, f, .14, .1, i * .06)), boing: () => tone(180, 520, .22, .3, 0, 'triangle'), thud: f => { const v = Math.min(.5, f * .05); tone(170, 60, .14, v); noise(900, 1, .07, v * .7); }, splash: () => { noise(1400, .6, .7, .4, 'lowpass', 300); tone(300, 90, .2, .12); }, crack: () => { for (let i = 0; i < 5; i++) setTimeout(() => noise(2200 + Math.random() * 2500, 3, .09, .35), i * 45 + Math.random() * 60); tone(90, 40, .5, .3); }, go: () => noise(700, .7, .5, .22, 'bandpass', 2600), turn: () => { tone(660, 660, .12, .12); tone(990, 990, .2, .12, .11); }, tick: () => tone(880, 700, .06, .12), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .35, .13, i * .12, 'triangle')) };
+  }, squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, .1, .12, 0, 'triangle'), fall: () => tone(1500, 300, .55, .13, 0, 'triangle'), beast: k => { if (k === 0) { tone(150, 62, .8, .4, 0, 'sawtooth'); tone(97, 48, .85, .35, .03, 'square'); noise(480, .7, .8, .55, 'lowpass', 160); } else if (k === 1) { tone(48, 74, .9, .5); noise(120, .6, .9, .6, 'lowpass', 320); tone(900, 2100, .35, .07, .5, 'triangle'); } else { tone(1900, 900, .5, .16, 0, 'sawtooth'); tone(2300, 1050, .4, .12, .42, 'sawtooth'); } },
+  chomp: () => { noise(1500, .8, .1, .8, 'bandpass', 300); noise(420, .6, .35, .6, 'lowpass', 90); tone(190, 45, .2, .5, 0, 'square'); for (let n = 0; n < 5; n++) tone(500 - n * 60, 120, .05, .16, .05 + n * .055, 'square'); }, burp: () => { tone(96, 58, .62, .42, 0, 'sawtooth'); tone(71, 50, .62, .3, .02, 'square'); }, rattle: () => { for (let n = 0; n < 9; n++) tone(1500 + Math.random() * 900, 700, .05, .1, n * .05, 'triangle'); }, clang: () => { [523, 1187, 1741, 2637].forEach(f => tone(f, f * .99, .8, .12, 0, 'triangle')); noise(3000, 1, .08, .5); }, whiff: () => { noise(900, .8, .3, .4, 'bandpass', 2600); tone(420, 160, .4, .14, .1, 'triangle'); }, seal: () => { tone(330, 210, .22, .3, .05, 'sawtooth'); tone(360, 220, .25, .3, .32, 'sawtooth'); noise(900, .5, .8, .5, 'lowpass', 250); }, box: () => { noise(4200, 2, .18, .25); [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, .1, .08, i * .04)); }, rewind: () => tone(200, 1400, .35, .1, 0, 'sawtooth'), power: () => { tone(300, 1200, .28, .13, 0, 'sawtooth'); }, swap: () => { tone(260, 1250, .5, .12, .05, 'triangle'); tone(1250, 300, .5, .12, .5, 'triangle'); noise(500, 1.2, 1, .22, 'bandpass', 2600); }, blast: () => { tone(150, 34, .55, .55); noise(420, .5, .5, .55, 'lowpass', 70); noise(3200, .8, .22, .2); }, arrive: () => { [659, 784, 988].forEach((f, i) => tone(f, f, .22, .1, i * .1, 'triangle')); noise(700, .5, .9, .14, 'lowpass', 240); }, wipe: () => noise(900, .6, .42, .13, 'bandpass', 3600), pick: () => [880, 1175, 1568].forEach((f, i) => tone(f, f, .14, .1, i * .06)), boing: () => tone(180, 520, .22, .3, 0, 'triangle'), thud: f => { const v = Math.min(.5, f * .05); tone(170, 60, .14, v); noise(900, 1, .07, v * .7); }, splash: () => { noise(1400, .6, .7, .4, 'lowpass', 300); tone(300, 90, .2, .12); }, crack: () => { for (let i = 0; i < 5; i++) setTimeout(() => noise(2200 + Math.random() * 2500, 3, .09, .35), i * 45 + Math.random() * 60); tone(90, 40, .5, .3); }, go: () => noise(700, .7, .5, .22, 'bandpass', 2600), turn: () => { tone(660, 660, .12, .12); tone(990, 990, .2, .12, .11); }, tick: () => tone(880, 700, .06, .12), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .35, .13, i * .12, 'triangle')) };
 
 // ---- main loop --------------------------------------------------------------------------
 let calm = now(); document.addEventListener('visibilitychange', () => { calm = now(); });
@@ -468,6 +489,7 @@ function draw(t, dt) {
     if (rep && (sim.t >= rep.end || sim.done) && (rep.hold = (rep.hold || 0) + dt) > 1.4) endReplay();
   } else pens.forEach((k, i) => { if (k.dead) return; if (k.riding) { k.pose(t, sdt); return; } if (g?.ph === 'aim') k.scared = g.next < g.R && !onIce(MAPS[g.set.map], g.next, k.x, k.z) ? .3 : 0; if (g?.ph === 'aim' && aims[i] && Math.hypot(...aims[i]) > .6) { let d = ((Math.atan2(...aims[i]) - k.yaw + Math.PI) % 6.28318 + 6.28318) % 6.28318 - Math.PI; k.yaw += d * Math.min(1, dt * 9); } k.pose(t, sdt); });
   if (rafts.length) drifting(t, sdt);
+  beastTick(t, sdt);
   const ft = rep ? dt * .35 : dt; falls = falls.filter(f => { f.t += ft; const k = f.k; f.vy -= 11 * ft; k.x += f.vx * ft; k.z += f.vz * ft; k.y += f.vy * ft; clear(k, ft); k.spin += ft * 2.2; if (k.y < -.5 && !f.wet) { f.wet = true; f.vx *= .3; f.vz *= .3; f.vy *= .35; splash(k.x, k.z); snd.splash(); } if (k.y < -1.7) { k.floating = true; k.spin = 0; k.lie = 0; k.y = -1.5; k.sv = 6; splash(k.x, k.z); return false; } k.pose(t, sdt); return true; });
   pens.forEach((k, i) => { if (!k.floating) return; const a = Math.atan2(k.z, k.x), hole = Math.hypot(k.x, k.z) < 1.8 && MAPS[g.set.map].hole, r = hole ? .6 : edgeAt(k.x, k.z) + 1.15 + (i % 3) * .28, e = Math.min(1, dt * 1.4), aa = a + Math.sin(t * .3 + i * 2) * .02; k.x += (Math.cos(aa) * r - k.x) * e; k.z += (Math.sin(aa) * r - k.z) * e; k.y += (-.87 + .07 * Math.sin(t * 1.7 + i) - k.y) * Math.min(1, dt * 4); k.yaw += wrapAng(Math.atan2(-k.x, -k.z) + Math.sin(t * .4 + i) * .5 - k.yaw) * Math.min(1, dt * 2); k.pose(t, sdt); });
   bubbles = bubbles.filter(b => { b.t += dt; if (b.t < 0) return true; b.s.visible = true; if (b.t > 1.7) { deck.remove(b.s); return false; } const s = Math.min(1, b.t * 7) * (1 + 1.2 * Math.max(0, .25 - b.t)) * Math.min(1, (1.7 - b.t) * 5) * (view.mode === 'aim' ? 1.25 : .95); b.s.scale.setScalar(Math.max(.01, s)); b.s.position.set(b.k.x, Math.max(0, b.k.y) + 1.9 + Math.min(1, b.t * 3) * .3, b.k.z); return true; });
@@ -494,7 +516,7 @@ async function boot(d) {
   setGraphics(gfx, +(keep(localStorage, 'lf-lvl') || NaN) || undefined); buildFloe(0, 6.6, 6.6); show('home'); menu(false);
   if (web && !d?.g) try { const s = JSON.parse(keep(sessionStorage, 'lf-g') || 'null'); if (s?.code && s.code === invite()) d = { ...s, pid }; } catch {}
   if (d?.g && valid(d.g) && d.code) { pid = d.pid; solo = !!d.solo; code = d.code; g = d.g; me(); enter(null); } else me();
-  await skyReady; draw(now(), 0); await Promise.race([load(), new Promise(r => setTimeout(r, 1200))]).catch(() => {}); await prewarm([...warmMats(), stageMat, ...dulls([...warmMats(), stageMat])], v => L.p(.65 + .35 * v));
+  await skyReady; draw(now(), 0); await Promise.race([load(), new Promise(r => setTimeout(r, 1200))]).catch(() => {}); await prewarm([...warmMats(), ...goreMats(), stageMat, ...dulls([...warmMats(), stageMat])], v => L.p(.65 + .35 * v));
   if (!g && !calmly) { flyIn(); opening(); } last = now(); draw(last, 0); await L.done();
   last = now(); requestAnimationFrame(loop); setInterval(tick, 100); setTimeout(() => document.body.classList.add('on'), g || calmly ? 0 : 2300);
   net.ready.then(ok => { say(ok ? web && invite() ? 'Type your name, then join.' : '2 to 6 players, each on their own phone.' : 'Practice works here. To link phones, open this page signed in to Claude.'); home(); });

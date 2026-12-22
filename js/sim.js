@@ -25,7 +25,7 @@ export function makeSim(g) {
   for (const [i, k, j] of g.U || []) { const b = B[i]; if (!b) continue; if (k === RING) b.ring = true; if (k === GIANT) { b.giant = true; b.r = RULES.giantR; b.m = RULES.giantM; }
     if (k === SWAP && B[j]) { const x = b.x, z = b.z; b.x = B[j].x; b.z = B[j].z; B[j].x = x; B[j].z = z; } if (k === GHOST) b.ghost = true; if (k === BLAST) b.boom = true; if (k === STONE) { b.m = RULES.stoneM; b.stone = true; } }
   const rocks = rocksOf(map, g.R0, g.R);
-  return { map, a, e: bounce(g.set), B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])], w: g.w, Z: g.Z && g.Z[2] === 0 ? g.Z : null };
+  return { map, a, e: bounce(g.set), B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])], w: g.w, Z: g.Z && g.Z[2] === 0 ? g.Z : null, M: g.M && B[g.M[1]]?.on ? g.M : null };
 }
 function blast(s, b) {                                      // everyone else's penguins nearby are thrown straight out from the middle
   b.boom = false; s.events.push({ k: 'blast', x: b.x, z: b.z, o: b.o });
@@ -97,7 +97,11 @@ export function step(s) {
     else if (b.ring && b.lx !== undefined) { b.ring = false; b.x = b.lx; b.z = b.lz; b.vx = -b.vx * .15; b.vz = -b.vz * .15; s.events.push({ k: 'save', b }); }
     else { b.on = false; s.events.push({ k: 'fall', b, by: b.hit }); }
   }
-  if ((!moving && !s.kick) || s.t > 7) s.done = true;
+  if (s.M) {                                                  // a predator: stalks, then bites. Never takes anybody's last penguin
+    const [k, i, at] = s.M, b = B[i]; if (!s.stalk && s.t >= at - .9) { s.stalk = true; s.events.push({ k: 'stalk', i, beast: k }); }
+    if (s.t >= at) { s.M = null; const res = !b.on || !B.some(q => q !== b && !q.ball && q.on && q.o === b.o) ? 'miss' : b.stone ? 'stone' : b.ghost ? 'ghost' : 'eaten'; if (res === 'eaten') { b.on = false; b.vx = b.vz = 0; } s.events.push({ k: 'maul', b, beast: k, res }); }
+  }
+  if ((!moving && !s.kick && !s.M) || s.t > 7) s.done = true;
 }
 export function run(g) { const s = makeSim(g); while (!s.done) step(s); return s; }
 
@@ -113,7 +117,7 @@ export function botAim(g, i, tries = 16, alone = false) {
     const pw = RULES.launch * (k ? .3 + .7 * Math.random() : 0);
     const A = g.P.map(p => alone ? 0 : [-p[1] * .3 * Math.random(), -p[2] * .3 * Math.random()]);
     A[i] = [(dx / n + (Math.random() - .5) * j) * pw, (dz / n + (Math.random() - .5) * j) * pw];
-    const s = run({ ...g, A, S: [], U: [] }); let sc = Math.random() * .4;
+    const s = run({ ...g, A, S: [], U: [], M: null }); let sc = Math.random() * .4;
     s.B.forEach((b, q) => {
       if (!g.P[q][3]) return; const safe = b.on && onIce(map, g.next, b.x, b.z);
       if (q === i) sc += safe ? 1.2 - Math.sqrt(b.x * b.x + b.z * b.z) / g.R : -5;

@@ -266,7 +266,7 @@ const scale = { value: 600 };
 const pts = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { s: scale }, vertexShader: 'attribute vec2 k;attribute vec3 c;varying vec3 vc;varying float a;uniform float s;void main(){a=k.y;vc=c;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=k.x*s/-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float a;varying vec3 vc;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vc,a*smoothstep(.5,.08,d));}' }));
 pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
 const SNOWC = new T.Color(.93, .97, 1);
-function puff(x, y, z, vx, vy, vz, size, life, col = SNOWC, g = 7) { const i = pi = (pi + 1) % NP; pp.set([x, y, z], i * 3); pv[i] = [vx, vy, vz, life, life, g]; col.toArray(pc, i * 3); pa[i * 2] = size; pa[i * 2 + 1] = .8; }
+export function puff(x, y, z, vx, vy, vz, size, life, col = SNOWC, g = 7) { const i = pi = (pi + 1) % NP; pp.set([x, y, z], i * 3); pv[i] = [vx, vy, vz, life, life, g]; col.toArray(pc, i * 3); pa[i * 2] = size; pa[i * 2 + 1] = .8; }
 const rn = () => Math.random() - .5;
 export function spray(x, z, vx, vz, n = 1, f = 1) { while (n--) puff(x + rn() * .4, .05, z + rn() * .4, vx * .25 + rn() * 2 * f, .4 + Math.random() * 1.7 * f, vz * .25 + rn() * 2 * f, .05 + Math.random() * .13, .35 + Math.random() * .4); }
 let rpi = 0, lastRip = -99; export function ripple(x, z) { lastRip = wu.t.value; wu.rip.value[rpi = (rpi + 1) % 4].set(x, z, wu.t.value, 0); }

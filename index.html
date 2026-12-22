@@ -4,7 +4,7 @@
 <meta name="claude:search" content="A live multiplayer penguin game for 2 to 6 phones. Take turns launching penguins to knock everyone else off the ice while the floe shrinks until one player is left. Realistic 3D ice, water and mountains, four maps, practice bots, join by code. Like Knockout or sumo on ice.">
 <meta property="og:title" content="Pen Island"><meta property="og:description" content="Aim. Launch. Don’t get wet. A penguin game for 2 to 6 phones.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=21"><link rel="preload" as="image" href="tex/day.webp?v=21"><link rel="preload" as="image" href="tex/ice_c.webp?v=21"><link rel="preload" as="image" href="tex/ice_n.webp?v=21"><link rel="preload" as="image" href="tex/ice_d.webp?v=21"><link rel="preload" as="image" href="tex/skin_c.webp?v=21"><link rel="preload" as="image" href="tex/skin_n.webp?v=21"><link rel="preload" as="image" href="tex/water_n.webp?v=21"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=22"><link rel="preload" as="image" href="tex/day.webp?v=22"><link rel="preload" as="image" href="tex/ice_c.webp?v=22"><link rel="preload" as="image" href="tex/ice_n.webp?v=22"><link rel="preload" as="image" href="tex/ice_d.webp?v=22"><link rel="preload" as="image" href="tex/skin_c.webp?v=22"><link rel="preload" as="image" href="tex/skin_n.webp?v=22"><link rel="preload" as="image" href="tex/water_n.webp?v=22"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2");font-display:block}
 @font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
@@ -150,6 +150,7 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
   <button class="tg" id="tGive" role="switch"><span>Start with one<small>Everyone begins each round holding a random power</small></span><u></u></button>
   <h3>Weather and surprises</h3><div class="wrap" id="wxs"></div>
   <button class="tg" id="tSeal" role="switch"><span>Grumpy seal<small>Pops up through the ice and scatters anyone nearby</small></span><u></u></button>
+  <button class="tg" id="tGore" role="switch"><span>Ultra violence<small>Polar bears, orcas and giant birds maul random penguins. Cartoon blood and bones.</small></span><u></u></button>
   <button class="tg" id="tTeam" role="switch"><span>Teams<small>Every other player is on the same team. Best with 4 or 6.</small></span><u></u></button>
   <h3>Map</h3><div id="maps"></div>
   <h3>Ice and rounds</h3><div id="sl"></div>
@@ -185,7 +186,7 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
   <div id="wind" hidden></div><div id="tr"><div id="turn" aria-live="polite"></div><div id="clock" hidden></div></div><div id="feed" aria-live="polite"></div></div>
   <div id="bt"><div id="hint"></div><div id="pows" hidden></div><button class="go" id="bLock">Lock in</button></div>
 </section>
-<div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><div id="banB" hidden><button class="go" id="bAgain">Play again</button><button id="bRoom">Room and settings</button></div></div>
+<div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><div id="banU" hidden></div><div id="banB" hidden><button class="go" id="bAgain">Play again</button><button id="bRoom">Room and settings</button></div></div>
 <div id="vig"></div><div id="fps" hidden></div>
 <section id="menu" hidden aria-label="Menu"><div class="sheet">
   <div class="row"><h2 class="x">Menu</h2><button id="bMenuX">Done</button></div>
@@ -201,11 +202,11 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 #riv{justify-self:center;text-align:center;background:var(--ink);color:#fff;border-radius:6px;padding:4px 12px;font-size:14px}
 #wind{color:#fff;justify-self:center;display:flex;gap:6px;align-items:center;background:var(--glass);border-radius:12px;padding:4px 12px;font-size:14px;font-weight:700}#wind svg{width:22px;height:22px}
 .ic img{width:40px;height:40px;object-fit:contain}
-#tray{position:fixed;z-index:6;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);display:flex;gap:9px;background:var(--snow);border-radius:20px;padding:10px;animation:pop .28s cubic-bezier(.3,1.6,.5,1)}@keyframes pop{0%{transform:translateX(-50%) scale(.6)}}#tray button{width:98px;height:112px;padding:4px 4px 8px;display:grid;justify-items:center;align-content:space-between;font:400 17px/1 Bagel,Archivo,sans-serif}#tray img{width:78px;height:78px;object-fit:contain}
+#tray{position:fixed;z-index:6;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,98px);gap:9px;background:var(--snow);border-radius:20px;padding:10px;animation:pop .28s cubic-bezier(.3,1.6,.5,1)}@keyframes pop{0%{transform:translateX(-50%) scale(.6)}}#tray button{width:98px;height:112px;padding:4px 4px 8px;display:grid;justify-items:center;align-content:space-between;font:400 17px/1 Bagel,Archivo,sans-serif}#tray img{width:78px;height:78px;object-fit:contain}#tray .lock{background:#dfe8eb;box-shadow:0 4px 0 #c3d1d7;color:var(--soft);cursor:default}#tray .lock img{filter:brightness(0);opacity:.2}#banU{background:var(--yel);color:var(--ink);border-radius:20px;padding:7px 18px;font:400 18px/1.2 Bagel,Archivo,sans-serif;animation:thunk .5s .5s cubic-bezier(.3,1.7,.5,1) backwards}
 #slot{position:fixed;z-index:4;left:16px;top:calc(env(safe-area-inset-top) + 76px);display:grid;gap:9px;justify-items:start;pointer-events:none}#slot div{display:flex;align-items:center;height:46px;border-radius:23px;background:var(--ink);box-shadow:0 0 0 3px #fff;pointer-events:none;overflow:hidden;color:#fff}#slot svg{width:46px;height:46px;padding:8px;flex:none}#slot b{font:400 18px/1 Bagel,Archivo,sans-serif;padding-right:17px;white-space:nowrap}#slot .spin{box-shadow:0 0 0 3px var(--yel)}#slot .spin svg{animation:reel .08s linear infinite}@keyframes reel{from{transform:translateY(-14px)}to{transform:translateY(14px)}}#slot .won{box-shadow:0 0 0 3px var(--yel);animation:won .4s cubic-bezier(.3,1.7,.5,1)}@keyframes won{0%{transform:scale(.7)}}
 #fit{position:fixed;z-index:5;inset:auto 0 0;padding:0 16px calc(env(safe-area-inset-bottom) + 14px)}#fit .sheet{max-height:52vh;overflow-y:auto}#fit h3{margin:0;font-size:20px}
 </style>
-<section id="fit" hidden aria-label="Outfit"><div class="sheet"><div class="row"><h3 class="x" style="font-size:31px">Outfit</h3><button id="bFitX">Done</button></div><h3>Hat</h3><div class="wrap" id="hats"></div><h3>Scarf</h3><div class="wrap" id="scarves"></div><small id="fitN"></small></div></section>
+<section id="fit" hidden aria-label="Outfit"><div class="sheet"><div class="row"><h3 class="x" style="font-size:31px">Outfit</h3><button id="bFitX">Done</button></div><h3>Hat</h3><div class="wrap" id="hats"></div><h3>Scarf</h3><div class="wrap" id="scarves"></div><h3>Gear</h3><div class="wrap" id="gears"></div><small id="fitN"></small></div></section>
 
-<script type="module" src="app.js?v=21" onerror="__load.fail()"></script>
+<script type="module" src="app.js?v=22" onerror="__load.fail()"></script>
 </body></html>
