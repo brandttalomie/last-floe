@@ -4,7 +4,7 @@
 export const web = true;
 const RELAYS = window.__relays || ['wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://public:public@public.cloud.shiftr.io:443', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const LIVE = 180_000, LOBBY = 600_000, EXPIRE = 1800;          // ms, ms, seconds
-const base = c => `last-floe/v13/${c}/`;
+const base = c => `last-floe/v14/${c}/`;
 let clients = [], sent = {}, seen = new Map(), lib, readyAt = 0, stamp = 0, last = 0, queued = false; const subs = new Set(); let onFast = () => {};
 const tell = () => subs.forEach(f => f()), up = () => clients.filter(c => c.connected);
 export const load = () => lib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/mqtt.min.js?v=' + (typeof __V__ === 'number' ? __V__ : 1); s.onload = ok; s.onerror = () => { lib = null; no(); }; document.head.append(s); });
