@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { COLORS } from './config.js?v=12';
+import { COLORS } from './config.js?v=13';
+import { stand, track3, drop3 } from './batch.js?v=13';
 export const wrapAng = d => ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
 
 const lerp = (a, b, t) => a + (b - a) * t, cl = x => Math.min(1, Math.max(0, x));
@@ -35,8 +36,8 @@ function paint(g, fn) {
   g.setAttribute('color', new T.BufferAttribute(col, 3)); return g;
 }
 const dark = new T.Color('#141920'), edge = new T.Color('#2b353f'), pale = new T.Color('#e9ebe8');
-function flipper(s) {                                       // long paddle: thick leading edge, thin trailing edge
-  const g = new T.SphereGeometry(1, 20, 30), p = g.attributes.position, uv = g.attributes.uv, c0 = [];
+function flipper(s, a = 18, b = 24) {                                       // long paddle: thick leading edge, thin trailing edge
+  const g = new T.SphereGeometry(1, a, b), p = g.attributes.position, uv = g.attributes.uv, c0 = [];
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = (1 - y) / 2, wide = .118 * (1 - .28 * k) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * k - 1), 5)), .5) / Math.max(.05, Math.sqrt(1 - y * y));
     c0.push(s * x); p.setXYZ(i, x * .03 * (1 + .5 * z) * (1 - .45 * k) + s * .05 * Math.sin(k * 2.7), -k * .7 + .06, z * wide - .13 * k * k + .02 * Math.sin(k * 5)); uv.setXY(i, uv.getX(i) * .3, uv.getY(i) * .5);
@@ -49,13 +50,13 @@ function beakG() {                                          // short, round and 
   parts.push(mk(.05, .12, .02, 1.178, c => c.set('#ff9d2e'), .62)); parts.push(mk(.043, .09, .012, 1.152, c => c.set('#ef7a1c'), .5)); return parts;
 }
 const EY = 1.222, EA = .47;
-function eyes(kind) {                                       // big glossy eyes; "happy" is a pair of closed smiles
+function eyes(kind, d = 1) {                                       // big glossy eyes; "happy" is a pair of closed smiles
   const parts = [];
   for (const s of [-1, 1]) {
     const put = g => { g.rotateY(s * EA); g.translate(s * Math.sin(EA) * .183, 0, .03 + Math.cos(EA) * .19); parts.push(g); };
     if (kind === 'happy') { const g = new T.TorusGeometry(.036, .0105, 8, 18, Math.PI); g.translate(0, -.012, .012); put(paint(g, c => c.set('#0b0a0c'))); continue; }
-    const e = new T.SphereGeometry(.054, 26, 22); e.scale(.92, 1.16, .5); put(paint(e, (c, x, y) => c.set('#0a0708').lerp(new T.Color('#5a3216'), sm(.0, -.05, y) * .75)));
-    const h = new T.SphereGeometry(.0185, 14, 12); h.scale(1, 1.1, .55); h.translate(-.014, .021, .0225); put(paint(h, c => c.set('#ffffff'))); const h2 = new T.SphereGeometry(.0085, 10, 8); h2.scale(1, 1, .6); h2.translate(.016, -.021, .0225); put(paint(h2, c => c.set('#ffffff')));
+    const e = new T.SphereGeometry(.054, 22 * d | 0, 18 * d | 0); e.scale(.92, 1.16, .5); put(paint(e, (c, x, y) => c.set('#0a0708').lerp(new T.Color('#5a3216'), sm(.0, -.05, y) * .75)));
+    const h = new T.SphereGeometry(.0185, 12 * d | 0, 10 * d | 0); h.scale(1, 1.1, .55); h.translate(-.014, .021, .0225); put(paint(h, c => c.set('#ffffff'))); const h2 = new T.SphereGeometry(.0085, 10, 8); h2.scale(1, 1, .6); h2.translate(.016, -.021, .0225); put(paint(h2, c => c.set('#ffffff')));
   }
   return mergeGeometries(parts);
 }
@@ -97,20 +98,20 @@ function knit(pat) {
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x % 16 / 16, v = ((y + Math.abs(u - .5) * 18) % 10) / 10, k = 120 + 130 * Math.pow(Math.sin(v * Math.PI), .7) * (.45 + .55 * Math.abs(Math.sin(u * Math.PI * 2))) + (Math.sin(x * 12.9 + y * 78.2) * 43758.5 % 1) * 14; const i = (y * n + x) * 4; const X = x / n, Y = y / n, lit = pat === 'stripe' ? (Math.floor(X * 4) % 2) : pat === 'dots' ? (Math.hypot((X * 4) % 1 - .5, (Y * 2) % 1 - .5) < .27) : pat === 'check' ? (Math.floor(X * 4) + Math.floor(Y * 2)) % 2 : 0; d[i] = d[i + 1] = d[i + 2] = Math.min(255, k); d[i + 3] = lit ? 0 : 255; }
   const t = new T.DataTexture(d, n, n); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(7, 1); t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
-function scarf() {
-  const wrap = new T.TorusGeometry(.205, .06, 14, 40); { const p = wrap.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), a = Math.atan2(y, x), f = 1 + .05 * Math.sin(a * 5 + p.getZ(i) * 30); p.setXYZ(i, x * f, y * f, p.getZ(i) * 1.45 + .012 * Math.sin(a * 3)); } } wrap.rotateX(Math.PI / 2); wrap.translate(0, 1.045, .0);
+function scarf(d = 1) {
+  const wrap = new T.TorusGeometry(.205, .06, 12 * d | 0, 36 * d | 0); { const p = wrap.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), a = Math.atan2(y, x), f = 1 + .05 * Math.sin(a * 5 + p.getZ(i) * 30); p.setXYZ(i, x * f, y * f, p.getZ(i) * 1.45 + .012 * Math.sin(a * 3)); } } wrap.rotateX(Math.PI / 2); wrap.translate(0, 1.045, .0);
   const parts = [wrap], tail = (l, x, tilt, z) => {
-    const g = new T.BoxGeometry(.125, l, .032, 4, 10, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = .5 - p.getY(i) / l; const t = (1.02 - k * l) / H, r = curve(RAD, t); p.setZ(i, p.getZ(i) + curve(FWD, t) + r * .97 * (1 + .10 * (1 - sm(.45, .68, t))) * Math.cos(Math.min(1, x / r)) + .034 + .008 * Math.sin(k * 9 + x * 20)); p.setX(i, p.getX(i) * (1 + .12 * k)); } g.rotateZ(tilt); g.translate(x, 1.02 - l / 2, z); parts.push(g);
-    for (let n = 0; n < 6; n++) { const f = new T.CylinderGeometry(.007, .009, .07, 5); const te = (1.0 - l) / H; f.translate((n - 2.5) * .023, -l / 2 - .03, curve(FWD, te) + curve(RAD, te) * 1.04 + .04); f.rotateZ(tilt); f.translate(x, 1.02 - l / 2, z); parts.push(f); }
+    const g = new T.BoxGeometry(.125, l, .032, 4, 8, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = .5 - p.getY(i) / l; const t = (1.02 - k * l) / H, r = curve(RAD, t); p.setZ(i, p.getZ(i) + curve(FWD, t) + r * .97 * (1 + .10 * (1 - sm(.45, .68, t))) * Math.cos(Math.min(1, x / r)) + .034 + .008 * Math.sin(k * 9 + x * 20)); p.setX(i, p.getX(i) * (1 + .12 * k)); } g.rotateZ(tilt); g.translate(x, 1.02 - l / 2, z); parts.push(g);
+    if (d === 1) for (let n = 0; n < 6; n++) { const f = new T.CylinderGeometry(.007, .009, .07, 5); const te = (1.0 - l) / H; f.translate((n - 2.5) * .023, -l / 2 - .03, curve(FWD, te) + curve(RAD, te) * 1.04 + .04); f.rotateZ(tilt); f.translate(x, 1.02 - l / 2, z); parts.push(f); }
   }; tail(.36, .1, .14, 0); tail(.25, .03, -.1, .012);
   const g = mergeGeometries(parts); g.computeVertexNormals(); return g;
 }
 let K; const TL = new T.TextureLoader();
-const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=12'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
+const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=13'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
 function rim(m, k) { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float rv = 1. - saturate(dot(normal, normalize(vViewPosition))); outgoingLight += (diffuseColor.rgb * .6 + vec3(.05, .07, .09)) * pow(rv, 3.) * ${k};\n#include <opaque_fragment>`); }; return m; }
 function kit() {
   if (K) return K; const sc = tex('skin_c', 1), sn = tex('skin_n'), g2 = g => { g.translate(0, -NECK * H, 0); return g; }, stoneN = tex('ice_n');
-  K = { body: skin(0, NECK + .035, 60, 56), head: g2(skin(NECK - .035, 1, 34, 48)), hg: headGloss(), feet: feet(), fl: [flipper(-1), flipper(1)], scarf: scarf(), eye: eyes(), happy: eyes('happy'), prop: propeller(), star: star(), rings: COLORS.map(swimRing), hats: {}, pats: {},
+  K = { body: { hi: skin(0, NECK + .035, 44, 44), lo: skin(0, NECK + .035, 20, 22) }, head: { hi: g2(skin(NECK - .035, 1, 28, 38)), lo: g2(skin(NECK - .035, 1, 15, 22)) }, hg: headGloss(), feet: feet(), fl: [-1, 1].map(n => ({ hi: flipper(n), lo: flipper(n, 8, 10) })), scarf: { hi: scarf(), lo: scarf(.55) }, eye: { hi: eyes(), lo: eyes('', .5) }, happy: eyes('happy'), prop: propeller(), star: star(), rings: COLORS.map(swimRing), hats: {}, pats: {},
     mstar: new T.MeshBasicMaterial({ color: '#ffd83d', side: T.DoubleSide, toneMapped: false }), ring: new T.MeshStandardMaterial({ vertexColors: true, roughness: .28 }), cloth: rim(new T.MeshStandardMaterial({ vertexColors: true, roughness: .7 }), '.8'), ball: new T.IcosahedronGeometry(.36, 4),
     skin: rim(new T.MeshStandardMaterial({ map: sc, normalMap: sn, normalScale: new T.Vector2(.26, .26), roughness: .66 }), '.9'),
     wing: rim(new T.MeshStandardMaterial({ vertexColors: true, normalMap: sn, normalScale: new T.Vector2(.45, .45), roughness: .55, side: T.DoubleSide }), '.8'),
@@ -126,21 +127,20 @@ function scarfMat(ci, pat) {
   m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 kn = texture2D(map, vMapUv); diffuseColor.rgb = mix(vec3(.93, .92, .86), diffuseColor.rgb, kn.a) * kn.rgb;'); }; return k.pats[key] = m;
 }
 const HS = 1.5;                                             // baby proportions: big head, squat body
-function make(ci, real, look) {
+function make(ci, look) {
   const k = kit(), g = new T.Group(), tilt = new T.Group(), torso = new T.Group(), head = new T.Group(); g.add(tilt); tilt.add(torso, head); torso.scale.set(1.1, .76, 1.08); head.position.y = .775; head.scale.setScalar(HS); const all = [];
-  const m = (a, b, to = torso) => { const x = new T.Mesh(a, b); x.castShadow = real; x.receiveShadow = real; x.base = b; to.add(x); all.push(x); return x; };
-  m(k.body, k.skin); m(k.feet, k.foot).scale.set(1.12, 1.3, 1.12); m(k.scarf, scarfMat(ci, look.p || 'solid')).scale.set(1.2, 1, 1.2); m(k.head, k.skin, head); m(k.hg, k.gloss, head);
-  const eye = m(k.eye, k.gloss, head), happy = m(k.happy, k.gloss, head); eye.position.y = happy.position.y = EY - NECK * H; happy.visible = false;
-  const fl = [m(k.fl[0], k.wing), m(k.fl[1], k.wing)]; fl[0].position.set(-.335, .9, .0); fl[1].position.set(.335, .9, .0); fl.forEach(f => f.scale.set(1.2, .82, 1.15));
-  const hg = look.h && look.h !== 'none' ? (k.hats[look.h] ||= hat(look.h)) : null; let prop = null; if (hg) m(hg, k.cloth, head); if (look.h === 'prop') { prop = m(k.prop, k.cloth, head); prop.position.set(0, .515, .0); }
+  const m = (a, b, to = torso, o = {}) => { const x = stand(a, b, { receive: true, ...o }); x.base = b; to.add(x); all.push(x); return x; }, big = { cast: true, mirror: true };
+  m(k.body, k.skin, torso, big); m(k.feet, k.foot).scale.set(1.12, 1.3, 1.12); m(k.scarf, scarfMat(ci, look.p || 'solid'), torso, { mirror: true }).scale.set(1.2, 1, 1.2); m(k.head, k.skin, head, big); m(k.hg, k.gloss, head, { mirror: true });
+  const eye = m(k.eye, k.gloss, head, { mirror: true }), happy = m(k.happy, k.gloss, head); eye.position.y = happy.position.y = EY - NECK * H; happy.visible = false;
+  const fl = [m(k.fl[0], k.wing, torso, { cast: true }), m(k.fl[1], k.wing, torso, { cast: true })]; fl[0].position.set(-.335, .9, .0); fl[1].position.set(.335, .9, .0); fl.forEach(f => f.scale.set(1.2, .82, 1.15));
+  const hg = look.h && look.h !== 'none' ? (k.hats[look.h] ||= hat(look.h)) : null; let prop = null; if (hg) m(hg, k.cloth, head, big); if (look.h === 'prop') { prop = m(k.prop, k.cloth, head); prop.position.set(0, .515, .0); }
   const ring = m(k.rings[ci], k.ring, tilt); ring.position.y = .34; ring.visible = false;
-  const stars = new T.Group(); if (real) { for (let i = 0; i < 4; i++) { const x = new T.Mesh(k.star, k.mstar); stars.add(x); } stars.position.y = .62; head.add(stars); stars.visible = false; }
+  const stars = new T.Group(); for (let i = 0; i < 4; i++) stars.add(stand(k.star, k.mstar)); stars.position.y = .62; head.add(stars); stars.visible = false;
   return { g, tilt, head, fl, all, eye, happy, ring, prop, stars };
 }
-// One penguin plus its mirror image, which shows through the ice as a real reflection.
 export class Penguin {
-  constructor(scene, ci, look = {}) { this.parts = [make(ci, true, look), make(ci, false, look)]; this.parts[1].g.scale.y = -1; this.parts.forEach(p => scene.add(p.g)); this.scene = scene; Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, lie: 0, seed: Math.random() * 99, spin: 0, hy: 0, look: null, cheer: 0, fx: '', big: 1, bigTo: 1, sq: 0, sv: 0, dizzy: 0, scared: 0, mood: '', moodT: 0, ringOn: false, floating: false }); }
-  effect(name) { if (this.fx === name) return; this.fx = name; const mat = name && kit()[name]; this.parts.forEach(p => p.all.forEach((m, i) => { m.material = mat && !(name === 'stone' && i === 2) ? mat : m.base; })); }
+  constructor(ci, look = {}) { this.p = make(ci, look); track3(this.p.g); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, lie: 0, seed: Math.random() * 99, spin: 0, hy: 0, look: null, cheer: 0, fx: '', big: 1, bigTo: 1, sq: 0, sv: 0, dizzy: 0, scared: 0, mood: '', moodT: 0, ringOn: false, floating: false }); }
+  effect(name) { if (this.fx === name) return; this.fx = name; const mat = name && kit()[name]; this.p.all.forEach((m, i) => { m.mat = mat && !(name === 'stone' && i === 2) ? mat : m.base; }); this.p.g.mirror = name !== 'ghost'; }
   bonk(f) { this.sv -= Math.min(9, f * 1.5); if (f > 4) this.dizzy = Math.min(2.2, f * .22); }
   emote(m) { this.mood = m; this.moodT = 2.4; }
   pose(t, dt, vx = 0, vz = 0) {
@@ -153,15 +153,16 @@ export class Penguin {
     let hy = this.look ? T.MathUtils.clamp(wrapAng(Math.atan2(this.look[0] - this.x, this.look[1] - this.z) - this.yaw), -1.2, 1.2) : Math.sin(s * .37) * Math.sin(s * .23 + 2) * .9; this.hy += (hy * up - this.hy) * Math.min(1, dt * 5) * still;
     const nod = Math.sin(s * .53 + 1) * .06 * up - this.lie * .9 + (this.moodT && this.mood === 3 ? .3 : 0) + (this.moodT && this.mood === 0 ? Math.sin(t * 18) * .1 : 0), cock = Math.sin(s * .31 + 2) * .16 * up, blink = !still || (s * .37) % 1 < .045 || (s * .23 + .4) % 1 < .03 ? .08 : 1, wide = flail || this.scared ? 1.22 : this.moodT && this.mood === 2 ? 1.35 : 1, smile = !stone && (cheer || (this.moodT && this.mood === 1)) && !flail;
     const sc = this.big, sy = 1 + this.sq * .8 - breathe + (cheer ? (hopP - .5) * .1 : 0), sx = 1 - this.sq * .55 + breathe;
-    this.parts.forEach((p, i) => {
-      const y = this.y + hop; p.g.position.set(this.x, i ? -y : y, this.z); p.g.rotation.y = this.yaw; p.g.scale.set(sc, i ? -sc : sc, sc); if (i) p.g.visible = this.y > -.05 && !this.hidden && this.fx !== 'ghost' && !this.floating;
+    { const p = this.p;
+      p.g.position.set(this.x, this.y + hop, this.z); p.g.rotation.y = this.yaw; p.g.scale.setScalar(sc);
       p.tilt.rotation.set(this.lie * 1.42 + this.spin, 0, sway); p.tilt.position.set(0, this.lie * .37, -this.lie * .55); p.tilt.scale.set(sx, sy, sx);
       p.head.rotation.set(nod, this.hy, cock - sway * .9); p.eye.visible = !smile; p.happy.visible = smile; p.eye.scale.set(wide, blink * wide, 1);
       const f = .30 + .10 * Math.max(0, wad) * up + this.lie * .75 + (cheer ? 1.1 + .55 * Math.sin(s * 16) : 0) + (flail ? 1.2 + .8 * Math.sin(t * 34) : 0) + (this.floating && !cheer ? .5 : 0), wave = this.floating && Math.sin(s * .5) > .3 ? 1.4 + .4 * Math.sin(t * 11) : 0; p.fl[0].rotation.z = -f; p.fl[1].rotation.z = f + wave; p.fl[0].rotation.x = p.fl[1].rotation.x = this.lie * .35;
-      p.ring.visible = this.ringOn || this.floating; if (p.prop) p.prop.rotation.y = t * (6 + v * 5); if (!i) { p.stars.visible = this.dizzy > 0; if (this.dizzy) p.stars.children.forEach((x, n) => { const a = t * 5 + n * 1.571; x.position.set(Math.cos(a) * .24, .03 * Math.sin(t * 8 + n), Math.sin(a) * .24); x.rotation.y = t * 4 + n; }); }
-    });
+      p.ring.visible = this.ringOn || this.floating; if (p.prop) p.prop.rotation.y = t * (6 + v * 5); p.stars.visible = this.dizzy > 0; if (this.dizzy) p.stars.children.forEach((x, n) => { const a = t * 5 + n * 1.571; x.position.set(Math.cos(a) * .24, .03 * Math.sin(t * 8 + n), Math.sin(a) * .24); x.rotation.y = t * 4 + n; });
+    }
   }
-  show(v) { this.hidden = !v; this.parts.forEach(p => p.g.visible = v); }
-  dispose() { this.parts.forEach(p => this.scene.remove(p.g)); }
+  show(v) { this.hidden = !v; this.p.g.visible = v; }
+  dispose() { drop3(this.p.g); }
 }
 export const snowball = () => { const m = new T.Mesh(kit().ball, kit().mw); m.castShadow = true; return m; };
+export const warmMats = () => { const k = kit(); return [k.skin, k.wing, k.gloss, k.foot, k.cloth, k.ring, k.ghost, k.stone, k.mstar, k.mw, scarfMat(0, 'solid')]; };

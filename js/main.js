@@ -1,9 +1,10 @@
 import * as T from 'three';
-import { COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, SLICK, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES } from './config.js?v=12';
-import { makeSim, step, run, onIce, botAim, DT } from './sim.js?v=12';
-import { net, web } from './link.js?v=12';
-import { scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts } from './world.js?v=12';
-import { Penguin, snowball, wrapAng } from './penguin.js?v=12';
+import { COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, SLICK, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES } from './config.js?v=13';
+import { makeSim, step, run, onIce, botAim, DT } from './sim.js?v=13';
+import { net, web } from './link.js?v=13';
+import { renderer, scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts, unblob, setGraphics, prewarm } from './world.js?v=13';
+import { Penguin, snowball, wrapAng, warmMats } from './penguin.js?v=13';
+import { stand, track3, drop3 } from './batch.js?v=13';
 
 const $ = id => document.getElementById(id), now = () => performance.now() / 1000;
 const keep = (s, k, v) => { try { return v === undefined ? s.getItem(k) : s.setItem(k, v); } catch { return null; } };
@@ -170,12 +171,12 @@ const ballHome = o => { const a = homeAngle(o, g.pl.length), r = g.R + 1.15; ret
 
 // ---- every phone: show whatever phase the match is in ------------------------------
 let pens = [], balls = [], rings = [], blobs = [], falls = [], stageKey = '', prevPos = [];
-function clearStage() { pens.forEach(p => p.dispose()); balls.forEach(b => deck.remove(b)); rings.forEach(r => deck.remove(r)); blobs.forEach(r => deck.remove(r)); blobs = []; setItems([]); setBumpers([]); setSlicks([]); hideSeal(); rep = null; bubbles.forEach(b => b.s.parent?.remove(b.s)); bubbles = []; falls = []; pens = []; balls = []; rings = []; stageKey = ''; arrows.forEach(a => a.visible = false); ballMesh && (ballMesh.visible = false); showWarn(0); }
+function clearStage() { pens.forEach(p => p.dispose()); balls.forEach(b => deck.remove(b)); rings.forEach(drop3); blobs.forEach(unblob); blobs = []; setItems([]); setBumpers([]); setSlicks([]); hideSeal(); rep = null; bubbles.forEach(b => b.s.parent?.remove(b.s)); bubbles = []; falls = []; pens = []; balls = []; rings = []; stageKey = ''; arrows.forEach(a => a.visible = false); ballMesh && (ballMesh.visible = false); showWarn(0); }
 const ringG = new T.RingGeometry(.56, .66, 40).rotateX(-Math.PI / 2), ringM = COLORS.map(c => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: .95, depthWrite: false, toneMapped: false }));
 const ringT = TEAMS.map(t => new T.MeshBasicMaterial({ color: t.c, transparent: true, opacity: .95, depthWrite: false, toneMapped: false }));
 function stage() {
   clearStage(); stageKey = g.id + g.rd; const n = g.pl.length;
-  g.P.forEach(p => { const k = new Penguin(deck, p[0], { h: g.pl[p[0]].h, p: g.pl[p[0]].p }); k.x = p[1]; k.z = p[2]; blobs.push(blob()); k.yaw = Math.atan2(-p[1], -p[2]); k.dead = !p[3]; if (k.dead) { k.floating = true; k.y = -.86; } pens.push(k); const r = new T.Mesh(ringG, g.set.team ? ringT[p[0] % 2] : ringM[p[0]]); r.position.y = .02; r.renderOrder = 2; r.visible = false; deck.add(r); rings.push(r); });
+  g.P.forEach(p => { const k = new Penguin(p[0], { h: g.pl[p[0]].h, p: g.pl[p[0]].p }); k.x = p[1]; k.z = p[2]; blobs.push(blob()); k.yaw = Math.atan2(-p[1], -p[2]); k.dead = !p[3]; if (k.dead) { k.floating = true; k.y = -.86; } pens.push(k); const r = track3(stand(ringG, g.set.team ? ringT[p[0] % 2] : ringM[p[0]], { order: 2 })); r.position.y = .02; r.visible = false; rings.push(r); });
   const i = mine(); view.az = homeAngle(Math.max(0, i), n);
 }
 function drop(i, vx, vz) { const k = pens[i]; if (!k || k.dead) return; k.dead = true; k.bigTo = 1; k.ringOn = false; falls.push({ k, vx, vz, vy: 1.9, t: 0, wet: false }); }
@@ -190,6 +191,7 @@ function enter(prev) {
     g.P.forEach((p, i) => { if (p[3]) { pens[i].x = p[1]; pens[i].z = p[2]; } else drop(i, 0, 0); }); showWarn(g.next < g.R ? g.next : g.T === 1 ? shrink(g.R) : 0); botPlans = {};
     if (turnly() && g.act === mine()) { snd.turn(); try { navigator.vibrate?.(40); } catch {} }
     if (!solo) net.publish({ aim: { k: key(), a: {}, l: false } });
+    if (g.T === 1 && g.rd === 1) { lowFps = 999; calm = now(); }
     if (g.T === 1) banner('Round ' + g.rd, 'First to ' + set.win, 1.5);
   }
   if (g.ph === 'slide') { lastG = g; sim = makeSim(g); acc = 0; view.mode = 'slide'; showWarn(0); setItems(g.I); setBumpers(g.K); setSlicks(g.Q); setWeather(g.wt, g.w); wind(); prevPos = g.P.map(p => [p[1], p[2]]); for (const [i, k, j] of g.U || []) { if (k === GIANT) pens[i].bigTo = 1.75; if (k === RING) pens[i].ringOn = true; if (k === SWAP && pens[j]) for (const n of [i, j]) { spray(g.P[n][1], g.P[n][2], 0, 0, 26, 1.8); pens[n].bonk(5); } pens[i]?.effect(k === GHOST ? 'ghost' : k === STONE ? 'stone' : ''); const p = g.pl[g.P[i][0]]; feed(`${p.n} used ${POWERS[k].name}`); snd.power(); } balls.forEach(b => deck.remove(b)); balls = sim.B.filter(b => b.ball).map(b => { const m = snowball(); m.position.set(b.x, .36, b.z); m.b = b; deck.add(m); return m; }); snd.go(); }
@@ -264,17 +266,17 @@ function powBtn() {                                          // the superpower y
 $('bPow').onclick = () => { power = !power; const i = Object.keys(aims)[0]; pens.forEach((p, j) => p.effect((g.F || []).includes(j) ? 'stone' : '')); sendAim(); snd.tick(); hint(); };
 $('bLock').onclick = () => { if (g?.ph !== 'aim' || (turnly() && locked)) return; locked = !locked; drag = null; sendAim(); snd.tick(); hint(); };
 function hint() {
-  if (!g) return; powBtn(); const o = mine(), aim = g.ph === 'aim', b = $('bLock'); const solo1 = turnly(), my = canAim(o), aimed = Object.values(aims).some(v => v[0] || v[1]); b.hidden = !aim || !my || (solo1 && locked); b.textContent = solo1 ? (aimed ? 'Launch' : 'Skip my turn') : locked ? 'Change my aim' : 'Lock in';
+  if (!g) return; powBtn(); const o = mine(), aim = g.ph === 'aim', b = $('bLock'); const solo1 = turnly(), my = canAim(o), aimed = Object.values(aims).some(v => v[0] || v[1]); b.hidden = !aim || !my || (solo1 && locked); b.classList.toggle('quiet', solo1 && !aimed); b.textContent = solo1 ? (aimed ? 'Launch' : 'Skip my turn') : locked ? 'Change my aim' : 'Lock in';
   $('turn').textContent = aim && solo1 ? (my ? 'Your turn' : g.pl[g.act].n + '’s turn') : ''; $('turn').style.color = aim && solo1 ? `color-mix(in srgb, ${COLORS[g.act]} 45%, white)` : '';
   b.style.background = locked ? 'rgba(6,28,40,.8)' : ''; b.style.color = locked ? '#fff' : '';
-  $('hint').textContent = !aim ? '' : o < 0 ? 'Watching. You’ll be in the next match.' : solo1 && !my ? '' : solo1 && locked ? 'Away you go…' : solo1 && alive(o) && !aimed ? 'Drag from one of your penguins. Longer is harder.' : locked ? 'Locked in. Waiting for the others.' : !alive(o) ? 'You’re out, but you still get a snowball. Drag it to throw.' : Object.keys(aims).length ? 'The dashed ring marks where the ice breaks next.' : 'Drag from a penguin to aim. Longer is harder.';
+  $('hint').textContent = !aim || (power && aimed) ? '' : o < 0 ? 'Watching. You’ll be in the next match.' : solo1 && !my ? '' : solo1 && locked ? 'Away you go…' : solo1 && alive(o) && !aimed ? 'Drag from a penguin to aim' : locked ? 'Locked in. Waiting for the others.' : !alive(o) ? 'You’re out. Drag your snowball to throw it!' : aimed ? (g.rd === 1 && g.T <= g.pl.length ? 'The dashed ring breaks next.' : '') : 'Drag from a penguin to aim';
 }
-function chips() { const c = $('chips'); c.replaceChildren(...g.pl.map((p, o) => { const d = document.createElement('div'); d.className = (p.id === pid ? 'me ' : '') + (g.ph === 'aim' && turnly() && g.act === o ? 'up ' : '') + (g.P.length && !alive(o) ? 'out' : ''); const i = document.createElement('i'); i.className = 'd'; i.style.background = COLORS[o]; const b = document.createElement('b'); b.textContent = p.s; d.append(i, p.n, b); const k = g.H?.[o] ?? -1; if (k >= 0 && g.ph !== 'over') { const h = document.createElement('em'); h.innerHTML = `<svg viewBox="0 0 24 24" fill="${POWERS[k].color}">${POWERS[k].icon}</svg>`; h.title = POWERS[k].name; d.append(h); } return d; })); }
+function chips() { const c = $('chips'); c.replaceChildren(...g.pl.map((p, o) => { const d = document.createElement('div'); d.className = (p.id === pid ? 'me ' : '') + (g.ph === 'aim' && turnly() && g.act === o ? 'up ' : '') + (g.P.length && !alive(o) ? 'out' : ''); const i = document.createElement('i'); i.className = 'd'; i.style.background = COLORS[o]; const b = document.createElement('b'); b.textContent = p.s; const nm = document.createElement('span'); nm.textContent = p.n; d.append(i, nm, b); const k = g.H?.[o] ?? -1; if (k >= 0 && g.ph !== 'over') { const h = document.createElement('em'); h.innerHTML = `<svg viewBox="0 0 24 24" fill="${POWERS[k].color}">${POWERS[k].icon}</svg>`; h.title = POWERS[k].name; d.append(h); } return d; })); }
 
 // ---- lobby and home ----------------------------------------------------------------
 function show(id) { if (id !== 'lobby') sheet(false); if (id === 'hud' && !$('fit').hidden) dress(false); if ($('hud').hidden !== (id !== 'hud')) $('tray').hidden = true; if (id !== 'hud') { setWeather(0); $('wind').hidden = true; } for (const s of ['home', 'lobby', 'hud']) $(s).hidden = s !== id; if (id !== 'hud') $('ban').hidden = true; if (id === 'home') { view.mode = 'home'; demo(true); redemo(); } }
 const SL = [['size', 'Floe size', 80, 130, 5, '%'], ['slip', 'Slipperiness', 0, 100, 5, ''], ['melt', 'Melt speed', 0, 25, 1, '%'], ['time', 'Aim time', 5, 40, 5, 's'], ['win', 'Rounds to win', 1, 7, 1, '']];
-$('maps').append(...MAPS.map((m, i) => { const b = document.createElement('button'); b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=12)`; b.append(m.name); const s = document.createElement('span'); s.textContent = m.blurb; b.append(s); b.onclick = () => tune({ map: i }); return b; }));
+$('maps').append(...MAPS.map((m, i) => { const b = document.createElement('button'); b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=13)`; b.append(m.name); const s = document.createElement('span'); s.textContent = m.blurb; b.append(s); b.onclick = () => tune({ map: i }); return b; }));
 $('sl').append(...SL.map(([k, n, a, z, st, u]) => { const l = document.createElement('label'); l.className = 'sl'; l.append(n); const r = Object.assign(document.createElement('input'), { type: 'range', min: a, max: z, step: st, id: 's-' + k }), o = document.createElement('output'); r.oninput = () => { o.textContent = r.value + u; }; r.onchange = () => tune({ [k]: +r.value }); l.append(r, o); return l; }));
 function tune(p) { if (g?.ph !== 'lobby') return; keep(localStorage, 'lf-set3', JSON.stringify({ ...g.set, ...p })); ask('set', p); }
 const toggle = (id, on, fn) => { const b = $(id); b.setAttribute('aria-checked', !!on); b.onclick = fn; };
@@ -307,22 +309,33 @@ $('bLink').onclick = async () => { const url = location.origin + location.pathna
 $('t1').onclick = () => tune({ turns: 1 }); $('t0').onclick = () => tune({ turns: 0 });
 $('nick').onchange = () => { keep(localStorage, 'lf-nick', nick()); me(); };
 $('bCreate').onclick = () => { create(false); }; $('bSolo').onclick = () => create(true); $('bJoin').onclick = () => join($('code').value); $('code').onkeydown = e => { if (e.key === 'Enter') join($('code').value); };
-$('bLeave').onclick = $('bQuit').onclick = leave; $('bStart').onclick = () => ask('start'); $('bAgain').onclick = () => ask('start'); $('bRoom').onclick = () => ask('room');
+$('bLeave').onclick = leave; $('bQuit').onclick = () => { menu(false); leave(); }; $('bStart').onclick = () => ask('start'); $('bAgain').onclick = () => ask('start'); $('bRoom').onclick = () => ask('room');
 $('bm').onclick = () => tune({ bots: Math.max(0, g.set.bots - 1) }); $('bp').onclick = () => tune({ bots: Math.min(5, g.pl.filter(p => !p.b).length + g.set.bots < 6 ? g.set.bots + 1 : g.set.bots) });
 let demos = [];
 function redemo() {                                            // the lineup behind the menus wears everyone's outfits
-  const lob = g?.ph === 'lobby'; demos.forEach((d, i) => { const p = lob ? g.pl[i] : i ? { h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i], p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i] } : fit, k = p ? p.h + p.p : 'x'; if (d.look0 !== k && p) { const n = new Penguin(deck, d.ci, { h: p.h, p: p.p }); Object.assign(n, { x: d.x, z: d.z, yaw: d.yaw, blob: d.blob, ci: d.ci, seed: d.seed, look0: k }); d.dispose(); demos[i] = n; } demos[i].show(!!p); demos[i].blob.visible = !!p; });
+  const lob = g?.ph === 'lobby'; demos.forEach((d, i) => { const p = lob ? g.pl[i] : i ? { h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i], p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i] } : fit, k = p ? p.h + p.p : 'x'; if (d.look0 !== k && p) { const n = new Penguin(d.ci, { h: p.h, p: p.p }); Object.assign(n, { x: d.x, z: d.z, yaw: d.yaw, blob: d.blob, ci: d.ci, seed: d.seed, look0: k }); d.dispose(); demos[i] = n; } demos[i].show(!!p); demos[i].blob.visible = !!p; });
 }
-function demo(on) { if (on && !demos.length) demos = [[0, 2.2, 1.4], [1, .4, 2.6], [2, -1.7, .7], [3, 1.1, -1.4], [4, -2.6, -1.9], [5, 3.6, -1.2]].map(([c, x, z]) => { const k = new Penguin(deck, c); k.ci = c; k.blob = blob(); k.blob.position.set(x, .008, z); k.x = x; k.z = z; k.yaw = Math.atan2(x, z) + (c - 2.5) * .35; return k; }); if (!on) { demos.forEach(d => { d.dispose(); deck.remove(d.blob); }); demos = []; } }
+function demo(on) { if (on && !demos.length) demos = [[0, 2.2, 1.4], [1, .4, 2.6], [2, -1.7, .7], [3, 1.1, -1.4], [4, -2.6, -1.9], [5, 3.6, -1.2]].map(([c, x, z]) => { const k = new Penguin(c); k.ci = c; k.blob = blob(); k.blob.position.set(x, .008, z); k.x = x; k.z = z; k.yaw = Math.atan2(x, z) + (c - 2.5) * .35; return k; }); if (!on) { demos.forEach(d => { d.dispose(); unblob(d.blob); }); demos = []; } }
 
 // ---- sound (made in code, no files) -----------------------------------------------------
-let ac, mute = keep(localStorage, 'lf-mute') === '1', nb; const muteTxt = () => { $('bMute').textContent = mute ? 'Sound off' : 'Sound on'; }; muteTxt(); $('bMute').onclick = () => { mute = !mute; keep(localStorage, 'lf-mute', mute ? '1' : '0'); muteTxt(); };
+let ac, mute = keep(localStorage, 'lf-mute') === '1', nb; 
+// ---- menu: sound, graphics and frame rate, remembered on this phone ----------------------
+const GFX = [['auto', 'Auto'], ['sharp', 'Sharp'], ['smooth', 'Smooth']]; let gfx = keep(localStorage, 'lf-gfx') || 'auto', showFps = keep(localStorage, 'lf-fps') === '1', lowFps = 999;
+function menu(on) {
+  $('menu').hidden = !on; $('bQuit').hidden = $('hud').hidden; $('tSnd').setAttribute('aria-checked', !mute); $('tFps').setAttribute('aria-checked', showFps); $('fps').hidden = !showFps;
+  [...$('gfx').children].forEach((b, i) => b.setAttribute('aria-pressed', GFX[i][0] === gfx)); $('gfxN').textContent = { auto: 'Looks as good as this phone can run smoothly.', sharp: 'Best picture. Older phones may stutter.', smooth: 'Fastest. Fewer reflections and softer edges.' }[gfx];
+}
+$('gfx').append(...GFX.map(([k, n]) => { const b = document.createElement('button'); b.className = 'x seg'; b.textContent = n; b.onclick = () => { gfx = k; keep(localStorage, 'lf-gfx', k); setGraphics(k); menu(true); }; return b; }));
+$('tSnd').onclick = () => { mute = !mute; keep(localStorage, 'lf-mute', mute ? '1' : '0'); menu(true); }; $('tFps').onclick = () => { showFps = !showFps; keep(localStorage, 'lf-fps', showFps ? '1' : '0'); menu(true); };
+for (const id of ['bMenu', 'bMenuH', 'bMenuL']) { $(id).innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg>'; $(id).onclick = () => { audio(); menu(true); }; } $('bMenuX').onclick = () => menu(false); $('menu').onclick = e => { if (e.target === $('menu')) menu(false); };
+stats.onLevel = n => keep(localStorage, 'lf-lvl', n);
 function audio() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!nb) { nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } } catch {} }
 function noise(f, q, len, vol, type = 'bandpass', f2) { if (mute || !ac || !nb) return; const s = ac.createBufferSource(), b = ac.createBiquadFilter(), v = ac.createGain(), t = ac.currentTime; s.buffer = nb; b.type = type; b.frequency.setValueAtTime(f, t); if (f2) b.frequency.exponentialRampToValueAtTime(f2, t + len); b.Q.value = q; v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.0005, t + len); s.connect(b).connect(v).connect(ac.destination); s.start(t, Math.random() * .4, len); }
 function tone(f, f2, len, vol, at = 0, type = 'sine') { if (mute || !ac) return; const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + len); v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.0005, t + len); o.connect(v).connect(ac.destination); o.start(t); o.stop(t + len); }
 const snd = { chirp: (i = 0) => { const f = [900, 700, 1300, 420, 260, 1000][i] || 900; tone(f, f * 1.5, .09, .13, 0, 'triangle'); tone(f * 1.3, f * (i === 3 ? .6 : 1.8), .13, .13, .1, 'triangle'); }, squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, .1, .12, 0, 'triangle'), fall: () => tone(1500, 300, .55, .13, 0, 'triangle'), seal: () => { tone(330, 210, .22, .3, .05, 'sawtooth'); tone(360, 220, .25, .3, .32, 'sawtooth'); noise(900, .5, .8, .5, 'lowpass', 250); }, box: () => { noise(4200, 2, .18, .25); [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, .1, .08, i * .04)); }, rewind: () => tone(200, 1400, .35, .1, 0, 'sawtooth'), power: () => { tone(300, 1200, .28, .13, 0, 'sawtooth'); }, pick: () => [880, 1175, 1568].forEach((f, i) => tone(f, f, .14, .1, i * .06)), boing: () => tone(180, 520, .22, .3, 0, 'triangle'), thud: f => { const v = Math.min(.5, f * .05); tone(170, 60, .14, v); noise(900, 1, .07, v * .7); }, splash: () => { noise(1400, .6, .7, .4, 'lowpass', 300); tone(300, 90, .2, .12); }, crack: () => { for (let i = 0; i < 5; i++) setTimeout(() => noise(2200 + Math.random() * 2500, 3, .09, .35), i * 45 + Math.random() * 60); tone(90, 40, .5, .3); }, go: () => noise(700, .7, .5, .22, 'bandpass', 2600), turn: () => { tone(660, 660, .12, .12); tone(990, 990, .2, .12, .11); }, tick: () => tone(880, 700, .06, .12), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .35, .13, i * .12, 'triangle')) };
 
 // ---- main loop --------------------------------------------------------------------------
+let calm = now(); document.addEventListener('visibilitychange', () => { calm = now(); });
 let last = now(), lastSec = -1, fpsT = now(), fpsN = 0;
 function loop() {
   requestAnimationFrame(loop); const t = now(), dt = Math.min(.25, t - last); last = t; draw(t, dt);
@@ -345,13 +358,14 @@ function draw(t, dt) {
   if (aim && o >= 0) { const col = locked ? '#ffffff' : COLORS[o]; g.P.forEach((p, i) => { if (p[0] === o && p[3] && aims[i]) setArrow(n++, p[1], p[2], aims[i], col); }); if (!alive(o) && canAim(o) && !(turnly() && locked)) { ballMesh ||= (deck.add(ballMesh = snowball()), ballMesh); ballMesh.visible = true; const [x, z] = ballHome(o); ballMesh.position.set(x, .3 + .05 * Math.sin(t * 2), z); if (aims.s) setArrow(n++, x, z, aims.s, col); } else if (ballMesh) ballMesh.visible = false; } else if (ballMesh) ballMesh.visible = false;
   if (aim && turnly() && g.act !== o) { const w = away().find(q => q.pid === g.pl[g.act].id)?.aim; if (w?.k === key()) for (const i in w.a || {}) { const v = clampAim(w.a[i]), s = i === 's' ? ballHome(g.act) : g.P[i]?.[3] && g.P[i][0] === g.act ? [g.P[i][1], g.P[i][2]] : null; if (s) setArrow(n++, s[0], s[1], v, COLORS[g.act]); } }
   for (; n < arrows.length; n++) arrows[n].visible = false;
-  if (aim) { const s = Math.max(0, Math.ceil(g.set.time - (t - gAt))); if (s !== lastSec) { lastSec = s; $('clock').textContent = s; $('clock').className = s <= 5 ? 'low' : ''; if (s <= 3 && s && !locked && canAim(o)) snd.tick(); } } else if (lastSec !== -1) { lastSec = -1; $('clock').textContent = ''; }
-  frame(t, dt); fpsN++; if (t - fpsT > 1) { stats.fps = fpsN / (t - fpsT); fpsT = t; fpsN = 0; $('fps').textContent = Math.round(stats.fps) + ' fps' + (stats.scale < .99 ? ', ' + Math.round(stats.scale * 100) + '% res' : ''); }
+  if (aim) { const s = Math.max(0, Math.ceil(g.set.time - (t - gAt))); if (s !== lastSec) { lastSec = s; const c = $('clock'); c.hidden = false; c.textContent = s; c.className = s <= 5 ? 'low' : ''; c.style.setProperty('--p', s / g.set.time); if (s <= 3 && s && !locked && canAim(o)) snd.tick(); } } else if (lastSec !== -1) { lastSec = -1; $('clock').hidden = true; }
+  if ($('set').hidden) frame(t, dt);                         // no need to draw behind the full-screen settings
+  fpsN++; if (t - fpsT > 1) { stats.fps = fpsN / (t - fpsT); fpsT = t; fpsN = 0; if (g && g.ph !== 'lobby' && !document.hidden && t - calm > 4) lowFps = Math.min(lowFps, stats.fps); if (showFps) $('fps').textContent = Math.round(stats.fps) + ' fps' + (lowFps < 999 ? ', lowest ' + Math.round(lowFps) : ''); }
 }
 // ---- start -------------------------------------------------------------------------------
 net.onChange(() => { sync(); home(); readEmotes(); });
 function boot(d) {
-  buildFloe(0, 6.6, 6.6); show('home');
+  setGraphics(gfx, +(keep(localStorage, 'lf-lvl') || NaN) || undefined); buildFloe(0, 6.6, 6.6); show('home'); menu(false); prewarm(warmMats());
   if (web && !d?.g) try { const s = JSON.parse(keep(sessionStorage, 'lf-g') || 'null'); if (s?.code && s.code === invite()) d = { ...s, pid }; } catch {}
   if (d?.g && valid(d.g) && d.code) { pid = d.pid; solo = !!d.solo; code = d.code; g = d.g; me(); enter(null); } else me();
   requestAnimationFrame(loop); setInterval(tick, 100);

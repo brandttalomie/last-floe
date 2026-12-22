@@ -34,7 +34,7 @@ static V skyc(V d,Sky*S){f y=d.y<0?0:d.y;V c=mx(S->hor,S->zen,powf(cl(y),.55f));
 static V trace(V d,Sky*S){V o=v(0,4,0);f t=700,pt=t;int hit=0;if(d.y<.32f)for(int i=0;i<700&&t<12500;i++){f y=o.y+d.y*t,h=hgt(d.x*t,d.z*t);if(y<h&&h>0){hit=1;f a=pt,b=t;for(int k=0;k<9;k++){f m=(a+b)/2;if(o.y+d.y*m<hgt(d.x*m,d.z*m))b=m;else a=m;}t=b;break;}pt=t;f g=(y-h)*.35f;t+=g<4+t*.0012f?4+t*.0012f:g;if(y>1900)break;}
  if(!hit)return skyc(d,S);
  f x=d.x*t,z=d.z*t,e=5+t*.0012f;V n=nm(v(hgt(x-e,z)-hgt(x+e,z),2*e,hgt(x,z-e)-hgt(x,z+e)));f y=hgt(x,z);
- V nb=nm(v(n.x+.35f*(fbm(x*.05f,z*.05f,4)-.47f),n.y,n.z+.35f*(fbm(x*.05f+50,z*.05f,4)-.47f)));
+ V nb=nm(v(n.x+.35f*(fbm(x*.05f+y*.045f,z*.05f+y*.06f,4)-.47f),n.y,n.z+.35f*(fbm(x*.05f+50-y*.05f,z*.05f+y*.055f,4)-.47f)));
  f sh=1;V p=v(x,y+6,z);for(f s=12;s<2600;s*=1.09f){f c=p.y+S->sun.y*s-hgt(p.x+S->sun.x*s,p.z+S->sun.z*s);f k=c/s*14;if(k<sh)sh=k;if(sh<0){sh=0;break;}}
  f nn=fbm(x*.012f,z*.012f,5);f sn=ss(.50f,.70f,nb.y+(nn-.47f)*.55f+y*.00008f);V rock=mu(mx(v(.10f,.095f,.10f),v(.23f,.2f,.18f),fbm(x*.03f,y*.09f+z*.03f,5)),1);
  V al=mx(rock,v(.86f,.9f,.95f),sn);if(t<3200&&y>0&&y<120){f st=fbm(y*.12f+fbm(x*.01f,z*.01f,3)*4,x*.002f+z*.002f,4);V be=mx(v(.50f,.74f,.86f),v(.90f,.94f,.97f),cl(st*1.3f+.35f*nb.y));al=mx(v(.16f,.50f,.60f),be,ss(2,14,y));}
@@ -67,7 +67,7 @@ int main(){H=malloc(sizeof(f)*N*N);
  for(int j=0;j<N;j++)for(int i=0;i<N;i++){f x=(i/(f)(N-1)*2-1)*EXT,z=(j/(f)(N-1)*2-1)*EXT,r=sqrtf(x*x+z*z);f wx=x+500*(fbm(x*.0007f,z*.0007f,4)-.5f),wz=z+500*(fbm(x*.0007f+30,z*.0007f,4)-.5f);
   f rr=ridg(wx*.00052f+3.3f,wz*.00052f+8.1f,11);f m=ss(1500,4300,r+1100*(fbm(x*.0006f+70,z*.0006f,3)-.5f)*2);f low=fbm(x*.0016f,z*.0016f+4,8);
   H[j*N+i]=m*(rr*1750*(.45f+.9f*fbm(x*.0003f+9,z*.0003f,2))+low*160)-22+(1-m)*-30;
-  f b=fbm(x*.0065f+90,z*.0065f,6);if(r>800&&r<3000){f sh=ridg(x*.006f+3,z*.006f+9,6),cr=fbm(x*.03f,z*.03f,5);f ib=ss(.60f,.80f,b+.10f*(sh-.35f))*(20+150*sh*sh+26*(cr-.5f))-3;if(ib>1&&ib>H[j*N+i])H[j*N+i]=ib;}}
+  f b=fbm(x*.0065f+90,z*.0065f,6);if(r>800&&r<3000){f sh=ridg(x*.006f+3,z*.006f+9,6),cr=fbm(x*.03f,z*.03f,5);f ib=ss(.55f,.86f,b+.10f*(sh-.35f))*(26+105*sh*sh+14*(cr-.5f))-3;if(ib>1&&ib>H[j*N+i])H[j*N+i]=ib;}}
  Sky day={{.55f,.52f,.45f},{5.4f,5.0f,4.4f},{.10f,.27f,.66f},{.62f,.80f,1.0f},{.42f,.60f,.95f},.00006f,.62f,0};
  Sky dusk={{.80f,.17f,-.35f},{6.2f,3.1f,1.5f},{.13f,.22f,.50f},{1.0f,.62f,.45f},{.34f,.38f,.66f},.00008f,.72f,0};
  Sky night={{-.4f,.55f,.6f},{.30f,.42f,.62f},{.006f,.014f,.045f},{.03f,.075f,.13f},{.045f,.085f,.15f},.00006f,1.5f,1};

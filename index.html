@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--ink:#f3f9fc;--soft:#b7d0dc;--glass:rgba(6,28,40,.66);--line:rgba(200,235,248,.2);--go:#ff6a3d;--claude-color:#f3f9fc;--claude-background:rgba(6,28,40,.6)}
+:root{color-scheme:dark;--ink:#f3f9fc;--soft:#b7d0dc;--glass:rgba(6,28,40,.72);--line:rgba(200,235,248,.2);--go:#ff6a3d;--claude-color:#f3f9fc;--claude-background:rgba(6,28,40,.6)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#7fa9c4;overscroll-behavior:none}
 body{color:var(--ink);font:500 16px/1.4 Archivo,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
@@ -18,7 +18,7 @@ input[type=text]{width:100%;height:48px;border-radius:14px;border:1px solid var(
 [hidden]{display:none!important}
 .scr{position:fixed;inset:0;display:flex;flex-direction:column;pointer-events:none;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 14px)}
 .scr>*{pointer-events:auto}
-.card{background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:22px;padding:14px;width:100%;max-width:440px;margin:0 auto;display:grid;gap:10px}
+.card{background:rgba(7,33,47,.88);border:1px solid var(--line);border-radius:22px;padding:14px;width:100%;max-width:440px;margin:0 auto;display:grid;gap:10px}
 .row{display:flex;gap:10px;align-items:center}.row>.x{flex:1}
 small{color:var(--soft);font-size:14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -32,7 +32,7 @@ small{color:var(--soft);font-size:14px}
 #open button{width:100%;display:flex;justify-content:space-between;align-items:center;background:#e9f7fc;color:#06222e;margin-top:6px}
 </style>
 <section id="home" class="scr">
-  <div class="top"><div><h1>Last<br>Floe</h1><p>Aim. Launch. Don’t get wet.</p></div></div>
+  <div class="top"><div><h1>Last<br>Floe</h1><p>Aim. Launch. Don’t get wet.</p></div><button class="ic" id="bMenuH" aria-label="Menu"></button></div>
   <div class="sp"></div>
   <div class="card">
     <div class="row" style="align-items:flex-end"><label class="x"><small>Your name</small><input type="text" id="nick" maxlength="12" autocomplete="off" placeholder="Player"></label><button id="bFitH">Outfit</button></div>
@@ -58,7 +58,7 @@ input[type=range]{width:100%;accent-color:var(--go);height:32px}summary{min-heig
 .seg[aria-pressed=true]{background:#e9f7fc;color:#06222e}.step{display:flex;align-items:center;gap:6px}.step button{width:48px;padding:0;font-size:22px}
 </style>
 <section id="lobby" class="scr" hidden>
-  <div class="row"><button id="bLeave">Leave</button><div class="x"></div></div>
+  <div class="row"><button id="bLeave">Leave</button><div class="x"></div><button class="ic" id="bMenuL" aria-label="Menu"></button></div>
   <div class="sp"></div>
   <div class="card">
     <div class="row" id="codeRow"><div class="x"><small>Room</small><div id="lcode">----</div></div><small id="ltip" hidden></small><button class="go" id="bLink" hidden>Send link</button></div>
@@ -99,28 +99,42 @@ input[type=range]{width:100%;accent-color:var(--go);height:32px}summary{min-heig
 
 <style>
 #hud{justify-content:space-between}
-#chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;pointer-events:none}
-#chips div{background:var(--glass);border-radius:12px;padding:5px 10px;font-size:14px;font-weight:700;display:flex;gap:7px;align-items:center;border:2px solid transparent}
-#chips .me{border-color:#fff}#chips .out{opacity:.5;text-decoration:line-through}#chips b{font-variant-numeric:tabular-nums}
+#hud .tp>.row{align-items:flex-start}
+#chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;pointer-events:none}
+#chips div{background:var(--glass);border-radius:10px;padding:0 9px;height:28px;font-size:13px;font-weight:650;display:flex;gap:6px;align-items:center;transition:background .2s,opacity .2s}
+#chips span{max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#chips i.d{width:10px;height:10px}
+#chips .me span{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}#chips .out{opacity:.42}#chips .up{background:#f3fafd;color:#06222e}#chips b{font-variant-numeric:tabular-nums;font-weight:850}#chips em{display:inline-flex}#chips em svg{width:16px;height:16px}
+#tr{display:flex;gap:10px;justify-content:center;align-items:center;min-height:42px}
 #hud .tp{display:grid;gap:8px;pointer-events:none}#hud .tp button{pointer-events:auto}
-#turn{text-align:center;font-size:21px;font-weight:800;text-shadow:0 1px 10px rgba(3,25,40,1);min-height:28px}#chips .up{background:#e9f7fc;color:#06222e}#clock{font-size:44px;font-weight:900;line-height:1;text-align:center;text-shadow:0 2px 14px rgba(4,30,45,.8);font-variant-numeric:tabular-nums;min-height:44px}
-#clock.low{color:#ffb39a}
+#turn{font-size:23px;font-weight:800;text-shadow:0 1px 10px rgba(3,25,40,.9)}
+#clock{--p:1;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:850;font-variant-numeric:tabular-nums;background:radial-gradient(closest-side,#0a3245 79%,transparent 81%),conic-gradient(var(--c,#8fe3f0) calc(var(--p)*360deg),rgba(255,255,255,.16) 0)}#clock.low{--c:#ff6a3d}
 #feed{display:grid;gap:4px;justify-items:center;font-size:15px;font-weight:650;pointer-events:none}#feed div{background:var(--glass);border-radius:10px;padding:4px 12px;animation:fd 3.6s forwards}@keyframes fd{0%{opacity:0;transform:translateY(-6px)}6%,85%{opacity:1;transform:none}100%{opacity:0}}
 #ban{position:fixed;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;gap:14px;padding:20px}#ban h2{margin:0;font-size:clamp(38px,11vw,72px);font-weight:900;font-stretch:80%;line-height:.95;text-shadow:0 3px 26px rgba(3,25,40,.9)}#ban p{margin:0;font-weight:650;text-shadow:0 1px 10px rgba(3,25,40,1)}#ban button{pointer-events:auto;justify-self:center;min-width:200px}
 #bt{display:grid;gap:8px;justify-items:center}#hint{font-weight:650;text-align:center;text-shadow:0 1px 8px rgba(3,25,40,1);pointer-events:none}#bLock{width:min(100%,340px)}
 #banB{display:grid;gap:10px;justify-items:center}#banB button{pointer-events:auto;min-width:240px}#bRoom{background:var(--glass)}#ban{z-index:3}
-#bPow{display:flex;align-items:center;gap:12px;text-align:left;width:min(100%,340px);background:var(--glass);padding:8px 14px;border:2px solid transparent}#bPow[aria-pressed=true]{border-color:#fff;background:rgba(18,92,120,.9)}#chips em{display:inline-flex}#chips em svg{width:18px;height:18px}
+#bPow{display:flex;align-items:center;gap:12px;text-align:left;width:min(100%,340px);background:var(--glass);padding:8px 14px;border:2px solid transparent}#bPow[aria-pressed=true]{border-color:#fff;background:rgba(18,92,120,.9)}
 #vig{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(2,18,30,.38) 100%)}.scr{z-index:1}
 .mini{min-height:44px;border-radius:12px;background:var(--glass);font-size:14px}
-#fps{font-size:13px;color:#fff;opacity:.75;text-shadow:0 1px 4px #04202e;font-variant-numeric:tabular-nums}
+#fps{position:fixed;z-index:2;left:calc(env(safe-area-inset-left) + 10px);bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:13px;font-weight:600;text-shadow:0 1px 4px #04202e;font-variant-numeric:tabular-nums;pointer-events:none}
+.ic{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;background:var(--glass);border-radius:13px;flex:none}.ic svg{width:22px;height:22px}
+#menu{position:fixed;inset:0;z-index:7;background:rgba(3,20,30,.55);display:grid;place-content:center;grid-template-columns:minmax(0,400px);padding:16px}#menu h2{margin:0;font-size:24px}#menu .tg{min-height:52px}#bQuit{background:rgba(255,106,61,.2);color:#ffc3b0}
+#bLock.quiet{background:var(--glass);color:var(--ink);font-weight:650;font-size:16px;min-height:48px}
+#bPow small{display:none}#bPow[aria-pressed=true] small{display:block}
 </style>
 <section id="hud" class="scr" hidden>
-  <div class="tp"><div class="row"><button class="mini" id="bQuit">Leave</button><div class="x" style="text-align:center"><span id="fps"></span></div><button class="mini" id="emo" aria-label="Emotes" style="font-size:22px">😂</button><button class="mini" id="bMute">Sound on</button></div>
-  <div id="chips"></div><div id="wind" hidden></div><div id="turn" aria-live="polite"></div><div id="clock"></div><div id="feed" aria-live="polite"></div></div>
+  <div class="tp"><div class="row"><button class="ic" id="bMenu" aria-label="Menu"></button><div id="chips" class="x"></div><button class="ic" id="emo" aria-label="Emotes" style="font-size:22px">😂</button></div>
+  <div id="wind" hidden></div><div id="tr"><div id="turn" aria-live="polite"></div><div id="clock" hidden></div></div><div id="feed" aria-live="polite"></div></div>
   <div id="bt"><div id="hint"></div><button id="bPow" hidden></button><button class="go" id="bLock">Lock in</button></div>
 </section>
 <div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><div id="banB" hidden><button class="go" id="bAgain">Play again</button><button id="bRoom">Room and settings</button></div></div>
-<div id="vig"></div><div id="slot" hidden></div><div id="tray" hidden></div>
+<div id="vig"></div><div id="fps" hidden></div>
+<section id="menu" hidden aria-label="Menu"><div class="card">
+  <div class="row"><h2 class="x">Menu</h2><button id="bMenuX">Done</button></div>
+  <button class="tg" id="tSnd" role="switch"><span>Sound</span><u></u></button>
+  <div><b>Graphics</b><div class="row" id="gfx" style="margin-top:6px"></div><small id="gfxN"></small></div>
+  <button class="tg" id="tFps" role="switch"><span>Show frame rate<small>Also shows the lowest this match</small></span><u></u></button>
+  <button id="bQuit">Leave match</button>
+</div></section><div id="slot" hidden></div><div id="tray" hidden></div>
 <style>
 .wrap{display:flex;flex-wrap:wrap;gap:8px}.wrap button{flex:1 1 auto}.wrap small{display:block;font-weight:500;font-size:13px;line-height:1.1}
 #riv{font-size:14px;color:var(--soft);line-height:1.45}
@@ -132,5 +146,5 @@ input[type=range]{width:100%;accent-color:var(--go);height:32px}summary{min-heig
 <section id="fit" hidden aria-label="Outfit"><div class="card"><div class="row"><h3 class="x" style="font-size:22px">Outfit</h3><button id="bFitX">Done</button></div><h3>Hat</h3><div class="wrap" id="hats"></div><h3>Scarf</h3><div class="wrap" id="scarves"></div><small id="fitN"></small></div></section>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
-<script type="module" src="js/main.js?v=12"></script>
+<script type="module" src="js/main.js?v=13"></script>
 </body></html>
