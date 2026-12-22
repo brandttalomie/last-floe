@@ -42,9 +42,9 @@ export function ride(C, r, dt, T, luck) {                      // one small step
   const s = r.s, W = wide(C, s), k = bend(C, s), done = r.fin > 0; for (const q of ['tum', 'inv', 'boost', 'big']) r[q] = Math.max(0, r[q] - dt);
   const g = 14 * Math.sin(pitch(C, s)), down = r.a <= 0, u = r.tum > 0 || done ? 0 : clamp(r.u, -1, 1);
   if (r.tum > 0) r.v += (Math.min(r.v, 5) - r.v) * Math.min(1, dt * 3) + (r.tum < .5 ? dt * 5 : 0); else if (done) r.v = Math.max(0, r.v - (r.v * .55 + 2.5) * dt); else { r.v += (g - .4 - .0032 * r.v * r.v / (r.skill * r.skill)) * dt; if (r.v < 9) r.v += 7 * dt; if (r.boost > 0) r.v += (37 - r.v) * Math.min(1, dt * 3.4); }
-  let grip = down ? 6.5 : 1.8; const things = near(C, s, -9, 3);
-  if (down) for (const q of things) if (q.t === ICE && Math.abs(q.x - r.x) < q.r && s > q.s && s < q.s + 13) { grip = 1.3; r.v += 1.5 * dt; }
-  r.vx += (u * (6.6 + .17 * r.v) - r.vx) * Math.min(1, grip * dt); if (down) { r.v -= Math.abs(u * r.vx) * .05 * dt * Math.min(1, r.v / 10); r.x += k * r.v * r.v * .1 * dt; }
+  let grip = down ? 9.5 : 2.6; const things = near(C, s, -9, 3);
+  if (down) for (const q of things) if (q.t === ICE && Math.abs(q.x - r.x) < q.r && s > q.s && s < q.s + 13) { grip = 2; r.v += 1.5 * dt; }
+  r.vx += (u * (8.5 + .27 * r.v) - r.vx) * Math.min(1, grip * dt); if (down) { r.v -= Math.abs(u * r.vx) * .05 * dt * Math.min(1, r.v / 10); r.x += k * r.v * r.v * .1 * dt; }
   const lim = W + 2.3, over = Math.abs(r.x) - W; if (down && over > 0) { r.v -= r.v * Math.min(1.1, over * .7) * dt; r.vx -= Math.sign(r.x) * over * 14 * dt; } r.x += r.vx * dt; if (Math.abs(r.x) > lim) { r.x = Math.sign(r.x) * lim; if (Math.abs(r.vx) > 3) r.ev.push({ k: 'bank' }); r.vx *= -.35; }
   const s1 = s + r.v * dt / Math.max(.6, 1 + k * r.x); r.s = s1;
   if (r.a > 0 || r.va > 0) { r.va -= 13.5 * dt; r.a += r.va * dt; r.air += dt; if (r.a <= 0) { if (r.air > .75 && r.tum <= 0) { r.boost = Math.max(r.boost, .55); r.ev.push({ k: 'land', big: 1 }); } else r.ev.push({ k: 'land' }); r.a = 0; r.va = 0; r.air = 0; } }
@@ -66,5 +66,5 @@ export function steer(C, r, T) {                               // how a bot read
     r.next = T + .22 + (r.o % 3) * .04; const W = wide(C, r.s + 20) - .7, look = 12 + r.v * 1.25, A = near(C, r.s, 1, look); let best = 0, bs = -1e9;
     for (let i = 0; i <= 12; i++) { const x = -W + i * W / 6; let sc = -Math.abs(x - r.x) * .12 - Math.abs(x) * .05 + (r.off ? Math.sin(i * 3 + r.off + r.s * .02) * .35 : 0); for (const q of A) { const t = (q.s - r.s) / Math.max(6, r.v), at = r.x + clamp(x - r.x, -t * 8.5, t * 8.5), d = Math.abs(at - q.x), w = 1.4 - .8 * (q.s - r.s) / look; if (q.t === TREE || q.t === ROCK) sc -= d < q.r + 1 ? 9 * w : d < q.r + 1.7 ? 1.5 * w : 0; if (q.t === SNOWMAN) sc -= d < 1.3 ? 2 : 0; if (q.t === PAD) sc += d < 1.2 ? 1.6 : 0; if (q.t === CRATE) sc += d < 1 && r.item < 0 ? 1.8 : 0; if (q.t === RAMP) sc += d < 1.6 ? 1 : 0; } if (sc > bs) { bs = sc; best = x; } } r.tx = best;
   }
-  r.u = clamp((r.tx - r.x) * .45 - r.vx * .05 - bend(C, r.s) * r.v * r.v * .1 / 8, -1, 1);
+  r.u = clamp((r.tx - r.x) * .34 - r.vx * .04 - bend(C, r.s) * r.v * r.v * .1 / 13, -1, 1);
 }
