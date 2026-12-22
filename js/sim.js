@@ -25,7 +25,14 @@ export function makeSim(g) {
   for (const [i, k, j] of g.U || []) { const b = B[i]; if (!b) continue; if (k === RING) b.ring = true; if (k === GIANT) { b.giant = true; b.r = RULES.giantR; b.m = RULES.giantM; }
     if (k === SWAP && B[j]) { const x = b.x, z = b.z; b.x = B[j].x; b.z = B[j].z; B[j].x = x; B[j].z = z; } if (k === GHOST) b.ghost = true; if (k === BLAST) b.boom = true; if (k === STONE) { b.m = RULES.stoneM; b.stone = true; } }
   const rocks = rocksOf(map, g.R0, g.R);
-  return { map, a, e: bounce(g.set), B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])], w: g.w, Z: g.Z && g.Z[2] === 0 ? g.Z : null, M: g.M && B[g.M[1]]?.on ? g.M : null };
+  return { map, a, e: bounce(g.set), B, rocks, R: g.R, safe: Math.min(g.R, g.next || g.R), t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])], w: g.w, Z: g.Z && g.Z[2] === 0 ? g.Z : null, M: g.M && B[g.M[1]]?.on ? g.M : null };
+}
+// Where a life ring throws you: the nearest clear spot that will still be ice after the next melt.
+function haven(s, b) {
+  const m = { ...s.map, hole: s.map.hole && s.map.hole + .5 }; let best = null, bd = 1e9;
+  for (const gap of [.25, 0, -9]) { for (let r = 0; r < s.safe; r += .3) for (let n = 0; n < 24; n++) { const x = Math.cos(n * .2618) * r, z = Math.sin(n * .2618) * r, d = (x - b.x) * (x - b.x) + (z - b.z) * (z - b.z); if (d >= bd || !onIce(m, s.safe * .88, x, z)) continue;
+    if (s.rocks.some(k => (k.x - x) ** 2 + (k.z - z) ** 2 < (k.r + b.r + .1) ** 2) || s.K.some(k => (k.x - x) ** 2 + (k.z - z) ** 2 < (k.r + b.r + .1) ** 2) || s.B.some(q => q !== b && q.on && (q.x - x) ** 2 + (q.z - z) ** 2 < Math.max(0, q.r + b.r + gap) ** 2)) continue; bd = d; best = [x, z]; } if (best) return best; }
+  return [b.lx, b.lz];
 }
 function blast(s, b) {                                      // everyone else's penguins nearby are thrown straight out from the middle
   b.boom = false; s.events.push({ k: 'blast', x: b.x, z: b.z, o: b.o });
@@ -94,7 +101,7 @@ export function step(s) {
     const ok = onIce(map, s.R, b.x, b.z);
     if (b.fresh) { if (ok) b.fresh = false; else if (s.t > 1.5) b.on = false; continue; }
     if (ok) { b.lx = b.x; b.lz = b.z; }
-    else if (b.ring && b.lx !== undefined) { b.ring = false; b.x = b.lx; b.z = b.lz; b.vx = -b.vx * .15; b.vz = -b.vz * .15; s.events.push({ k: 'save', b }); }
+    else if (b.ring && b.lx !== undefined) { const x = b.x, z = b.z; b.ring = false; [b.x, b.z] = haven(s, b); b.vx = b.vz = 0; b.m = 1e4; b.lx = b.x; b.lz = b.z; s.events.push({ k: 'save', b, x, z }); }
     else { b.on = false; s.events.push({ k: 'fall', b, by: b.hit }); }
   }
   if (s.M) {                                                  // a predator: stalks, then bites. Never takes anybody's last penguin

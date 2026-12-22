@@ -34,6 +34,7 @@ export const TEAMS = [{ n: 'Team Frost', c: '#6fd3ff' }, { n: 'Team Ember', c: '
 export const EMOTES = [['Happy', 0], ['Sad', 0], ['Funny', 0], ['Backflip', 3], ['Worm', 6], ['Moonwalk', 10]];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
+export const GAMES = ['Penguin Slide', 'Crazy Eights'];
 // Outfits: need = matches won on this phone to unlock it.
 export const HATS = [['none', 'No hat', 0], ['beanie', 'Beanie', 0], ['santa', 'Santa hat', 0], ['bow', 'Bow', 0], ['party', 'Party hat', 1], ['prop', 'Propeller cap', 2], ['phones', 'Headphones', 3], ['chef', 'Chef hat', 4], ['top', 'Top hat', 5], ['cowboy', 'Cowboy hat', 7], ['viking', 'Viking', 8], ['pirate', 'Pirate', 10], ['crown', 'Crown', 12], ['wizard', 'Wizard', 14], ['shark', 'Shark bite', 18], ['halo', 'Halo', 22]];
 export const SCARVES = [['solid', 'Plain', 0], ['stripe', 'Stripes', 1], ['dots', 'Dots', 3], ['check', 'Checks', 6], ['zig', 'Zigzag', 9], ['candy', 'Candy cane', 13], ['race', 'Racing stripe', 17]];
@@ -41,8 +42,8 @@ export const GEAR = [['none', 'Nothing', 0], ['shades', 'Sunglasses', 2], ['pack
 
 // turns: 1 = one player at a time, 0 = everyone at once. pow: superpowers on or off.
 // pw: each power on or off. give: everyone starts a round holding one.
-export const DEFAULTS = { map: 0, size: 100, slip: 50, bnc: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 0, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 1, team: 0, gore: 0 };
-export const LIMITS = { map: [0, MAPS.length - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 1] };
+export const DEFAULTS = { map: 0, size: 100, slip: 50, bnc: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 0, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 1, team: 0, gore: 0, game: 0 };
+export const LIMITS = { map: [0, MAPS.length - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 1], game: [0, 1] };
 
 export const RULES = {
   maxPlayers: 6,

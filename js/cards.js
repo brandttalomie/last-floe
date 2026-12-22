@@ -1,0 +1,46 @@
+// Crazy Eights: the rules, with nothing on screen. play() takes a table and a move and returns the next table, the same
+// on every phone, so a card can be shown as played before the host has even heard about it.
+// A card is a number 0-51: suit = c / 13, rank = c % 13 (0 ace, 1 two ... 7 eight ... 12 king).
+export const SUITS = [{ id: 'heart', n: 'hearts', c: '#df2f36' }, { id: 'diamond', n: 'diamonds', c: '#1d6fd6' }, { id: 'club', n: 'clubs', c: '#12894f' }, { id: 'spade', n: 'spades', c: '#1a2530' }];
+export const suit = c => c / 13 | 0, rank = c => c % 13, RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+export const ACE = 0, TWO = 1, EIGHT = 7, QUEEN = 11;
+const mix = s => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return [s, ((t ^ (t >>> 14)) >>> 0) / 4294967296]; };
+function shuffle(a, sd) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { let r; [sd, r] = mix(sd); const j = r * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return [a, sd]; }
+export const handSize = n => n < 3 ? 7 : 5;
+export function deal(n, first, seed) {
+  let [d, sd] = shuffle(Array.from({ length: 52 }, (_, i) => i), seed | 0); const h = Array.from({ length: n }, () => d.splice(0, handSize(n)));
+  const i = d.findIndex(c => ![ACE, TWO, EIGHT, QUEEN].includes(rank(c))), top = d.splice(i, 1)[0];
+  return { d, p: [top], h, s: suit(top), t: first % n, dir: 1, pd: 0, dr: 0, sd, ev: { k: 'deal' } };
+}
+export const top = C => C.p[C.p.length - 1];
+export const fits = (C, c) => C.pd ? rank(c) === TWO : rank(c) === EIGHT || suit(c) === C.s || rank(c) === rank(top(C));
+export const playable = (C, o = C.t) => C.h[o].filter(c => fits(C, c));
+function take(C, o, n) {                                       // draw n cards; the discards are reshuffled when the deck runs dry
+  let { d, p, sd } = C; d = [...d]; const got = []; while (got.length < n) { if (!d.length) { if (p.length < 2) break; [d, sd] = shuffle(p.slice(0, -1), sd); p = p.slice(-1); } got.push(d.pop()); }
+  return { ...C, d, p, sd, h: C.h.map((x, i) => i === o ? [...x, ...got] : x), got };
+}
+const step = (C, by = 1) => { const n = C.h.length; return ((C.t + C.dir * by) % n + n) % n; };
+// m: { c, s } play a card (s: the suit called with an eight), { d: 1 } draw, { k: 1 } keep the drawn card, { z: 1 } asleep, pass over them
+export function play(C, m) {
+  const o = C.t, n = C.h.length; if (C.w !== undefined || !m) return null;
+  if (m.c !== undefined) {
+    if (!C.h[o].includes(m.c) || !fits(C, m.c)) return null; const r = rank(m.c), s = r === EIGHT ? [0, 1, 2, 3].includes(m.s) ? m.s : suit(m.c) : suit(m.c);
+    const N = { ...C, h: C.h.map((x, i) => i === o ? x.filter(c => c !== m.c) : x), p: [...C.p, m.c], s, dr: 0, ev: { k: 'play', o, c: m.c, s } };
+    if (!N.h[o].length) return { ...N, w: o, pd: 0 };
+    if (r === TWO) N.pd = C.pd + 2; let by = 1; if (r === ACE) { N.dir = -C.dir; if (n === 2) by = 2; } if (r === QUEEN) { N.ev.skip = step(N); by = 2; }
+    N.t = step(N, by); return N;
+  }
+  if (m.d && (!C.dr || C.pd)) {
+    const k = C.pd || 1, { got, ...N } = take(C, o, k), more = !C.pd && got.some(c => fits(C, c)); N.ev = { k: 'draw', o, n: got.length, pen: C.pd ? 1 : 0 }; N.pd = 0; N.dr = more ? 1 : 0; if (!more) N.t = step(C); return N;
+  }
+  if (m.k && C.dr) return { ...C, dr: 0, t: step(C), ev: { k: 'keep', o } };
+  if (m.z) return { ...C, dr: 0, pd: 0, t: step(C), ev: { k: 'nap', o } };
+  return null;
+}
+export const fave = (h, but) => { const n = [0, 0, 0, 0]; h.forEach(c => { if (c !== but && rank(c) !== EIGHT) n[suit(c)]++; }); return n.indexOf(Math.max(...n)); };
+export function think(C) {                                     // what a bot does: save eights, attack anyone who is nearly out
+  const h = C.h[C.t], can = playable(C); if (!can.length) return C.dr ? { k: 1 } : { d: 1 }; const f = fave(h), low = C.h[step(C)].length < 3;
+  const v = c => rank(c) === EIGHT ? (h.length < 3 ? 4 : -5) : (suit(c) === f ? 2 : 0) + ([TWO, QUEEN, ACE].includes(rank(c)) ? (low ? 6 : .5) : 1); const c = [...can].sort((a, b) => v(b) - v(a) || a - b)[0]; return { c, s: fave(h, c) };
+}
+// Someone new sits down: they get a hand from the deck.
+export function seat(C) { const n = C.h.length, k = { ...C, h: [...C.h, []] }; const { got, ...N } = take(k, n, handSize(n + 1)); return got.length ? { ...N, ev: { k: 'sit', o: n } } : null; }
