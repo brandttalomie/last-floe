@@ -4,7 +4,7 @@
 <meta name="claude:search" content="A live multiplayer penguin game for 2 to 6 phones. Take turns launching penguins to knock everyone else off the ice while the floe shrinks until one player is left. Realistic 3D ice, water and mountains, four maps, practice bots, join by code. Like Knockout or sumo on ice.">
 <meta property="og:title" content="Pen Island"><meta property="og:description" content="Aim. Launch. Don’t get wet. A penguin game for 2 to 6 phones.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=19"><link rel="preload" as="image" href="tex/day.webp?v=19"><link rel="preload" as="image" href="tex/ice_c.webp?v=19"><link rel="preload" as="image" href="tex/ice_n.webp?v=19"><link rel="preload" as="image" href="tex/ice_d.webp?v=19"><link rel="preload" as="image" href="tex/skin_c.webp?v=19"><link rel="preload" as="image" href="tex/skin_n.webp?v=19"><link rel="preload" as="image" href="tex/water_n.webp?v=19"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=20"><link rel="preload" as="image" href="tex/day.webp?v=20"><link rel="preload" as="image" href="tex/ice_c.webp?v=20"><link rel="preload" as="image" href="tex/ice_n.webp?v=20"><link rel="preload" as="image" href="tex/ice_d.webp?v=20"><link rel="preload" as="image" href="tex/skin_c.webp?v=20"><link rel="preload" as="image" href="tex/skin_n.webp?v=20"><link rel="preload" as="image" href="tex/water_n.webp?v=20"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2");font-display:block}
 @font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
@@ -158,11 +158,13 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 
 <style>
 #hud{justify-content:space-between}
+#sig{position:fixed;z-index:7;left:50%;top:calc(env(safe-area-inset-top) + 128px);transform:translateX(-50%);background:var(--yel);color:var(--ink);border-radius:18px;padding:7px 16px;font-weight:750;white-space:nowrap;box-shadow:0 3px 12px rgba(3,25,40,.35)}
+#wipe{position:fixed;z-index:40;top:0;bottom:0;left:-32vw;width:164vw;background:linear-gradient(100deg,#fff,#e3eef3 55%,#fff);clip-path:polygon(22vw 0,100% 0,calc(100% - 22vw) 100%,0 100%);transform:translateX(-105%);will-change:transform;pointer-events:auto}#wipe.in{transform:none;transition:transform .27s cubic-bezier(.4,0,.6,1)}#wipe.out{transform:translateX(105%);transition:transform .36s cubic-bezier(.4,0,.7,.6)}
 #hud .tp>.row{align-items:flex-start}
-#chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;pointer-events:none}
-#hud,#ban,#fps{color:#fff}#hud .ic,#bPow,#bLock.quiet{color:#fff;background:var(--glass);box-shadow:none}#chips div{background:var(--glass);border-radius:10px;padding:0 9px;height:28px;font-size:13px;font-weight:650;display:flex;gap:6px;align-items:center;transition:background .2s,opacity .2s}
-#chips span{max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#chips i.d{width:10px;height:10px}
-#chips .me span{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}#chips .out{opacity:.42}#chips .up{background:#f3fafd;color:#06222e}#chips b{font-variant-numeric:tabular-nums;font-weight:850}#chips em{display:inline-flex}#chips em svg{width:16px;height:16px}
+#chips{display:flex;gap:4px;justify-content:center;pointer-events:none}
+#hud,#ban,#fps{color:#fff}#hud .ic,#bPow,#bLock.quiet{color:#fff;background:var(--glass);box-shadow:none}#chips div{position:relative;flex:0 1 46px;display:grid;justify-items:center;gap:3px;transition:opacity .25s,transform .25s}#chips b{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:400 18px/1 Bagel,Archivo,sans-serif;color:#fff;background:var(--c);box-shadow:0 0 0 2.5px rgba(255,255,255,.9),0 3px 8px rgba(3,25,40,.45);text-shadow:0 1px 2px rgba(0,0,0,.45)}
+#chips span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-stretch:68%;font-weight:700;line-height:1.2;text-shadow:0 1px 4px rgba(3,25,40,.95)}
+#chips .me b{box-shadow:0 0 0 2.5px #fff,0 0 0 5px var(--ink)}#chips .out{opacity:.45}#chips .out b{filter:grayscale(.75)}#chips .up{transform:scale(1.14)}#chips .up b{box-shadow:0 0 0 3px var(--yel),0 3px 8px rgba(3,25,40,.45)}#chips em{position:absolute;right:0;top:-5px;width:19px;height:19px;border-radius:50%;background:var(--ink);display:grid;place-items:center;box-shadow:0 0 0 1.5px #fff}#chips em svg{width:13px;height:13px}
 #tr{display:flex;gap:10px;justify-content:center;align-items:center;min-height:42px}
 #hud .tp{display:grid;gap:8px;pointer-events:none}#hud .tp button{pointer-events:auto}
 #turn{font:400 25px/1.1 Bagel,Archivo,sans-serif;text-shadow:0 1px 10px rgba(3,25,40,.9)}
@@ -191,7 +193,7 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
   <div><b>Graphics</b><div class="row" id="gfx" style="margin-top:6px"></div><small id="gfxN"></small></div>
   <button class="tg" id="tFps" role="switch"><span>Show frame rate<small>Also shows the lowest this match</small></span><u></u></button>
   <button id="bQuit">Leave match</button>
-</div></section><div id="slot" hidden></div><div id="tray" hidden></div>
+</div></section><div id="slot" hidden></div><div id="sig" role="status" hidden></div><div id="wipe" hidden></div><div id="tray" hidden></div>
 <style>
 @media (orientation:portrait) and (max-height:700px){.pk{min-height:50px}.post{gap:11px}#lobby .post{gap:10px}}
 .wrap{display:flex;flex-wrap:wrap;gap:8px}.wrap button{flex:1 1 auto}@media (orientation:landscape) and (max-height:560px){#home .post,#lobby .post{margin:0 0 0 auto;width:42%}#home .sp,#lobby .sp{min-height:0}#home,#lobby{padding-top:10px;padding-bottom:10px}.pk{min-height:42px;font-size:20px}.post,#lobby .post{gap:10px}.tag{padding:5px}#netmsg{display:none}#home .top{position:absolute;left:16px;top:10px;flex-direction:row-reverse}#lobby .hd{position:absolute;left:16px;top:10px;gap:16px}}
@@ -205,5 +207,5 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 </style>
 <section id="fit" hidden aria-label="Outfit"><div class="sheet"><div class="row"><h3 class="x" style="font-size:31px">Outfit</h3><button id="bFitX">Done</button></div><h3>Hat</h3><div class="wrap" id="hats"></div><h3>Scarf</h3><div class="wrap" id="scarves"></div><small id="fitN"></small></div></section>
 
-<script type="module" src="app.js?v=19" onerror="__load.fail()"></script>
+<script type="module" src="app.js?v=20" onerror="__load.fail()"></script>
 </body></html>

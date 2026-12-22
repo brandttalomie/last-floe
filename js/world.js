@@ -4,18 +4,18 @@ import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometr
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { reach, rocksOf } from './sim.js';
 import { MAPS, RULES } from './config.js';
-import { stand, track3, drop3, setHome, gather, quality } from './batch.js';
+import { stand, track3, drop3, setHome, gather, quality, dim } from './batch.js';
 
 const SKY = {
-  day: { sun: [.55, .52, .45], c: '#fff1dc', i: 3.6, env: 1.0, water: '#06303f', shelf: '#2fb3bd' },
-  dusk: { sun: [.80, .30, -.35], c: '#ffb27a', i: 3.8, env: 1.0, water: '#0b2434', shelf: '#3a9fb0' },
-  night: { sun: [-.4, .75, .6], c: '#a9c8ff', i: 1.5, env: 1.5, water: '#0b3348', shelf: '#27b3a8' },
+  day: { sun: [.55, .52, .45], c: '#fff1dc', i: 3.6, env: 1.0, lit: .95, amb: '#dce8ea', water: '#06303f', shelf: '#2fb3bd' },
+  dusk: { sun: [.80, .30, -.35], c: '#ffb27a', i: 3.8, env: 1.0, lit: .64, amb: '#ddd9e4', water: '#0b2434', shelf: '#3a9fb0' },
+  night: { sun: [-.4, .75, .6], c: '#a9c8ff', i: 1.5, env: 1.5, lit: .34, amb: '#93c0f4', water: '#0b3348', shelf: '#27b3a8' },
 };
 const TILE = 20;
 const canvas = document.getElementById('view');
 export const phone = matchMedia('(pointer:coarse)').matches;
 export const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); const R = renderer;
-R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = .95; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
+R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = .95; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap; R.shadowMap.autoUpdate = false;
 export const scene = new T.Scene(); export const deck = new T.Group(); scene.add(deck); setHome(deck);   // everything standing on the ice bobs with it
 export const cam = new T.PerspectiveCamera(50, 1, .3, 900); scene.fog = new T.Fog('#dfeaf1', 1e5, 2e5);
 const sun = new T.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 3;
@@ -31,26 +31,40 @@ export function track(x0, z0, x1, z1, w = .5, a = .1) {        // slides scuff t
 }
 export function clearTracks() { tk.fillStyle = '#000'; tk.fillRect(0, 0, 512, 512); trkD = true; }
 topMat.onBeforeCompile = s => {
-  s.uniforms.uTrk = { value: trkT };
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uTrk;').replace('#include <map_fragment>', `#include <map_fragment>
+  s.uniforms.uTrk = { value: trkT }; s.uniforms.uAmb = wu.amb;
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uTrk; uniform vec3 uAmb;').replace('#include <map_fragment>', `#include <map_fragment>
       float sn = texture2D(roughnessMap, vRoughnessMapUv).b, scuff = texture2D(uTrk, vMapUv).r; vec4 fine = texture2D(map, vMapUv * 7.3);
       diffuseColor.rgb *= .86 + .32 * fine.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .83, .89), scuff * .8);
       diffuseColor.a = mix(.72, 1., max(sn, scuff));`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .62, scuff);')
+    // The ice fills most of the screen, so it is lit by hand: sun with a soft shadow, one look at the sky, and even light from above.
+    .replace('#include <lights_physical_fragment>', `vec3 vw = normalize(vViewPosition); float nv = clamp(dot(normal, vw), 0., 1.), lit = 1.;
+      #ifdef USE_SHADOWMAP
+      { DirectionalLightShadow q = directionalLightShadows[0]; vec4 c = vDirectionalShadowCoord[0]; c.xyz /= c.w; c.z += q.shadowBias; if (c.x > 0. && c.x < 1. && c.y > 0. && c.y < 1. && c.z < 1.) { vec2 o = q.shadowRadius / q.shadowMapSize * .55; lit = (texture2DCompare(directionalShadowMap[0], c.xy + o * vec2(-.94, -.35), c.z) + texture2DCompare(directionalShadowMap[0], c.xy + o * vec2(.35, -.94), c.z) + texture2DCompare(directionalShadowMap[0], c.xy + o * vec2(.94, .35), c.z) + texture2DCompare(directionalShadowMap[0], c.xy + o * vec2(-.35, .94), c.z) + texture2DCompare(directionalShadowMap[0], c.xy, c.z)) * .2; } }
+      #endif
+      #if NUM_DIR_LIGHTS > 0
+      vec3 ld = directionalLights[0].direction, hv = normalize(ld + vw); float nl = max(dot(normal, ld), 0.) * lit, nh = max(dot(normal, hv), 0.), ro = clamp(roughnessFactor, .06, 1.), a2 = ro * ro * ro * ro, dn = nh * nh * (a2 - 1.) + 1.;
+      vec4 rr = ro * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a4 = min(rr.x * rr.x, exp2(-9.28 * nv)) * rr.x + rr.y, fr = .04 * (-1.04 * a4 + rr.z) + 1.04 * a4 + rr.w;
+      reflectedLight.indirectDiffuse = diffuseColor.rgb * uAmb * mix(.6, 1., lit); reflectedLight.directDiffuse = diffuseColor.rgb * directionalLights[0].color * nl * .3183; reflectedLight.directSpecular = directionalLights[0].color * nl * min(.04 * a2 / (3.1416 * dn * dn) * .25 / max(mix(ro, 1., nv) * .5, .05), 4.);
+      #ifdef ENVMAP_TYPE_CUBE_UV
+      reflectedLight.indirectSpecular = textureCubeUV(envMap, inverseTransformDirection(normalize(mix(reflect(-vw, normal), normal, ro * ro)), viewMatrix), ro).rgb * envMapIntensity * fr;
+      #endif
+      #endif`)
+    .replace('#include <lights_fragment_begin>', '').replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '')
     .replace('#include <opaque_fragment>', `vec2 cell = floor(vMapUv * 2300.); float hh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); vec3 vd = normalize(vViewPosition);
       float glint = step(.988, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.25, .9, sn) * smoothstep(30., 9., vViewPosition.z); outgoingLight += vec3(1.1, 1.15, 1.2) * glint;
       #include <opaque_fragment>`);
 };
-const deepMat = new T.MeshStandardMaterial({ map: iceC, color: '#4c8ea0', roughness: .8 });
+const deepMat = new T.MeshBasicMaterial({ map: iceC }), DEEP = new T.Color('#4c8ea0');       // the dark layer far down in the ice: seen dimly, so it needs no lighting of its own
 const sideMat = new T.MeshStandardMaterial({ vertexColors: true, normalMap: iceN, normalScale: new T.Vector2(1.6, 1.6), roughness: .32, emissive: '#0a4a5c', emissiveIntensity: .5, side: T.DoubleSide });
 const rockMat = new T.MeshStandardMaterial({ color: '#a9dbe8', normalMap: iceN, normalScale: new T.Vector2(1.4, 1.4), roughness: .16, emissive: '#0d5468', emissiveIntensity: .35, flatShading: false });
-const wu = { t: { value: 0 }, shelf: { value: new T.Color() }, R: { value: 7 }, hole: { value: 0 }, sq: { value: 0 }, on: { value: 0 }, rip: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, -99, 0)) } };
+const wu = { amb: { value: new T.Color() }, t: { value: 0 }, shelf: { value: new T.Color() }, R: { value: 7 }, hole: { value: 0 }, sq: { value: 0 }, on: { value: 0 }, rip: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, -99, 0)) } };
 const waterMat = new T.MeshStandardMaterial({ roughness: .07, metalness: 0, normalMap: watN, transparent: true, normalScale: new T.Vector2(.55, .55) });
 waterMat.onBeforeCompile = s => {
   s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor + clamp(foam, 0., 1.) * .6, .3, smoothstep(14., 110., r));');
-  Object.assign(s.uniforms, { uT: wu.t, uShelf: wu.shelf, uR: wu.R, uHole: wu.hole, uSq: wu.sq, uRip: wu.rip, uRipOn: wu.on });
+  Object.assign(s.uniforms, { uT: wu.t, uShelf: wu.shelf, uR: wu.R, uHole: wu.hole, uSq: wu.sq, uRip: wu.rip, uRipOn: wu.on, uAmb: wu.amb });
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position.xz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform float uT,uR,uHole,uSq; uniform vec3 uShelf; uniform vec4 uRip[4]; uniform float uRipOn;')
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform float uT,uR,uHole,uSq; uniform vec3 uShelf; uniform vec4 uRip[4]; uniform float uRipOn; uniform vec3 uAmb;')
     .replace('#include <map_fragment>', `float r = length(vW); vec2 d = vW / max(r, .001);
       float e = uSq > 1.5 ? .98 + .13 * (4.*d.y*d.y*d.y - 3.*d.y) : uSq > .5 ? min(.88 / max(abs(d.x), abs(d.y)), 1.12) : 1.;
       float q = max(r - uR * e, uHole > .01 ? uHole - r : -1.); if (q < -.22) discard;
@@ -61,7 +75,16 @@ waterMat.onBeforeCompile = s => {
     .replace('#include <normal_fragment_maps>', `vec2 a1 = texture2D(normalMap, vW * .085 + uT * vec2(.012, .017)).xy + texture2D(normalMap, vW * .19 - uT * vec2(.021, .009)).xy + texture2D(normalMap, vW * .021 + uT * vec2(-.004, .006)).xy - 1.5;
       float far = 1. / (1. + r * .045); vec2 wv = a1 * .5 * far; float sw = sin(vW.x * .35 + uT * .7) * .02 + sin(vW.y * .27 - uT * .55 + vW.x * .1) * .02; wv += sw * far;
       if (uRipOn > .5) for (int i = 0; i < 4; i++) { float w = uT - uRip[i].z; if (w < 4.) { vec2 rd = vW - uRip[i].xy; float rl = length(rd), rk = rl - w * 1.9; wv += rd / max(rl, .01) * cos(rk * 8.) * exp(-rk * rk * 2.2 - w * 1.1) * .55; } }
-      vec3 wn = normalize(vec3(wv.x, 1., wv.y)); normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`);
+      vec3 wn = normalize(vec3(wv.x, 1., wv.y)); normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`)
+    // Water only needs three things: its own colour, one look at the sky, and the glint of the sun.
+    .replace('#include <lights_physical_fragment>', `vec3 vd = normalize(vViewPosition), ld = directionalLights[0].direction, hv = normalize(ld + vd); float nv = clamp(dot(normal, vd), 0., 1.), nl = max(dot(normal, ld), 0.), nh = max(dot(normal, hv), 0.);
+      vec3 sky = vec3(.5);
+      #ifdef ENVMAP_TYPE_CUBE_UV
+      sky = textureCubeUV(envMap, inverseTransformDirection(reflect(-vd, normal), viewMatrix), roughnessFactor).rgb * envMapIntensity;
+      #endif
+      float fr = .04 + .9 * pow(1. - nv, 5.), a2 = max(pow(roughnessFactor, 4.), 1e-5), dn = nh * nh * (a2 - 1.) + 1.;
+      reflectedLight.indirectDiffuse = diffuseColor.rgb * uAmb; reflectedLight.directDiffuse = diffuseColor.rgb * directionalLights[0].color * nl * .3183; reflectedLight.indirectSpecular = sky * fr; reflectedLight.directSpecular = directionalLights[0].color * min(nl * fr * a2 / (3.1416 * dn * dn) * .5, 6.);`)
+    .replace('#include <lights_fragment_begin>', '').replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '');
 };
 const water = new T.Mesh(new T.RingGeometry(0, 200, 96, 24).rotateX(-Math.PI / 2), waterMat); water.position.y = -.42; water.receiveShadow = false; water.renderOrder = -1; scene.add(water);
 
@@ -117,7 +140,7 @@ const pm = new T.PMREMGenerator(R), skies = {};
 export let skyReady = Promise.resolve();
 export function setSky(id) {
   if (id === curSky) return; curSky = id; const s = SKY[id];
-  sun.color.set(s.c); sun.intensity = s.i; sun.position.set(...s.sun).normalize().multiplyScalar(36); waterMat.color.set(s.water); wu.shelf.value.set(s.shelf); scene.environmentIntensity = s.env;
+  sun.color.set(s.c); sun.intensity = s.i; sun.position.set(...s.sun).normalize().multiplyScalar(36); waterMat.color.set(s.water); wu.shelf.value.set(s.shelf); wu.amb.value.set(s.amb).multiplyScalar(s.lit); deepMat.color.copy(DEEP).multiplyScalar(s.lit); dim(s.lit * .8); scene.environmentIntensity = s.env;
   const use = k => { if (curSky !== id) return; if (!foggy) scene.background = k.t; scene.environment = k.e; };
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
@@ -249,15 +272,21 @@ snow.frustumCulled = false; sg.setDrawRange(0, 240); snow.renderOrder = 6; scene
 // ---- camera and frame loop ---------------------------------------------------
 export const view = { intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null }; const c = { p: .16, d: 13, az: 1.2, fov: 50, ty: 1, tx: 0, tz: 0 }; let W = 0, Hh = 0, pr = 1; export const stats = { fps: 60, scale: 1 };
 // ---- picture quality: four steps, and "auto" finds the best one this phone can hold ------
-const dpr = devicePixelRatio || 1, STEPS = [{ pr: 2, sh: 2048, mir: 1, ev: 1 }, { pr: 1.75, sh: 1024, mir: 1, ev: 1 }, { pr: 1.4, sh: 1024, mir: 1, ev: 2 }, { pr: 1.1, sh: 512, mir: 0, ev: 3 }];
+const dpr = devicePixelRatio || 1, STEPS = [{ pr: 2, sh: 2048, mir: 1, ev: 1 }, { pr: 1.75, sh: 1024, mir: 1, ev: 1 }, { pr: 1.5, sh: 1024, mir: 1, ev: 1 }, { pr: 1.25, sh: 1024, mir: 1, ev: 2 }, { pr: 1, sh: 512, mir: 0, ev: 2 }], LOW = STEPS.length - 1;
 let lvl = 1, mode = 'auto', avg = .016, slow = 0, warm = 0, was = 0, dud = 0, fixed = false, nf = 0;
-function level(n) { lvl = n; const q = STEPS[n]; pr = Math.min(dpr, q.pr); quality.mirror = !!q.mir; if (sun.shadow.mapSize.x !== q.sh) { sun.shadow.mapSize.set(q.sh, q.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } stats.level = n; }
-export function setGraphics(m, start) { mode = m; fixed = false; dud = was = slow = 0; warm = -2; level(m === 'sharp' ? 0 : m === 'smooth' ? 3 : start ?? (phone ? 1 : 0)); }
+function level(n) { lvl = Math.max(0, Math.min(LOW, n)); const q = STEPS[lvl]; pr = Math.min(dpr, q.pr); quality.mirror = !!q.mir; if (sun.shadow.mapSize.x !== q.sh) { sun.shadow.mapSize.set(q.sh, q.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } stats.level = lvl; }
+export function setGraphics(m, start) { mode = m; fixed = false; dud = was = slow = 0; avg = .016; warm = 1; level(m === 'sharp' ? 0 : m === 'smooth' ? LOW - 1 : start !== undefined ? Math.max(phone ? 1 : 0, start - 1) : phone ? 1 : 0); }
+// Behind the loading screen: time a few real frames and settle on the sharpest picture this phone draws with room to spare.
+async function measure() {
+  if (mode !== 'auto') return; const gl = R.getContext(), px = new Uint8Array(4), one = () => { const t = performance.now(); frame(t / 1000, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+  for (;;) { one(); const a = [one(), one(), one(), one()].sort((x, y) => x - y), ms = a[1]; stats.ms = ms; if (ms < 10.5 || lvl === LOW) break; level(ms > 60 ? LOW : lvl + (ms > 19 ? 2 : 1)); await new Promise(r => setTimeout(r, 8)); }
+  stats.onLevel?.(lvl); avg = .016; slow = 0; warm = 0;
+}
 function pace(dt) {
-  if (mode !== 'auto' || dt > .24 || fixed) return; avg += (dt - avg) * .05; if ((warm += dt) < 3) return;
-  slow = avg > .0188 ? slow + dt : Math.max(0, slow - dt * 2); if (slow < 1.2) return; slow = 0; warm = 1;
+  if (mode !== 'auto' || dt > .24 || fixed || !dt) return; avg += (dt - avg) * .08; if ((warm += dt) < .8) return;
+  slow = avg > .0188 ? slow + dt : Math.max(0, slow - dt * 2); if (slow < .6) return; slow = 0; warm = -.4;
   if (was && avg > was * .93 && ++dud > 1) { level(phone ? 1 : 0); fixed = true; return; }      // no gain: the phone itself is capping the rate, so stay sharp
-  was = avg; if (lvl < 3) { level(lvl + 1); stats.onLevel?.(lvl); } else fixed = true;
+  was = avg; if (lvl < LOW) { level(lvl + 1); stats.onLevel?.(lvl); } else fixed = true;
 }
 function size() { const w = innerWidth, h = innerHeight; if (w === W && h === Hh && R.getPixelRatio() === pr) return; W = w; Hh = h; R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h; }
 export function frame(t, dt) {
@@ -290,10 +319,10 @@ export function flyIn() { Object.assign(c, { p: .8, d: 34, az: Math.PI / 2 + 1.1
 export async function prewarm(extra = [], step = () => {}) {
   const rest = () => new Promise(r => setTimeout(r, 12)); await skyReady; let k = 0; for (const t of textures) { R.initTexture(t); step(++k / textures.length * .5); await rest(); }
 
-  const g = new T.Group(), tri = new T.BoxGeometry(.01, .01, .01); g.position.y = -30; for (const m of [crateM, snowM, swirlM, slickM, blobM, warnMat, rockMat, ...bumpM, ...extra]) { g.add(new T.Mesh(tri, m)); const i = new T.InstancedMesh(tri, m, 1); g.add(i); } const s = new T.Sprite(qM); g.add(s); scene.add(g); makeSealOnce();
+  const g = new T.Group(), tri = new T.BoxGeometry(.01, .01, .01); g.position.y = -30; for (const m of [crateM, snowM, swirlM, slickM, blobM, warnMat, rockMat, ...bumpM, ...extra]) { const a = new T.Mesh(tri, m), i = new T.InstancedMesh(tri, m, 1); a.castShadow = i.castShadow = !m.transparent; g.add(a, i); } g.add(new T.Sprite(qM), new T.Sprite(new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false })), new T.Mesh(tri, new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, toneMapped: false })), new T.Mesh(tri, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }))); scene.add(g); makeSealOnce(); sealO.visible = true;
   const was = view.mode; size(); for (const m of ['aim', was]) { view.mode = m; quality.near = m !== 'aim'; gather(); } step(.55);
   try { await Promise.race([R.compileAsync(scene, cam), new Promise(r => setTimeout(r, 5000))]); } catch {} step(.8); await rest();
   g.position.y = 0; for (const o of g.children) o.frustumCulled = false; for (const m of ['aim', was]) { view.mode = m; frame(performance.now() / 1000, 0); step(m === 'aim' ? .9 : 1); await rest(); }
-  scene.remove(g); view.mode = was; view.shake = 0;
+  scene.remove(g); sealO.visible = false; view.mode = was; view.shake = 0; await measure();
 }
 function makeSealOnce() { if (!sealO) sealO = makeSeal(); sealO.visible = false; }

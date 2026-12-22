@@ -41,6 +41,7 @@ connect();
 export const net = {
   ready: Promise.resolve(true),
   live: () => true,
+  up: () => up().length > 0,
   connected: () => up().length > 0 && readyAt > 0 && Date.now() - readyAt > 2500,
   relays: () => up().length,
   status: () => RELAYS.map((u, i) => [new URL(u).hostname, !!clients[i]?.connected]),

@@ -3,9 +3,9 @@ import { friction, COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, 
 import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
 import { net, web, load } from './link.js';
 import { jobs, url } from './assets.js';
-import { renderer, scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts, unblob, setGraphics, prewarm, flyIn, danceBits, swirl, sparkle } from './world.js';
+import { renderer, scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts, unblob, setGraphics, skyReady, prewarm, flyIn, danceBits, swirl, sparkle } from './world.js';
 import { Penguin, snowball, wrapAng, warmMats } from './penguin.js';
-import { stand, track3, drop3 } from './batch.js';
+import { stand, track3, drop3, dulls } from './batch.js';
 import { stage as scenery, title, poke, spot, isBack, tagAt, stageMat } from './stage.js';
 
 const $ = id => document.getElementById(id), now = () => performance.now() / 1000;
@@ -67,13 +67,13 @@ function valid(s) { return s && typeof s === 'object' && Number.isFinite(s.v) &&
 // launch (its own, or straight from the launcher) it starts the slide without waiting to hear from the host.
 let guess = false, picking = false;                           // picking: choosing which penguin gets the superpower
 function foresee() {
-  if (!g || solo || isHost() || g.ph !== 'aim') return;
+  if (pend || !g || solo || isHost() || g.ph !== 'aim') return;
   if (!turnly()) { if (!locked && mine() >= 0) return; const bots = g.pl.some(p => p.b) ? away().find(p => p.pid === g.host)?.bp : {}, { acts, all } = choices(); if (!all || !bots || (g.pl.some(p => p.b) && bots.k !== key())) return; const prev = g; g = { ...g, ...resolve(acts, bots), v: g.v + 1 }; guess = true; enter(prev); return; }
   if (g.pl[g.act].b) return; const o = g.act, me = o === mine(), x = me ? { k: key(), a: aims, l: locked, u: power } : away().find(q => q.pid === g.pl[o].id)?.aim;
   if (!x?.l || x.k !== key()) return; const m = launch(o, x.a, !!x.u); if (!m) return; const prev = g; g = { ...g, ...m, v: g.v + 1 }; guess = true; enter(prev);
 }
 function sync() {                                             // called whenever any phone's state changes
-  if (!code || solo) { home(); return; }
+  if (!code || solo) { home(); return; } if (pend) return;
   let best = null; for (const p of away()) if (valid(p.g) && (!best || p.g.v > best.v || (p.g.v === best.v && p.g.host < best.host))) best = p.g;
   if (guess && best?.v === g.v && best.host === g.host) {      // we already started this slide ourselves: carry on if the host agrees
     guess = false; const same = s => JSON.stringify([s.ph, s.A, s.S, s.U]); if (same(best) === same(g)) { g = best; return; } const prev = g; g = best; enter(prev); return;
@@ -99,7 +99,13 @@ function round(rd) {
 const homeAngle = (o, n) => Math.PI / 2 + o / n * 2 * Math.PI;
 const shrink = R => q3(Math.max(RULES.minRadius + MAPS[g.set.map].hole, R * (1 - g.set.melt / 100)));
 const clampAim = v => { let x = +v?.[0] || 0, z = +v?.[1] || 0; const m = Math.sqrt(x * x + z * z); if (!Number.isFinite(m)) return [0, 0]; if (m > RULES.launch) { x *= RULES.launch / m; z *= RULES.launch / m; } return [q3(x), q3(z)]; };
+// Say so when something is wrong with the connection, instead of leaving people guessing.
+let quiet = 0; function signal() {
+  let m = ''; if (!solo && code && web) { if (!net.up()) m = 'Reconnecting…'; else if (g && g.ph !== 'lobby' && net.connected()) { const p = g.pl.find(p => !p.b && p.id !== pid && net.age(p.id) > 7000); if (p) m = 'Waiting for ' + p.n + '…'; } }
+  quiet = m ? quiet + 1 : 0; const d = $('sig'), on = quiet > 15; if (d.hidden === on) d.hidden = !on; if (on && d.textContent !== m) d.textContent = m;
+}
 function tick() {
+  if (pend) return; signal();
   if (!g) { if (joinAt && net.connected() && now() - joinAt > 4) open(0); else if (joinAt && now() - joinAt > 9) say('This phone can’t reach the game service. Check your connection or try cell data.'); return; }   // nobody there: open the room ourselves
   const el = now() - gAt;
   if (!isHost()) {                                            // host vanished or stalled: the next player takes over
@@ -215,7 +221,15 @@ function stage() {
 // Someone going over the edge slowly would sink straight through it, so they tip outward until they are clear of the ice.
 function clear(k, dt) { const l = Math.hypot(k.x, k.z) || 1, h = MAPS[g.set.map].hole, inner = h && l < h + .4, to = inner ? Math.max(.1, h - .75) : edgeAt(k.x, k.z) + .8, d = to - l; if (inner ? d >= 0 : d <= 0) return; const m = Math.sign(d) * Math.min(Math.abs(d), dt * (k.y < .1 ? 9 : 2.6)); k.x += k.x / l * m; k.z += k.z / l * m; }
 function drop(i, vx, vz) { const k = pens[i]; if (!k || k.dead) return; k.dead = true; k.bigTo = 1; k.ringOn = false; falls.push({ k, vx, vz, vy: 2.9, t: 0, wet: false }); }
+// Changing scenes: a sheet of snow sweeps across, the new scene is built underneath it, and it sweeps off again.
+let pend = 0; const wipeOn = () => !document.hidden && !calmly && view.intro >= 1;
 function enter(prev) {
+  const cut = prev && ((g.ph === 'lobby') !== (prev.ph === 'lobby') || (g.ph !== 'lobby' && stageKey !== g.id + g.rd)); if (pend) { return; }
+  if (!cut || !wipeOn()) return begin(prev);
+  pend = 1; gAt = now(); phaseEnd = 0; const w = $('wipe'); w.hidden = false; w.className = ''; void w.offsetWidth; w.className = 'in'; snd.wipe();
+  setTimeout(() => { pend = 0; if (g) { begin(prev); draw(now(), .016); } requestAnimationFrame(() => { w.className = 'out'; }); setTimeout(() => { if (!pend) w.hidden = true; }, 420); if (g) { last = now(); sync(); foresee(); } }, 300);
+}
+function begin(prev) {
   gAt = now(); phaseEnd = 0; lostAt = 0; save(); const set = g.set;
   if (g.ph === 'lobby') { if (prev?.ph !== 'lobby') { clearStage(); $('ban').hidden = true; } if ($('fit').hidden) view.mode = 'lobby'; title(false); if (prev?.set?.map !== set.map || prev?.ph !== 'lobby') buildFloe(set.map, 6.6, 6.6); demo(true); show('lobby'); lobby(); return; }
   demo(false); title(false, true); show('hud'); $('ban').hidden = true;
@@ -314,7 +328,7 @@ function setArrow(n, x, z, v, col, i = -1, k = -1) {
 const held1 = i => power - 1 === i ? g.H?.[mine()] ?? -1 : -1;   // the superpower this penguin is about to use
 let powS = null, swapS = null, swapAim = null, drag = null; const canvas = $('view'); canvas.addEventListener('click', e => { if (!demos.length) return; audio(); const h = poke(e.clientX, e.clientY, demos); if (h?.k) snd.dance(h.m); else if (h) snd.thud(4); });
 canvas.addEventListener('pointerdown', e => {
-  audio(); if (g?.ph !== 'aim' || locked || !canAim(mine())) return; const p = toIce(e.clientX, e.clientY); if (!p) return; const o = mine(); let best = null, bd = 2.2;
+  audio(); if (pend || g?.ph !== 'aim' || locked || !canAim(mine())) return; const p = toIce(e.clientX, e.clientY); if (!p) return; const o = mine(); let best = null, bd = 2.2;
   if (alive(o)) g.P.forEach((q, i) => { if (q[0] !== o || !q[3]) return; const d = Math.hypot(q[1] - p[0], q[2] - p[1]); if (d < bd) { bd = d; best = i; } }); else if (Math.hypot(ballHome(o)[0] - p[0], ballHome(o)[1] - p[1]) < 3) best = 's';
   if (best === null) return; if (best !== 's' && (picking || power)) givePower(best); drag = { i: best, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }; canvas.setPointerCapture(e.pointerId); e.preventDefault();
 });
@@ -333,14 +347,16 @@ function powBtn() {                                          // the superpower y
   t.textContent = picking ? 'Who gets ' + POWERS[k].name + '?' : (power ? 'Using ' : 'Use ') + POWERS[k].name; n.textContent = picking ? 'Tap one of your penguins' : power ? (many ? 'Tap another penguin to switch, or here to cancel' : 'Tap to cancel') : POWERS[k].blurb; t.append(n); b.append(t); b.setAttribute('aria-pressed', !!power || picking);
 }
 $('bPow').onclick = () => { snd.tick(); if (power || picking) { power = 0; picking = false; } else { const o = mine(), own = g.P.map((_, i) => i).filter(i => g.P[i][0] === o && g.P[i][3]); if (own.length === 1) return givePower(own[0]); picking = true; } preview(); sendAim(); hint(); };
-$('bLock').onclick = () => { if (g?.ph !== 'aim' || (turnly() && locked)) return; locked = !locked; drag = null; picking = false; sendAim(); snd.tick(); hint(); if (locked) isHost() ? tick() : foresee(); };
+$('bLock').onclick = () => { if (pend || g?.ph !== 'aim' || (turnly() && locked)) return; locked = !locked; drag = null; picking = false; sendAim(); snd.tick(); hint(); if (locked) isHost() ? tick() : foresee(); };
 function hint() {
   if (!g) return; powBtn(); const o = mine(), aim = g.ph === 'aim', b = $('bLock'); const solo1 = turnly(), my = canAim(o), aimed = Object.values(aims).some(v => v[0] || v[1]); b.hidden = !aim || !my || (solo1 && locked); b.classList.toggle('quiet', solo1 && !aimed); b.textContent = solo1 ? (aimed ? 'Launch' : 'Skip my turn') : locked ? 'Change my aim' : 'Lock in';
   $('turn').textContent = aim && solo1 ? (my ? 'Your turn' : g.pl[g.act].n + '’s turn') : ''; $('turn').style.color = aim && solo1 ? `color-mix(in srgb, ${COLORS[g.act]} 45%, white)` : '';
   b.style.background = locked ? 'rgba(6,28,40,.8)' : ''; b.style.color = locked ? '#fff' : '';
   $('hint').textContent = !aim ? '' : my && !locked && picking ? '' : my && !locked && power && !STILL.includes(g.H?.[o]) && !Object.values(aims[power - 1] || [0]).some(Boolean) ? 'Now aim the glowing penguin.' : my && !locked && power && g.H?.[o] === SWAP && Object.values(aims[power - 1] || [0]).some(Boolean) ? `You’ll trade places with ${g.pl[g.P[swapWith(power - 1, aims[power - 1])]?.[0]]?.n || 'nobody'}.` : my && !locked && aimed && Object.keys(aims).some(i => i !== 's' && (aims[i][0] || aims[i][1]) && held1(+i) !== SWAP && landing(+i, aims[i], held1(+i)).off) ? 'Flashing ring: that one slides off the edge!' : o < 0 ? 'Watching. You’ll be in the next match.' : solo1 && !my ? '' : solo1 && locked ? 'Away you go…' : solo1 && alive(o) && !aimed ? 'Drag from a penguin to where it should land' : locked ? 'Locked in. Waiting for the others.' : !alive(o) ? 'You’re out. Drag your snowball to throw it!' : aimed ? (g.rd === 1 && g.T <= g.pl.length ? 'The dashed ring breaks next.' : '') : 'Drag from a penguin to where it should land';
 }
-function chips() { const c = $('chips'); c.replaceChildren(...g.pl.map((p, o) => { const d = document.createElement('div'); d.className = (p.id === pid ? 'me ' : '') + (g.ph === 'aim' && turnly() && g.act === o ? 'up ' : '') + (g.P.length && !alive(o) ? 'out' : ''); const i = document.createElement('i'); i.className = 'd'; i.style.background = COLORS[o]; const b = document.createElement('b'); b.textContent = p.s; const nm = document.createElement('span'); nm.textContent = p.n; d.append(i, nm, b); const k = g.H?.[o] ?? -1; if (k >= 0 && g.ph !== 'over' && p.id !== pid) { const h = document.createElement('em'); h.innerHTML = `<svg viewBox="0 0 24 24" fill="${POWERS[k].color}">${POWERS[k].icon}</svg>`; h.title = POWERS[k].name; d.append(h); } return d; })); }
+function chips() { const c = $('chips'); c.className = 'x n' + g.pl.length; c.replaceChildren(...g.pl.map((p, o) => {
+  const d = document.createElement('div'), b = document.createElement('b'), n = document.createElement('span'), k = g.H?.[o] ?? -1; d.className = (p.id === pid ? 'me ' : '') + (g.ph === 'aim' && turnly() && g.act === o ? 'up ' : '') + (g.P.length && !alive(o) ? 'out' : ''); d.style.setProperty('--c', COLORS[o]); b.textContent = p.s; n.textContent = p.id === pid ? 'You' : p.n; d.append(b, n); d.setAttribute('aria-label', `${p.n}, ${p.s} ${p.s === 1 ? 'round' : 'rounds'} won`);
+  if (k >= 0 && g.ph !== 'over' && p.id !== pid) { const h = document.createElement('em'); h.innerHTML = `<svg viewBox="0 0 24 24" fill="${POWERS[k].color}">${POWERS[k].icon}</svg>`; h.title = POWERS[k].name; d.append(h); } return d; })); }
 
 // ---- lobby and home ----------------------------------------------------------------
 function show(id) { if (id !== 'lobby') sheet(false); if (id === 'hud' && !$('fit').hidden) dress(false); if ($('hud').hidden !== (id !== 'hud')) $('tray').hidden = true; if (id !== 'hud') { setWeather(0); $('wind').hidden = true; } for (const s of ['home', 'lobby', 'hud']) $(s).hidden = s !== id; if (id !== 'hud') $('ban').hidden = true; if (id === 'home') { view.mode = 'home'; demo(true); redemo(); title(true); } }
@@ -410,15 +426,16 @@ const snd = { dance: i => {                                  // a little tune fo
     if (i === 0) [523, 659, 784, 659, 880, 784, 988, 1047, 784, 1047, 1319, 1568].forEach((f, n) => { tone(f, f, .2, .11, n * .227, 'triangle'); if (n % 2 === 0) tone(f / 4, f / 4.4, .16, .2, n * .227); });
     else if (i === 1) { [[392, 370], [370, 349], [349, 330], [330, 196]].forEach(([a, b], n) => tone(a, b, n === 3 ? .7 : .32, .1, n * .36, 'sawtooth')); for (let n = 0; n < 7; n++) tone(620 + n % 2 * 90, 420, .15, .08, 1.7 + n * .17, 'triangle'); }
     else { for (let n = 0; n < 12; n++) tone(n % 2 ? 330 : 220, n % 2 ? 495 : 262, .09, .09, .1 + n * .11, 'square'); tone(300, 1900, 1, .1, 1.5); [784, 988, 1175].forEach(f => tone(f, f, .5, .09, 2.75, 'triangle')); }
-  }, squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, .1, .12, 0, 'triangle'), fall: () => tone(1500, 300, .55, .13, 0, 'triangle'), seal: () => { tone(330, 210, .22, .3, .05, 'sawtooth'); tone(360, 220, .25, .3, .32, 'sawtooth'); noise(900, .5, .8, .5, 'lowpass', 250); }, box: () => { noise(4200, 2, .18, .25); [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, .1, .08, i * .04)); }, rewind: () => tone(200, 1400, .35, .1, 0, 'sawtooth'), power: () => { tone(300, 1200, .28, .13, 0, 'sawtooth'); }, swap: () => { tone(260, 1250, .5, .12, .05, 'triangle'); tone(1250, 300, .5, .12, .5, 'triangle'); noise(500, 1.2, 1, .22, 'bandpass', 2600); }, pick: () => [880, 1175, 1568].forEach((f, i) => tone(f, f, .14, .1, i * .06)), boing: () => tone(180, 520, .22, .3, 0, 'triangle'), thud: f => { const v = Math.min(.5, f * .05); tone(170, 60, .14, v); noise(900, 1, .07, v * .7); }, splash: () => { noise(1400, .6, .7, .4, 'lowpass', 300); tone(300, 90, .2, .12); }, crack: () => { for (let i = 0; i < 5; i++) setTimeout(() => noise(2200 + Math.random() * 2500, 3, .09, .35), i * 45 + Math.random() * 60); tone(90, 40, .5, .3); }, go: () => noise(700, .7, .5, .22, 'bandpass', 2600), turn: () => { tone(660, 660, .12, .12); tone(990, 990, .2, .12, .11); }, tick: () => tone(880, 700, .06, .12), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .35, .13, i * .12, 'triangle')) };
+  }, squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, .1, .12, 0, 'triangle'), fall: () => tone(1500, 300, .55, .13, 0, 'triangle'), seal: () => { tone(330, 210, .22, .3, .05, 'sawtooth'); tone(360, 220, .25, .3, .32, 'sawtooth'); noise(900, .5, .8, .5, 'lowpass', 250); }, box: () => { noise(4200, 2, .18, .25); [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, .1, .08, i * .04)); }, rewind: () => tone(200, 1400, .35, .1, 0, 'sawtooth'), power: () => { tone(300, 1200, .28, .13, 0, 'sawtooth'); }, swap: () => { tone(260, 1250, .5, .12, .05, 'triangle'); tone(1250, 300, .5, .12, .5, 'triangle'); noise(500, 1.2, 1, .22, 'bandpass', 2600); }, wipe: () => noise(900, .6, .42, .13, 'bandpass', 3600), pick: () => [880, 1175, 1568].forEach((f, i) => tone(f, f, .14, .1, i * .06)), boing: () => tone(180, 520, .22, .3, 0, 'triangle'), thud: f => { const v = Math.min(.5, f * .05); tone(170, 60, .14, v); noise(900, 1, .07, v * .7); }, splash: () => { noise(1400, .6, .7, .4, 'lowpass', 300); tone(300, 90, .2, .12); }, crack: () => { for (let i = 0; i < 5; i++) setTimeout(() => noise(2200 + Math.random() * 2500, 3, .09, .35), i * 45 + Math.random() * 60); tone(90, 40, .5, .3); }, go: () => noise(700, .7, .5, .22, 'bandpass', 2600), turn: () => { tone(660, 660, .12, .12); tone(990, 990, .2, .12, .11); }, tick: () => tone(880, 700, .06, .12), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .35, .13, i * .12, 'triangle')) };
 
 // ---- main loop --------------------------------------------------------------------------
 let calm = now(); document.addEventListener('visibilitychange', () => { calm = now(); });
 let last = now(), lastSec = -1, fpsT = now(), fpsN = 0;
 function loop() {
-  requestAnimationFrame(loop); const t = now(), dt = Math.min(.25, t - last); last = t; draw(t, dt);
+  requestAnimationFrame(loop); const t = now(), dt = Math.min(view.intro < 1 ? .034 : .25, t - last); last = t; draw(t, dt);      // the opening shot never skips ahead
 }
 function draw(t, dt) {
+  if (pend) return;                                          // the old picture stays put under the snow
   const sdt = Math.min(dt, .1);
   if (sim && lead > 0) trading(t, sdt); else if (sim) {
     acc += dt * (rep ? (sim.t > rep.hit - .35 ? .22 : .5) : 1); while (acc >= DT && !sim.done && !(rep && sim.t >= rep.end)) { step(sim); acc -= DT; } sim.events.splice(0).forEach(onEvent);
@@ -451,11 +468,11 @@ async function boot(d) {
   setGraphics(gfx, +(keep(localStorage, 'lf-lvl') || NaN) || undefined); buildFloe(0, 6.6, 6.6); show('home'); menu(false);
   if (web && !d?.g) try { const s = JSON.parse(keep(sessionStorage, 'lf-g') || 'null'); if (s?.code && s.code === invite()) d = { ...s, pid }; } catch {}
   if (d?.g && valid(d.g) && d.code) { pid = d.pid; solo = !!d.solo; code = d.code; g = d.g; me(); enter(null); } else me();
-  draw(now(), 0); await Promise.race([load(), new Promise(r => setTimeout(r, 1200))]).catch(() => {}); await prewarm([...warmMats(), stageMat], v => L.p(.65 + .35 * v));
+  await skyReady; draw(now(), 0); await Promise.race([load(), new Promise(r => setTimeout(r, 1200))]).catch(() => {}); await prewarm([...warmMats(), stageMat, ...dulls([...warmMats(), stageMat])], v => L.p(.65 + .35 * v));
   if (!g && !calmly) flyIn(); last = now(); draw(last, 0); await L.done();
   last = now(); requestAnimationFrame(loop); setInterval(tick, 100); setTimeout(() => document.body.classList.add('on'), g || calmly ? 0 : 800);
   net.ready.then(ok => { say(ok ? web && invite() ? 'Type your name, then join.' : '2 to 6 players, each on their own phone.' : 'Practice works here. To link phones, open this page signed in to Claude.'); home(); });
-  setTimeout(keepFiles, 6000);
+  setTimeout(keepFiles, 14000);
 }
 // Once things are quiet: keep the files on this phone, so next time opens almost at once, and fetch the other skies early.
 async function keepFiles() {
