@@ -319,6 +319,11 @@ function pace(dt) {
   was = avg; if (lvl < LOW) { level(lvl + 1); stats.onLevel?.(lvl); } else fixed = true;
 }
 function size() { const w = innerWidth, h = innerHeight; if (w === W && h === Hh && R.getPixelRatio() === pr) return; W = w; Hh = h; R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h; }
+// A second little window in the corner, looking at something far away (the hawk's victim).
+const eye2 = new T.PerspectiveCamera(60, 1, .3, 260); function window2(q) {
+  const [x, y, w, h] = q.r, Y = Hh - y - h; eye2.position.set(...q.p); eye2.lookAt(...q.l); eye2.aspect = w / h; eye2.updateProjectionMatrix(); const s = scale.value; scale.value = h * pr / (2 * Math.tan(eye2.fov * Math.PI / 360));
+  R.setScissorTest(true); R.setScissor(x, Y, w, h); R.setViewport(x, Y, w, h); R.info.render.frame++; R.render(scene, eye2); R.setScissorTest(false); R.setViewport(0, 0, W, Hh); scale.value = s;
+}
 export function frame(t, dt) {
   size(); wu.t.value = t; const asp = W / Hh, lobby = view.mode === 'lobby', home = view.mode === 'home' || lobby, wide = asp > 1 && innerHeight < 560, tight = home && !wide ? Math.max(0, 780 - innerHeight) / 116 : 0;
   const close = view.mode === 'replay' || view.mode === 'dress', want = view.mode === 'replay' ? { p: .34, fov: asp < 1 ? 58 : 40 } : view.mode === 'dress' ? { p: .16, fov: asp < 1 ? 50 : 36 } : view.mode === 'cards' ? { p: asp < 1 ? .92 : .8, fov: asp < 1 ? 46 : 38 } : home ? { p: .315, fov: asp < 1 ? 56 : 42 } : view.mode === 'aim' ? { p: .92, fov: asp < 1 ? 50 : 38 } : { p: asp < 1 ? .5 : .42, fov: asp < 1 ? 58 : 42 };
@@ -336,7 +341,7 @@ export function frame(t, dt) {
   chunks = chunks.filter(k => { k.t += dt; const u = Math.max(0, k.t); if (u > 3.4) { free(k.g); return false; } const s = u * k.s; k.g.position.set(k.dx * s * .9, -.02 * u - Math.max(0, u - .5) ** 2 * .22, k.dz * s * .9); k.g.rotation.set(k.rx * .12 * u, 0, k.rz * .12 * u); return true; });
   for (let n = 0; n < 2; n++) { view.dv += (-view.dip * 70 - view.dv * 7) * dt / 2; view.dip += view.dv * dt / 2; } if (!hidden) deck.position.y = Math.sin(t * .7) * .022 + Math.max(-.16, view.dip); if (!hidden) deck.rotation.set(Math.sin(t * .53) * .0045, 0, Math.sin(t * .61 + 1) * .0045); if (trkD && ++trkN % 3 === 0) { trkT.needsUpdate = true; trkD = false; } bob(t, dt);
   if (warn) warnMat.opacity = .42 + .16 * Math.sin(t * 3);
-  wu.on.value = t - lastRip < 4 ? 1 : 0; quality.near = home || close; gather(); R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0; R.info.render.frame++; R.render(scene, cam);      // the extra count matters: without it three.js skips moving shadow-casters on frames that reuse the old shadow, and bodies trail a frame behind
+  wu.on.value = t - lastRip < 4 ? 1 : 0; quality.near = home || close; gather(); R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0; R.info.render.frame++; R.render(scene, cam); if (view.pip) window2(view.pip);      // the extra count matters: without it three.js skips moving shadow-casters on frames that reuse the old shadow, and bodies trail a frame behind
   // keep the frame rate up: drop internal resolution when a phone can't keep pace
 pace(dt);
 }
