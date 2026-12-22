@@ -70,6 +70,7 @@ function clean(x) {                                            // keep settings 
 function ask(k, d) { if (!g) return; if (isHost()) act(k, d); else net.publish({ rq: { n: Date.now(), v: g.v, k, d } }); }
 function act(k, d) {
   if (k === 'set' && g.ph === 'lobby') { const set = clean({ ...g.set, ...d }); set.bots = Math.min(set.bots, RULES.maxPlayers - g.pl.filter(p => !p.b).length); push({ set }); }
+  if (k === 'crew' && g.ph === 'lobby') push({ go: 'crew', goAt: Date.now() });
   if (k === 'start' && (g.ph === 'lobby' || g.ph === 'over')) startMatch();
   if (k === 'room' && (g.ph === 'over' || (g.ph === 'round' && g.set.game === 2))) toRoom();
   if (k === 'pick' && (g.ph === 'over' || g.ph === 'round') && g.set.game === 2 && d >= 0 && d <= LANDS.length && g.nx !== d) push({ nx: d });      // where to race next
@@ -284,6 +285,7 @@ function drop(i, vx, vz) { const k = pens[i]; if (!k || k.dead) return; k.dead =
 // Changing scenes: a sheet of snow sweeps across, the new scene is built underneath it, and it sweeps off again.
 let pend = 0; const wipeOn = () => !document.hidden && !calmly && view.intro >= 1;
 function enter(prev) {
+  if (crewGo()) return;
   const cut = prev && ((g.ph === 'lobby') !== (prev.ph === 'lobby') || (g.ph !== 'lobby' && stageKey !== g.id + g.rd)); if (pend) { return; }
   if (!cut || !wipeOn()) return begin(prev);
   pend = 1; gAt = now(); phaseEnd = 0; const w = $('wipe'); w.hidden = false; w.className = ''; void w.offsetWidth; w.className = 'in'; snd.wipe();
@@ -472,6 +474,16 @@ $('omaps').append(...MAPS.map((m, i) => { const b = document.createElement('butt
 $('maps').append(...MAPS.map((m, i) => { const b = document.createElement('button'); b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=${__V__})`; b.append(m.name); const s = document.createElement('span'); s.textContent = m.blurb; b.append(s); b.onclick = () => { const m = g.set.maps ^ (1 << i); if (!m) return snd.tick(); tune({ maps: m, map: m >> i & 1 ? i : MAPS.findIndex((_, k) => m >> k & 1) }); }; return b; }));
 $('sl').append(...SL.map(([k, n, a, z, st, u]) => { const l = document.createElement('label'); l.className = k === 'cup' ? 'sl do' : k === 'win' || k === 'time' ? 'sl nr' : 'sl so'; l.append(n); if (k === 'time') l.firstChild.replaceWith(Object.assign(document.createElement('span'), { className: 'so', textContent: 'Aim time' }), Object.assign(document.createElement('span'), { className: 'co', textContent: 'Turn time' })); const r = Object.assign(document.createElement('input'), { type: 'range', min: a, max: z, step: st, id: 's-' + k }), o = document.createElement('output'); r.oninput = () => { o.textContent = r.value + u; }; r.onchange = () => tune({ [k]: +r.value }); l.append(r, o); return l; }));
 $('games').append(...GAMES.map((n, i) => { const b = document.createElement('button'); b.className = 'seg'; b.innerHTML = i === 2 ? '<i><svg viewBox="0 0 64 48" height="44"><path d="M2 46 26 6l9 13 5-7 22 34z" fill="#8fb9cf"/><path d="M26 6l9 13-5 5-5-5-6 6-2-4zM40 12l7 11-5 2-4-4-3-2z" fill="#fff"/><path d="M10 46c14-3 12-11 24-12s8-6 14-8" fill="none" stroke="#e8413c" stroke-width="3.500" stroke-linecap="round"/></svg></i>' : i ? `<i>${[0, 1, 3].map(s => `<em>${suitSVG(s)}</em>`).join('')}</i>` : `<i><img src="tex/dance4.webp?v=${__V__}" alt=""></i>`; b.append(n); b.onclick = () => { tune({ game: i }); snd.pick(); }; return b; }));
+// Colony Crew and Founder Mode live on their own pages. Picking Colony Crew takes the whole room there together.
+{ const ext = (n, svg, fn) => { const b = document.createElement('button'); b.className = 'seg ext'; b.innerHTML = `<i><svg viewBox="0 0 64 48" height="44">${svg}</svg></i>`; b.append(n); b.onclick = () => { fn(b); snd.pick(); }; return b; };
+  $('games').append(ext('Colony Crew', '<path d="M4 44a14 14 0 0 1 28 0z" fill="#fff" stroke="#8fb9cf" stroke-width="2"/><path d="M14 44v-6h8v6" fill="#8fb9cf"/><path d="M44 44 48 8l4 36" fill="none" stroke="#e8413c" stroke-width="3"/><path d="M45 30h6M46 20h4" stroke="#e8413c" stroke-width="2.500"/><circle cx="48" cy="7" r="3" fill="#ffc51f"/><rect x="36" y="34" width="24" height="10" rx="1.500" fill="#e8413c"/>', () => ask('crew')),
+    ext('Founder Mode', '<path d="M6 44a16 16 0 0 1 32 0z" fill="#fff" stroke="#8fb9cf" stroke-width="2"/><path d="M17 44v-7h10v7" fill="#8fb9cf"/><path d="M36 36l8-9 6 5 10-14" fill="none" stroke="#1fb574" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M53 16h8v8" fill="none" stroke="#1fb574" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 20l4-6 4 4 4-4 4 6z" fill="#ffc51f"/>', founder)); }
+let fmSure = 0; function founder(b) { const room = !solo && code; if (room && (g?.pl || []).filter(p => !p.b).length > 1 && Date.now() - fmSure > 3500) { fmSure = Date.now(); b.lastChild.textContent = 'Solo: tap again'; setTimeout(() => { b.lastChild.textContent = 'Founder Mode'; }, 3500); return; } save(); location.href = 'founder.html?from=pen' + (room ? '&room=' + code : ''); }
+function crewGo() {                                              // the room picked Colony Crew: everyone goes, once
+  if (g?.go !== 'crew') return false;
+  if (keep(sessionStorage, 'lf-went') === String(g.goAt)) { if (isHost()) setTimeout(() => { if (g?.go && isHost()) push({ go: null, goAt: null }); }, 0); return false; }
+  keep(sessionStorage, 'lf-went', String(g.goAt)); save(); const to = solo || !code ? 'crew.html?from=pen' : `crew.html?from=pen&room=${code}${isHost() ? '&host=1' : ''}`; setTimeout(() => { location.href = to; }, isHost() && !solo ? 900 : 0); return true;      // the host waits a moment so the others hear about it first
+}
 function tune(p) { if (g?.ph !== 'lobby') return; keep(localStorage, 'lf-set5', JSON.stringify({ ...g.set, ...p })); ask('set', p); }
 const toggle = (id, on, fn) => { const b = $(id); b.setAttribute('aria-checked', !!on); b.onclick = fn; };
 $('pws').append(...POWERS.map((p, i) => { const b = document.createElement('button'); b.className = 'tg'; b.id = 'pw' + i; b.setAttribute('role', 'switch'); b.innerHTML = `<svg viewBox="0 0 24 24" fill="${p.color}">${p.icon}</svg>`; const t = document.createElement('span'), n = document.createElement('small'); t.textContent = p.name; n.textContent = p.blurb; t.append(n); b.append(t, document.createElement('u')); return b; }));

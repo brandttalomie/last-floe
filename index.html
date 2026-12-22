@@ -95,8 +95,6 @@ window.__load = (() => {
     <button class="pk lf" style="--r:-.9deg" id="bCode">Join with a code</button>
     <div class="tag" id="rowCode" hidden><input type="text" id="code" maxlength="4" placeholder="Four-letter code" autocomplete="off" autocapitalize="characters" aria-label="Room code"><button id="bJoin">Join</button></div>
     <button class="pk blue" style="--r:.6deg" id="bSolo">Practice with bots</button>
-    <button class="pk lf" style="--r:-.5deg" id="bFounder" onclick="location.href='founder.html?from=pen'">Founder Mode · build a penguin empire</button>
-    <button class="pk gold" style="--r:.4deg" id="bCrew" onclick="location.href='crew.html'">Colony Crew · shout-together co-op</button>
     <small id="netmsg">Connecting to other phones…</small>
   </div>
 </section>
@@ -190,6 +188,7 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 #bLock.quiet{font:650 16px Archivo;min-height:48px}
 #sl .sl{grid-template-columns:104px 1fr 48px}body[data-game="2"] .nr,body:not([data-game="0"]) .so,body:not([data-game="1"]) .co,body:not([data-game="2"]) .do{display:none!important}.opt{display:grid;gap:7px;background:var(--board);border-radius:12px;padding:12px 14px 14px}.opt small{line-height:1.3}.opt .seg:not([aria-pressed=true]){background:#e4eef1}.gp{display:grid;gap:12px}
 #games{gap:8px}#games button{flex:1 1 0;min-width:0;padding:6px 4px 8px;font:400 15px/1.1 Bagel,Archivo,sans-serif;display:grid;justify-items:center;gap:3px}#games i{height:44px;display:flex;align-items:center;justify-content:center}#games img{height:50px}#games em{width:28px;height:39px;border-radius:5px;background:#fffdf7;box-shadow:0 1px 4px rgba(3,25,40,.4);display:grid;place-items:center;margin:0 -5px}#games em:first-child{transform:rotate(-13deg) translateY(3px)}#games em:last-child{transform:rotate(13deg) translateY(3px)}#games em svg{width:17px}
+#games{flex-wrap:wrap}#games button{flex-basis:30%}
 #bDraw{width:min(100%,250px);min-height:50px}#bDraw.calm{background:var(--glass);color:#fff;box-shadow:none;min-height:46px;font-size:18px}
 #hand{position:relative;width:min(calc(100vw - 48px),512px);justify-self:center}#hand .cd{position:absolute;left:0;top:0;padding:0;min-height:0;border:0;background:none;box-shadow:none;transform:var(--at);transform-origin:50% 120%;transition:transform .3s cubic-bezier(.25,1.2,.4,1),filter .2s,opacity .2s;filter:drop-shadow(0 3px 5px rgba(3,20,32,.45))}#hand .cd canvas{display:block;width:100%;border-radius:11%/8%}#hand .no{filter:brightness(.62) saturate(.8)}#hand .ok{filter:drop-shadow(0 0 0 #fff) drop-shadow(0 4px 9px rgba(3,20,32,.6))}#hand .ok canvas{outline:3px solid var(--yel);outline-offset:-1px}#hand .new{transform:translate(calc(50vw - 60px),-300px) rotate(30deg) scale(.5);opacity:0}#hand .go{transform:translate(calc(50vw - 40px),-330px) scale(.7);opacity:0}
 #race{position:fixed;inset:0;pointer-events:none;z-index:2}#prog{position:absolute;left:78px;right:78px;top:calc(env(safe-area-inset-top) + 84px);height:7px;border-radius:4px;background:rgba(3,25,40,.45);box-shadow:0 0 0 2px rgba(255,255,255,.75)}#prog i{position:absolute;top:50%;width:13px;height:13px;margin:-6.5px;border-radius:50%;box-shadow:0 0 0 2px #fff;transition:left .12s linear}#prog .me{width:19px;height:19px;margin:-9.5px;z-index:1;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink)}
@@ -212,7 +211,7 @@ body[data-game="2"] #hint{padding:0 28px 156px}#race>.go:not(button){background:
   <div id="suits" hidden><div role="group" aria-label="Pick a suit"></div></div>
 </section>
 <div id="res" hidden><div class="rh"><h2 id="resT"></h2><span id="resS"></span></div><ol id="resL"></ol><div id="resB" hidden></div><div class="rn"><b id="resN"></b><div id="mtns3" class="mtns"></div></div><div class="row"><button id="bRoom2">Room</button><button class="go x" id="bNext">Next race</button></div></div>
-<div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><div id="banU" hidden></div><div id="banB" hidden><div id="omap" hidden><b>Next map</b><div id="omaps" class="mtns"></div></div><button class="go" id="bAgain">Play again</button><button id="bRoom">Room and settings</button></div></div>
+<div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><div id="banU" hidden></div><div id="banB" hidden><div id="omap" hidden><b>Next map</b><div id="omaps" class="mtns"></div></div><button class="go" id="bAgain">Play again</button><button id="bRoom">Back to games</button></div></div>
 <div id="vig"></div><div id="fps" hidden></div>
 <section id="menu" hidden aria-label="Menu"><div class="sheet">
   <div class="row"><h2 class="x">Menu</h2><button id="bMenuX">Done</button></div>

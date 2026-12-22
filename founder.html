@@ -826,7 +826,7 @@ function end(kind){
  <div><span class="lbl">PEAK VALUE</span><b>${fmt(pk)}</b></div><div><span class="lbl">WEEKS</span><b>${S.week}</b></div>
  <div><span class="lbl">YOUR EQUITY</span><b>${S.equity.toFixed(1)}%</b></div><div><span class="lbl">NET WORTH</span><b>${fmt(worth)}</b></div>
  <div><span class="lbl">TEAM</span><b>${S.team.length+1}</b></div><div><span class="lbl">BADGES</span><b>${S.ms.length}/${MS.length}</b></div></div>
- ${H.lp?`<p class="mute" style="font-size:15px">Legacy points make every future company start with more cash and earn more per user. You now have <b>${H.lp}</b>: <b>+${Math.round((legacy()-1)*100)}%</b> for your next run.</p>`:''}${S.ipoDone&&kind!=='retire'?'<p class="mute">Your IPO win is still saved in your Hall of Fame.</p>':''}<div class="row end">${hasCk()&&ckN()<3?`<button class="btn w" data-a="ipoload">Reload IPO checkpoint · ${ckCost()} gems</button>`:''}<button class="btn" data-a="home">Play again</button></div>`);
+ ${H.lp?`<p class="mute" style="font-size:15px">Legacy points make every future company start with more cash and earn more per user. You now have <b>${H.lp}</b>: <b>+${Math.round((legacy()-1)*100)}%</b> for your next run.</p>`:''}${S.ipoDone&&kind!=='retire'?'<p class="mute">Your IPO win is still saved in your Hall of Fame.</p>':''}<div class="row end">${hasCk()&&ckN()<3?`<button class="btn w" data-a="ipoload">Reload IPO checkpoint · ${ckCost()} gems</button>`:''}<button class="btn" data-a="home">Play again</button>${PI.from?'<button class="btn w" data-a="topen">Back to Pen Island games</button>':''}</div>`);
 }
 
 /* ================= player actions ================= */
@@ -3999,7 +3999,7 @@ const HATPX={beanie:["...tttttt...","t",'#ee5a5a'],santa:["...rrrrrw...","r",'#e
 {const _e=end;end=function(kind){const H0=Object.keys(hof().ends||{}).length;const r=_e.apply(this,arguments);try{const H1=Object.keys(hof().ends||{}).length;if(H1>H0&&PI.addWin()){const mc=$('#mc .endbox');if(mc)mc.insertAdjacentHTML('beforeend',`<span class="mute" style="font-size:13px">+1 Pen Island win toward new outfits (${PI.wins} total).</span>`)}}catch(z){}return r}}
 /* suggest names from the Pen Island nickname, and a way back */
 function piBack(){return PI.from?`<button class="choice" data-a="topen"><b>Back to Pen Island</b><span>Your company is saved.</span></button>`:''}
-{const _a=act;act=function(a,v){if(a==='topen'){try{save()}catch(e){}location.href='./';return}return _a.apply(this,arguments)}}
+{const _a=act;act=function(a,v){if(a==='topen'){try{save()}catch(e){}const r=(new URLSearchParams(location.search).get('room')||'').toUpperCase();location.href='./'+(/^[A-Z]{4}$/.test(r)?'#'+r:'');return}return _a.apply(this,arguments)}}
 
 /* ================= AFK: pause when the player stops interacting ================= */
 let afk=false;const AFKMS=90000;

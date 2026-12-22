@@ -116,7 +116,7 @@ input{width:100%;height:56px;border-radius:10px;border:3px solid var(--ink);back
     </div>
     <button class="big y" id="bNew">Start a crew</button>
     <div class="row"><input id="inCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button class="b" id="bJoin" style="min-height:56px">Join</button></div>
-    <div class="row"><button class="big" id="bSolo" style="flex:1">Practice alone</button><button id="bBack" style="min-height:56px">Pen Island</button></div>
+    <div class="row"><button class="big" id="bSolo" style="flex:1">Practice alone</button><button id="bBack" style="min-height:56px">Pen Island games</button></div>
     <div class="muted" id="netS" style="text-align:center"></div>
   </section>
   <section class="pane" id="lobby" hidden>
@@ -139,7 +139,7 @@ input{width:100%;height:56px;border-radius:10px;border:3px solid var(--ink);back
   </section>
   <section class="pane" id="over" hidden>
     <h2 id="oT">The station sank</h2><p id="oP" style="margin:0;font-weight:700"></p><div class="stat" id="oS"></div>
-    <button class="big y" id="bAgain">Play again</button><button class="big" id="bHome">Crew menu</button>
+    <button class="big y" id="bAgain">Play again</button><div class="row"><button class="big" id="bPI" style="flex:1.4">Pen Island games</button><button class="big" id="bHome" style="flex:1">Crew menu</button></div>
   </section>
 </div>
 
@@ -150,5 +150,5 @@ input{width:100%;height:56px;border-radius:10px;border:3px solid var(--ink);back
 <div id="load"><h1>Colony<br>Crew</h1><div><i></i></div><span class="muted" style="color:#bcd3dc">Building Floe Station…</span></div>
 
 <script>{ const r = new URLSearchParams(location.search).get('relay'); if (r && /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(r)) window.__relays = [r]; }</script>
-<script type="module" src="crew.js?v=1"></script>
+<script type="module" src="crew.js?v=2"></script>
 </body></html>

@@ -331,9 +331,12 @@ function timers() {
 
 // ---------- buttons ----------
 const LET = 'BCDFGHJKLMNPQRSTVWXZ';
+const Q = new URLSearchParams(location.search), ROOM = /^[A-Z]{4}$/i.test(Q.get('room') || '') ? Q.get('room').toUpperCase() : null;     // came from a Pen Island room
+const toIsland = () => { location.href = './' + (ROOM ? '#' + ROOM : ''); };
+function host(c) { enterRoom(c); newGame(); g.pl = [entry(pid, nick(), fit)]; pub(); onState(); }
 const reset = () => { for (const k of ['c', 't']) me[k] = {}; me.h = me.l = 0; };
 function enterRoom(c) { code = 'cc-' + c; solo = false; g = null; lastNow = 0; panelKey = ''; awarded = false; reset(); show('lobby'); $('#cCode').textContent = c; $('#crewL').innerHTML = ''; $('#lobT').textContent = 'Finding the crew…'; $('#bStart').hidden = true; pub(); }
-$('#bNew').onclick = () => { const c = Array.from({ length: 4 }, () => pick([...LET])).join(''); enterRoom(c); newGame(); g.pl = [entry(pid, nick(), fit)]; pub(); onState(); };
+$('#bNew').onclick = () => host(Array.from({ length: 4 }, () => pick([...LET])).join(''));
 $('#bJoin').onclick = () => { const c = $('#inCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) { toast('Enter the 4-letter crew code'); return; } enterRoom(c); };
 $('#inCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bJoin').click(); });
 $('#bSolo').onclick = () => { solo = true; code = null; panelKey = ''; reset(); newGame(); g.pl = [entry(pid, nick(), fit)]; g.pl[0].r = 0; g.run = 10; startSeason(1); onState(); };
@@ -342,7 +345,7 @@ $('#bAgain').onclick = () => { if (!isHost()) return; panelKey = ''; awarded = f
 const leave = () => { code = null; solo = false; g = null; stopFrost(); setWeather(0); hideSeal(); seen = { fx: {}, run: 10, q: 0, ph: '', E: '' }; setIce(10, 1); net.publish({ pid, code: null, g: null, in: null }); show('home'); };
 $('#bLeave').onclick = leave; $('#bHome').onclick = leave;
 $('#bQuit').onclick = () => { const b = $('#bQuit'); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'Quit'; leave(); return; } b.dataset.sure = 1; b.textContent = 'Tap again'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Quit'; }, 2500); };
-$('#bBack').onclick = () => { location.href = './'; };
+$('#bBack').onclick = toIsland; $('#bPI').onclick = toIsland;
 setInterval(() => {
   $('#netS').textContent = net.connected() ? `Playing as ${nick()}` : 'Connecting to the colony…';
   if (code && !solo && g && !isHost()) { const hp = peers().find(p => p.g && p.g.host === p.pid); if (!hp || net.age(hp.pid) > 15000) $('#lobT').textContent = 'Lost the host. Waiting for them to come back…'; }
@@ -357,4 +360,5 @@ window.__cc = { get g() { return g; }, pid, me, act: (id, v, n) => { if (n) me.t
   await Promise.all(jobs).catch(() => {}); await loadSkies(); setIce(10, 1);
   if (!STILL) await prewarm([...warmMats()], v => { L.style.width = 60 + 40 * v + '%'; }).catch(() => {});
   requestAnimationFrame(loop); $('#load').classList.add('out'); setTimeout(() => $('#load').hidden = true, 500); show('home');
+  if (ROOM) { if (Q.get('host') === '1') host(ROOM); else enterRoom(ROOM); }
 })();
