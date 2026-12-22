@@ -54,7 +54,6 @@ export function step(s) {
       b.x += b.vx * DT; b.z += b.vz * DT; if (n > 0) moving = true;
     }
     if (b.boom && !(b.vx || b.vz)) blast(s, b);
-    if (b.ghost && !(b.vx || b.vz)) b.ghost = false;          // solid again once it stops
   }
   for (let i = 0; i < B.length; i++) {
     const p = B[i]; if (!p.on) continue;
@@ -108,6 +107,7 @@ export function step(s) {
     const [k, i, at] = s.M, b = B[i]; if (!s.stalk && s.t >= at - 1.15) { s.stalk = true; s.events.push({ k: 'stalk', i, beast: k }); }
     if (s.t >= at) { s.M = null; const res = !b.on || !B.some(q => q !== b && !q.ball && q.on && q.o === b.o) ? 'miss' : b.stone ? 'stone' : b.ghost ? 'ghost' : 'eaten'; if (res === 'eaten') { b.on = false; b.vx = b.vz = 0; } s.events.push({ k: 'maul', b, beast: k, res }); }
   }
+  if (!moving && !s.kick && !s.M && B.some(b => b.ghost)) { for (const b of B) b.ghost = false; return; }      // a ghost stays a ghost until everybody has stopped, whether or not it moved itself; then anyone overlapping is eased apart
   if ((!moving && !s.kick && !s.M) || s.t > 7) s.done = true;
 }
 export function run(g) { const s = makeSim(g); while (!s.done) step(s); return s; }

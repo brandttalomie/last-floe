@@ -27,6 +27,6 @@ function put(x, mirror) {
 }
 export function gather() {
   for (const p of pools.values()) p.count = 0;
-  for (const r of all) { if (!r.visible) continue; r.updateMatrixWorld(true); put(r, quality.mirror && r.mirror !== false && r.position.y > -.05); }
+  for (const r of all) { if (!r.visible) continue; r.updateMatrixWorld(true); put(r, quality.mirror && r.mirror !== false && !r.off && r.position.y > -.05); }
   for (const p of pools.values()) { p.visible = p.count > 0; p.receiveShadow = p.take && quality.near; if (p.count) p.instanceMatrix.needsUpdate = true; }
 }

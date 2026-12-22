@@ -2,7 +2,7 @@
 // the same seed. A place on it is s (metres down the course) and x (metres right of the middle).
 export const LENGTHS = [1050, 1550, 2150], DS = 2, ROAD = 1.7;
 export const [TREE, ROCK, SNOWMAN, CRATE, PAD, RAMP, ICE] = [0, 1, 2, 3, 4, 5, 6];
-export const ITEMS = [{ id: 'rocket', name: 'Rocket fish', blurb: 'Tap for a burst of speed' }, { id: 'snow', name: 'Snowball', blurb: 'Tap to hit whoever is ahead' }, { id: 'ring', name: 'Life ring', blurb: 'Blocks the next hit' }, { id: 'giant', name: 'Giant', blurb: 'Tap to plow through everything' }];
+export const ITEMS = [{ id: 'rocket', name: 'Rocket fish', blurb: 'Tap for a burst of speed' }, { id: 'snow', name: 'Snowball', blurb: 'Tap to throw it' }, { id: 'ring', name: 'Life ring', blurb: 'Blocks the next hit' }, { id: 'giant', name: 'Giant', blurb: 'Tap to plow through everything' }];
 export const [ROCKET, SNOW, SHIELD, BIG] = [0, 1, 2, 3], RAMPL = 7, RAMPH = 1.7;
 export const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = u => u * u * (3 - 2 * u);
@@ -35,7 +35,7 @@ const near = (C, s, a, b) => { const T = C.order; let lo = 0, hi = T.length; whi
 export const racer = (o, n) => ({ o, s: -2 - (o % 2) * 2.4, x: (o - (n - 1) / 2) * 1.9, a: 0, va: 0, v: 0, vx: 0, u: 0, tum: 0, inv: 0, boost: 0, ring: 0, big: 0, item: -1, fin: 0, air: 0, got: {}, ev: [], skill: 1, off: 0 });
 export function hop(r) { if (r.a <= 0 && r.tum <= 0 && r.v > 3 && !r.fin) { r.va = 5; r.a = .01; r.ev.push({ k: 'hop' }); } }
 export function hurt(r, k = 'crash') {                          // a tree, a rock, a snowball. true if it hurt
-  if (r.inv > 0 || r.big > 0 || r.fin) return false; if (r.ring) { r.ring = 0; r.inv = 1.2; r.ev.push({ k: 'saved' }); return false; } r.tum = k === 'eaten' ? 2.6 : .95; r.inv = r.tum + 1.3; r.boost = 0; r.v *= k === 'eaten' ? 0 : .3; r.ev.push({ k }); return true;
+  if (r.inv > 0 || r.big > 0 || r.fin) return false; if (r.ring) { r.ring = 0; r.inv = 1.2; r.ev.push({ k: 'saved' }); return false; } r.tum = k === 'eaten' ? 2.6 : k === 'ball' ? 1.5 : .95; r.inv = r.tum + 1.3; r.boost = 0; r.v *= k === 'eaten' ? 0 : k === 'ball' ? .25 : .3; r.ev.push({ k }); return true;
 }
 export function useItem(r) { const i = r.item; if (i < 0 || r.tum > 0 || r.fin) return -1; r.item = -1; if (i === ROCKET) { r.boost = 1.9; r.ev.push({ k: 'boost' }); } if (i === SHIELD) r.ring = 1; if (i === BIG) { r.big = 4.5; r.ev.push({ k: 'big' }); } return i; }
 export function ride(C, r, dt, T, luck) {                      // one small step down the mountain. T: race clock, seconds; luck(): which item a crate gives
