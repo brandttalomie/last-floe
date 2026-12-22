@@ -1,0 +1,38 @@
+// Snowbrawl between phones: what each one sends about its own penguins, and how it takes in what the others send.
+// Messages can be late, doubled or lost, so anything that matters is repeated for half a second and only acted on once.
+import { MAPS, WEAPONS, POWERS, hear, end, TUNE } from './brawl-sim.js';
+const GK = Object.keys(WEAPONS), PK = Object.keys(POWERS), n2 = v => Math.round(v * 100), FLAGS = ['frozen', 'dead', 'out', 'fell'], TIMES = ['stun', 'burn', 'safe', 'catchT', 'firing', 'dash', 'flat'];
+export function makeSync(s) {
+  let mid = 0, q = 0, recent = [], heard = {}, lastQ = {};
+  return {
+    send(now) {
+      for (const m of s.out.splice(0)) recent.push({ t: now, m: [++mid, ...m] }); recent = recent.filter(r => now - r.t < .5);
+      const d = { r: s.round, q: ++q, p: s.P.filter(p => p.mine).map(p => [p.i, n2(p.x), n2(p.z), n2(Math.max(-2, p.y)), n2(p.vx), n2(p.vz), n2(p.yaw), FLAGS.reduce((a, k, i) => a | (p[k] ? 1 << i : 0), 0) | TIMES.reduce((a, k, i) => a | (p[k] > 0 ? 16 << i : 0), 0), Math.round(p.chill), Math.round(p.hp), n2(p.chg), p.ammo, p.gun ? GK.indexOf(p.gun) + 1 : 0, Math.round(p.gunN * 10), p.pows.map(o => [PK.indexOf(o.k), o.n, Math.round(o.t)]), n2(p.thaw), p.saver ?? -1, Math.round(p.deadT * 10), p.hot]), m: recent.map(r => r.m) };
+      if (q % 8 === 0) d.c = s.C.map(c => c.h).join('');
+      if (s.host) d.h = { cl: n2(s.clock), wt: n2(s.wait), ov: n2(s.over > 0 ? s.over : 0), w: s.winner ?? -1, mt: s.match ? 1 : 0, sc: s.score, wi: s.wins, x: s.X.map(c => [c.k, c.x, c.z]), ...(s.mode === 'fish' ? { f: s.fish.map(o => [o.id, o.x, o.z]), pf: s.P.map(p => p.fish), ld: s.lead, hd: n2(s.hold) } : {}), ...(q % 10 === 0 ? { st: s.P.map(p => [p.kills, p.saves, p.deaths]) } : {}) };
+      return d;
+    },
+    // from: the sending phone. host: whether it runs the room. Returns the round it is on, so a phone that is behind can catch up.
+    recv(from, d, host) {
+      if (!d || !Number.isInteger(d.q) || !Array.isArray(d.p) || !Array.isArray(d.m)) return; if (d.r !== s.round) return d.r; const old = d.q <= (lastQ[from] ?? -1); if (old && (lastQ[from] - d.q > 40)) { lastQ[from] = -1; heard[from] = null; } else if (old) return d.r; lastQ[from] = d.q;
+      const H = heard[from] ||= new Set(); for (const m of d.m) { if (!Array.isArray(m) || H.has(m[0])) continue; H.add(m[0]); try { hear(s, m.slice(1)); } catch {} } if (H.size > 600) heard[from] = new Set([...H].slice(-200));
+      if (host && !s.host && d.h) this.fromHost(d.h);
+      for (const a of d.p) { const p = s.P[a[0]]; if (!p || p.mine || a.slice(1, 14).some(v => !Number.isFinite(v))) continue; const [, x, z, y, vx, vz, yaw, f, chill, hp, chg, ammo, gun, gunN, pows, thaw, saver, deadT, hot] = a, F = FLAGS.map((_, i) => !!(f & 1 << i));
+        if (p.dead && !F[1]) { p.x = x / 100; p.z = z / 100; p.yaw = yaw / 100; p.out = false; p.dead = false; s.events.push({ k: 'arrive', i: p.i }); } else if (!p.dead && F[1]) { s.events.push({ k: 'burst', i: p.i, by: -1, x: p.x, z: p.z, gone: true }); } if (F[0] && !p.frozen) s.events.push({ k: 'iced', i: p.i }); if (!F[0] && p.frozen && !F[1]) s.events.push({ k: 'arrive', i: p.i });
+        [p.frozen, p.dead, p.out, p.fell] = F; TIMES.forEach((k, i) => { const on = f & 16 << i; if (k === 'dash') { if (!on) p.dash = 0; else if (!(p.dash > 0)) p.dash = .12; } else p[k] = on ? .2 : 0; });
+        const first = p.tx === undefined; p.age = 0; p.tx = x / 100; p.tz = z / 100; p.ty = y / 100; p.vx = vx / 100; p.vz = vz / 100; p.tyaw = yaw / 100; if (first) { p.x = p.tx; p.z = p.tz; } p.dx = Math.sin(p.tyaw); p.dz = Math.cos(p.tyaw); p.chill = chill; p.hits = chill >= 60 ? 2 : chill >= 12 ? 1 : 0; p.hp = hp; p.chg = chg / 100; p.ammo = ammo; p.gun = GK[gun - 1] || null; p.gunN = gunN / 10; p.pows = (pows || []).map(([k, n, t]) => ({ k: PK[k], n, t })); p.thaw = thaw / 100; p.saver = saver; p.deadT = deadT / 10; p.hot = hot; }
+      if (typeof d.c === 'string' && d.c.length === s.C.length) s.C.forEach((c, i) => { const h = +d.c[i]; while (!c.solid && c.h > h) { c.h--; s.events.push({ k: 'brick', x: c.x, z: c.z, y: (c.h + .5) * .375, ux: 0, uz: 0, a: c.a }); } });
+      return d.r;
+    },
+    fromHost(h) {
+      if (Math.abs(s.clock - h.cl / 100) > .2) s.clock = h.cl / 100; if (h.wt > 0 !== s.wait > 0 || Math.abs(s.wait - h.wt / 100) > .4) s.wait = h.wt / 100; s.wins = h.wi; if (s.mode !== 'freeze') s.score = h.sc; if (h.ov > 0 && !s.over) end(s, h.w, !!h.mt);
+      const had = s.X.length; s.X = h.x.filter(c => WEAPONS[c[0]] || POWERS[c[0]]).map(([k, x, z]) => s.X.find(c => c.x === x && c.z === z) || { k, x, z, t: 0 }); if (s.X.length !== had || s.X.some(c => !c.seen)) { s.X.forEach(c => { c.seen = 1; }); s.events.push({ k: 'crate', x: 0, z: 0 }); }
+      if (h.f) { for (const [id, x, z] of h.f) if (!s.fish.some(o => o.id === id)) s.events.push({ k: 'fishup', x, z }); s.fish = h.f.map(([id, x, z]) => s.fish.find(o => o.id === id) || { id, x, z, t: 0 }); h.pf.forEach((n, i) => { if (n > s.P[i].fish) s.events.push({ k: 'fish', i }); s.P[i].fish = n; }); if (h.ld !== s.lead && h.ld >= 0) s.events.push({ k: 'lead', t: h.ld }); s.lead = h.ld; s.hold = h.hd / 100; }
+      if (h.st) h.st.forEach((a, i) => { [s.P[i].kills, s.P[i].saves, s.P[i].deaths] = a; });
+    },
+  };
+}
+// Which phone speaks for which penguin. slots[i] is a phone's id, or null for a bot, which the host looks after.
+export function assign(s, slots, me, host) {
+  s.host = host; s.P.forEach((p, i) => { const mine = slots[i] ? slots[i] === me : host; p.bot = !slots[i]; if (mine && !p.mine) { p.tx = undefined; p.kb = p.stun = p.catchT = p.flat = 0; p.y = Math.max(0, p.y); p.brain ||= { t: 0, mx: 0, mz: 0, side: 1, st: 0 }; } p.mine = mine; });
+}

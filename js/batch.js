@@ -14,14 +14,14 @@ function dull(mat) { let m = plain.get(mat); if (!m) { m = new T.MeshBasicMateri
 export const dulls = mats => mats.map(dull);
 function pool(geo, mat, o, mir) {
   const k = geo.id + '.' + mat.id + (mir ? 'm' : ''); let p = pools.get(k); if (p) return p;
-  p = new T.InstancedMesh(geo, mir ? dull(mat) : mat, 32); p.count = 0; p.frustumCulled = false; p.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  p = new T.InstancedMesh(geo, mir ? dull(mat) : mat, 64); p.count = 0; p.frustumCulled = false; p.instanceMatrix.setUsage(T.DynamicDrawUsage);
   p.castShadow = !mir && !!o.cast; p.take = !mir && !!o.receive; p.renderOrder = o.order || 0; if (mir) p.scale.y = -1; home.add(p); pools.set(k, p); return p;
 }
 function put(x, mirror) {
   if (!x.visible) return;
   if (x.geo) {
-    const g = x.geo.hi ? (quality.near ? x.geo.hi : x.geo.lo) : x.geo, p = pool(g, x.mat, x.o, false); if (p.count < 32) p.setMatrixAt(p.count++, x.matrixWorld);
-    if (mirror && x.o.mirror) { const m = pool(g, x.mat, x.o, true); if (m.count < 32) m.setMatrixAt(m.count++, x.matrixWorld); }
+    const g = x.geo.hi ? (quality.near ? x.geo.hi : x.geo.lo) : x.geo, p = pool(g, x.mat, x.o, false); if (p.count < 64) p.setMatrixAt(p.count++, x.matrixWorld);
+    if (mirror && x.o.mirror) { const m = pool(g, x.mat, x.o, true); if (m.count < 64) m.setMatrixAt(m.count++, x.matrixWorld); }
   }
   for (const c of x.children) put(c, mirror);
 }
