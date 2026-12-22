@@ -1,19 +1,23 @@
 // The card table: an ice block in the middle of the floe, the two piles, the backs of everyone's hands and cards in flight.
 import * as T from 'three';
 import { deck, puff, view } from './world.js';
-import { SUITS, RANKS, suit, rank, ACE, TWO, EIGHT, QUEEN } from './cards.js';
+import { SUITS, RANKS, suit, rank, ACE, TWO, EIGHT, QUEEN, beast, kindOf } from './cards.js';
 export const SEAT = 2.95, TOP = .66;
 const PATH = [                                                 // each about 100 wide, middle at 0,0
   'M0 44C-14 28-48 8-48-18C-48-36-35-46-23-46C-12-46-4-40 0-30C4-40 12-46 23-46C35-46 48-36 48-18C48 8 14 28 0 44Z', 'M0-52C10-32 24-14 39 0C24 14 10 32 0 52C-10 32-24 14-39 0C-24-14-10-32 0-52Z',
   'M0-50C15-50 25-39 25-27C25-20 22-15 18-11C32-15 48-5 48 11C48 26 36 34 25 34C16 34 9 30 5 23C6 36 10 43 17 49H-17C-10 43-6 36-5 23C-9 30-16 34-25 34C-36 34-48 26-48 11C-48-5-32-15-18-11C-22-15-25-20-25-27C-25-39-15-50 0-50Z',
   'M0-50C12-31 47-14 47 11C47 26 36 34 25 34C16 34 9 30 5 23C6 36 10 43 17 49H-17C-10 43-6 36-5 23C-9 30-16 34-25 34C-36 34-47 26-47 11C-47-14-12-31 0-50Z'];
 export const suitSVG = (s, c = SUITS[s].c) => `<svg viewBox="-54 -56 108 110" fill="${c}"><path d="${PATH[s]}"/></svg>`;
-const pics = {}; for (const [r, n] of [[10, 2], [12, 0]]) { const m = new Image(); m.src = `tex/dance${n}.webp?v=${__V__}`; pics[r] = m; }
+const pics = {}; for (const [r, n] of [[10, 'dance2'], [12, 'dance0'], ['b0', 'beast0'], ['b1', 'beast1'], ['b2', 'beast2']]) { const m = new Image(); m.src = `tex/${n}.webp?v=${__V__}`; pics[r] = m; }
 export const picsReady = Promise.all(Object.values(pics).map(m => m.decode().catch(() => {})));
 const round = (x, a, b, w, h, r) => { x.beginPath(); x.roundRect ? x.roundRect(a, b, w, h, r) : x.rect(a, b, w, h); };
 const mark = (x, s, X, Y, k, c = SUITS[s].c) => { x.save(); x.translate(X, Y); x.scale(k, k); x.fillStyle = c; x.fill(new Path2D(PATH[s])); x.restore(); };
 export function face(c, w) {                                   // draws a card w pixels wide
-  const e = document.createElement('canvas'), h = Math.round(w * 1.4); e.width = w; e.height = h; const x = e.getContext('2d'), k = w / 200, s = suit(c), r = rank(c), col = SUITS[s].c; x.scale(k, k);
+  const e = document.createElement('canvas'), h = Math.round(w * 1.4); e.width = w; e.height = h; const x = e.getContext('2d'), k = w / 200, s = suit(c), r = rank(c), col = SUITS[s]?.c; x.scale(k, k);
+  if (beast(c)) {                                             // an attack card: the animal bursting out of a red card
+    const q = kindOf(c), y = x.createRadialGradient(100, 130, 10, 100, 130, 190); y.addColorStop(0, '#ff6a3d'); y.addColorStop(.55, '#cf1b20'); y.addColorStop(1, '#6d0710'); round(x, 0, 0, 200, 280, 22); x.fillStyle = y; x.fill(); x.save(); x.clip(); x.fillStyle = 'rgba(255,205,60,.28)'; for (let i = 0; i < 14; i++) { const a = i / 14 * 6.2832; x.beginPath(); x.moveTo(100, 130); x.lineTo(100 + Math.cos(a) * 300, 130 + Math.sin(a) * 300); x.lineTo(100 + Math.cos(a + .2) * 300, 130 + Math.sin(a + .2) * 300); x.fill(); }
+    const p = pics['b' + q]; if (p?.naturalWidth) x.drawImage(p, 2, 32, 196, 196); x.restore(); x.lineWidth = 6; x.strokeStyle = '#fffdf7'; round(x, 6, 6, 188, 268, 17); x.stroke(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.font = '400 34px Bagel, Archivo, sans-serif'; x.lineWidth = 10; x.strokeStyle = '#3d0308'; x.strokeText('ATTACK!', 100, 244); x.fillStyle = '#fff'; x.fillText('ATTACK!', 100, 244); x.font = '400 24px Bagel, Archivo, sans-serif'; x.textAlign = 'left'; x.lineWidth = 7; const w0 = ['Bear', 'Orca', 'Skua'][q]; x.strokeText(w0, 18, 28); x.fillText(w0, 18, 28); return e;
+  }
   round(x, 0, 0, 200, 280, 22); x.fillStyle = '#fffdf7'; x.fill(); x.lineWidth = 3; x.strokeStyle = '#c9d6dc'; round(x, 1.5, 1.5, 197, 277, 21); x.stroke(); x.textAlign = 'center'; x.textBaseline = 'middle';
   const text = (t, X, Y, z, f = col, fam = 'Bagel') => { x.fillStyle = f; x.font = `400 ${z}px ${fam}, Archivo, sans-serif`; x.fillText(t, X, Y); }, label = t => { x.fillStyle = col; round(x, 38, 226, 124, 36, 18); x.fill(); x.fillStyle = '#fff'; x.font = '750 24px Archivo, sans-serif'; x.fillText(t, 100, 245); };
   text(RANKS[r], r === 9 ? 42 : 36, 42, r === 9 ? 56 : 62); mark(x, s, 36, 94, .4); x.save(); x.translate(100, 146); x.lineCap = 'round'; x.lineJoin = 'round';

@@ -4,7 +4,7 @@
 <meta name="claude:search" content="A live multiplayer penguin game for 2 to 6 phones. Take turns launching penguins to knock everyone else off the ice while the floe shrinks until one player is left. Realistic 3D ice, water and mountains, four maps, practice bots, join by code. Like Knockout or sumo on ice.">
 <meta property="og:title" content="Pen Island"><meta property="og:description" content="Aim. Launch. Don’t get wet. A penguin game for 2 to 6 phones.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=23"><link rel="preload" as="image" href="tex/day.webp?v=23"><link rel="preload" as="image" href="tex/ice_c.webp?v=23"><link rel="preload" as="image" href="tex/ice_n.webp?v=23"><link rel="preload" as="image" href="tex/ice_d.webp?v=23"><link rel="preload" as="image" href="tex/skin_c.webp?v=23"><link rel="preload" as="image" href="tex/skin_n.webp?v=23"><link rel="preload" as="image" href="tex/water_n.webp?v=23"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=24"><link rel="preload" as="image" href="tex/day.webp?v=24"><link rel="preload" as="image" href="tex/ice_c.webp?v=24"><link rel="preload" as="image" href="tex/ice_n.webp?v=24"><link rel="preload" as="image" href="tex/ice_d.webp?v=24"><link rel="preload" as="image" href="tex/skin_c.webp?v=24"><link rel="preload" as="image" href="tex/skin_n.webp?v=24"><link rel="preload" as="image" href="tex/water_n.webp?v=24"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2");font-display:block}
 @font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
@@ -151,12 +151,14 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
   <div id="pws"></div>
   <button class="tg" id="tGive" role="switch"><span>Start with one<small>Everyone begins each round holding a random power</small></span><u></u></button>
   </div>
+  <div class="opt so"><b>Who sees what’s in a mystery box?</b><small>“Mixed” hides some and shows others.</small><div class="wrap" id="spies"></div></div>
+  <div class="opt do"><b>Race length</b><div class="wrap" id="lens"></div></div>
   <h3 class="so">Weather and surprises</h3><div class="wrap so" id="wxs"></div>
   <button class="tg so" id="tSeal" role="switch"><span>Grumpy seal<small>Pops up through the ice and scatters anyone nearby</small></span><u></u></button>
-  <button class="tg" id="tGore" role="switch"><span>Ultra violence<small>Polar bears, orcas and giant birds maul random penguins.<span class="co"> Whoever is stuck with the most cards gets eaten.</span> Cartoon blood and bones.</small></span><u></u></button>
+  <div class="opt"><b>Ultra violence</b><small class="so">Polar bears, orcas and giant birds maul random penguins. Cartoon blood and bones.</small><small class="co">Adds attack cards. Play one and the next player gets eaten and sits out the round. With two players left, they pick up 4 and miss a turn.</small><small class="do">Something hungry chases whoever is in the lead.</small><div class="wrap" id="gores"></div></div>
   <button class="tg so" id="tTeam" role="switch"><span>Teams<small>Every other player is on the same team. Best with 4 or 6.</small></span><u></u></button>
   <div class="so gp"><h3>Map</h3><div id="maps"></div></div>
-  <h3><span class="so">Ice and rounds</span><span class="co">Rounds and turns</span></h3><div id="sl"></div>
+  <h3><span class="so">Ice and rounds</span><span class="co">Rounds and turns</span><span class="do">Races</span></h3><div id="sl"></div>
   <button class="go" id="bSetY">Done</button>
 </div></section>
 
@@ -182,7 +184,7 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 #fps{position:fixed;z-index:2;left:calc(env(safe-area-inset-left) + 10px);bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:13px;font-weight:600;text-shadow:0 1px 4px #04202e;font-variant-numeric:tabular-nums;pointer-events:none}
 #menu{position:fixed;inset:0;z-index:7;background:rgba(3,20,30,.55);display:grid;place-content:center;grid-template-columns:minmax(0,400px);padding:16px}#menu h2{margin:0;font-size:31px}#menu .tg{min-height:52px}#bQuit{background:var(--red);color:#fff;box-shadow:0 4px 0 var(--redd)}
 #bLock.quiet{font:650 16px Archivo;min-height:48px}
-#sl .sl{grid-template-columns:104px 1fr 48px}body[data-game="1"] .so,body:not([data-game="1"]) .co{display:none!important}.gp{display:grid;gap:12px}
+#sl .sl{grid-template-columns:104px 1fr 48px}body:not([data-game="0"]) .so,body:not([data-game="1"]) .co,body:not([data-game="2"]) .do{display:none!important}.opt{display:grid;gap:7px;background:var(--board);border-radius:12px;padding:12px 14px 14px}.opt small{line-height:1.3}.opt .seg:not([aria-pressed=true]){background:#e4eef1}.gp{display:grid;gap:12px}
 #games{gap:10px}#games button{flex:1;padding:6px 8px 8px;font:400 17px/1.1 Bagel,Archivo,sans-serif;display:grid;justify-items:center;gap:3px}#games i{height:44px;display:flex;align-items:center;justify-content:center}#games img{height:50px}#games em{width:28px;height:39px;border-radius:5px;background:#fffdf7;box-shadow:0 1px 4px rgba(3,25,40,.4);display:grid;place-items:center;margin:0 -5px}#games em:first-child{transform:rotate(-13deg) translateY(3px)}#games em:last-child{transform:rotate(13deg) translateY(3px)}#games em svg{width:17px}
 #bDraw{width:min(100%,250px);min-height:50px}#bDraw.calm{background:var(--glass);color:#fff;box-shadow:none;min-height:46px;font-size:18px}
 #hand{position:relative;width:min(calc(100vw - 48px),512px);justify-self:center}#hand .cd{position:absolute;left:0;top:0;padding:0;min-height:0;border:0;background:none;box-shadow:none;transform:var(--at);transform-origin:50% 120%;transition:transform .3s cubic-bezier(.25,1.2,.4,1),filter .2s,opacity .2s;filter:drop-shadow(0 3px 5px rgba(3,20,32,.45))}#hand .cd canvas{display:block;width:100%;border-radius:11%/8%}#hand .no{filter:brightness(.62) saturate(.8)}#hand .ok{filter:drop-shadow(0 0 0 #fff) drop-shadow(0 4px 9px rgba(3,20,32,.6))}#hand .ok canvas{outline:3px solid var(--yel);outline-offset:-1px}#hand .new{transform:translate(calc(50vw - 60px),-300px) rotate(30deg) scale(.5);opacity:0}#hand .go{transform:translate(calc(50vw - 40px),-330px) scale(.7);opacity:0}
@@ -218,5 +220,5 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 </style>
 <section id="fit" hidden aria-label="Outfit"><div class="sheet"><div class="row"><h3 class="x" style="font-size:31px">Outfit</h3><button id="bFitX">Done</button></div><h3>Hat</h3><div class="wrap" id="hats"></div><h3>Scarf</h3><div class="wrap" id="scarves"></div><h3>Gear</h3><div class="wrap" id="gears"></div><small id="fitN"></small></div></section>
 
-<script type="module" src="app.js?v=23" onerror="__load.fail()"></script>
+<script type="module" src="app.js?v=24" onerror="__load.fail()"></script>
 </body></html>

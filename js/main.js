@@ -1,11 +1,11 @@
 import * as T from 'three';
-import { friction, COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, BLAST, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES, GEAR, BEASTS, GAMES } from './config.js';
+import { friction, COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, BLAST, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES, GEAR, BEASTS, GAMES, GORE, GORE_ODDS, GORE_CARDS, SPY } from './config.js';
 import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
 import { net, web, load } from './link.js';
 import { jobs, url } from './assets.js';
 import { renderer, scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, boom, raft, unraft, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts, unblob, setGraphics, skyReady, prewarm, flyIn, danceBits, swirl, sparkle } from './world.js';
 import { stalk, bite, beastTick, clearBeasts, readyBeasts, goreMats, gore, word, LEAD } from './beasts.js';
-import { play, deal, think, seat, playable, fits, top, rank, suit, handSize, SUITS, RANKS, TWO, ACE, QUEEN, EIGHT } from './cards.js';
+import { play, deal, think, seat, playable, fits, top, rank, suit, handSize, SUITS, RANKS, TWO, ACE, QUEEN, EIGHT, beast, kindOf } from './cards.js';
 import { table, lay, fly, tableTick, tableMats, face as cardFace, suitSVG, onDeck, picsReady, SEAT, TOP } from './table.js';
 import { Penguin, snowball, wrapAng, warmMats } from './penguin.js';
 import { stand, track3, drop3, dulls } from './batch.js';
@@ -98,7 +98,7 @@ function sync() {                                             // called whenever
   if (!code || solo) { home(); return; } if (pend) return;
   let best = null; for (const p of away()) if (valid(p.g) && (g || p.g.ph === 'lobby' || net.age(p.pid) < 12000) && (!best || p.g.v > best.v || (p.g.v === best.v && p.g.host < best.host))) best = p.g;
   if (guess && best?.v === g.v && best.host === g.host) {      // we already started this slide ourselves: carry on if the host agrees
-    guess = false; const same = s => JSON.stringify([s.ph, s.A, s.S, s.U, s.C]); if (same(best) === same(g)) { g = best; if (g.C) prey(); return; } const prev = g; g = best; enter(prev); return;
+    guess = false; const same = s => JSON.stringify([s.ph, s.A, s.S, s.U, s.C]); if (same(best) === same(g)) { g = best; return; } const prev = g; g = best; enter(prev); return;
   }
   if (best && (!g || best.v > g.v || (best.v === g.v && best.host < g.host))) { const prev = g; guess = false; g = best; joinAt = 0; net.publish({ g: null }); enter(prev); }
 }
@@ -115,8 +115,8 @@ function spawn(I, P, K, R) {                                   // drop a power-u
 function round(rd) {
   const n = g.pl.length, R0 = q3(RULES.radius[n] * g.set.size / 100), k = RULES.penguins[n], P = [], map = MAPS[g.set.map];
   for (let o = 0; o < n; o++) { const a = homeAngle(o, n), r = R0 * (n > 4 ? .7 : .62); for (let i = 0; i < k; i++) { const w = (i - (k - 1) / 2) * Math.min(1.6, R0 * .24); let x = Math.cos(a) * r - Math.sin(a) * w, z = Math.sin(a) * r + Math.cos(a) * w; for (let j = 0; j < 30 && !onIce(map, R0 * .93, x, z); j++) { x *= .96; z *= .96; } P.push([o, q3(x), q3(z), 1]); } }
-  g = { ...g, R0 }; const on = powers(), H = P.map(() => -1), wt = g.set.wx === 3 ? pick([0, 1, 2]) : g.set.wx; if (on.length && g.set.give) for (let o = 0; o < n; o++) H[pick(P.map((_, i) => i).filter(i => P[i][0] === o))] = pick(on); let I = []; for (let i = 0; i < (n > 2 ? 3 : 2); i++) I = spawn(I, P, [], R0 * .9);
-  return { M: null, I, H, K: [], F: [], U: [], J: [], L: [], Z: Math.random() < .4 ? sealAt(R0) : null, rp: 0, wt, w: wt === 1 ? gust() : null, ph: 'aim', rd, T: 1, act: (rd - 1) % n, first: (rd - 1) % n, R0, R: R0, next: shrink(R0), P, A: [], S: [], W: -1 };
+  g = { ...g, R0 }; const L0 = [], on = powers(), H = P.map(() => -1), wt = g.set.wx === 3 ? pick([0, 1, 2]) : g.set.wx; if (on.length && g.set.give) for (let o = 0; o < n; o++) { const i = pick(P.map((_, i) => i).filter(i => P[i][0] === o)), k = pick(on); if (k === RING) L0.push(i); else H[i] = k; } let I = []; for (let i = 0; i < (n > 2 ? 3 : 2); i++) I = spawn(I, P, [], R0 * .9);
+  return { M: null, I, H, K: [], F: [], U: [], J: [], L: L0, Z: Math.random() < .4 ? sealAt(R0) : null, rp: 0, wt, w: wt === 1 ? gust() : null, ph: 'aim', rd, T: 1, act: (rd - 1) % n, first: (rd - 1) % n, R0, R: R0, next: shrink(R0), P, A: [], S: [], W: -1 };
 }
 const homeAngle = (o, n) => Math.PI / 2 + o / n * 2 * Math.PI;
 const shrink = R => q3(Math.max(RULES.minRadius + MAPS[g.set.map].hole, R * (1 - g.set.melt / 100)));
@@ -138,14 +138,14 @@ function tick() {
   if (web && !solo && !net.connected()) return;               // don't judge who is here until the first reply is in
   if (!solo) for (const p of away()) { const r = p.rq; if (r && r.n !== done[p.pid] && net.age(p.pid) < 12000) { done[p.pid] = r.n; if (r.v >= g.v - 3) { act(r.k, r.d); return; } } }
   if (!solo && now() - wokeAt < 2.5) { gAt = now(); return; }   // just back from another app: hear from the others before carrying on
-  if (g.ph === 'over' && el > 20) return toRoom(); if (g.ph === 'card') return cardTurn(el); if (g.ph === 'round' && g.set.game) { if (el > (g.M ? 7 : 4.8)) { const pl = arrivals(g.pl); push({ pl, ...cardRound(g.rd + 1, pl.length) }); } return; }
+  if (g.ph === 'over' && el > 20) return toRoom(); if (g.ph === 'card') return cardTurn(el); if (g.ph === 'round' && g.set.game) { if (el > 4.8) { const pl = arrivals(g.pl); push({ pl, ...cardRound(g.rd + 1, pl.length) }); } return; }
   if (g.ph === 'lobby') { const r = roster(); if (JSON.stringify(r) !== JSON.stringify(g.pl)) push({ pl: r }); }
   else if (g.ph === 'aim') {
     if (turnly()) return hostTurn(el);
     const n = g.P.findIndex((p, i) => p[3] && g.pl[p[0]].b && !botPlans[i]); if (n >= 0) botPlans[n] = clampAim(botAim(g, n)); else if (bp?.k !== key()) { bp = planBots(); if (!solo && g.pl.some(p => p.b)) net.publish({ bp }); }
     const { acts, all } = choices(true); if (bp?.k !== key() || (!all && el < g.set.time + (solo ? 0 : .9))) return; push(resolve(acts, bp));
   } else if (g.ph === 'slide') {
-    if (!phaseEnd) phaseEnd = run(g).t + (g.M ? 2.6 : 1) + leadOf(); if (el < phaseEnd) return;
+    if (!phaseEnd) phaseEnd = run(g).t + (g.M ? 2.4 : 1) + leadOf(); if (el < phaseEnd) return;
     const s = run(g);
     const pl = minded(g.pl); s.events.forEach(e => { if (e.k === 'fall' && !e.b.ball && e.by >= 0 && tm(e.by) !== tm(e.b.o)) pl[e.by].k++; });
     let P = g.P.map((p, i) => [p[0], q3(s.B[i].x), q3(s.B[i].z), s.B[i].on ? 1 : 0]);
@@ -180,8 +180,8 @@ function sealAt(R, wait = turnly() ? 1 : 0) {
 }
 // Ultra violence: now and then something hungry comes for a random penguin next turn. Never anybody's last one.
 function hunt(P) {
-  if (!g.set.gore || Math.random() > (turnly() ? .3 : .6)) return null; const n = {}; P.forEach(p => { if (p[3]) n[p[0]] = (n[p[0]] || 0) + 1; }); const c = P.map((p, i) => i).filter(i => P[i][3] && n[P[i][0]] > 1);
-  return c.length ? [Math.random() * BEASTS.length | 0, pick(c), q3(1.25 + Math.random() * .5)] : null;
+  if (Math.random() >= GORE_ODDS[g.set.gore] * (turnly() ? .5 : 1)) return null; const n = {}; P.forEach(p => { if (p[3]) n[p[0]] = (n[p[0]] || 0) + 1; }); const c = P.map((p, i) => i).filter(i => P[i][3] && n[P[i][0]] > 1);
+  return c.length ? [Math.random() * BEASTS.length | 0, pick(c), q3(1.35 + Math.random() * .5)] : null;
 }
 // Someone opened the link while a match is on: they take over a bot, or drift in on an ice raft at the start of the next turn.
 function welcome(m) {
@@ -288,7 +288,7 @@ function begin(prev) {
   if (stageKey !== g.id + g.rd) { sim = null; buildFloe(set.map, g.R0, g.R); stage(); }
   if (set.gore) readyBeasts();
   if (g.ph === 'aim') {
-    sim = null; if (prev?.host === g.host || !prev) botPlans = {}; aims = {}; locked = false; use = {}; view.mode = 'aim'; balls.forEach(b => deck.remove(b)); balls = []; rep = null; setItems(g.I); setBumpers(g.K); setSeal(g.Z); setWeather(g.wt, g.w); wind(); pens.forEach((k, i) => { k.effect((g.F || []).includes(i) ? 'stone' : ''); k.bigTo = 1; k.ringOn = (g.L || []).includes(i); k.scared = 0; });
+    sim = null; if (prev?.host === g.host || !prev) botPlans = {}; aims = {}; locked = false; use = {}; view.mode = 'aim'; balls.forEach(b => deck.remove(b)); balls = []; rep = null; setItems(g.I); setBumpers(g.K); setSeal(g.Z); setWeather(g.wt, g.w); wind(); pens.forEach((k, i) => { k.effect((g.F || []).includes(i) ? 'stone' : ''); k.bigTo = 1; k.ringOn = (g.L || []).includes(i) && !veiled(i, RING); k.scared = 0; });
     if (prev && prev.R !== g.R && prev.id === g.id && prev.rd === g.rd) { buildFloe(set.map, g.R0, g.R, true); snd.crack(); view.shake = .25; }
     endRafts(); while (pens.length < g.P.length) pen(g.P[pens.length]);
     g.P.forEach((p, i) => { if (p[3]) { const k = pens[i]; if (k.dead) { falls = falls.filter(f => f.k !== k); Object.assign(k, { dead: false, floating: false, spin: 0 }); k.show(true); } k.x = p[1]; k.z = p[2]; k.y = 0; k.fling = null; } else drop(i, 0, 0); }); if (g.J?.length) floatIn(g.J); showWarn(g.next < g.R ? g.next : g.T === 1 ? shrink(g.R) : 0); botPlans = {};
@@ -334,11 +334,14 @@ function dunk(a, b) { if (solo || a.b || b.b) return; const k = a.n + '>' + b.n;
 function rivals() { const N = g.pl.filter(p => !p.b).map(p => p.n), out = []; N.forEach((a, i) => N.slice(i + 1).forEach(b => { const x = riv[a + '>' + b] || 0, y = riv[b + '>' + a] || 0; if (x + y) out.push([x + y, x === y ? `${a} and ${b} are tied on dunks, ${x} each` : x > y ? `${a} leads ${b} on dunks, ${x} to ${y}` : `${b} leads ${a} on dunks, ${y} to ${x}`]); })); return out.sort((a, b) => b[0] - a[0]).slice(0, 3).map(r => r[1]); }
 // ---- emotes ----------------------------------------------------------------------
 let bubbles = []; const icons = {}, seenEm = {};
+const WHAT = { color: '#ffd23f', icon: '<path d="M12 3.200c-3.700 0-6.200 2.200-6.300 5.500h3.500c.1-1.500 1.100-2.500 2.700-2.500 1.500 0 2.500.8 2.500 2 0 1.100-.6 1.700-2 2.600-1.700 1-2.300 2-2.200 3.900v.5h3.400v-.4c0-1.200.5-1.700 1.900-2.600 1.600-1 2.600-2.200 2.600-4.200 0-2.900-2.500-4.800-6.100-4.800z"/><circle cx="11.900" cy="18.900" r="2.200"/>' };
 const DOZE = { color: '#fff', icon: '<path d="M3 10.500h8v2.300l-4.600 5.200H11V20.500H3v-2.300L7.600 13H3zM12.500 3.500H21v2.400l-4.900 5.600H21V14h-8.500v-2.400L17.400 6H12.500z"/>' };
-function powerIcon(k, on) { const P = k === 'z' ? DOZE : POWERS[k], id = k + (on ? 'on' : '');                                       // a badge that floats over whoever just won a power
+function powerIcon(k, on) { const P = k === 'z' ? DOZE : k === '?' ? WHAT : POWERS[k], id = k + (on ? 'on' : '');                                       // a badge that floats over whoever just won a power
   if (icons[id]) return icons[id]; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), t = new T.CanvasTexture(c), im = new Image(); t.colorSpace = T.SRGBColorSpace; x.fillStyle = on ? '#125c78' : '#0b2b3c'; x.beginPath(); x.arc(64, 64, 58, 0, 7); x.fill(); x.lineWidth = on ? 13 : 7; x.strokeStyle = on ? '#ffc51f' : '#fff'; x.stroke();
   im.onload = () => { x.drawImage(im, 28, 28, 72, 72); t.needsUpdate = true; }; im.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="${P.color}">${P.icon}</svg>`); return icons[id] = new T.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false });
 }
+// Whether what this penguin holds is a secret from me (a setting: never, always, or it depends on the box).
+function veiled(i, k) { if (!g.set.spy || g.P[i]?.[0] === mine()) return false; if (g.set.spy === 1) return true; let h = 7; for (const c of g.id + g.rd + '.' + i + '.' + k) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 3) % 2 === 0; }
 function badge(i, k, wait) { const p = pens[i]; if (!p) return; const s = new T.Sprite(powerIcon(k)); s.renderOrder = 9; s.visible = false; deck.add(s); bubbles.push({ s, k: p, t: -wait }); }
 function emote(o, i) {
   if (o < 0 || !EMOTES[i]) return; const lob = g?.ph === 'lobby', set = lob ? [demos[o]] : pens.filter((_, n) => g?.P[n]?.[0] === o), up = set.filter(k => k && !k.dead), face = lob ? 0 : Math.atan2(Math.cos(view.az), Math.sin(view.az)); if (!set[0]) return;
@@ -369,7 +372,7 @@ function onEvent(e) {
   if (e.k === 'hit' && e.f > .5) { spray(e.x, e.z, 0, 0, Math.min(14, e.f * 2 | 0), Math.min(1.8, e.f / 4)); snd.thud(e.f); view.shake = Math.max(view.shake, Math.min(.16, e.f * .016)); }
   if (e.k === 'blast') { boom(e.x, e.z); snd.blast(); view.shake = Math.max(view.shake, .26); view.dv -= .7; try { navigator.vibrate?.(40); } catch {} }
   if (e.k === 'boing') { boing(e.x, e.z); spray(e.x, e.z, 0, 0, 6); snd.boing(); view.shake = Math.max(view.shake, .06); }
-  if (e.k === 'pick') { takeItem(e.x, e.z); snd.box(); if (!rep) { if (e.o === mine()) slot(e.p); badge(e.i, e.p, e.o === mine() ? .8 : .45); if (e.o !== mine()) feed(`${g.pl[e.o].n} got ${POWERS[e.p].name}`); } }
+  if (e.k === 'pick') { takeItem(e.x, e.z); snd.box(); const secret = veiled(e.i, e.p); if (e.p === RING && !secret && pens[e.i]) pens[e.i].ringOn = true; if (!rep) { if (e.o === mine()) slot(e.p); badge(e.i, secret ? '?' : e.p, e.o === mine() ? .8 : .45); if (e.o !== mine()) feed(secret ? `${g.pl[e.o].n} got something…` : `${g.pl[e.o].n} got ${POWERS[e.p].name}`); } }
   if (e.k === 'rock') { spray(e.x, e.z, 0, 0, 8); snd.thud(e.f * .8); }
   if (e.k === 'fall' && !e.b.ball) { drop(e.b.i, e.b.vx, e.b.vz); snd.fall(); if (rep) return; const a = g.pl[e.b.o], b = g.pl[e.by], real = b && tm(e.by) !== tm(e.b.o); if (real) { dunk(b, a); if (b.b && Math.random() < .5) setTimeout(() => g && emote(e.by, pick([0, 2])), 500); } if (a.b && Math.random() < .35) setTimeout(() => g && emote(e.b.o, 1), 900); feed(real ? `${b.n} dunked ${a.n}` : `${a.n} slipped off`); }
 }
@@ -432,6 +435,7 @@ $('games').append(...GAMES.map((n, i) => { const b = document.createElement('but
 function tune(p) { if (g?.ph !== 'lobby') return; keep(localStorage, 'lf-set5', JSON.stringify({ ...g.set, ...p })); ask('set', p); }
 const toggle = (id, on, fn) => { const b = $(id); b.setAttribute('aria-checked', !!on); b.onclick = fn; };
 $('pws').append(...POWERS.map((p, i) => { const b = document.createElement('button'); b.className = 'tg'; b.id = 'pw' + i; b.setAttribute('role', 'switch'); b.innerHTML = `<svg viewBox="0 0 24 24" fill="${p.color}">${p.icon}</svg>`; const t = document.createElement('span'), n = document.createElement('small'); t.textContent = p.name; n.textContent = p.blurb; t.append(n); b.append(t, document.createElement('u')); return b; }));
+for (const [id, L, k] of [['gores', GORE, 'gore'], ['spies', SPY, 'spy'], ['lens', ['Short', 'Medium', 'Long'], 'len']]) $(id).append(...L.map((w, i) => { const b = document.createElement('button'); b.className = 'seg'; b.textContent = w; b.onclick = () => tune({ [k]: i }); return b; }));
 $('wxs').append(...WEATHER.map((w, i) => { const b = document.createElement('button'); b.className = 'seg'; b.textContent = w; b.onclick = () => tune({ wx: i }); return b; }));
 // ---- wardrobe ---------------------------------------------------------------------
 function wardrobe() {
@@ -449,8 +453,8 @@ scenery.onLeap = () => { snd.splash(); }; scenery.onSlam = () => { snd.blast(); 
 scenery.onBonk = () => { snd.thud(8); view.shake = Math.max(view.shake, .1); };
 function lobby() {
   $('sign').hidden = $('codeRow').hidden = solo; $('lcode').textContent = code; $('bLink').hidden = !web; $('ltip').hidden = web; if (!solo) { setHash(code); keep(localStorage, 'lf-room', code); } $('t1').setAttribute('aria-pressed', turnly()); $('t0').setAttribute('aria-pressed', !turnly()); const on = g.set.pw.filter(Boolean).length; $('sum').textContent = [MAPS[g.set.map].name, g.set.team ? 'teams' : '', turnly() ? 'take turns' : 'all at once', g.set.wx ? WEATHER[g.set.wx].toLowerCase() : '', g.set.seal ? 'seal' : '', `first to ${g.set.win}`, g.set.pow && on ? `${on} superpower${on > 1 ? 's' : ''}` : 'no superpowers'].filter(Boolean).join(', ');
-  toggle('tPow', g.set.pow, () => tune({ pow: g.set.pow ? 0 : 1 })); $('riv').replaceChildren(...rivals().map(t => { const d = document.createElement('div'); d.textContent = t; return d; })); $('riv').hidden = !$('riv').children.length; toggle('tGore', g.set.gore, () => tune({ gore: g.set.gore ? 0 : 1 })); toggle('tSeal', g.set.seal, () => tune({ seal: g.set.seal ? 0 : 1 })); toggle('tTeam', g.set.team, () => tune({ team: g.set.team ? 0 : 1 })); [...$('wxs').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.wx)); toggle('tGive', g.set.give, () => tune({ give: g.set.give ? 0 : 1 })); $('pws').hidden = $('tGive').hidden = !g.set.pow; POWERS.forEach((_, i) => toggle('pw' + i, g.set.pw[i], () => tune({ pw: g.set.pw.map((v, j) => j === i ? (v ? 0 : 1) : v) })));
-  document.body.dataset.game = g.set.game; [...$('games').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.game)); if (g.set.game) $('sum').textContent = [`first to ${g.set.win} ${g.set.win > 1 ? 'wins' : 'win'}`, `${g.set.time} seconds a turn`, g.set.gore ? 'ultra violence' : ''].filter(Boolean).join(', ');
+  toggle('tPow', g.set.pow, () => tune({ pow: g.set.pow ? 0 : 1 })); $('riv').replaceChildren(...rivals().map(t => { const d = document.createElement('div'); d.textContent = t; return d; })); $('riv').hidden = !$('riv').children.length; for (const [id, k] of [['gores', 'gore'], ['spies', 'spy'], ['lens', 'len']]) [...$(id).children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set[k])); toggle('tSeal', g.set.seal, () => tune({ seal: g.set.seal ? 0 : 1 })); toggle('tTeam', g.set.team, () => tune({ team: g.set.team ? 0 : 1 })); [...$('wxs').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.wx)); toggle('tGive', g.set.give, () => tune({ give: g.set.give ? 0 : 1 })); $('pws').hidden = $('tGive').hidden = !g.set.pow; POWERS.forEach((_, i) => toggle('pw' + i, g.set.pw[i], () => tune({ pw: g.set.pw.map((v, j) => j === i ? (v ? 0 : 1) : v) })));
+  if (g.set.gore && g.set.game < 2) readyBeasts(); document.body.dataset.game = g.set.game; [...$('games').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.game)); if (g.set.game) $('sum').textContent = [`first to ${g.set.win} ${g.set.win > 1 ? 'wins' : 'win'}`, `${g.set.time} seconds a turn`, g.set.gore ? 'ultra violence' : ''].filter(Boolean).join(', ');
   redemo();
   $('lp').replaceChildren(...g.pl.map((p, o) => { const d = document.createElement('div'), n = document.createElement('span'); d.style.setProperty('--c', COLORS[o]); if (p.id === pid) d.className = 'me'; n.textContent = p.n; d.append(n); if (g.set.team) { d.style.setProperty('--t', TEAMS[o % 2].c); d.classList.add('tm'); } const s = p.id === pid ? 'you' : p.b ? 'bot' : asleep(p) ? 'away' : '', w = p.w ? p.w + (p.w > 1 ? ' wins' : ' win') : ''; if (s || w) { const e = document.createElement('small'); e.textContent = [s, w].filter(Boolean).join(', '); d.append(e); } return d; }));
   $('bAdd').hidden = g.pl.length > 5; $('bLink').classList.toggle('calm', g.pl.filter(p => !p.b).length > 1);
@@ -503,8 +507,8 @@ const snd = { dance: i => {                                  // a little tune fo
 // ---- Crazy Eights ----------------------------------------------------------------------
 // Same rooms, seats and penguins as the slide. g.C is the table (rules in cards.js, drawing in table.js), g.T counts moves.
 const seatsFor = n => Array.from({ length: n }, (_, o) => { const a = homeAngle(o, n); return [o, q3(Math.cos(a) * SEAT), q3(Math.sin(a) * SEAT), 1]; });
-const cardRound = (rd, n) => ({ ph: 'card', rd, T: 1, C: deal(n, rd - 1, Math.random() * 1e9 | 0), P: seatsFor(n), M: null, A: [], S: [], U: [], I: [], K: [], F: [], H: [], J: [], L: [], Z: null, w: null, wt: 0, rp: 0, W: -1, R0: SEAT + 1.5, R: SEAT + 1.5, next: SEAT + 1.5 });
-let sentMoves = [], hunted = null, preyAt = '';
+const cardRound = (rd, n) => ({ ph: 'card', rd, T: 1, C: deal(n, rd - 1, Math.random() * 1e9 | 0, GORE_CARDS[g.set.gore]), P: seatsFor(n), M: null, A: [], S: [], U: [], I: [], K: [], F: [], H: [], J: [], L: [], Z: null, w: null, wt: 0, rp: 0, W: -1, R0: SEAT + 1.5, R: SEAT + 1.5, next: SEAT + 1.5 });
+let sentMoves = [], hunted = null;
 const moveOf = x => x?.cm && x.cm.i === g.id + g.rd && Array.isArray(x.cm.l) ? x.cm.l.find(m => m?.[0] === g.T)?.[1] : null;
 function predict(N) { const prev = g; g = { ...g, C: N, T: g.T + 1, M: null, v: g.v + 1 }; guess = true; enter(prev); }
 function move(m) {                                            // my move: shown at once here, sent to everyone else
@@ -515,47 +519,48 @@ function arrivals(pl) {                                       // latecomers take
   pl = minded(pl); if (!solo) for (const q of away()) { if (!awake(q.pid) || pl.some(p => p.id === q.pid)) continue; const who = { id: q.pid, n: String(q.nick).slice(0, 12), h: okHat(q.fit?.h), p: okScarf(q.fit?.p), x: okGear(q.fit?.x), w: g.tw?.[q.pid] || 0, b: 0 }; const d = double(pl, q); if (d >= 0) pl = pl.map((p, i) => i === d ? { ...p, ...who, w: p.w } : p); else if (pl.length < RULES.maxPlayers) pl = [...pl, { ...who, s: 0, k: 0 }]; else { const b = pl.findIndex(p => p.b === 1); if (b >= 0) pl = pl.map((p, i) => i === b ? { ...who, s: p.s, k: p.k } : p); } } return pl;
 }
 function commit(N) {
-  const pl = minded(g.pl), base = { C: N, T: g.T + 1, M: null }; if (N.w === undefined) { const M = g.set.gore && Math.random() < .07 ? [Math.random() * 3 | 0, Math.random() * pl.length | 0] : null; return push({ ...base, ph: 'card', pl, M }); }
-  const W = N.w, most = Math.max(...N.h.map(h => h.length)); pl[W].s++; const over = pl[W].s >= g.set.win, tw = { ...g.tw }; if (over) pl[W].w = tw[pl[W].id] = (tw[pl[W].id] || 0) + 1; push({ ...base, ph: over ? 'over' : 'round', pl, tw, W, M: g.set.gore ? [Math.random() * 3 | 0, N.h.findIndex(h => h.length === most)] : null });
+  const pl = minded(g.pl), base = { C: N, T: g.T + 1, M: null }; if (N.w === undefined) { return push({ ...base, ph: 'card', pl }); }
+  const W = N.w; pl[W].s++; const over = pl[W].s >= g.set.win, tw = { ...g.tw }; if (over) pl[W].w = tw[pl[W].id] = (tw[pl[W].id] || 0) + 1; push({ ...base, ph: over ? 'over' : 'round', pl, tw, W });
 }
 function cardTurn(el) {
   const C = g.C, p = g.pl[C.t], go = m => { const N = m && play(C, m); if (N) commit(N); return !!N; };
   const now1 = arrivals(g.pl); if (now1.length > g.pl.length || now1.some((q, i) => q.id !== g.pl[i].id)) { let N = C; for (let i = g.pl.length; i < now1.length; i++) N = N && seat(N); if (N) return push({ pl: now1, C: N, P: seatsFor(now1.length) }); }
+  if (el < 4.6 && (C.ev.kill ?? C.ev.maul) !== undefined && p.b) return;      // let the attack play out
   if (p.b) { if (el > (g.T === 1 ? 2.6 : 1.25 + g.T * 7 % 5 * .17)) go(think(C)); return; }
   if (p.id !== pid) { if (go(moveOf(away().find(q => q.pid === p.id)))) return; if (el > 8 && absent(p.id) > 2000) return void go({ z: 1 }); }
   if (el > (C.dr ? Math.min(10, g.set.time) : g.set.time) + (p.id === pid ? 0 : 1.2)) go(C.dr ? { k: 1 } : { d: 1 });
 }
 function sit(prev) {                                          // every phone: show the table as it now stands
-  const C = g.C, o = mine(), fresh = stageKey !== g.id + g.rd; if (fresh) { sim = null; buildFloe(0, SEAT + 1.5, SEAT + 1.5); stage(); table(true); setWeather(0); $('wind').hidden = true; if (g.set.gore) readyBeasts(); }
+  const C = g.C, o = mine(), fresh = stageKey !== g.id + g.rd; if (fresh) { sim = null; buildFloe(0, SEAT + 1.5, SEAT + 1.5); stage(); table(true); setWeather(0); $('wind').hidden = true; if (g.set.gore) readyBeasts(); C.x.forEach((x, i) => { if (x) { pens[i].dead = true; pens[i].show(false); } }); }
   if (g.ph !== 'over' && g.ph !== 'round') view.mode = 'cards'; view.az = homeAngle(Math.max(0, o), g.pl.length); while (pens.length < g.P.length) { const k = pen(g.P[pens.length]); k.y = 5; feed(g.pl[pens.length - 1].n + ' sat down'); snd.arrive(); }
   if (prev?.id === g.id) g.pl.forEach((p, i) => { if (prev.pl[i] && prev.pl[i].id !== p.id) { const k = pens[i], n = new Penguin(i, wears(p)); Object.assign(n, { x: k.x, z: k.z, yaw: k.yaw, y: 5 }); k.dispose(); pens[i] = n; feed(p.n + ' sat down'); } });
   if (g.T === 1 && fresh && prev) { for (let i = 0; i < handSize(g.pl.length); i++) g.pl.forEach((_, q) => { const w = .5 + (i * g.pl.length + q) * .055; fly('deck', q, -1, w); if (q % 2 === 0) setTimeout(snd.deal, w * 1000); }); }
   else if (prev && prev.id === g.id && prev.rd === g.rd && prev.T !== g.T) told(C.ev, prev);
-  lay(C, o, pens); hand(fresh && !!prev); seatsUp(); table2(); prey();
+  lay(C, o, pens); hand(fresh && !!prev); seatsUp(); table2();
   if (g.ph === 'round' || g.ph === 'over') setTimeout(() => { if (g?.C === C && (g.ph === 'round' || g.ph === 'over')) tally(); }, prev ? 750 : 0);
 }
 function told(e, prev) {
   const n = g.pl[e.o]?.n, you = e.o === mine(), k = pens[e.o], who = you ? 'You' : n, over = (q, w, s = 2.3) => { const p = pens[q]; if (p) word(w, p.x * .86, 2.5, p.z * .86, s); };
-  if (e.k === 'play') { const r = rank(e.c), C = g.C; k.sv = 3; fly(e.o, 'pile', e.c, 0, () => { if (g?.C && g.C.p.includes(e.c)) { snd.card(); view.shake = Math.max(view.shake, .04); if (r === TWO && C.w === undefined) { over(C.t, `+${C.pd}!`, 2.1); snd.whiff(); } if (r === QUEEN && e.skip !== undefined) { over(e.skip, 'SKIP!'); snd.boing(); } if (r === ACE && C.w === undefined) { over(e.o, C.h.length > 2 ? 'REVERSE!' : 'AGAIN!'); snd.boing(); } if (C.h[e.o].length === 1) setTimeout(() => { if (g?.C) { over(e.o, 'LAST CARD!', 2.7); snd.pick(); } }, r === ACE ? 900 : 60); } }); if (r === EIGHT) feed(`${who} called ${SUITS[e.s].n}`); }
+  if (e.k === 'play') { const r = rank(e.c), C = g.C; k.sv = 3; fly(e.o, 'pile', e.c, 0, () => { if (g?.C && (g.C.p.includes(e.c) || beast(e.c))) { snd.card(); if (beast(e.c)) { const v = e.kill ?? e.maul; if (v !== undefined) prey(kindOf(e.c), v, e.kill !== undefined); return; } view.shake = Math.max(view.shake, .04); if (r === TWO && C.w === undefined) { over(C.t, `+${C.pd}!`, 2.1); snd.whiff(); } if (r === QUEEN && e.skip !== undefined) { over(e.skip, 'SKIP!'); snd.boing(); } if (r === ACE && C.w === undefined) { over(e.o, C.h.length > 2 ? 'REVERSE!' : 'AGAIN!'); snd.boing(); } if (C.h[e.o].length === 1) setTimeout(() => { if (g?.C) { over(e.o, 'LAST CARD!', 2.7); snd.pick(); } }, r === ACE ? 900 : 60); } }); if (beast(e.c)) feed(`${who} sent ${BEASTS[kindOf(e.c)].replace(/^A/, 'a')} after ${(e.kill ?? e.maul) === mine() ? 'you' : g.pl[e.kill ?? e.maul]?.n ?? 'nobody'}!`); if (r === EIGHT) feed(`${who} called ${SUITS[e.s].n}`); }
   if (e.k === 'draw') { for (let i = 0; i < e.n; i++) { fly('deck', e.o, -1, i * .12); setTimeout(snd.deal, i * 120); } if (e.pen) { feed(`${who} picked up ${e.n}`); k.emote(1, Math.atan2(Math.cos(view.az), Math.sin(view.az))); } }
   if (e.k === 'nap') feed(`${n} is away, so their turn was skipped`);
 }
 function tally() {
-  const w = g.pl[g.W], you = g.W === mine(); if (!w) return; pens.forEach((k, i) => k.cheer = i === g.W ? 1 : 0); const l = g.C.h.map((h, i) => [h.length, i]).sort((a, b) => b[0] - a[0])[0], sub = `${l[1] === mine() ? 'You were' : g.pl[l[1]].n + ' was'} stuck with ${l[0]} card${l[0] > 1 ? 's' : ''}`;
+  const w = g.pl[g.W], you = g.W === mine(); if (!w) return; pens.forEach((k, i) => k.cheer = i === g.W ? 1 : 0); const l = g.C.h.map((h, i) => [g.C.x[i] ? 0 : h.length, i]).sort((a, b) => b[0] - a[0])[0], sub = !l[0] ? 'Everyone else was eaten' : `${l[1] === mine() ? 'You were' : g.pl[l[1]].n + ' was'} stuck with ${l[0]} card${l[0] > 1 ? 's' : ''}`;
   if (g.ph === 'over') { confetti(0, 0, 160); const won = award(); banner(you ? 'You win!' : w.n + ' wins!', sub, 0, true); $('banU').textContent = won; $('banU').hidden = !won; snd.win(); } else { confetti(0, 0, 50); banner(you ? 'You win the round!' : w.n + ' wins the round', `${sub}. ${w.s} of ${g.set.win} won`, 3.6); snd.pick(); }
 }
-function prey() { const id = g.M && key(); if (!id || preyAt === id) return; preyAt = id; if (!hunted && pens[g.M[1]] && !pens[g.M[1]].dead) hunted = { b: g.M[0], o: g.M[1], t: g.ph === 'card' ? -.6 : -1.6 }; }
-function seatsUp() { const C = g.C, c = $('chips'); c.className = 'x n' + g.pl.length; c.replaceChildren(...g.pl.map((p, o) => { const d = document.createElement('div'), b = document.createElement('b'), n = document.createElement('span'), z = asleep(p), h = C.h[o]?.length ?? 0; d.className = (p.id === pid ? 'me ' : '') + (g.ph === 'card' && C.t === o ? 'up ' : '') + (z ? 'zz ' : '') + (h === 1 ? 'one' : ''); d.style.setProperty('--c', COLORS[o]); b.textContent = h; n.textContent = p.id === pid ? 'You' : z ? 'away' : p.n; d.append(b, n); if (p.s) { const e = document.createElement('em'); e.textContent = p.s; e.title = 'rounds won'; d.append(e); } d.setAttribute('aria-label', `${p.n}, ${h} cards, ${p.s} rounds won`); return d; })); }
+function prey(b, o, out) { if (pens[o] && !pens[o].dead) hunted = { b, o, out, t: 0 }; }
+function seatsUp() { const C = g.C, c = $('chips'); c.className = 'x n' + g.pl.length; c.replaceChildren(...g.pl.map((p, o) => { const d = document.createElement('div'), b = document.createElement('b'), n = document.createElement('span'), z = asleep(p), h = C.h[o]?.length ?? 0, gone = C.x[o]; d.className = (gone ? 'out ' : '') + (p.id === pid ? 'me ' : '') + (g.ph === 'card' && C.t === o ? 'up ' : '') + (z ? 'zz ' : '') + (h === 1 ? 'one' : ''); d.style.setProperty('--c', COLORS[o]); b.textContent = gone ? '✕' : h; n.textContent = gone ? 'eaten' : p.id === pid ? 'You' : z ? 'away' : p.n; d.append(b, n); if (p.s) { const e = document.createElement('em'); e.textContent = p.s; e.title = 'rounds won'; d.append(e); } d.setAttribute('aria-label', `${p.n}, ${h} cards, ${p.s} rounds won`); return d; })); }
 function table2() {                                           // the words and buttons under the table
   const C = g.C, o = mine(), on = g.ph === 'card', my = on && C.t === o, can = my ? playable(C) : [], b = $('bDraw'); $('bLock').hidden = $('pows').hidden = true; b.hidden = !my; b.classList.toggle('calm', can.length > 0); b.textContent = C.pd ? `Pick up ${C.pd}` : C.dr ? 'Keep it' : 'Draw a card';
-  $('turn').textContent = on ? my ? 'Your turn' : g.pl[C.t].n + '’s turn' : ''; $('turn').style.color = on ? `color-mix(in srgb, ${COLORS[C.t]} 45%, white)` : ''; const T0 = top(C), what = rank(T0) === EIGHT ? SUITS[C.s].n : `${SUITS[C.s].n} or ${RANKS[rank(T0)]}`;
-  $('hint').textContent = !on ? '' : o < 0 ? 'You’ll be dealt in in a moment.' : !my ? '' : C.pd ? can.length ? `Pass it on with a 2, or pick up ${C.pd}` : `No 2 to pass it on` : C.dr ? 'That one fits. Play it or keep it.' : can.length ? `Match ${what}, or play an 8` : `Nothing matches ${what}`; if (my) { if (sit.k !== key()) { sit.k = key(); if (!C.dr) { snd.turn(); try { navigator.vibrate?.(30); } catch {} } } }
+  $('turn').textContent = on ? my ? 'Your turn' : g.pl[C.t].n + '’s turn' : ''; $('turn').style.color = on ? `color-mix(in srgb, ${COLORS[C.t]} 45%, white)` : ''; const T0 = top(C), what = rank(T0) === EIGHT || beast(T0) ? SUITS[C.s].n : `${SUITS[C.s].n} or ${RANKS[rank(T0)]}`;
+  $('hint').textContent = on && C.x[o] ? 'You were eaten! You’re back next round.' : !on ? '' : o < 0 ? 'You’ll be dealt in in a moment.' : !my ? '' : C.pd ? can.length ? `Pass it on with a 2, or pick up ${C.pd}` : `No 2 to pass it on` : C.dr ? 'That one fits. Play it or keep it.' : can.length ? `Match ${what}, or play an 8` : `Nothing matches ${what}`; if (my) { if (sit.k !== key()) { sit.k = key(); if (!C.dr) { snd.turn(); try { navigator.vibrate?.(30); } catch {} } } }
 }
 $('bDraw').onclick = () => { if (g?.ph === 'card') move(g.C.dr && !g.C.pd ? { k: 1 } : { d: 1 }); };
 function hand(dealt) {
-  const C = g.C, o = mine(), box = $('hand'), h = o >= 0 ? [...C.h[o]].sort((a, b) => (rank(b) === EIGHT) - (rank(a) === EIGHT) || suit(a) - suit(b) || rank(a) - rank(b)) : [], my = g.ph === 'card' && C.t === o, W = Math.min(innerWidth, 560) - 48, cw = h.length > 14 ? 58 : 72, old = new Map([...box.children].map(e => [+e.dataset.c, e]));
+  const C = g.C, o = mine(), box = $('hand'), h = o >= 0 ? [...C.h[o]].sort((a, b) => beast(b) - beast(a) || (rank(b) === EIGHT) - (rank(a) === EIGHT) || suit(a) - suit(b) || rank(a) - rank(b)) : [], my = g.ph === 'card' && C.t === o, W = Math.min(innerWidth, 560) - 48, cw = h.length > 14 ? 58 : 72, old = new Map([...box.children].map(e => [+e.dataset.c, e]));
   const gap1 = (W - cw) / Math.max(1, h.length - 1), rows = gap1 < 25 ? 2 : 1, per = Math.ceil(h.length / rows), gap = Math.min(cw * .82, (W - cw) / Math.max(1, per - 1)); box.style.height = cw * 1.4 + (rows - 1) * cw * .74 + 18 + 'px'; let fresh = 0;
-  h.forEach((c, i) => { const row = rows - 1 - (i / per | 0), n = i < per ? per : h.length - per, j = i % per, mid = j - (n - 1) / 2; let e = old.get(c); old.delete(c); const isNew = !e; if (!e) { e = document.createElement('button'); e.dataset.c = c; e.className = 'cd new'; e.append(cardFace(c, 216)); e.setAttribute('aria-label', `${RANKS[rank(c)]} of ${SUITS[suit(c)].n}`); e.onclick = () => tap(c); e.style.transitionDelay = dealt ? .75 + i * g.pl.length * .055 + 's' : .28 + fresh++ * .12 + 's'; box.append(e); void e.offsetWidth; setTimeout(() => { e.style.transitionDelay = ''; }, dealt ? 2600 : 900 + fresh * 120); }
+  h.forEach((c, i) => { const row = rows - 1 - (i / per | 0), n = i < per ? per : h.length - per, j = i % per, mid = j - (n - 1) / 2; let e = old.get(c); old.delete(c); const isNew = !e; if (!e) { e = document.createElement('button'); e.dataset.c = c; e.className = 'cd new'; e.append(cardFace(c, 216)); e.setAttribute('aria-label', beast(c) ? 'Attack: ' + BEASTS[kindOf(c)] : `${RANKS[rank(c)]} of ${SUITS[suit(c)].n}`); e.onclick = () => tap(c); e.style.transitionDelay = dealt ? .75 + i * g.pl.length * .055 + 's' : .28 + fresh++ * .12 + 's'; box.append(e); void e.offsetWidth; setTimeout(() => { e.style.transitionDelay = ''; }, dealt ? 2600 : 900 + fresh * 120); }
     const ok = my && fits(C, c); e.style.width = cw + 'px'; e.style.zIndex = i + 1; const lift = ok ? -14 : 0, arc = Math.abs(mid) ** 2 * (n > 1 ? 14 / ((n / 2) ** 2) : 0); e.style.setProperty('--at', `translate(${(W / 2 + mid * gap - cw / 2).toFixed(1)}px,${(18 + arc * .5 + lift - row * cw * .74 + (rows - 1) * cw * .74).toFixed(1)}px) rotate(${(mid * Math.min(3, 26 / n)).toFixed(2)}deg)`); if (isNew) requestAnimationFrame(() => requestAnimationFrame(() => e.classList.remove('new'))); e.classList.toggle('ok', ok); e.classList.toggle('no', my && !ok); });
   old.forEach(e => e.remove()); box.hidden = !h.length;
 }
@@ -565,7 +570,7 @@ $('suits').firstElementChild.append(...SUITS.map((s, i) => { const b = document.
 function cardDraw(t, dt) {
   const C = g.C; if (C.t !== mine() || g.ph !== 'card') $('suits').hidden = true; pens.forEach((k, i) => { const p = g.P[i]; if (!p) return; if (!k.dead) { const e = Math.min(1, dt * 4); k.x += (p[1] - k.x) * e; k.z += (p[2] - k.z) * e; if (k.y > 0 && !k.carry) { k.fv = (k.fv || 0) + 14 * dt; k.y -= k.fv * dt; if (k.y <= 0) { k.y = 0; k.fv = 0; k.bonk(6); spray(k.x, k.z, 0, 0, 14, 1.3); snd.thud(5); } } k.yaw += wrapAng(Math.atan2(-k.x, -k.z) - k.yaw) * e; const q = pens[C.t]; k.look = q && q !== k && g.ph === 'card' ? [q.x, q.z] : null; } const r = rings[i], on = g.ph === 'card' && C.t === i && !k.dead; r.visible = on; if (on) { r.position.x = k.x; r.position.z = k.z; const s = 1.12 + .09 * Math.sin(t * 5); r.scale.set(s, 1, s); } });
   tableTick(t, dt, g.ph === 'card' && C.t === mine() && !playable(C).length);
-  if (hunted) { const h = hunted, k = pens[h.o]; h.t += dt; if (!k) hunted = null; else if (h.t >= 0 && !h.a) { h.a = 1; stalk(h.b, k, snd); } else if (h.t >= LEAD && !h.d) { h.d = 1; k.dead = true; k.cheer = 0; bite('eaten'); feed(`${BEASTS[h.b]} ate ${h.o === mine() ? 'your' : g.pl[h.o].n + '’s'} penguin`); } else if (h.t > LEAD + 3.9) { hunted = null; if (g.ph !== 'over' || h.o !== g.W) { Object.assign(k, { dead: false, y: 6, fv: 0, x: g.P[h.o][1], z: g.P[h.o][2] }); k.show(true); } } }
+  if (hunted) { const h = hunted, k = pens[h.o]; h.t += dt; if (!k) hunted = null; else if (h.t >= 0 && !h.a) { h.a = 1; stalk(h.b, k, snd); } else if (h.t >= LEAD && !h.d) { h.d = 1; k.dead = true; k.cheer = 0; bite('eaten'); feed(h.out ? `${h.o === mine() ? 'You’re' : g.pl[h.o].n + ' is'} out for this round` : `${h.o === mine() ? 'You pick' : g.pl[h.o].n + ' picks'} up 4 and miss${h.o === mine() ? '' : 'es'} a turn`); } else if (h.t > LEAD + 3.9) { hunted = null; if (!h.out) { Object.assign(k, { dead: false, y: 6, fv: 0, big: 1, bigTo: 1, spin: 0, x: g.P[h.o][1], z: g.P[h.o][2] }); k.show(true); } } }
 }
 
 // ---- main loop --------------------------------------------------------------------------
@@ -601,7 +606,7 @@ function draw(t, dt) {
   if (aim && turnly() && g.act !== o) { const w = away().find(q => q.pid === g.pl[g.act].id)?.aim; if (w?.k === key()) for (const i in w.a || {}) { const v = clampAim(w.a[i]), s = i === 's' ? ballHome(g.act) : g.P[i]?.[3] && g.P[i][0] === g.act ? [g.P[i][1], g.P[i][2]] : null; if (s) setArrow(n++, s[0], s[1], v, COLORS[g.act], i === 's' ? -1 : +i); } }
   for (; n < arrows.length; n++) { arrows[n].visible = false; if (arrows[n].spot) arrows[n].spot.visible = false; }
   { let m = 0; const mark = (k, on, x, y, z, size) => { const q = marks[m] ||= (() => { const s = new T.Sprite(powerIcon(k)); s.renderOrder = 9; deck.add(s); return s; })(); m++; q.material = powerIcon(k, on); q.visible = true; q.scale.setScalar(size); q.position.set(x, y, z); };
-    if (aim && g.H) pens.forEach((p, i) => { const k = g.H[i]; if (!(k >= 0) || p.dead || p.riding || p.moodT) return; const my = g.P[i][0] === o, on = my && !!use[i]; mark(k, on, p.x, 1.75 * p.big + .42 + (on ? .06 * Math.sin(t * 5) : 0), p.z, on ? 1.2 + .09 * Math.sin(t * 5) : my ? .95 : .7); });
+    if (aim && g.H) pens.forEach((p, i) => { const k = g.H[i]; if (!(k >= 0) || p.dead || p.riding || p.moodT) return; const my = g.P[i][0] === o, on = my && !!use[i]; mark(veiled(i, k) ? '?' : k, on, p.x, 1.75 * p.big + .42 + (on ? .06 * Math.sin(t * 5) : 0), p.z, on ? 1.2 + .09 * Math.sin(t * 5) : my ? .95 : .7); });
     (demos.length ? demos : pens).forEach((p, i) => { const o = demos.length ? i : g?.P[i]?.[0], z = !!g && asleep(g.pl[o]) && !(demos.length && g.ph !== 'lobby'); p.nap = z && !p.dead; if (p.nap && !p.hidden) mark('z', false, p.x + .3, p.y + 2 + .1 * Math.sin(t * 1.6 + i), p.z, .62 + .06 * Math.sin(t * 1.6)); });
     for (const e of swapAims) mark(SWAP, true, e.x, 2.75, e.z, 1.1); for (; m < marks.length; m++) marks[m].visible = false; }
   if (g?.C && g.ph !== 'lobby') cardDraw(t, sdt);

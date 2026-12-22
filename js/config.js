@@ -23,7 +23,7 @@ export const POWERS = [
   { id: 'stone', name: 'Stone', blurb: 'Heavy, and nearly impossible to move until your next turn', color: '#c4ccd4', icon: '<path d="M7 5.5 14.5 4l5 5.5L21 17l-4 3.5H6L3 15l1-6z"/><path d="m7 5.5 3.5 5.5L4 9m6.500 2 9-1.500M10.500 11 9 20.500" fill="none" stroke="#06283a" stroke-width="1.300"/>' },
   { id: 'bumper', name: 'Rubber bumper', blurb: 'Leaves a bouncy bumper where you launched from', color: '#ff6a8a', icon: '<circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="12" r="5.500" fill="#fff"/><circle cx="12" cy="12" r="2.500"/>' },
   { id: 'swap', name: 'Swap', blurb: 'Trade places with the rival nearest your arrow’s tip', color: '#b78bff', icon: '<path d="M4 8.500 9 4v3h9v3.200H9V13zM20 15.500 15 11v3H6v3.200h9V20z"/>' },
-  { id: 'ring', name: 'Life ring', blurb: 'Saves this penguin from one fall', color: '#ff9a3d', icon: '<path fill-rule="evenodd" d="M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zm0 5.500a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/><path d="M9.500 3v5.500M14.500 3v5.500M9.500 15.500V21M14.500 15.500V21M3 9.500h5.500M3 14.500h5.500M15.500 9.500H21M15.500 14.500H21" stroke="#fff" stroke-width="1.600"/>' },
+  { id: 'ring', name: 'Life ring', blurb: 'Goes on by itself and saves this penguin from one fall', color: '#ff9a3d', icon: '<path fill-rule="evenodd" d="M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zm0 5.500a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/><path d="M9.500 3v5.500M14.500 3v5.500M9.500 15.500V21M14.500 15.500V21M3 9.500h5.500M3 14.500h5.500M15.500 9.500H21M15.500 14.500H21" stroke="#fff" stroke-width="1.600"/>' },
   { id: 'blast', name: 'Shockwave', blurb: 'Goes off on your first hit, or where you stop, and blasts rivals away', color: '#ff7a45', icon: '<path d="M12 1.500l2.300 5.400 5.300-2.600-2 5.500 5.400 2.200-5.400 2.200 2 5.500-5.300-2.600L12 22.500l-2.300-5.400-5.300 2.600 2-5.500L1 12l5.400-2.200-2-5.500 5.300 2.600z"/><circle cx="12" cy="12" r="3.200" fill="#fff"/>' },
   { id: 'giant', name: 'Giant fish', blurb: 'Eat up! Twice the penguin for one launch', color: '#4fdc8b', icon: '<path d="M2.500 12c3-5 9.500-6.500 14-2l4.500-3.500v11L16.500 14c-4.500 4.500-11 3-14-2z"/><circle cx="7.500" cy="11" r="1.200" fill="#06283a"/>' },
 ];
@@ -35,6 +35,8 @@ export const EMOTES = [['Happy', 0], ['Sad', 0], ['Funny', 0], ['Backflip', 3], 
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
 export const GAMES = ['Penguin Slide', 'Crazy Eights'];
+export const GORE = ['Off', 'Rare', 'Some', 'Lots'], GORE_ODDS = [0, .14, .28, .55], GORE_CARDS = [0, 2, 4, 6];   // how often a slide is hunted; attack cards in the deck
+export const SPY = ['Everyone', 'Only you', 'Mixed'];
 // Outfits: need = matches won on this phone to unlock it.
 export const HATS = [['none', 'No hat', 0], ['beanie', 'Beanie', 0], ['santa', 'Santa hat', 0], ['bow', 'Bow', 0], ['party', 'Party hat', 1], ['prop', 'Propeller cap', 2], ['phones', 'Headphones', 3], ['chef', 'Chef hat', 4], ['top', 'Top hat', 5], ['cowboy', 'Cowboy hat', 7], ['viking', 'Viking', 8], ['pirate', 'Pirate', 10], ['crown', 'Crown', 12], ['wizard', 'Wizard', 14], ['shark', 'Shark bite', 18], ['halo', 'Halo', 22]];
 export const SCARVES = [['solid', 'Plain', 0], ['stripe', 'Stripes', 1], ['dots', 'Dots', 3], ['check', 'Checks', 6], ['zig', 'Zigzag', 9], ['candy', 'Candy cane', 13], ['race', 'Racing stripe', 17]];
@@ -42,8 +44,8 @@ export const GEAR = [['none', 'Nothing', 0], ['shades', 'Sunglasses', 2], ['pack
 
 // turns: 1 = one player at a time, 0 = everyone at once. pow: superpowers on or off.
 // pw: each power on or off. give: everyone starts a round holding one.
-export const DEFAULTS = { map: 0, size: 100, slip: 50, bnc: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 0, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 1, team: 0, gore: 0, game: 0 };
-export const LIMITS = { map: [0, MAPS.length - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 1], game: [0, 1] };
+export const DEFAULTS = { map: 0, size: 100, slip: 50, bnc: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 0, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 1, team: 0, gore: 0, spy: 0, len: 1, game: 0 };
+export const LIMITS = { map: [0, MAPS.length - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 3], spy: [0, 2], len: [0, 2], game: [0, 1] };
 
 export const RULES = {
   maxPlayers: 6,

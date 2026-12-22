@@ -93,7 +93,7 @@ export function step(s) {
     if (!b.ball && (b.vx || b.vz))                    // sliding through a box always takes it; a new power replaces the old one
       for (let n = 0; n < s.I.length; n++) {
       const dx = b.x - s.I[n][1], dz = b.z - s.I[n][2], rr = b.r + RULES.itemR; if (dx * dx + dz * dz >= rr * rr) continue;
-      s.H[b.i] = s.I[n][0]; s.events.push({ k: 'pick', i: b.i, o: b.o, p: s.I[n][0], x: s.I[n][1], z: s.I[n][2] }); s.I.splice(n, 1); break;
+      if (s.I[n][0] === RING) b.ring = true; else s.H[b.i] = s.I[n][0]; s.events.push({ k: 'pick', i: b.i, o: b.o, p: s.I[n][0], x: s.I[n][1], z: s.I[n][2] }); s.I.splice(n, 1); break;
     }
   }
   for (const b of B) {
@@ -105,7 +105,7 @@ export function step(s) {
     else { b.on = false; s.events.push({ k: 'fall', b, by: b.hit }); }
   }
   if (s.M) {                                                  // a predator: stalks, then bites. Never takes anybody's last penguin
-    const [k, i, at] = s.M, b = B[i]; if (!s.stalk && s.t >= at - .9) { s.stalk = true; s.events.push({ k: 'stalk', i, beast: k }); }
+    const [k, i, at] = s.M, b = B[i]; if (!s.stalk && s.t >= at - 1.15) { s.stalk = true; s.events.push({ k: 'stalk', i, beast: k }); }
     if (s.t >= at) { s.M = null; const res = !b.on || !B.some(q => q !== b && !q.ball && q.on && q.o === b.o) ? 'miss' : b.stone ? 'stone' : b.ghost ? 'ghost' : 'eaten'; if (res === 'eaten') { b.on = false; b.vx = b.vz = 0; } s.events.push({ k: 'maul', b, beast: k, res }); }
   }
   if ((!moving && !s.kick && !s.M) || s.t > 7) s.done = true;
