@@ -1,0 +1,14 @@
+import * as C from '../../js/config.js'; import { run, onIce } from '../../js/sim.js';
+const {GHOST,SPEED,STONE,BUMPER,SWAP,RING,BLAST,GIANT}=C, S0={map:0,slip:50,bnc:50}; const go=(P,A,U=[],x={})=>run({P,A,U,S:[],F:[],L:[],K:[],I:[],H:P.map(()=>-1),Q:[],R0:7,R:7,set:S0,...x}); const t=(n,ok,i='')=>console.log(ok?'ok  ':'FAIL',n,i);
+let s=go([[0,-4,0,1],[1,0,0,1]],[[8.5,0],0],[[0,GHOST]]); t('ghost passes through, rival untouched',s.B[1].x===0&&s.B[0].x>2,s.B[0].x.toFixed(2));
+s=go([[0,-4,0,1],[1,1,0.2,1]],[[7.6,0],0],[[0,GHOST]]); const d=Math.hypot(s.B[0].x-s.B[1].x,s.B[0].z-s.B[1].z); t('ghost stopping on someone is eased apart',d>1.03&&s.B[0].on&&s.B[1].on&&s.t<5,`gap ${d.toFixed(2)} time ${s.t.toFixed(2)}`);
+s=go([[0,4,0,1],[1,-4,0,1]],[[-8,0],[8,0]],[[0,GHOST]]); t('ghost and rival launched at each other pass',s.B[0].x<-.5&&s.B[1].x>.5,[s.B[0].x,s.B[1].x].map(v=>v.toFixed(2)));
+s=go([[0,-4,0,1],[1,-1,0,1]],[0,0]); const b=go([[0,0,0,1],[1,-3,0,1]],[0,[9,0]],[[0,STONE]]); t('stone barely moves when hit',Math.abs(b.B[0].x)<.35,b.B[0].x.toFixed(2)); const n=go([[0,0,0,1],[1,-3,0,1]],[0,[9,0]]); t('  (normal penguin moves)',n.B[0].x>1.5,n.B[0].x.toFixed(2));
+s=go([[0,-4,0,1],[1,2,3,1]],[[1,0],0],[[0,SWAP,1]]); t('swap trades places',Math.abs(s.B[0].z-3)<.01&&Math.abs(s.B[1].x+4)<.01);
+s=go([[0,5,0,1]],[[9,0]],[[0,RING]]); t('life ring saves one fall',s.B[0].on&&!s.B[0].ring); s=go([[0,5,0,1]],[[9,0]]); t('  (without it, falls)',!s.B[0].on);
+
+s=go([[0,-3,0,1],[1,0,0,1]],[[7,0],0],[[0,GIANT]]); const m=go([[0,-3,0,1],[1,0,0,1]],[[7,0],0]); t('giant hits harder',s.B[1].x>m.B[1].x+.8,[s.B[1].x,m.B[1].x].map(v=>v.toFixed(2)));
+s=go([[0,-3,0,1]],[[8,0]],[],{K:[[0,0,3]]}); t('bumper flings back',s.B[0].x<-1,s.B[0].x.toFixed(2));
+s=go([[0,-4,0,1],[0,-4,3,1]],[[7,0],[7,0]],[],{I:[[2,-2,0],[5,-2,3]]}); t('each penguin keeps the box it hit',s.H[0]===2&&s.H[1]===5&&!s.I.length,JSON.stringify(s.H));
+s=go([[0,-4,0,1],[1,0,0,1],[1,.5,1.6,1]],[[7,0],0,0],[[0,BLAST]]); t('shockwave throws everyone near the first hit',Math.hypot(s.B[1].x,s.B[1].z)>2.5&&Math.hypot(s.B[2].x-.5,s.B[2].z-1.6)>1.5&&s.events.filter(e=>e.k==='blast').length===1,[s.B[1].x,s.B[1].z,s.B[2].x,s.B[2].z].map(v=>v.toFixed(1)));
+s=go([[0,0,0,1],[1,1.8,0,1],[0,-1.5,0,1]],[0,0,0],[[0,BLAST]]); t('shockwave works standing still, spares your own',s.B[1].x>3.5&&s.B[2].x===-1.5&&s.B[0].x===0,[s.B[1].x.toFixed(2),s.B[2].x]);

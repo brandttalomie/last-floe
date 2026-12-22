@@ -16,7 +16,7 @@ export const MAPS = [
   { id: 'clover', name: 'Clover', blurb: 'Three lobes, tight necks', shape: 'trefoil', hole: 0, rocks: [[0, 0, .6]], sky: 'day' },
 ];
 
-// Superpowers. Slide over one to pick it up, hold one at a time, use it on a launch.
+// Superpowers. Slide over one to pick it up, each penguin can hold one and uses it on a launch.
 export const POWERS = [
   { id: 'ghost', name: 'Ghost', blurb: 'Glide straight through other penguins', color: '#9fe8ff', icon: '<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.4-2-2.3 2-2.3-2-2.3 2-2.3-2z"/><circle cx="9.6" cy="11" r="1.4" fill="#06283a"/><circle cx="14.4" cy="11" r="1.4" fill="#06283a"/>' },
   { id: 'speed', name: 'Speed boost', blurb: 'Launch 50% harder', color: '#ffd23f', icon: '<path d="M13.5 2 5 13.5h5.5L9 22l9.5-12.5H13z"/>' },
@@ -24,10 +24,10 @@ export const POWERS = [
   { id: 'bumper', name: 'Rubber bumper', blurb: 'Leaves a bouncy bumper where you launched from', color: '#ff6a8a', icon: '<circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="12" r="5.500" fill="#fff"/><circle cx="12" cy="12" r="2.500"/>' },
   { id: 'swap', name: 'Swap', blurb: 'Trade places with the rival nearest your arrow’s tip', color: '#b78bff', icon: '<path d="M4 8.500 9 4v3h9v3.200H9V13zM20 15.500 15 11v3H6v3.200h9V20z"/>' },
   { id: 'ring', name: 'Life ring', blurb: 'Saves this penguin from one fall', color: '#ff9a3d', icon: '<path fill-rule="evenodd" d="M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zm0 5.500a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/><path d="M9.500 3v5.500M14.500 3v5.500M9.500 15.500V21M14.500 15.500V21M3 9.500h5.500M3 14.500h5.500M15.500 9.500H21M15.500 14.500H21" stroke="#fff" stroke-width="1.600"/>' },
-  { id: 'slick', name: 'Slick patch', blurb: 'Leaves a super-slippery puddle where you launched from', color: '#5cc8ff', icon: '<path d="M12 2.500c4 5 6.500 8.300 6.500 12a6.500 6.500 0 0 1-13 0c0-3.700 2.500-7 6.500-12z"/><path d="M9 15a3 3 0 0 0 2.500 3" fill="none" stroke="#fff" stroke-width="1.600" stroke-linecap="round"/>' },
+  { id: 'blast', name: 'Shockwave', blurb: 'Goes off on your first hit, or where you stop, and blasts rivals away', color: '#ff7a45', icon: '<path d="M12 1.500l2.300 5.400 5.300-2.600-2 5.500 5.400 2.200-5.400 2.200 2 5.500-5.300-2.600L12 22.500l-2.300-5.400-5.300 2.600 2-5.500L1 12l5.400-2.200-2-5.500 5.300 2.600z"/><circle cx="12" cy="12" r="3.200" fill="#fff"/>' },
   { id: 'giant', name: 'Giant fish', blurb: 'Eat up! Twice the penguin for one launch', color: '#4fdc8b', icon: '<path d="M2.500 12c3-5 9.500-6.500 14-2l4.500-3.500v11L16.500 14c-4.500 4.500-11 3-14-2z"/><circle cx="7.500" cy="11" r="1.200" fill="#06283a"/>' },
 ];
-export const [GHOST, SPEED, STONE, BUMPER, SWAP, RING, SLICK, GIANT] = [0, 1, 2, 3, 4, 5, 6, 7];
+export const [GHOST, SPEED, STONE, BUMPER, SWAP, RING, BLAST, GIANT] = [0, 1, 2, 3, 4, 5, 6, 7];
 export const WEATHER = ['Clear', 'Wind', 'Blizzard', 'Surprise'];
 export const TEAMS = [{ n: 'Team Frost', c: '#6fd3ff' }, { n: 'Team Ember', c: '#ff8a4c' }];
 export const EMOTES = ['Happy', 'Sad', 'Funny'];               // dances, see dance() in penguin.js
@@ -49,8 +49,8 @@ export const RULES = {
   penguinR: .52, penguinM: 1,
   ballR: .36, ballM: .5, // snowballs thrown by players who are out
   speedBoost: 1.5, stoneM: 14, stoneSpeed: .75,
-  bumperR: .5, bumperLasts: 3, itemR: .5, maxItems: 3,
-  giantR: .92, giantM: 3.4, slickR: 1.35, slickGrip: .2, slickLasts: 3, wind: 1.9, sealR: 1.9, sealKick: 7,
+  bumperR: .5, bumperLasts: 3, itemR: .5, maxItems: 4,
+  giantR: .92, giantM: 3.4, blastR: 2.7, blastKick: 7.5, wind: 1.9, sealR: 1.9, sealKick: 7,
 };
 // Tuned with simulated matches: at 50 and 50, about 3 launches in 10 knock someone off and very few launchers slide off themselves.
 export const friction = s => 8.6 - s.slip * .056;           // m/s², higher stops sooner

@@ -4,7 +4,7 @@
 <meta name="claude:search" content="A live multiplayer penguin game for 2 to 6 phones. Take turns launching penguins to knock everyone else off the ice while the floe shrinks until one player is left. Realistic 3D ice, water and mountains, four maps, practice bots, join by code. Like Knockout or sumo on ice.">
 <meta property="og:title" content="Pen Island"><meta property="og:description" content="Aim. Launch. Don’t get wet. A penguin game for 2 to 6 phones.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=20"><link rel="preload" as="image" href="tex/day.webp?v=20"><link rel="preload" as="image" href="tex/ice_c.webp?v=20"><link rel="preload" as="image" href="tex/ice_n.webp?v=20"><link rel="preload" as="image" href="tex/ice_d.webp?v=20"><link rel="preload" as="image" href="tex/skin_c.webp?v=20"><link rel="preload" as="image" href="tex/skin_n.webp?v=20"><link rel="preload" as="image" href="tex/water_n.webp?v=20"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=21"><link rel="preload" as="image" href="tex/day.webp?v=21"><link rel="preload" as="image" href="tex/ice_c.webp?v=21"><link rel="preload" as="image" href="tex/ice_n.webp?v=21"><link rel="preload" as="image" href="tex/ice_d.webp?v=21"><link rel="preload" as="image" href="tex/skin_c.webp?v=21"><link rel="preload" as="image" href="tex/skin_n.webp?v=21"><link rel="preload" as="image" href="tex/water_n.webp?v=21"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2");font-display:block}
 @font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
@@ -131,12 +131,12 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 </section>
 
 <style>
-#bSet{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 14px}#bSet svg{width:26px;flex:none}#bSet small,.tg small,#bPow small{display:block;font-weight:500;line-height:1.3}
+#bSet{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 14px}#bSet svg{width:26px;flex:none}#bSet small,.tg small{display:block;font-weight:500;line-height:1.3}
 #set{position:fixed;inset:0;z-index:5;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--snow);animation:up .34s cubic-bezier(.2,1.15,.4,1);padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px)}
 #set>div{max-width:480px;margin:0 auto;display:grid;gap:12px}#set h2{margin:0;font-size:31px}#set h3{margin:16px 0 0;font-size:23px}
 #set .hd{position:sticky;top:calc(env(safe-area-inset-top) * -1 - 12px);background:var(--snow);padding:calc(env(safe-area-inset-top) + 12px) 0 8px;margin-top:calc(env(safe-area-inset-top) * -1 - 12px);z-index:1}
 #set #maps{gap:14px;padding:4px;grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
-#pws{display:grid;gap:8px}.tg{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;width:100%}.tg svg,#bPow svg{width:32px;height:32px;flex:none}.tg span{flex:1}
+#pws{display:grid;gap:8px}.tg{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;width:100%}.tg svg{width:32px;height:32px;flex:none}.tg span{flex:1}
 .tg u{width:50px;height:30px;border-radius:15px;background:#a9bfc8;position:relative;flex:none;transition:background .15s}.tg u::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}.tg[aria-checked=true] u{background:#138a50}.tg[aria-checked=true] u::after{transform:translateX(20px)}
 </style>
 <section id="set" hidden aria-label="Game settings"><div>
@@ -162,7 +162,7 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 #wipe{position:fixed;z-index:40;top:0;bottom:0;left:-32vw;width:164vw;background:linear-gradient(100deg,#fff,#e3eef3 55%,#fff);clip-path:polygon(22vw 0,100% 0,calc(100% - 22vw) 100%,0 100%);transform:translateX(-105%);will-change:transform;pointer-events:auto}#wipe.in{transform:none;transition:transform .27s cubic-bezier(.4,0,.6,1)}#wipe.out{transform:translateX(105%);transition:transform .36s cubic-bezier(.4,0,.7,.6)}
 #hud .tp>.row{align-items:flex-start}
 #chips{display:flex;gap:4px;justify-content:center;pointer-events:none}
-#hud,#ban,#fps{color:#fff}#hud .ic,#bPow,#bLock.quiet{color:#fff;background:var(--glass);box-shadow:none}#chips div{position:relative;flex:0 1 46px;display:grid;justify-items:center;gap:3px;transition:opacity .25s,transform .25s}#chips b{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:400 18px/1 Bagel,Archivo,sans-serif;color:#fff;background:var(--c);box-shadow:0 0 0 2.5px rgba(255,255,255,.9),0 3px 8px rgba(3,25,40,.45);text-shadow:0 1px 2px rgba(0,0,0,.45)}
+#hud,#ban,#fps{color:#fff}#hud .ic,#bLock.quiet{color:#fff;background:var(--glass);box-shadow:none}#chips div{position:relative;flex:0 1 46px;display:grid;justify-items:center;gap:3px;transition:opacity .25s,transform .25s}#chips b{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:400 18px/1 Bagel,Archivo,sans-serif;color:#fff;background:var(--c);box-shadow:0 0 0 2.5px rgba(255,255,255,.9),0 3px 8px rgba(3,25,40,.45);text-shadow:0 1px 2px rgba(0,0,0,.45)}
 #chips span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-stretch:68%;font-weight:700;line-height:1.2;text-shadow:0 1px 4px rgba(3,25,40,.95)}
 #chips .me b{box-shadow:0 0 0 2.5px #fff,0 0 0 5px var(--ink)}#chips .out{opacity:.45}#chips .out b{filter:grayscale(.75)}#chips .up{transform:scale(1.14)}#chips .up b{box-shadow:0 0 0 3px var(--yel),0 3px 8px rgba(3,25,40,.45)}#chips em{position:absolute;right:0;top:-5px;width:19px;height:19px;border-radius:50%;background:var(--ink);display:grid;place-items:center;box-shadow:0 0 0 1.5px #fff}#chips em svg{width:13px;height:13px}
 #tr{display:flex;gap:10px;justify-content:center;align-items:center;min-height:42px}
@@ -172,18 +172,18 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 #feed{display:grid;gap:4px;justify-items:center;font-size:15px;font-weight:650;pointer-events:none}#feed div{background:var(--glass);border-radius:10px;padding:4px 12px;animation:fd 3.6s forwards}@keyframes fd{0%{opacity:0;transform:translateY(-6px)}6%,85%{opacity:1;transform:none}100%{opacity:0}}
 #ban{position:fixed;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;gap:14px;padding:20px}#ban h2{margin:0;font-size:clamp(46px,14vw,86px);line-height:.92;color:#fff;-webkit-text-stroke:12px var(--ink);paint-order:stroke fill;animation:thunk .5s cubic-bezier(.3,1.7,.5,1)}@keyframes thunk{0%{transform:scale(1.9) rotate(-5deg);opacity:0}40%{opacity:1}}#ban p{margin:0;font-weight:650;text-shadow:0 1px 10px rgba(3,25,40,1)}#ban button{pointer-events:auto;justify-self:center;min-width:200px}
 #bt{display:grid;gap:8px;justify-items:center}#hint{font-weight:650;text-align:center;text-shadow:0 1px 8px rgba(3,25,40,1);pointer-events:none}#bLock{width:min(100%,340px)}
-#banB{display:grid;gap:10px;justify-items:center}#banB button{pointer-events:auto;min-width:240px}#ban p{font-size:18px}#bPow small{color:#d5e6ec}#ban{z-index:3}
-#bPow{display:flex;align-items:center;gap:12px;text-align:left;width:min(100%,340px);background:var(--glass);padding:8px 14px;border:2px solid transparent}#bPow[aria-pressed=true]{border-color:#fff;background:rgba(18,92,120,.9)}
+#banB{display:grid;gap:10px;justify-items:center}#banB button{pointer-events:auto;min-width:240px}#ban p{font-size:18px}#ban{z-index:3}
+#pows{display:grid;gap:8px;width:min(100%,360px)}#pows.many{grid-template-columns:1fr 1fr}#pows button{display:flex;align-items:center;gap:11px;text-align:left;padding:8px 13px;min-height:54px;color:#fff;background:var(--glass);border:2.5px solid rgba(255,255,255,.22);box-shadow:none;border-radius:14px;line-height:1.15}#pows.many button{padding:7px 10px;gap:8px}#pows button[aria-pressed=true]{border-color:var(--yel);background:rgba(18,92,120,.94)}#pows svg{width:32px;height:32px;flex:none}#pows small{display:block;color:#d5e6ec;font-weight:550;font-size:13px;line-height:1.25;margin-top:2px}
 #vig{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(2,18,30,.38) 100%)}.scr{z-index:1}
 #fps{position:fixed;z-index:2;left:calc(env(safe-area-inset-left) + 10px);bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:13px;font-weight:600;text-shadow:0 1px 4px #04202e;font-variant-numeric:tabular-nums;pointer-events:none}
 #menu{position:fixed;inset:0;z-index:7;background:rgba(3,20,30,.55);display:grid;place-content:center;grid-template-columns:minmax(0,400px);padding:16px}#menu h2{margin:0;font-size:31px}#menu .tg{min-height:52px}#bQuit{background:var(--red);color:#fff;box-shadow:0 4px 0 var(--redd)}
 #bLock.quiet{font:650 16px Archivo;min-height:48px}
-#bPow small{display:none}#bPow[aria-pressed=true] small{display:block}
+
 </style>
 <section id="hud" class="scr" hidden>
   <div class="tp"><div class="row"><button class="ic" id="bMenu" aria-label="Menu"></button><div id="chips" class="x"></div><button class="ic" id="emo" aria-label="Dances"></button></div>
   <div id="wind" hidden></div><div id="tr"><div id="turn" aria-live="polite"></div><div id="clock" hidden></div></div><div id="feed" aria-live="polite"></div></div>
-  <div id="bt"><div id="hint"></div><button id="bPow" hidden></button><button class="go" id="bLock">Lock in</button></div>
+  <div id="bt"><div id="hint"></div><div id="pows" hidden></div><button class="go" id="bLock">Lock in</button></div>
 </section>
 <div id="ban" hidden><h2 id="banH"></h2><p id="banP"></p><div id="banB" hidden><button class="go" id="bAgain">Play again</button><button id="bRoom">Room and settings</button></div></div>
 <div id="vig"></div><div id="fps" hidden></div>
@@ -193,7 +193,7 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
   <div><b>Graphics</b><div class="row" id="gfx" style="margin-top:6px"></div><small id="gfxN"></small></div>
   <button class="tg" id="tFps" role="switch"><span>Show frame rate<small>Also shows the lowest this match</small></span><u></u></button>
   <button id="bQuit">Leave match</button>
-</div></section><div id="slot" hidden></div><div id="sig" role="status" hidden></div><div id="wipe" hidden></div><div id="tray" hidden></div>
+</div></section><div id="slot"></div><div id="sig" role="status" hidden></div><div id="wipe" hidden></div><div id="tray" hidden></div>
 <style>
 @media (orientation:portrait) and (max-height:700px){.pk{min-height:50px}.post{gap:11px}#lobby .post{gap:10px}}
 .wrap{display:flex;flex-wrap:wrap;gap:8px}.wrap button{flex:1 1 auto}@media (orientation:landscape) and (max-height:560px){#home .post,#lobby .post{margin:0 0 0 auto;width:42%}#home .sp,#lobby .sp{min-height:0}#home,#lobby{padding-top:10px;padding-bottom:10px}.pk{min-height:42px;font-size:20px}.post,#lobby .post{gap:10px}.tag{padding:5px}#netmsg{display:none}#home .top{position:absolute;left:16px;top:10px;flex-direction:row-reverse}#lobby .hd{position:absolute;left:16px;top:10px;gap:16px}}
@@ -202,10 +202,10 @@ input[type=range]{width:100%;accent-color:var(--blu);height:32px}summary{min-hei
 #wind{color:#fff;justify-self:center;display:flex;gap:6px;align-items:center;background:var(--glass);border-radius:12px;padding:4px 12px;font-size:14px;font-weight:700}#wind svg{width:22px;height:22px}
 .ic img{width:40px;height:40px;object-fit:contain}
 #tray{position:fixed;z-index:6;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);display:flex;gap:9px;background:var(--snow);border-radius:20px;padding:10px;animation:pop .28s cubic-bezier(.3,1.6,.5,1)}@keyframes pop{0%{transform:translateX(-50%) scale(.6)}}#tray button{width:98px;height:112px;padding:4px 4px 8px;display:grid;justify-items:center;align-content:space-between;font:400 17px/1 Bagel,Archivo,sans-serif}#tray img{width:78px;height:78px;object-fit:contain}
-#slot{position:fixed;z-index:4;left:16px;top:calc(env(safe-area-inset-top) + 72px);display:flex;align-items:center;height:46px;border-radius:23px;background:var(--ink);box-shadow:0 0 0 3px #fff;pointer-events:none;overflow:hidden;color:#fff}#slot svg{width:46px;height:46px;padding:8px;flex:none}#slot b{font:400 18px/1 Bagel,Archivo,sans-serif;padding-right:17px;white-space:nowrap}#slot.spin{box-shadow:0 0 0 3px var(--yel)}#slot.spin svg{animation:reel .08s linear infinite}@keyframes reel{from{transform:translateY(-14px)}to{transform:translateY(14px)}}#slot.won{box-shadow:0 0 0 3px var(--yel);animation:won .4s cubic-bezier(.3,1.7,.5,1)}@keyframes won{0%{transform:scale(.7)}}
+#slot{position:fixed;z-index:4;left:16px;top:calc(env(safe-area-inset-top) + 76px);display:grid;gap:9px;justify-items:start;pointer-events:none}#slot div{display:flex;align-items:center;height:46px;border-radius:23px;background:var(--ink);box-shadow:0 0 0 3px #fff;pointer-events:none;overflow:hidden;color:#fff}#slot svg{width:46px;height:46px;padding:8px;flex:none}#slot b{font:400 18px/1 Bagel,Archivo,sans-serif;padding-right:17px;white-space:nowrap}#slot .spin{box-shadow:0 0 0 3px var(--yel)}#slot .spin svg{animation:reel .08s linear infinite}@keyframes reel{from{transform:translateY(-14px)}to{transform:translateY(14px)}}#slot .won{box-shadow:0 0 0 3px var(--yel);animation:won .4s cubic-bezier(.3,1.7,.5,1)}@keyframes won{0%{transform:scale(.7)}}
 #fit{position:fixed;z-index:5;inset:auto 0 0;padding:0 16px calc(env(safe-area-inset-bottom) + 14px)}#fit .sheet{max-height:52vh;overflow-y:auto}#fit h3{margin:0;font-size:20px}
 </style>
 <section id="fit" hidden aria-label="Outfit"><div class="sheet"><div class="row"><h3 class="x" style="font-size:31px">Outfit</h3><button id="bFitX">Done</button></div><h3>Hat</h3><div class="wrap" id="hats"></div><h3>Scarf</h3><div class="wrap" id="scarves"></div><small id="fitN"></small></div></section>
 
-<script type="module" src="app.js?v=20" onerror="__load.fail()"></script>
+<script type="module" src="app.js?v=21" onerror="__load.fail()"></script>
 </body></html>

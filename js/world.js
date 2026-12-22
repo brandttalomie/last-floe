@@ -173,7 +173,7 @@ const blobT = (() => { const c = document.createElement('canvas'); c.width = c.h
 const blobM = new T.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, toneMapped: false }), blobG = new T.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2);
 export function blob() { const m = track3(stand(blobG, blobM, { order: 1 })); m.position.y = .008; return m; }
 export const unblob = drop3;
-let items = [], bumps = [], slicks = [], sealO = null, sealP = 0;
+let items = [], bumps = [], sealO = null, sealP = 0;
 // ---- mystery boxes: clear rainbow cubes with a glowing question mark -------------
 const qT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.font = '900 104px Archivo, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 16; x.lineJoin = 'round'; x.strokeStyle = 'rgba(20,40,90,.85)'; x.strokeText('?', 64, 70); x.fillStyle = '#fff'; x.fillText('?', 64, 70); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
 // Mystery boxes are expedition crates: weathered planks, a red painted frame and a big white question mark,
@@ -215,9 +215,15 @@ const swirlT = (() => { const c = document.createElement('canvas'); c.width = c.
 const swirlM = new T.MeshBasicMaterial({ map: swirlT, color: '#b78bff', transparent: true, depthWrite: false, toneMapped: false }), swirlG = new T.PlaneGeometry(2.7, 2.7).rotateX(-Math.PI / 2); let swirls = [];
 export function swirl(x, z, life) { const m = new T.Mesh(swirlG, swirlM); m.position.set(x, .022, z); m.renderOrder = 3; m.t = 0; m.life = life; m.scale.setScalar(.01); deck.add(m); swirls.push(m); }
 export function sparkle(x, y, z, col) { puff(x + rn() * .5, y, z + rn() * .5, rn() * 1.2, rn(), rn() * 1.2, .15, .55, col, 1.5); }
-// ---- slick puddles --------------------------------------------------------------
-const slickM = new T.MeshStandardMaterial({ color: '#8fe0ff', transparent: true, opacity: .55, roughness: .02, depthWrite: false, normalMap: watN, normalScale: new T.Vector2(.25, .25) });
-export function setSlicks(Q) { slicks.forEach(m => deck.remove(m)); slicks = (Q || []).map(([x, z]) => { const s = new T.Shape(); for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.283, r = RULES.slickR * (1 + .06 * Math.sin(a * 5 + x) + .05 * Math.sin(a * 3 + z)); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } const m = new T.Mesh(new T.ShapeGeometry(s).rotateX(-Math.PI / 2), slickM); m.position.set(x, .014, z); m.renderOrder = 2; deck.add(m); return m; }); }
+// ---- shockwave rings and the little ice rafts that latecomers ride in on --------------------
+const ringBig = new T.RingGeometry(.8, 1, 72).rotateX(-Math.PI / 2), waves = [];
+export function boom(x, z, R = RULES.blastR, col = '#ffffff') {
+  for (let n = 0; n < 2; n++) { const m = new T.Mesh(ringBig, new T.MeshBasicMaterial({ color: n ? '#ffb060' : col, transparent: true, depthWrite: false, toneMapped: false, side: T.DoubleSide })); m.position.set(x, .04 + n * .01, z); m.renderOrder = 5; m.t = -n * .07; m.R = R * (1 - n * .2); m.scale.setScalar(.01); deck.add(m); waves.push(m); }
+  for (let i = 0; i < 64; i++) { const a = i / 64 * 6.283, v = 4 + Math.random() * 4; puff(x + Math.cos(a) * .4, .12, z + Math.sin(a) * .4, Math.cos(a) * v, 1 + Math.random() * 2.6, Math.sin(a) * v, .17, .7); }
+}
+const raftG = (() => { const g = new T.CylinderGeometry(.95, .74, .42, 11, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + .09 * Math.sin(a * 3 + 1) + .06 * Math.sin(a * 7); p.setX(i, x * k); p.setZ(i, z * k); if (p.getY(i) > .1) p.setY(i, .21 + .02 * Math.sin(a * 4)); } g.computeVertexNormals(); return g; })();
+export function raft() { const g = new T.Group(), b = new T.Mesh(raftG, rockMat), t = new T.Mesh(raftG, snowM); t.scale.set(.93, .3, .93); t.position.y = .16; b.castShadow = true; t.receiveShadow = true; g.add(b, t); scene.add(g); return g; }
+export const unraft = g => scene.remove(g);
 // ---- the seal -------------------------------------------------------------------
 function makeSeal() {
   const g = new T.Group(), fur = new T.MeshStandardMaterial({ color: '#8d99a6', roughness: .35, normalMap: iceN, normalScale: new T.Vector2(.25, .25) }), dk = new T.MeshStandardMaterial({ color: '#0b0a0c', roughness: .12 }), lt = new T.MeshStandardMaterial({ color: '#e9edf0', roughness: .5 }), wh = new T.MeshBasicMaterial({ color: '#fff' }), m = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, to = body) => { const o = new T.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; to.add(o); return o; }, S = new T.SphereGeometry(1, 28, 22), body = new T.Group();
@@ -240,6 +246,7 @@ export function setBumpers(K) {
 }
 export function boing(x, z) { const b = bumps.find(b => Math.hypot(b.position.x - x, b.position.z - z) < .1); if (b) b.pop = 1; }
 function bob(t, dt) {
+  for (let i = waves.length; i--;) { const m = waves[i]; m.t += dt; const k = m.t / .5; if (k >= 1) { deck.remove(m); m.material.dispose(); waves.splice(i, 1); continue; } if (k <= 0) continue; m.scale.setScalar(m.R * (1 - Math.pow(1 - k, 3))); m.material.opacity = .95 * (1 - k * k); }
   swirls = swirls.filter(m => { m.t += dt; if (m.t > m.life) { deck.remove(m); return false; } m.rotation.y += dt * 9; m.scale.setScalar(Math.max(.01, Math.min(1, m.t * 6) * Math.min(1, (m.life - m.t) * 5))); return true; });
   pops = pops.filter(g => { g.t += dt; const k = g.t / .5; if (k >= 1) { deck.remove(g); burst(g.position.x, 1.7, g.position.z, 34, 3.4, CRATE); return false; } const s = k < .55 ? 1 + .5 * Math.sin(k / .55 * 1.571) : 1.5 * (1 - Math.pow((k - .55) / .45, 2)); g.scale.setScalar(Math.max(.01, s)); g.box.position.y = (.39 + 1.4 * Math.sin(Math.min(1, k * 1.3) * 1.571)) / Math.max(.6, s); g.box.rotation.y += dt * (10 + 26 * k); g.box.rotation.x += dt * 7; return true; });
   items.forEach((g, i) => {                                   // dropped from above, lands with a thump, then gives an impatient little hop now and then
@@ -248,7 +255,7 @@ function bob(t, dt) {
     g.box.position.y = .39 * (1 + sq) + air + hop * .17; g.box.scale.set(1 - sq * .5, 1 + sq, 1 - sq * .5); g.box.rotation.set(0, Math.PI / 2 - view.az + g.tilt + hop * .12 * Math.sin(t * 40), hop * .1 * Math.sin(t * 34)); g.base.scale.setScalar(fall < 1 ? .01 : Math.min(1, .35 + b * 5));
   });
   if (sealO?.visible) { if (sealP > 0) { sealP -= dt; const k = Math.min(1, (2.6 - sealP) * 5) * Math.min(1, Math.max(0, sealP) * 2.2); sealO.body.position.y = -1.5 + 1.75 * k; sealO.body.rotation.y = Math.sin(t * 5) * .5; if (sealP <= 0) sealO.visible = false; } else { sealO.body.position.y = sealO.soon ? -.78 + .07 * Math.sin(t * 9) : -1.12 + .05 * Math.sin(t * 3); sealO.warn.material.opacity = sealO.soon ? .55 + .4 * Math.sin(t * 11) : .3; } sealO.body.rotation.y ||= 0; }
-  slicks.forEach(m => m.material.normalMap.offset.set(0, 0)); blz += ((wx === 2 ? 1 : 0) - blz) * Math.min(1, dt * 1.2);
+  blz += ((wx === 2 ? 1 : 0) - blz) * Math.min(1, dt * 1.2);
   if (blz > .02) { const d = cam.position.length(), night = curSky === 'night'; fogC.set(night ? '#31506b' : curSky === 'dusk' ? '#cdbcc8' : '#dfeaf1'); foggy = true; scene.fog.color.copy(fogC); scene.fog.near = d - curR * .15 + (1 - blz) * 60; scene.fog.far = d + curR * .72 + (1 - blz) * 160; scene.background = fogC; } else if (foggy) { foggy = false; scene.fog.near = 1e5; scene.fog.far = 2e5; scene.background = skies[curSky]?.t || scene.background; }
  bumps.forEach(b => { b.pop = Math.max(0, b.pop - dt * 2.2); const s = 1 + .28 * Math.sin(b.pop * 14) * b.pop; b.scale.set(s, 2 - s, s); }); }
 
@@ -270,7 +277,7 @@ const snow = new T.Points(sg, new T.ShaderMaterial({ transparent: true, depthWri
 snow.frustumCulled = false; sg.setDrawRange(0, 240); snow.renderOrder = 6; scene.add(snow);
 
 // ---- camera and frame loop ---------------------------------------------------
-export const view = { intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null }; const c = { p: .16, d: 13, az: 1.2, fov: 50, ty: 1, tx: 0, tz: 0 }; let W = 0, Hh = 0, pr = 1; export const stats = { fps: 60, scale: 1 };
+const trackV = new T.Vector3(), trackL = new T.Vector3(); export const view = { track: null, intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null }; const c = { p: .16, d: 13, az: 1.2, fov: 50, ty: 1, tx: 0, tz: 0 }; let W = 0, Hh = 0, pr = 1; export const stats = { fps: 60, scale: 1 };
 // ---- picture quality: four steps, and "auto" finds the best one this phone can hold ------
 const dpr = devicePixelRatio || 1, STEPS = [{ pr: 2, sh: 2048, mir: 1, ev: 1 }, { pr: 1.75, sh: 1024, mir: 1, ev: 1 }, { pr: 1.5, sh: 1024, mir: 1, ev: 1 }, { pr: 1.25, sh: 1024, mir: 1, ev: 2 }, { pr: 1, sh: 512, mir: 0, ev: 2 }], LOW = STEPS.length - 1;
 let lvl = 1, mode = 'auto', avg = .016, slow = 0, warm = 0, was = 0, dud = 0, fixed = false, nf = 0;
@@ -297,7 +304,7 @@ export function frame(t, dt) {
   const fit = view.mode === 'replay' ? (asp < 1 ? 8.5 : 7) : view.mode === 'dress' ? 4.6 : home ? (lobby ? Math.max(5.7 / (2 * tv * asp) + 4.1, asp < 1 ? 12 : 14) : Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2) : Math.max(hw / (tv * asp), hw * Math.sin(c.p) * 1.42 / tv) + hw * .1; c.d += (fit - c.d) * e;
   let az = home ? Math.PI / 2 + Math.sin(t * .23) * (lobby ? .05 : .11) : view.az; { let d = ((az - c.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; c.az += d * e; }
   c.ty += ((view.mode === 'dress' ? (asp < 1 ? -.15 : .6) : close ? .4 : home ? (lobby ? (asp < 1 ? -.6 : -.2) : (asp < 1 ? -.75 : 0) - Math.min(2, tight) * .5) : 0) - c.ty) * e; c.tx += ((close && view.focus ? view.focus[0] : 0) - c.tx) * e; c.tz += ((close && view.focus ? view.focus[1] : 0) - c.tz) * e; view.shake *= Math.exp(-dt * 7);
-  cam.fov = c.fov; if (home && wide) cam.setViewOffset(W, Hh, W * .2, 0, W, Hh); else if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(c.tx + Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake, Math.sin(c.p) * c.d + rn() * view.shake, c.tz + Math.sin(c.az) * Math.cos(c.p) * c.d); cam.lookAt(c.tx, c.ty, c.tz); cam.updateProjectionMatrix();
+  cam.fov = c.fov; if (home && wide) cam.setViewOffset(W, Hh, W * .2, 0, W, Hh); else if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(c.tx + Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake, Math.sin(c.p) * c.d + rn() * view.shake, c.tz + Math.sin(c.az) * Math.cos(c.p) * c.d); { const k = view.track; if (k) { cam.position.lerp(trackV.set(...k.p), k.w); trackL.set(c.tx, c.ty, c.tz).lerp(trackV.set(...k.l), k.w); cam.lookAt(trackL); cam.fov = c.fov + 9 * k.w; } else cam.lookAt(c.tx, c.ty, c.tz); } cam.updateProjectionMatrix();
   scale.value = Hh * pr / (2 * tv);
   for (let i = 0; i < NP; i++) { const q = pv[i]; if (q[3] <= 0) continue; q[3] -= dt; q[1] -= (q[5] || 7) * dt; const k = i * 3; pp[k] += q[0] * dt; pp[k + 1] += q[1] * dt; pp[k + 2] += q[2] * dt; pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * .85; if (q[3] <= 0) pp[k + 1] = -99; }
   pg.attributes.position.needsUpdate = pg.attributes.k.needsUpdate = pg.attributes.c.needsUpdate = true;
@@ -312,14 +319,14 @@ export const ray = new T.Raycaster(); const plane = new T.Plane(new T.Vector3(0,
 export function toIce(px, py) { ray.setFromCamera({ x: px / innerWidth * 2 - 1, y: 1 - py / innerHeight * 2 }, cam); return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : null; }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); setTimeout(() => location.reload(), 400); });
 
-// Opening shot: start high and far out, then glide down to the island.
-export function flyIn() { Object.assign(c, { p: .8, d: 34, az: Math.PI / 2 + 1.15, fov: 54, ty: .5 }); view.intro = 0; }
+// Opening shot: the camera is already waiting in its final place; the stage flies it in along view.track.
+export function flyIn() { view.intro = 0; }
 // Everything slow happens here, behind the loading screen: pictures go to the graphics chip one by one,
 // every shader is built, and one frame of each kind is drawn, so nothing stutters later.
 export async function prewarm(extra = [], step = () => {}) {
   const rest = () => new Promise(r => setTimeout(r, 12)); await skyReady; let k = 0; for (const t of textures) { R.initTexture(t); step(++k / textures.length * .5); await rest(); }
 
-  const g = new T.Group(), tri = new T.BoxGeometry(.01, .01, .01); g.position.y = -30; for (const m of [crateM, snowM, swirlM, slickM, blobM, warnMat, rockMat, ...bumpM, ...extra]) { const a = new T.Mesh(tri, m), i = new T.InstancedMesh(tri, m, 1); a.castShadow = i.castShadow = !m.transparent; g.add(a, i); } g.add(new T.Sprite(qM), new T.Sprite(new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false })), new T.Mesh(tri, new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, toneMapped: false })), new T.Mesh(tri, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }))); scene.add(g); makeSealOnce(); sealO.visible = true;
+  const g = new T.Group(), tri = new T.BoxGeometry(.01, .01, .01); g.position.y = -30; for (const m of [crateM, snowM, swirlM, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: T.DoubleSide }), blobM, warnMat, rockMat, ...bumpM, ...extra]) { const a = new T.Mesh(tri, m), i = new T.InstancedMesh(tri, m, 1); a.castShadow = i.castShadow = !m.transparent; g.add(a, i); } g.add(new T.Sprite(qM), new T.Sprite(new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false })), new T.Mesh(tri, new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, toneMapped: false })), new T.Mesh(tri, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }))); scene.add(g); makeSealOnce(); sealO.visible = true;
   const was = view.mode; size(); for (const m of ['aim', was]) { view.mode = m; quality.near = m !== 'aim'; gather(); } step(.55);
   try { await Promise.race([R.compileAsync(scene, cam), new Promise(r => setTimeout(r, 5000))]); } catch {} step(.8); await rest();
   g.position.y = 0; for (const o of g.children) o.frustumCulled = false; for (const m of ['aim', was]) { view.mode = m; frame(performance.now() / 1000, 0); step(m === 'aim' ? .9 : 1); await rest(); }

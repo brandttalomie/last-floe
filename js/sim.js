@@ -1,5 +1,5 @@
 // Physics. Uses only + - * / sqrt, so every phone gets the same slide from the same aims.
-import { MAPS, RULES, GHOST, STONE, SWAP, RING, GIANT, friction, bounce } from './config.js';
+import { MAPS, RULES, GHOST, STONE, SWAP, RING, GIANT, BLAST, friction, bounce } from './config.js';
 export const DT = 1 / 120;
 
 export function reach(shape, x, z) {            // edge distance for unit direction (x,z), as a multiple of R
@@ -23,12 +23,16 @@ export function makeSim(g) {
   for (const i of g.F || []) if (B[i]) { B[i].m = RULES.stoneM; B[i].stone = true; }                       // still stone from an earlier turn
   for (const i of g.L || []) if (B[i]) B[i].ring = true;
   for (const [i, k, j] of g.U || []) { const b = B[i]; if (!b) continue; if (k === RING) b.ring = true; if (k === GIANT) { b.giant = true; b.r = RULES.giantR; b.m = RULES.giantM; }
-    if (k === SWAP && B[j]) { const x = b.x, z = b.z; b.x = B[j].x; b.z = B[j].z; B[j].x = x; B[j].z = z; } if (k === GHOST) b.ghost = true; if (k === STONE) { b.m = RULES.stoneM; b.stone = true; } }
+    if (k === SWAP && B[j]) { const x = b.x, z = b.z; b.x = B[j].x; b.z = B[j].z; B[j].x = x; B[j].z = z; } if (k === GHOST) b.ghost = true; if (k === BLAST) b.boom = true; if (k === STONE) { b.m = RULES.stoneM; b.stone = true; } }
   const rocks = rocksOf(map, g.R0, g.R);
-  return { map, a, e: bounce(g.set), B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])], Q: g.Q || [], w: g.w, Z: g.Z && g.Z[2] === 0 ? g.Z : null };
+  return { map, a, e: bounce(g.set), B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])], w: g.w, Z: g.Z && g.Z[2] === 0 ? g.Z : null };
+}
+function blast(s, b) {                                      // everyone else's penguins nearby are thrown straight out from the middle
+  b.boom = false; s.events.push({ k: 'blast', x: b.x, z: b.z, o: b.o });
+  for (const q of s.B) { if (!q.on || q.ball || q.o === b.o) continue; let dx = q.x - b.x, dz = q.z - b.z; const d = Math.sqrt(dx * dx + dz * dz), reach = RULES.blastR + (q.r - RULES.penguinR); if (d > reach) continue; if (d < .01) { dx = 1; dz = 0; } else { dx /= d; dz /= d; } const f = RULES.blastKick * (1.1 - d / reach * .65) / q.m; q.vx += dx * f; q.vz += dz * f; q.hit = b.o; s.kick = true; }
 }
 export function step(s) {
-  const { B, map, a } = s; let moving = false;
+  const { B, map, a } = s; let moving = false; s.kick = false;
   if (s.t === 0 && s.Z) {                                     // the seal bursts up and scatters everyone nearby
     s.events.push({ k: 'seal', x: s.Z[0], z: s.Z[1] });
     for (const b of B) { let dx = b.x - s.Z[0], dz = b.z - s.Z[1]; const d = Math.sqrt(dx * dx + dz * dz); if (!b.on || b.ball || d > RULES.sealR) continue; if (d < .01) { dx = 1; dz = 0; } else { dx /= d; dz /= d; } const f = RULES.sealKick * (1.15 - d / RULES.sealR * .6) / b.m; b.vx += dx * f; b.vz += dz * f; }
@@ -38,10 +42,12 @@ export function step(s) {
     if (!b.on) continue;
     const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
     if (v > 0) {
-      let gr = b.grip; for (const q of s.Q) { const dx = b.x - q[0], dz = b.z - q[1]; if (dx * dx + dz * dz < RULES.slickR * RULES.slickR) gr *= RULES.slickGrip; }
+      let gr = b.grip;
       const n = Math.max(0, v - a * gr * DT) / v; b.vx *= n; b.vz *= n; if (s.w && n > 0 && !b.stone) { b.vx += s.w[0] * DT; b.vz += s.w[1] * DT; }
       b.x += b.vx * DT; b.z += b.vz * DT; if (n > 0) moving = true;
     }
+    if (b.boom && !(b.vx || b.vz)) blast(s, b);
+    if (b.ghost && !(b.vx || b.vz)) b.ghost = false;          // solid again once it stops
   }
   for (let i = 0; i < B.length; i++) {
     const p = B[i]; if (!p.on) continue;
@@ -49,15 +55,16 @@ export function step(s) {
       const q = B[j]; if (!q.on || p.ghost || q.ghost) continue;
       let dx = q.x - p.x, dz = q.z - p.z; const rr = p.r + q.r, d2 = dx * dx + dz * dz;
       if (d2 >= rr * rr) continue;
-      let d = Math.sqrt(d2); if (d < 1e-5) { dx = 1; dz = 0; d = 1; }
+      let d = Math.sqrt(d2), deep = rr - d; if (d < 1e-5) { dx = 1; dz = 0; d = 1; } if (deep > .002) moving = true;      // still untangling, so not finished yet
       dx /= d; dz /= d;
-      const w = 1 / p.m + 1 / q.m, o = (rr - d) / w;
+      const w = 1 / p.m + 1 / q.m, o = Math.min(deep, .045) / w;                                   // eased apart, never snapped
       p.x -= dx * o / p.m; p.z -= dz * o / p.m; q.x += dx * o / q.m; q.z += dz * o / q.m;
       const rv = (q.vx - p.vx) * dx + (q.vz - p.vz) * dz;
       if (rv < 0) {
         const J = -(1 + s.e) * rv / w;
         p.vx -= J * dx / p.m; p.vz -= J * dz / p.m; q.vx += J * dx / q.m; q.vz += J * dz / q.m;
         if (p.o !== q.o) { p.hit = q.o; q.hit = p.o; } 
+        if (p.o !== q.o) { if (p.boom) blast(s, p); if (q.boom) blast(s, q); }
         moving = true; s.events.push({ k: 'hit', a: p.i, b: q.i, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, f: -rv });
       }
     }
@@ -79,7 +86,7 @@ export function step(s) {
     if (!b.ball && (b.vx || b.vz))                    // sliding through a box always takes it; a new power replaces the old one
       for (let n = 0; n < s.I.length; n++) {
       const dx = b.x - s.I[n][1], dz = b.z - s.I[n][2], rr = b.r + RULES.itemR; if (dx * dx + dz * dz >= rr * rr) continue;
-      s.H[b.o] = s.I[n][0]; s.events.push({ k: 'pick', i: b.i, o: b.o, p: s.I[n][0], x: s.I[n][1], z: s.I[n][2] }); s.I.splice(n, 1); break;
+      s.H[b.i] = s.I[n][0]; s.events.push({ k: 'pick', i: b.i, o: b.o, p: s.I[n][0], x: s.I[n][1], z: s.I[n][2] }); s.I.splice(n, 1); break;
     }
   }
   for (const b of B) {
@@ -90,7 +97,7 @@ export function step(s) {
     else if (b.ring && b.lx !== undefined) { b.ring = false; b.x = b.lx; b.z = b.lz; b.vx = -b.vx * .15; b.vz = -b.vz * .15; s.events.push({ k: 'save', b }); }
     else { b.on = false; s.events.push({ k: 'fall', b, by: b.hit }); }
   }
-  if (!moving || s.t > 7) s.done = true;
+  if ((!moving && !s.kick) || s.t > 7) s.done = true;
 }
 export function run(g) { const s = makeSim(g); while (!s.done) step(s); return s; }
 
