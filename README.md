@@ -1,4 +1,4 @@
-# Last Floe
+# Pen Island
 
 A penguin game for 2 to 6 phones. Take turns knocking everyone else off the ice.
 

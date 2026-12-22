@@ -1,8 +1,8 @@
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { reach, rocksOf } from './sim.js?v=14';
-import { MAPS, RULES } from './config.js?v=14';
-import { stand, track3, drop3, setHome, gather, quality } from './batch.js?v=14';
+import { reach, rocksOf } from './sim.js?v=15';
+import { MAPS, RULES } from './config.js?v=15';
+import { stand, track3, drop3, setHome, gather, quality } from './batch.js?v=15';
 
 const SKY = {
   day: { sun: [.55, .52, .45], c: '#fff1dc', i: 3.6, env: 1.0, water: '#06303f', shelf: '#2fb3bd' },
@@ -20,7 +20,7 @@ const sun = new T.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.
 Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 70 }); scene.add(sun, sun.target);
 
 const TL = new T.TextureLoader(), aniso = Math.min(8, R.capabilities.getMaxAnisotropy());
-const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=14'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
+const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=15'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
 const iceC = tex('ice_c', 1), iceD = tex('ice_d'), iceN = tex('ice_n'), watN = tex('water_n');
 
 // ---- materials ------------------------------------------------------------
@@ -53,7 +53,7 @@ waterMat.onBeforeCompile = s => {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform float uT,uR,uHole,uSq; uniform vec3 uShelf; uniform vec4 uRip[4]; uniform float uRipOn;')
     .replace('#include <map_fragment>', `float r = length(vW); vec2 d = vW / max(r, .001);
       float e = uSq > 1.5 ? .98 + .13 * (4.*d.y*d.y*d.y - 3.*d.y) : uSq > .5 ? min(.88 / max(abs(d.x), abs(d.y)), 1.12) : 1.;
-      float q = max(r - uR * e, uHole - r); if (q < -.22) discard;
+      float q = max(r - uR * e, uHole > .01 ? uHole - r : -1.); if (q < -.22) discard;
       diffuseColor.rgb = mix(diffuseColor.rgb, uShelf, exp(-max(q, 0.) * 2.3) * .46 + exp(-max(q, 0.) * .5) * .05);
       vec2 fo = texture2D(normalMap, vW * .55 + uT * vec2(.02, -.014)).xy + texture2D(normalMap, vW * 1.3 - uT * vec2(.03, .02)).xy; float lap = .5 + .5 * sin(uT * .9 + d.x * 3. + d.y * 5.);
       float foam = smoothstep(.34 + .16 * lap, .0, q) * smoothstep(.93, 1.12, fo.x) * .8 + smoothstep(.05, .0, abs(q - .03)) * .35; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .94, .96), clamp(foam, 0., 1.));
@@ -120,7 +120,7 @@ export function setSky(id) {
   const use = k => { if (curSky !== id) return; if (!foggy) scene.background = k.t; scene.environment = k.e; };
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
-  return TL.loadAsync('tex/' + id + '.jpg?v=14').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
+  return TL.loadAsync('tex/' + id + '.jpg?v=15').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
 }
 
 // ---- drifting ice and nearby bergs -------------------------------------------
@@ -225,14 +225,14 @@ function pace(dt) {
 }
 function size() { const w = innerWidth, h = innerHeight; if (w === W && h === Hh && R.getPixelRatio() === pr) return; W = w; Hh = h; R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h; }
 export function frame(t, dt) {
-  size(); wu.t.value = t; const asp = W / Hh, home = view.mode === 'home';
-  const close = view.mode === 'replay' || view.mode === 'dress', want = view.mode === 'replay' ? { p: .34, fov: asp < 1 ? 58 : 40 } : view.mode === 'dress' ? { p: .16, fov: asp < 1 ? 50 : 36 } : home ? { p: .13, fov: asp < 1 ? 58 : 42 } : view.mode === 'aim' ? { p: .92, fov: asp < 1 ? 50 : 38 } : { p: asp < 1 ? .5 : .42, fov: asp < 1 ? 58 : 42 };
+  size(); wu.t.value = t; const asp = W / Hh, lobby = view.mode === 'lobby', home = view.mode === 'home' || lobby, wide = asp > 1 && innerHeight < 560, tight = home && !wide ? Math.max(0, 780 - innerHeight) / 116 : 0;
+  const close = view.mode === 'replay' || view.mode === 'dress', want = view.mode === 'replay' ? { p: .34, fov: asp < 1 ? 58 : 40 } : view.mode === 'dress' ? { p: .16, fov: asp < 1 ? 50 : 36 } : home ? { p: .315, fov: asp < 1 ? 56 : 42 } : view.mode === 'aim' ? { p: .92, fov: asp < 1 ? 50 : 38 } : { p: asp < 1 ? .5 : .42, fov: asp < 1 ? 58 : 42 };
   const e = 1 - Math.exp(-dt * (view.mode === 'replay' ? 7 : 2.6)); c.p += (want.p - c.p) * e; c.fov += (want.fov - c.fov) * e;
   const tv = Math.tan(c.fov * Math.PI / 360), hw = (Math.max(curR, 4.2) * (map.shape === 'square' ? 1.08 : 1.06) + .5);
-  const fit = view.mode === 'replay' ? (asp < 1 ? 8.5 : 7) : view.mode === 'dress' ? 4.6 : home ? (asp < 1 ? 12.5 : 11) : Math.max(hw / (tv * asp), hw * Math.sin(c.p) * 1.42 / tv) + hw * .1; c.d += (fit - c.d) * e;
-  let az = home ? t * .035 + 1.2 : view.az; if (home) c.az = az; else { let d = ((az - c.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; c.az += d * e; }
-  c.ty += ((view.mode === 'dress' ? (asp < 1 ? -.15 : .6) : close ? .4 : home ? (asp < 1 ? -1.1 : 1.2) : 0) - c.ty) * e; c.tx += ((close && view.focus ? view.focus[0] : 0) - c.tx) * e; c.tz += ((close && view.focus ? view.focus[1] : 0) - c.tz) * e; view.shake *= Math.exp(-dt * 7);
-  cam.fov = c.fov; cam.position.set(c.tx + Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake, Math.sin(c.p) * c.d + (home ? .5 : 0) + rn() * view.shake, c.tz + Math.sin(c.az) * Math.cos(c.p) * c.d); cam.lookAt(c.tx, c.ty, c.tz); cam.updateProjectionMatrix();
+  const fit = view.mode === 'replay' ? (asp < 1 ? 8.5 : 7) : view.mode === 'dress' ? 4.6 : home ? (lobby ? Math.max(5.7 / (2 * tv * asp) + 4.1, asp < 1 ? 12 : 14) : Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2) : Math.max(hw / (tv * asp), hw * Math.sin(c.p) * 1.42 / tv) + hw * .1; c.d += (fit - c.d) * e;
+  let az = home ? Math.PI / 2 + Math.sin(t * .23) * (lobby ? .05 : .11) : view.az; { let d = ((az - c.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; c.az += d * e; }
+  c.ty += ((view.mode === 'dress' ? (asp < 1 ? -.15 : .6) : close ? .4 : home ? (lobby ? (asp < 1 ? -.6 : -.2) : (asp < 1 ? -.75 : 0) - Math.min(2, tight) * .5) : 0) - c.ty) * e; c.tx += ((close && view.focus ? view.focus[0] : 0) - c.tx) * e; c.tz += ((close && view.focus ? view.focus[1] : 0) - c.tz) * e; view.shake *= Math.exp(-dt * 7);
+  cam.fov = c.fov; if (home && wide) cam.setViewOffset(W, Hh, W * .2, 0, W, Hh); else if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(c.tx + Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake, Math.sin(c.p) * c.d + rn() * view.shake, c.tz + Math.sin(c.az) * Math.cos(c.p) * c.d); cam.lookAt(c.tx, c.ty, c.tz); cam.updateProjectionMatrix();
   scale.value = Hh * pr / (2 * tv);
   for (let i = 0; i < NP; i++) { const q = pv[i]; if (q[3] <= 0) continue; q[3] -= dt; q[1] -= (q[5] || 7) * dt; const k = i * 3; pp[k] += q[0] * dt; pp[k + 1] += q[1] * dt; pp[k + 2] += q[2] * dt; pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * .85; if (q[3] <= 0) pp[k + 1] = -99; }
   pg.attributes.position.needsUpdate = pg.attributes.k.needsUpdate = pg.attributes.c.needsUpdate = true;
