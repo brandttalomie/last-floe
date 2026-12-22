@@ -3,7 +3,7 @@ import { friction, COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, 
 import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
 import { net, web, load } from './link.js';
 import { jobs, url } from './assets.js';
-import { renderer, scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts, unblob, setGraphics, prewarm, flyIn, danceBits } from './world.js';
+import { renderer, scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts, unblob, setGraphics, prewarm, flyIn, danceBits, swirl, sparkle } from './world.js';
 import { Penguin, snowball, wrapAng, warmMats } from './penguin.js';
 import { stand, track3, drop3 } from './batch.js';
 import { stage as scenery, title, poke, spot, isBack, tagAt, stageMat } from './stage.js';
@@ -116,7 +116,7 @@ function tick() {
     const n = g.P.findIndex((p, i) => p[3] && g.pl[p[0]].b && !botPlans[i]); if (n >= 0) botPlans[n] = clampAim(botAim(g, n)); else if (bp?.k !== key()) { bp = planBots(); if (!solo && g.pl.some(p => p.b)) net.publish({ bp }); }
     const { acts, all } = choices(true); if (bp?.k !== key() || (!all && el < g.set.time + (solo ? 0 : .9))) return; push(resolve(acts, bp));
   } else if (g.ph === 'slide') {
-    if (!phaseEnd) phaseEnd = run(g).t + 1; if (el < phaseEnd) return;
+    if (!phaseEnd) phaseEnd = run(g).t + 1 + leadOf(); if (el < phaseEnd) return;
     const s = run(g), here = away().map(p => p.pid);
     // anyone who dropped off is played by a bot (b: 2) until they come back
     const pl = g.pl.map(p => { const ok = p.id === pid || (here.includes(p.id) && net.age(p.id) < 14000); return { ...p, b: p.b === 1 ? 1 : ok ? 0 : 2 }; }); s.events.forEach(e => { if (e.k === 'fall' && !e.b.ball && e.by >= 0 && tm(e.by) !== tm(e.b.o)) pl[e.by].k++; });
@@ -134,8 +134,11 @@ function tick() {
 // one player at a time: they launch one penguin, or one snowball if they are out
 function usePower(A, i, k) {                                 // returns the entry every phone replays
   const v = A[i]; if (k !== SWAP) { boost(A, i, k); return [i, k]; }
-  const d = Math.hypot(v[0], v[1]) || 1, far = d / RULES.launch * 6, x = g.P[i][1] + v[0] / d * far, z = g.P[i][2] + v[1] / d * far; let j = -1, bd = 1e9;
-  g.P.forEach((p, n) => { if (!p[3] || tm(p[0]) === tm(g.P[i][0])) return; const e = Math.hypot(p[1] - x, p[2] - z); if (e < bd) { bd = e; j = n; } }); A[i] = 0; return [i, k, j];
+  const j = swapWith(i, v); A[i] = 0; return [i, k, j];
+}
+function swapWith(i, v) {                                    // the rival nearest the arrow's tip
+  const x = g.P[i][1] + v[0] / RULES.launch * 6, z = g.P[i][2] + v[1] / RULES.launch * 6; let j = -1, bd = 1e9;
+  g.P.forEach((p, n) => { if (!p[3] || tm(p[0]) === tm(g.P[i][0])) return; const e = Math.hypot(p[1] - x, p[2] - z); if (e < bd) { bd = e; j = n; } }); return j;
 }
 function breakIce(P, R, L = []) {                              // the edge falls away; a life ring pulls you back in
   const map = MAPS[g.set.map]; L = [...L];
@@ -201,7 +204,7 @@ const ballHome = o => { const a = homeAngle(o, g.pl.length), r = g.R + 1.15; ret
 
 // ---- every phone: show whatever phase the match is in ------------------------------
 let pens = [], balls = [], rings = [], blobs = [], falls = [], stageKey = '', prevPos = [];
-function clearStage() { sim = null; pens.forEach(p => p.dispose()); balls.forEach(b => deck.remove(b)); rings.forEach(drop3); blobs.forEach(unblob); blobs = []; setItems([]); setBumpers([]); setSlicks([]); hideSeal(); rep = null; bubbles.forEach(b => b.s.parent?.remove(b.s)); bubbles = []; falls = []; pens = []; balls = []; rings = []; stageKey = ''; arrows.forEach(a => { a.visible = false; if (a.spot) a.spot.visible = false; }); if (powS) powS.visible = false; ballMesh && (ballMesh.visible = false); showWarn(0); }
+function clearStage() { sim = null; pens.forEach(p => p.dispose()); balls.forEach(b => deck.remove(b)); rings.forEach(drop3); blobs.forEach(unblob); blobs = []; setItems([]); setBumpers([]); setSlicks([]); hideSeal(); rep = null; bubbles.forEach(b => b.s.parent?.remove(b.s)); bubbles = []; falls = []; pens = []; balls = []; rings = []; stageKey = ''; arrows.forEach(a => { a.visible = false; if (a.spot) a.spot.visible = false; }); if (powS) powS.visible = false; if (swapS) swapS.visible = false; trades = []; lead = 0; ballMesh && (ballMesh.visible = false); showWarn(0); }
 const ringG = new T.RingGeometry(.56, .66, 40).rotateX(-Math.PI / 2), ringM = COLORS.map(c => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: .95, depthWrite: false, toneMapped: false }));
 const ringT = TEAMS.map(t => new T.MeshBasicMaterial({ color: t.c, transparent: true, opacity: .95, depthWrite: false, toneMapped: false }));
 function stage() {
@@ -226,13 +229,22 @@ function enter(prev) {
     if (g.T === 1 && g.rd === 1) { lowFps = 999; calm = now(); }
     if (g.T === 1) banner('Round ' + g.rd, 'First to ' + set.win, 1.5);
   }
-  if (g.ph === 'slide') { lastG = g; sim = makeSim(g); acc = 0; view.mode = 'slide'; showWarn(0); setItems(g.I); setBumpers(g.K); setSlicks(g.Q); setWeather(g.wt, g.w); wind(); pens.forEach((k, i) => { k.effect((g.F || []).includes(i) ? 'stone' : ''); k.bigTo = 1; }); land.clear(); prevPos = g.P.map(p => [p[1], p[2]]); for (const [i, k, j] of g.U || []) { if (k === GIANT) pens[i].bigTo = 1.75; if (k === RING) pens[i].ringOn = true; if (k === SWAP && pens[j]) for (const n of [i, j]) { spray(g.P[n][1], g.P[n][2], 0, 0, 26, 1.8); pens[n].bonk(5); } pens[i]?.effect(k === GHOST ? 'ghost' : k === STONE ? 'stone' : ''); const p = g.pl[g.P[i][0]]; feed(`${p.n} used ${POWERS[k].name}`); snd.power(); } balls.forEach(b => deck.remove(b)); balls = sim.B.filter(b => b.ball).map(b => { const m = snowball(); m.position.set(b.x, .36, b.z); m.b = b; deck.add(m); return m; }); snd.go(); }
+  if (g.ph === 'slide') { lastG = g; sim = makeSim(g); acc = 0; view.mode = 'slide'; showWarn(0); setItems(g.I); setBumpers(g.K); setSlicks(g.Q); setWeather(g.wt, g.w); wind(); pens.forEach((k, i) => { k.effect((g.F || []).includes(i) ? 'stone' : ''); k.bigTo = 1; }); land.clear(); prevPos = g.P.map(p => [p[1], p[2]]); for (const [i, k, j] of g.U || []) { if (k === GIANT) pens[i].bigTo = 1.75; if (k === RING) pens[i].ringOn = true; pens[i]?.effect(k === GHOST ? 'ghost' : k === STONE ? 'stone' : ''); const p = g.pl[g.P[i][0]]; feed(k === SWAP && g.P[j] ? `${p.n} swapped with ${g.pl[g.P[j][0]].n}` : `${p.n} used ${POWERS[k].name}`); snd.power(); }
+    trades = sim.B.filter(b => !b.ball && b.on && Math.hypot(b.x - g.P[b.i][1], b.z - g.P[b.i][2]) > .01).map((b, n) => ({ k: pens[b.i], c: new T.Color(COLORS[b.o]), x0: g.P[b.i][1], z0: g.P[b.i][2], x1: b.x, z1: b.z, up: n % 2 ? 1.5 : 2.3 })); lead = trades.length ? TRADE : 0; trades.forEach(q => swirl(q.x0, q.z0, TRADE + .25)); if (lead) snd.swap();  balls.forEach(b => deck.remove(b)); balls = sim.B.filter(b => b.ball).map(b => { const m = snowball(); m.position.set(b.x, .36, b.z); m.b = b; deck.add(m); return m; }); snd.go(); }
   if (g.ph === 'round' || g.ph === 'over') { sim = null; setItems([]); setSeal(null); if (g.rp && lastG?.id === g.id && lastG.rd === g.rd && startReplay()) { chips(); hint(); $('turn').textContent = 'Instant replay'; $('turn').style.color = '#fff'; return; } result(); }
   chips(); hint(); held();
 }
+// Swap: everything else holds still for a beat while the two penguins are whirled up and leap over to each other's spot.
+const TRADE = 1.15; let trades = [], lead = 0; const leadOf = () => (g.U || []).some(u => u[1] === SWAP && u[2] >= 0) ? TRADE : 0;
+function trading(t, dt) {
+  lead -= dt; const d = TRADE - lead, u = Math.min(1, Math.max(0, (d - .22) / (TRADE - .3))), e = u * u * (3 - 2 * u), arc = Math.sin(u * Math.PI);
+  pens.forEach(k => { if (k.dead) return; const q = trades.find(q => q.k === k); if (!q) { k.pose(t, dt); return; }
+    const dx = q.x1 - q.x0, dz = q.z1 - q.z0, l = Math.hypot(dx, dz) || 1, side = arc * Math.min(1.1, .35 + l * .12); k.x = q.x0 + dx * e - dz / l * side; k.z = q.z0 + dz * e + dx / l * side; k.y = arc * q.up; q.yaw ??= k.yaw; k.yaw = q.yaw + (d < .22 ? d * d * 40 : 1.94 + e * 12.566); if (d < .22) k.sv -= dt * 40; k.pose(t, dt); if (u > 0 && u < 1) for (let n = 0; n < 2; n++) if (Math.random() < dt * 55) sparkle(k.x, k.y + .6, k.z, q.c); });
+  if (lead <= 0) { trades.forEach(q => { q.k.x = q.x1; q.k.z = q.z1; q.k.y = 0; q.k.bonk(6); q.k.dizzy = .9; spray(q.x1, q.z1, 0, 0, 22, 1.7); }); snd.thud(7); view.shake = Math.max(view.shake, .1); trades = []; prevPos = sim.B.map(b => [b.x, b.z]); }
+}
 function startReplay() {                                     // rerun the last slide in slow motion, from just before the final splash
   const s = makeSim(lastG); let hit = null, seen = 0; while (!s.done) { step(s); for (; seen < s.events.length; seen++) { const e = s.events[seen]; if (e.k === 'fall' && !e.b.ball) hit = { t: s.t, x: e.b.x, z: e.b.z }; } } if (!hit) return false;
-  rep = { end: hit.t + .55, hit: hit.t }; sim = makeSim(lastG); while (sim.t < hit.t - 1 && !sim.done) step(sim); sim.events.length = 0; acc = 0;
+  trades = []; lead = 0; rep = { end: hit.t + .55, hit: hit.t }; sim = makeSim(lastG); while (sim.t < hit.t - 1 && !sim.done) step(sim); sim.events.length = 0; acc = 0;
   falls = []; pens.forEach((k, i) => { const b = sim.B[i]; if (!b.on) return; Object.assign(k, { dead: false, floating: false, y: 0, spin: 0, x: b.x, z: b.z, cheer: 0 }); }); prevPos = sim.B.map(b => [b.x, b.z]);
   view.mode = 'replay'; view.focus = [hit.x * .92, hit.z * .92]; view.az = Math.atan2(hit.z, hit.x) + .75; showWarn(0); snd.rewind(); return true;
 }
@@ -294,13 +306,13 @@ function landing(i, v, k) {
   const b = m.B[i], e = { x: b.x, z: b.z, off: !b.on }; land.set(id, e); return e;
 }
 function setArrow(n, x, z, v, col, i = -1, k = -1) {
-  const a = arrow(n), p = Math.hypot(v[0], v[1]); a.visible = p > .6; a.spot ||= (() => { const m = new T.Mesh(spotG, new T.MeshBasicMaterial({ transparent: true, opacity: .95, depthWrite: false, toneMapped: false })); m.renderOrder = 4; m.position.y = .034; deck.add(m); return m; })(); a.spot.visible = a.visible && i >= 0 && k !== SWAP; if (!a.visible) return;
-  const e = k === SWAP ? { x: x + v[0] / RULES.launch * 6, z: z + v[1] / RULES.launch * 6 } : i >= 0 ? landing(i, v, k) : { x: x + v[0] * p / (1.4 * friction(g.set)), z: z + v[1] * p / (1.4 * friction(g.set)) }, L = Math.max(.75, Math.hypot(e.x - x, e.z - z)), q = a.geometry.attributes.position, s = arrG.attributes.position;
+  const a = arrow(n), p = Math.hypot(v[0], v[1]); a.visible = p > .6; a.spot ||= (() => { const m = new T.Mesh(spotG, new T.MeshBasicMaterial({ transparent: true, opacity: .95, depthWrite: false, toneMapped: false })); m.renderOrder = 4; m.position.y = .034; deck.add(m); return m; })(); a.spot.visible = a.visible && i >= 0; if (!a.visible) return;
+  const sw = k === SWAP ? g.P[swapWith(i, v)] : null, e = sw ? { x: sw[1], z: sw[2], swap: true } : i >= 0 ? landing(i, v, k) : { x: x + v[0] * p / (1.4 * friction(g.set)), z: z + v[1] * p / (1.4 * friction(g.set)) }, L = Math.max(.75, Math.hypot(e.x - x, e.z - z)), q = a.geometry.attributes.position, s = arrG.attributes.position;
   for (let m = 0; m < q.count; m++) { const c = s.getZ(m); q.setZ(m, L < 1.5 ? c * L / 1.5 : c >= .99 ? c - 1.5 + L : c); } q.needsUpdate = true; a.geometry.boundingSphere = null; a.frustumCulled = false; a.position.set(x, .035, z); a.rotation.y = Math.atan2(e.x - x, e.z - z); a.material.color.set(col);
-  a.spot.position.x = e.x; a.spot.position.z = e.z; a.spot.material.color.set(e.off && now() % .5 < .25 ? '#ffffff' : col); a.spot.scale.setScalar(e.off ? 1.25 : 1); a.off = e.off;
+  a.spot.position.x = e.x; a.spot.position.z = e.z; a.spot.material.color.set(e.swap ? '#c9a5ff' : e.off && now() % .5 < .25 ? '#ffffff' : col); a.spot.scale.setScalar(e.swap ? 1.5 + .15 * Math.sin(now() * 7) : e.off ? 1.25 : 1); if (e.swap) { a.material.color.set('#c9a5ff'); swapAim = e; } a.off = e.off;
 }
 const held1 = i => power - 1 === i ? g.H?.[mine()] ?? -1 : -1;   // the superpower this penguin is about to use
-let powS = null, drag = null; const canvas = $('view'); canvas.addEventListener('click', e => { if (!demos.length) return; audio(); const h = poke(e.clientX, e.clientY, demos); if (h?.k) snd.dance(h.m); else if (h) snd.thud(4); });
+let powS = null, swapS = null, swapAim = null, drag = null; const canvas = $('view'); canvas.addEventListener('click', e => { if (!demos.length) return; audio(); const h = poke(e.clientX, e.clientY, demos); if (h?.k) snd.dance(h.m); else if (h) snd.thud(4); });
 canvas.addEventListener('pointerdown', e => {
   audio(); if (g?.ph !== 'aim' || locked || !canAim(mine())) return; const p = toIce(e.clientX, e.clientY); if (!p) return; const o = mine(); let best = null, bd = 2.2;
   if (alive(o)) g.P.forEach((q, i) => { if (q[0] !== o || !q[3]) return; const d = Math.hypot(q[1] - p[0], q[2] - p[1]); if (d < bd) { bd = d; best = i; } }); else if (Math.hypot(ballHome(o)[0] - p[0], ballHome(o)[1] - p[1]) < 3) best = 's';
@@ -326,7 +338,7 @@ function hint() {
   if (!g) return; powBtn(); const o = mine(), aim = g.ph === 'aim', b = $('bLock'); const solo1 = turnly(), my = canAim(o), aimed = Object.values(aims).some(v => v[0] || v[1]); b.hidden = !aim || !my || (solo1 && locked); b.classList.toggle('quiet', solo1 && !aimed); b.textContent = solo1 ? (aimed ? 'Launch' : 'Skip my turn') : locked ? 'Change my aim' : 'Lock in';
   $('turn').textContent = aim && solo1 ? (my ? 'Your turn' : g.pl[g.act].n + '’s turn') : ''; $('turn').style.color = aim && solo1 ? `color-mix(in srgb, ${COLORS[g.act]} 45%, white)` : '';
   b.style.background = locked ? 'rgba(6,28,40,.8)' : ''; b.style.color = locked ? '#fff' : '';
-  $('hint').textContent = !aim ? '' : my && !locked && picking ? '' : my && !locked && power && !STILL.includes(g.H?.[o]) && !Object.values(aims[power - 1] || [0]).some(Boolean) ? 'Now aim the glowing penguin.' : my && !locked && aimed && Object.keys(aims).some(i => i !== 's' && (aims[i][0] || aims[i][1]) && held1(+i) !== SWAP && landing(+i, aims[i], held1(+i)).off) ? 'Flashing ring: that one slides off the edge!' : o < 0 ? 'Watching. You’ll be in the next match.' : solo1 && !my ? '' : solo1 && locked ? 'Away you go…' : solo1 && alive(o) && !aimed ? 'Drag from a penguin to where it should land' : locked ? 'Locked in. Waiting for the others.' : !alive(o) ? 'You’re out. Drag your snowball to throw it!' : aimed ? (g.rd === 1 && g.T <= g.pl.length ? 'The dashed ring breaks next.' : '') : 'Drag from a penguin to where it should land';
+  $('hint').textContent = !aim ? '' : my && !locked && picking ? '' : my && !locked && power && !STILL.includes(g.H?.[o]) && !Object.values(aims[power - 1] || [0]).some(Boolean) ? 'Now aim the glowing penguin.' : my && !locked && power && g.H?.[o] === SWAP && Object.values(aims[power - 1] || [0]).some(Boolean) ? `You’ll trade places with ${g.pl[g.P[swapWith(power - 1, aims[power - 1])]?.[0]]?.n || 'nobody'}.` : my && !locked && aimed && Object.keys(aims).some(i => i !== 's' && (aims[i][0] || aims[i][1]) && held1(+i) !== SWAP && landing(+i, aims[i], held1(+i)).off) ? 'Flashing ring: that one slides off the edge!' : o < 0 ? 'Watching. You’ll be in the next match.' : solo1 && !my ? '' : solo1 && locked ? 'Away you go…' : solo1 && alive(o) && !aimed ? 'Drag from a penguin to where it should land' : locked ? 'Locked in. Waiting for the others.' : !alive(o) ? 'You’re out. Drag your snowball to throw it!' : aimed ? (g.rd === 1 && g.T <= g.pl.length ? 'The dashed ring breaks next.' : '') : 'Drag from a penguin to where it should land';
 }
 function chips() { const c = $('chips'); c.replaceChildren(...g.pl.map((p, o) => { const d = document.createElement('div'); d.className = (p.id === pid ? 'me ' : '') + (g.ph === 'aim' && turnly() && g.act === o ? 'up ' : '') + (g.P.length && !alive(o) ? 'out' : ''); const i = document.createElement('i'); i.className = 'd'; i.style.background = COLORS[o]; const b = document.createElement('b'); b.textContent = p.s; const nm = document.createElement('span'); nm.textContent = p.n; d.append(i, nm, b); const k = g.H?.[o] ?? -1; if (k >= 0 && g.ph !== 'over' && p.id !== pid) { const h = document.createElement('em'); h.innerHTML = `<svg viewBox="0 0 24 24" fill="${POWERS[k].color}">${POWERS[k].icon}</svg>`; h.title = POWERS[k].name; d.append(h); } return d; })); }
 
@@ -398,7 +410,7 @@ const snd = { dance: i => {                                  // a little tune fo
     if (i === 0) [523, 659, 784, 659, 880, 784, 988, 1047, 784, 1047, 1319, 1568].forEach((f, n) => { tone(f, f, .2, .11, n * .227, 'triangle'); if (n % 2 === 0) tone(f / 4, f / 4.4, .16, .2, n * .227); });
     else if (i === 1) { [[392, 370], [370, 349], [349, 330], [330, 196]].forEach(([a, b], n) => tone(a, b, n === 3 ? .7 : .32, .1, n * .36, 'sawtooth')); for (let n = 0; n < 7; n++) tone(620 + n % 2 * 90, 420, .15, .08, 1.7 + n * .17, 'triangle'); }
     else { for (let n = 0; n < 12; n++) tone(n % 2 ? 330 : 220, n % 2 ? 495 : 262, .09, .09, .1 + n * .11, 'square'); tone(300, 1900, 1, .1, 1.5); [784, 988, 1175].forEach(f => tone(f, f, .5, .09, 2.75, 'triangle')); }
-  }, squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, .1, .12, 0, 'triangle'), fall: () => tone(1500, 300, .55, .13, 0, 'triangle'), seal: () => { tone(330, 210, .22, .3, .05, 'sawtooth'); tone(360, 220, .25, .3, .32, 'sawtooth'); noise(900, .5, .8, .5, 'lowpass', 250); }, box: () => { noise(4200, 2, .18, .25); [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, .1, .08, i * .04)); }, rewind: () => tone(200, 1400, .35, .1, 0, 'sawtooth'), power: () => { tone(300, 1200, .28, .13, 0, 'sawtooth'); }, pick: () => [880, 1175, 1568].forEach((f, i) => tone(f, f, .14, .1, i * .06)), boing: () => tone(180, 520, .22, .3, 0, 'triangle'), thud: f => { const v = Math.min(.5, f * .05); tone(170, 60, .14, v); noise(900, 1, .07, v * .7); }, splash: () => { noise(1400, .6, .7, .4, 'lowpass', 300); tone(300, 90, .2, .12); }, crack: () => { for (let i = 0; i < 5; i++) setTimeout(() => noise(2200 + Math.random() * 2500, 3, .09, .35), i * 45 + Math.random() * 60); tone(90, 40, .5, .3); }, go: () => noise(700, .7, .5, .22, 'bandpass', 2600), turn: () => { tone(660, 660, .12, .12); tone(990, 990, .2, .12, .11); }, tick: () => tone(880, 700, .06, .12), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .35, .13, i * .12, 'triangle')) };
+  }, squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, .1, .12, 0, 'triangle'), fall: () => tone(1500, 300, .55, .13, 0, 'triangle'), seal: () => { tone(330, 210, .22, .3, .05, 'sawtooth'); tone(360, 220, .25, .3, .32, 'sawtooth'); noise(900, .5, .8, .5, 'lowpass', 250); }, box: () => { noise(4200, 2, .18, .25); [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, .1, .08, i * .04)); }, rewind: () => tone(200, 1400, .35, .1, 0, 'sawtooth'), power: () => { tone(300, 1200, .28, .13, 0, 'sawtooth'); }, swap: () => { tone(260, 1250, .5, .12, .05, 'triangle'); tone(1250, 300, .5, .12, .5, 'triangle'); noise(500, 1.2, 1, .22, 'bandpass', 2600); }, pick: () => [880, 1175, 1568].forEach((f, i) => tone(f, f, .14, .1, i * .06)), boing: () => tone(180, 520, .22, .3, 0, 'triangle'), thud: f => { const v = Math.min(.5, f * .05); tone(170, 60, .14, v); noise(900, 1, .07, v * .7); }, splash: () => { noise(1400, .6, .7, .4, 'lowpass', 300); tone(300, 90, .2, .12); }, crack: () => { for (let i = 0; i < 5; i++) setTimeout(() => noise(2200 + Math.random() * 2500, 3, .09, .35), i * 45 + Math.random() * 60); tone(90, 40, .5, .3); }, go: () => noise(700, .7, .5, .22, 'bandpass', 2600), turn: () => { tone(660, 660, .12, .12); tone(990, 990, .2, .12, .11); }, tick: () => tone(880, 700, .06, .12), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .35, .13, i * .12, 'triangle')) };
 
 // ---- main loop --------------------------------------------------------------------------
 let calm = now(); document.addEventListener('visibilitychange', () => { calm = now(); });
@@ -408,7 +420,7 @@ function loop() {
 }
 function draw(t, dt) {
   const sdt = Math.min(dt, .1);
-  if (sim) {
+  if (sim && lead > 0) trading(t, sdt); else if (sim) {
     acc += dt * (rep ? (sim.t > rep.hit - .35 ? .22 : .5) : 1); while (acc >= DT && !sim.done && !(rep && sim.t >= rep.end)) { step(sim); acc -= DT; } sim.events.splice(0).forEach(onEvent);
     sim.B.forEach(b => { if (b.ball) return; const k = pens[b.i]; if (k.dead) return; k.x = b.x + b.vx * acc; k.z = b.z + b.vz * acc; const sp = Math.hypot(b.vx, b.vz); k.scared = sp > .8 && Math.hypot(b.x, b.z) > edgeAt(b.x, b.z) * .84 ? 1 : 0; k.pose(t, sdt * (rep ? .4 : 1), b.vx, b.vz); const pp = prevPos[b.i], mv = pp && Math.hypot(b.x - pp[0], b.z - pp[1]); if (mv > .12) { if (k.fx !== 'ghost') track(pp[0], pp[1], b.x, b.z, .5, k.fx === 'stone' ? .22 : .11); prevPos[b.i] = [b.x, b.z]; } if (Math.hypot(b.vx, b.vz) > 2.5 && Math.random() < dt * 40) spray(b.x, b.z, -b.vx, -b.vz); });
     balls.forEach(m => { m.position.set(m.b.x, m.b.on ? .36 : m.position.y - dt * 4, m.b.z); m.rotation.x += m.b.vz * dt * 2.7; m.rotation.z -= m.b.vx * dt * 2.7; if (m.position.y < -1) m.visible = false; });
@@ -420,12 +432,13 @@ function draw(t, dt) {
   for (const k of demos.length ? demos : pens) { const m = k.bits(); if (m >= 0 && Math.random() < dt * [9, 12, 45][m]) danceBits(m, k.x, k.y, k.z); }
   if (demos.length) { const lob = g?.ph === 'lobby', n = lob ? g.pl.length : 6; scenery(t, sdt, demos, n, lob, calmly); if (lob) tags(n); if (view.mode === 'dress') demos.forEach((k, i) => { if (i !== meDemo()) k.p.g.visible = k.blob.visible = false; }); } const mover = sim && sim.B.reduce((m, b) => b.on && Math.hypot(b.vx, b.vz) > (m ? Math.hypot(m.vx, m.vz) : 1) ? b : m, null), act0 = g?.ph === 'aim' && turnly() && g.P.findIndex((p, i) => p[0] === g.act && p[3]);
   pens.forEach((k, i) => { k.look = mover && mover.i !== i ? [mover.x, mover.z] : act0 >= 0 && act0 !== false && g.P[i]?.[0] !== g.act && pens[act0] ? [pens[act0].x, pens[act0].z] : null; const b = blobs[i]; b.visible = !k.dead && k.fx !== 'ghost'; b.position.x = k.x; b.position.z = k.z; });
-  const o = mine(), aim = g?.ph === 'aim'; let n = 0;
+  const o = mine(), aim = g?.ph === 'aim'; let n = 0; swapAim = null;
   rings.forEach((r, i) => { r.visible = !!g && (aim || !!sim) && !pens[i].dead; if (r.visible) { r.position.x = pens[i].x; r.position.z = pens[i].z; const mineNow = aim && g.P[i][0] === (turnly() ? g.act : o) && !locked, s = (mineNow ? (picking ? 1.3 + .16 * Math.sin(t * 9) : 1.06 + .07 * Math.sin(t * 4)) : 1) * pens[i].big; r.scale.set(s, 1, s); } });
   if (aim && o >= 0) { const col = locked ? '#ffffff' : COLORS[o]; g.P.forEach((p, i) => { if (p[0] === o && p[3] && aims[i]) setArrow(n++, p[1], p[2], aims[i], col, i, held1(i)); }); if (!alive(o) && canAim(o) && !(turnly() && locked)) { ballMesh ||= (deck.add(ballMesh = snowball()), ballMesh); ballMesh.visible = true; const [x, z] = ballHome(o); ballMesh.position.set(x, .3 + .05 * Math.sin(t * 2), z); if (aims.s) setArrow(n++, x, z, aims.s, col); } else if (ballMesh) ballMesh.visible = false; } else if (ballMesh) ballMesh.visible = false;
   if (aim && turnly() && g.act !== o) { const w = away().find(q => q.pid === g.pl[g.act].id)?.aim; if (w?.k === key()) for (const i in w.a || {}) { const v = clampAim(w.a[i]), s = i === 's' ? ballHome(g.act) : g.P[i]?.[3] && g.P[i][0] === g.act ? [g.P[i][1], g.P[i][2]] : null; if (s) setArrow(n++, s[0], s[1], v, COLORS[g.act], i === 's' ? -1 : +i); } }
   for (; n < arrows.length; n++) { arrows[n].visible = false; if (arrows[n].spot) arrows[n].spot.visible = false; }
-  { const k = g?.H?.[o] ?? -1, p = aim && power && k >= 0 && !locked && pens[power - 1]; if (powS) powS.visible = false; if (p) { powS ||= (() => { const s = new T.Sprite(); s.renderOrder = 9; deck.add(s); return s; })(); powS.material = powerIcon(k); powS.visible = true; powS.scale.setScalar(1.15 + .1 * Math.sin(t * 5)); powS.position.set(p.x, 1.75 * p.big + .5 + .06 * Math.sin(t * 3), p.z); } }
+  { const k = g?.H?.[o] ?? -1, p = aim && power && k >= 0 && !locked && pens[power - 1]; if (powS) powS.visible = false; if (p) { powS ||= (() => { const s = new T.Sprite(); s.renderOrder = 9; deck.add(s); return s; })(); powS.material = powerIcon(k); powS.visible = true; powS.scale.setScalar(1.15 + .1 * Math.sin(t * 5)); powS.position.set(p.x, 1.75 * p.big + .5 + .06 * Math.sin(t * 3), p.z); }
+    if (swapS) swapS.visible = false; if (p && swapAim) { swapS ||= (() => { const s = new T.Sprite(powerIcon(SWAP)); s.renderOrder = 9; deck.add(s); return s; })(); swapS.visible = true; swapS.scale.copy(powS.scale); swapS.position.set(swapAim.x, 2.25, swapAim.z); } }
   if (aim) { const s = Math.max(0, Math.ceil(g.set.time - (t - gAt))); if (s !== lastSec) { lastSec = s; const c = $('clock'); c.hidden = false; c.textContent = s; c.className = s <= 5 ? 'low' : ''; c.style.setProperty('--p', s / g.set.time); if (s <= 3 && s && !locked && canAim(o)) snd.tick(); } } else if (lastSec !== -1) { lastSec = -1; $('clock').hidden = true; }
   if ($('set').hidden) frame(t, dt);                         // no need to draw behind the full-screen settings
   fpsN++; if (t - fpsT > 1) { stats.fps = fpsN / (t - fpsT); fpsT = t; fpsN = 0; if (g && g.ph !== 'lobby' && !document.hidden && t - calm > 4) lowFps = Math.min(lowFps, stats.fps); if (showFps) $('fps').textContent = Math.round(stats.fps) + ' fps' + (lowFps < 999 ? ', lowest ' + Math.round(lowFps) : ''); }
@@ -434,7 +447,7 @@ function draw(t, dt) {
 net.onChange(() => { sync(); foresee(); if (g && isHost() && (g.ph === 'aim' || g.ph === 'lobby')) tick(); home(); readEmotes(); });
 const L = window.__load;                                     // the loading screen, drawn by index.html
 async function boot(d) {
-  let k = 0; jobs.forEach(j => j.then(() => L.p(.3 + .35 * ++k / jobs.length), () => {})); L.p(.3); await Promise.all(jobs);
+  warmMats(); let k = 0; jobs.forEach(j => j.then(() => L.p(.3 + .35 * ++k / jobs.length), () => {})); L.p(.3); await Promise.all(jobs);
   setGraphics(gfx, +(keep(localStorage, 'lf-lvl') || NaN) || undefined); buildFloe(0, 6.6, 6.6); show('home'); menu(false);
   if (web && !d?.g) try { const s = JSON.parse(keep(sessionStorage, 'lf-g') || 'null'); if (s?.code && s.code === invite()) d = { ...s, pid }; } catch {}
   if (d?.g && valid(d.g) && d.code) { pid = d.pid; solo = !!d.solo; code = d.code; g = d.g; me(); enter(null); } else me();

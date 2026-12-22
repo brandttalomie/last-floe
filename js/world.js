@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { tex, pic, textures } from './assets.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { reach, rocksOf } from './sim.js';
 import { MAPS, RULES } from './config.js';
 import { stand, track3, drop3, setHome, gather, quality } from './batch.js';
@@ -152,20 +153,45 @@ export const unblob = drop3;
 let items = [], bumps = [], slicks = [], sealO = null, sealP = 0;
 // ---- mystery boxes: clear rainbow cubes with a glowing question mark -------------
 const qT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.font = '900 104px Archivo, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 16; x.lineJoin = 'round'; x.strokeStyle = 'rgba(20,40,90,.85)'; x.strokeText('?', 64, 70); x.fillStyle = '#fff'; x.fillText('?', 64, 70); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
-const boxT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 128); ['#ff5fa2', '#ffb03a', '#fff06a', '#5fe08c', '#49c2ff', '#a98bff'].forEach((k, n) => g.addColorStop(n / 5, k)); x.fillStyle = g; x.fillRect(0, 0, 128, 128);  x.strokeStyle = '#fff'; x.lineWidth = 9; x.strokeRect(5, 5, 118, 118); x.font = '900 92px Archivo, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 16; x.lineJoin = 'round'; x.strokeStyle = 'rgba(20,40,90,.9)'; x.strokeText('?', 64, 69); x.fillStyle = '#fff'; x.fillText('?', 64, 69); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
-const cubeG = new T.BoxGeometry(.74, .74, .74), cubeM = new T.MeshBasicMaterial({ map: boxT, transparent: true, opacity: .94, toneMapped: false }), qM = new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false, toneMapped: false }), haloG = new T.RingGeometry(.34, .5, 40).rotateX(-Math.PI / 2), haloM = new T.MeshBasicMaterial({ color: '#ffe680', transparent: true, opacity: .55, depthWrite: false, toneMapped: false });
+// Mystery boxes are expedition crates: weathered planks, a red painted frame and a big white question mark,
+// dusted with snow and sitting in a little drift.
+const crateC = document.createElement('canvas'); crateC.width = crateC.height = 256; const crateT = new T.CanvasTexture(crateC); crateT.colorSpace = T.SRGBColorSpace; crateT.anisotropy = 4;
+function paintCrate() {
+  const x = crateC.getContext('2d'); let sd = 5; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  for (let n = 0; n < 4; n++) { x.fillStyle = ['#b98a58', '#c4976a', '#ae7f50', '#bd9060'][n]; x.fillRect(0, n * 64, 256, 64); for (let m = 0; m < 26; m++) { x.strokeStyle = `rgba(70,42,20,${.06 + r() * .16})`; x.lineWidth = .8 + r() * 1.6; const y = n * 64 + r() * 64; x.beginPath(); x.moveTo(0, y); x.bezierCurveTo(80, y + r() * 8 - 4, 170, y + r() * 8 - 4, 256, y); x.stroke(); } x.fillStyle = 'rgba(40,22,10,.6)'; x.fillRect(0, n * 64 - 2, 256, 4); }
+  const w = 34; x.fillStyle = '#d8321e'; x.fillRect(0, 0, 256, w); x.fillRect(0, 256 - w, 256, w); x.fillRect(0, 0, w, 256); x.fillRect(256 - w, 0, w, 256); x.strokeStyle = 'rgba(80,10,4,.55)'; x.lineWidth = 3; x.strokeRect(w, w, 256 - 2 * w, 256 - 2 * w); x.strokeRect(1.5, 1.5, 253, 253);
+  for (let m = 0; m < 70; m++) { x.fillStyle = `rgba(196,150,104,${.25 + r() * .5})`; const e = r() * 4 | 0, a = r() * 256, b = r() * w, l = 2 + r() * 9; x.fillRect(e < 2 ? a : e === 2 ? b : 256 - b, e === 0 ? b : e === 1 ? 256 - b : a, e < 2 ? l : 1.6, e < 2 ? 1.6 : l); }
+  for (const a of [17, 239]) for (const b of [17, 239]) { x.fillStyle = '#5a1a10'; x.beginPath(); x.arc(a, b, 6.5, 0, 7); x.fill(); x.fillStyle = '#d9d2c4'; x.beginPath(); x.arc(a - 1, b - 1, 4.6, 0, 7); x.fill(); }
+  x.font = '400 176px Bagel, Archivo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; x.lineWidth = 22; x.strokeStyle = '#0b2b3c'; x.strokeText('?', 128, 190); x.fillStyle = '#fffdf6'; x.fillText('?', 128, 190); crateT.needsUpdate = true;
+}
+const qM = new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false, toneMapped: false });      // keeps the sprite shader ready
+paintCrate(); document.fonts?.load?.('400 176px Bagel', '?').then(paintCrate, () => {});
+const crateM = new T.MeshStandardMaterial({ map: crateT, roughness: .72 }), snowM = new T.MeshStandardMaterial({ color: '#f4f9fc', roughness: .85, normalMap: iceN, normalScale: new T.Vector2(.5, .5) });
+const lump = (r, sx, sy, sz, x, y, z) => { const g = new T.SphereGeometry(r, 14, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .1 * Math.sin(p.getX(i) / r * 5 + x * 9) * Math.sin(p.getZ(i) / r * 4 + z * 7); p.setXYZ(i, p.getX(i) * sx * k, p.getY(i) * sy * k, p.getZ(i) * sz * k); } g.computeVertexNormals(); g.translate(x, y, z); return g; };
+const crateG = new RoundedBoxGeometry(.78, .78, .78, 3, .045), S2 = .39;
+const capG = mergeGeometries([lump(.12, 1.5, .24, .7, -.27, S2, -.31), lump(.1, 1.7, .2, .55, .02, S2, -.34), lump(.13, 1.1, .3, .9, .3, S2, -.29), lump(.09, .6, .26, 1.5, .345, S2, -.04), lump(.08, .6, .22, 1.3, -.35, S2, -.06), lump(.075, 1.4, .24, .7, -.26, S2, .335), lump(.055, .5, 1.5, .4, .385, S2 - .06, -.2), lump(.05, .5, 1.4, .4, -.18, S2 - .05, -.385), lump(.045, .9, 1.5, .4, -.29, S2 - .05, .385)]);
+const driftG = mergeGeometries(Array.from({ length: 11 }, (_, n) => { const a = n / 11 * 6.283, q = .5 + .05 * Math.sin(n * 2.4); return lump(.2 + .05 * Math.sin(n * 4.1), 1.15, .42, 1.15, Math.cos(a) * q, -.02, Math.sin(a) * q); }));
 export function setItems(I) {
   const want = (I || []).map(i => i[1] + ',' + i[2]); items = items.filter(o => want.includes(o.key) || (deck.remove(o), false));
-  for (const [, x, z] of I || []) { if (items.some(o => o.key === x + ',' + z)) continue; const g = new T.Group(), q = new T.Sprite(qM), o = new T.Mesh(cubeG, cubeM), h = new T.Mesh(haloG, haloM); q.visible = false; q.renderOrder = 8; o.renderOrder = 7; h.position.y = .02; h.renderOrder = 2; g.add(q, o, h, Object.assign(new T.Mesh(blobG, blobM), { renderOrder: 1 })); g.position.set(x, 0, z); g.key = x + ',' + z; g.born = wu.t.value; deck.add(g); items.push(g); }
+  for (const [, x, z] of I || []) {
+    if (items.some(o => o.key === x + ',' + z)) continue; const g = new T.Group(), box = new T.Group(), base = new T.Group(), c = new T.Mesh(crateG, crateM), cap = new T.Mesh(capG, snowM), d = new T.Mesh(driftG, snowM), b = new T.Mesh(blobG, blobM); for (const m of [c, cap]) { m.castShadow = m.receiveShadow = true; box.add(m); } d.receiveShadow = true; b.renderOrder = 1; b.position.y = .009; b.scale.setScalar(1.5); base.add(d, b);
+    g.add(box, base); g.box = box; g.base = base; g.position.set(x, 0, z); g.key = x + ',' + z; g.born = wu.t.value + items.length * .12; g.tilt = Math.sin(x * 7 + z * 3) * .35; deck.add(g); items.push(g);
+  }
 }
 const PARTY = ['#ff5fa2', '#ffb03a', '#fff06a', '#5fe08c', '#49c2ff', '#a98bff'].map(c => new T.Color(c));
 let pops = [];                                              // boxes that were just hit: they leap, spin and burst
-export function takeItem(x, z) { const i = items.findIndex(o => o.key === x + ',' + z); if (i < 0) return; const g = items[i]; items.splice(i, 1); g.t = 0; g.children[2].visible = g.children[3].visible = false; pops.push(g); burst(x, .5, z, 12, 3); }
-function burst(x, y, z, n, v) { while (n--) puff(x, y, z, rn() * v * 1.6, 1.2 + Math.random() * v, rn() * v * 1.6, .13, .75, PARTY[n % 6]); }
+export function takeItem(x, z) { const i = items.findIndex(o => o.key === x + ',' + z); if (i < 0) return; const g = items[i]; items.splice(i, 1); g.t = 0; g.base.visible = false; g.box.position.y = .39; pops.push(g); burst(x, .4, z, 14, 2.6, CRATE); }
+const CRATE = ['#d8321e', '#c4976a', '#f4f9fc', '#ffc51f', '#b98a58', '#f4f9fc'].map(c => new T.Color(c));
+function burst(x, y, z, n, v, C = PARTY) { while (n--) puff(x, y, z, rn() * v * 1.6, 1.2 + Math.random() * v, rn() * v * 1.6, .13, .75, C[n % 6]); }
 // Little extras thrown off by the dances: 0 party bits, 1 tears, 2 snow from a belly spin.
 export function danceBits(m, x, y, z) { if (m === 1) for (const s of [-1, 1]) puff(x + s * .2, y + 1.15, z, s * (1 + Math.random()), 1.4 + Math.random(), rn() * .8, .1, .7, PARTY[4], 9); else if (m === 0) puff(x + rn() * .8, y + 1.5, z + rn() * .8, rn() * 2, 2 + Math.random() * 1.5, rn() * 2, .1, .9, PARTY[Math.random() * 6 | 0], 5); else { const a = Math.random() * 6.283; puff(x + Math.cos(a) * .6, y + .08, z + Math.sin(a) * .6, Math.cos(a) * 3, 1 + Math.random(), Math.sin(a) * 3, .14, .5); } }
 export function confetti(x = 0, z = 0, n = 70) { while (n--) puff(x + rn() * 7, 3 + Math.random() * 2.5, z + rn() * 7, rn() * 2, 1 + Math.random() * 2.5, rn() * 2, .16, 2.2, PARTY[n % 6], 2.2); }
 export function hearts(x, z) { for (let n = 0; n < 10; n++) puff(x, 1.4, z, rn() * 2, 1 + Math.random() * 2, rn() * 2, .12, .8, PARTY[0], 1); }
+// ---- swap: a spinning whirl under each penguin that is trading places -----------------------------
+const swirlT = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.translate(128, 128); x.lineCap = 'round'; for (let n = 0; n < 3; n++) { x.rotate(2.0944); for (let m = 0; m < 40; m++) { const k = m / 40, a = k * 3.6, q = 18 + k * 98, a2 = (m + 1.2) / 40 * 3.6, q2 = 18 + (m + 1.2) / 40 * 98; x.strokeStyle = `rgba(255,255,255,${Math.sin(k * Math.PI) ** .7})`; x.lineWidth = 5 + 15 * Math.sin(k * Math.PI); x.beginPath(); x.moveTo(Math.cos(a) * q, Math.sin(a) * q); x.lineTo(Math.cos(a2) * q2, Math.sin(a2) * q2); x.stroke(); } } const t = new T.CanvasTexture(c); return t; })();
+const swirlM = new T.MeshBasicMaterial({ map: swirlT, color: '#b78bff', transparent: true, depthWrite: false, toneMapped: false }), swirlG = new T.PlaneGeometry(2.7, 2.7).rotateX(-Math.PI / 2); let swirls = [];
+export function swirl(x, z, life) { const m = new T.Mesh(swirlG, swirlM); m.position.set(x, .022, z); m.renderOrder = 3; m.t = 0; m.life = life; m.scale.setScalar(.01); deck.add(m); swirls.push(m); }
+export function sparkle(x, y, z, col) { puff(x + rn() * .5, y, z + rn() * .5, rn() * 1.2, rn(), rn() * 1.2, .15, .55, col, 1.5); }
 // ---- slick puddles --------------------------------------------------------------
 const slickM = new T.MeshStandardMaterial({ color: '#8fe0ff', transparent: true, opacity: .55, roughness: .02, depthWrite: false, normalMap: watN, normalScale: new T.Vector2(.25, .25) });
 export function setSlicks(Q) { slicks.forEach(m => deck.remove(m)); slicks = (Q || []).map(([x, z]) => { const s = new T.Shape(); for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.283, r = RULES.slickR * (1 + .06 * Math.sin(a * 5 + x) + .05 * Math.sin(a * 3 + z)); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } const m = new T.Mesh(new T.ShapeGeometry(s).rotateX(-Math.PI / 2), slickM); m.position.set(x, .014, z); m.renderOrder = 2; deck.add(m); return m; }); }
@@ -191,8 +217,13 @@ export function setBumpers(K) {
 }
 export function boing(x, z) { const b = bumps.find(b => Math.hypot(b.position.x - x, b.position.z - z) < .1); if (b) b.pop = 1; }
 function bob(t, dt) {
-  pops = pops.filter(g => { g.t += dt; const k = g.t / .5; if (k >= 1) { deck.remove(g); burst(g.position.x, 1.7, g.position.z, 26, 3.2); return false; } const s = k < .55 ? 1 + .5 * Math.sin(k / .55 * 1.571) : 1.5 * (1 - Math.pow((k - .55) / .45, 2)); g.scale.setScalar(Math.max(.01, s)); g.children[1].position.y = (.7 + 1.15 * Math.sin(Math.min(1, k * 1.3) * 1.571)) / Math.max(.6, s); g.children[1].rotation.y += dt * (10 + 26 * k); g.children[1].rotation.x += dt * 7; return true; });
-  items.forEach((g, i) => { const a = Math.min(1, (t - g.born) * 1.6), pop = a < 1 ? 1 - Math.pow(1 - a, 3) * Math.cos(a * 9) : 1; g.scale.setScalar(Math.max(.01, pop)); g.children[0].position.y = g.children[1].position.y = .7 + .09 * Math.sin(t * 2.4 + i * 2); g.children[1].rotation.set(.5, view.az * -1 + Math.PI / 2 + Math.sin(t * .9 + i) * .7, .1 * Math.sin(t * 1.7 + i), 'YXZ'); g.children[2].scale.setScalar(1 + .14 * Math.sin(t * 3 + i)); });
+  swirls = swirls.filter(m => { m.t += dt; if (m.t > m.life) { deck.remove(m); return false; } m.rotation.y += dt * 9; m.scale.setScalar(Math.max(.01, Math.min(1, m.t * 6) * Math.min(1, (m.life - m.t) * 5))); return true; });
+  pops = pops.filter(g => { g.t += dt; const k = g.t / .5; if (k >= 1) { deck.remove(g); burst(g.position.x, 1.7, g.position.z, 34, 3.4, CRATE); return false; } const s = k < .55 ? 1 + .5 * Math.sin(k / .55 * 1.571) : 1.5 * (1 - Math.pow((k - .55) / .45, 2)); g.scale.setScalar(Math.max(.01, s)); g.box.position.y = (.39 + 1.4 * Math.sin(Math.min(1, k * 1.3) * 1.571)) / Math.max(.6, s); g.box.rotation.y += dt * (10 + 26 * k); g.box.rotation.x += dt * 7; return true; });
+  items.forEach((g, i) => {                                   // dropped from above, lands with a thump, then gives an impatient little hop now and then
+    const a = t - g.born; g.visible = a > 0; const fall = Math.min(1, a / .42), air = 6 * (1 - fall * fall), b = Math.max(0, a - .42), w = (t * .55 + i * .37 + g.tilt) % 1, hop = b > 1 && w < .16 ? Math.sin(w / .16 * Math.PI) : 0, sq = b < .5 ? -.24 * Math.exp(-b * 9) * Math.cos(b * 26) * (fall < 1 ? 0 : 1) : (w > .16 && w < .3 ? -.07 * Math.sin((w - .16) / .14 * Math.PI) : 0);
+    if (fall === 1 && !g.hit) { g.hit = true; for (let n = 0; n < 14; n++) { const q = Math.random() * 6.283; puff(g.position.x + Math.cos(q) * .45, .08, g.position.z + Math.sin(q) * .45, Math.cos(q) * 2.4, .8 + Math.random() * 1.4, Math.sin(q) * 2.4, .15, .5); } }
+    g.box.position.y = .39 * (1 + sq) + air + hop * .17; g.box.scale.set(1 - sq * .5, 1 + sq, 1 - sq * .5); g.box.rotation.set(0, Math.PI / 2 - view.az + g.tilt + hop * .12 * Math.sin(t * 40), hop * .1 * Math.sin(t * 34)); g.base.scale.setScalar(fall < 1 ? .01 : Math.min(1, .35 + b * 5));
+  });
   if (sealO?.visible) { if (sealP > 0) { sealP -= dt; const k = Math.min(1, (2.6 - sealP) * 5) * Math.min(1, Math.max(0, sealP) * 2.2); sealO.body.position.y = -1.5 + 1.75 * k; sealO.body.rotation.y = Math.sin(t * 5) * .5; if (sealP <= 0) sealO.visible = false; } else { sealO.body.position.y = sealO.soon ? -.78 + .07 * Math.sin(t * 9) : -1.12 + .05 * Math.sin(t * 3); sealO.warn.material.opacity = sealO.soon ? .55 + .4 * Math.sin(t * 11) : .3; } sealO.body.rotation.y ||= 0; }
   slicks.forEach(m => m.material.normalMap.offset.set(0, 0)); blz += ((wx === 2 ? 1 : 0) - blz) * Math.min(1, dt * 1.2);
   if (blz > .02) { const d = cam.position.length(), night = curSky === 'night'; fogC.set(night ? '#31506b' : curSky === 'dusk' ? '#cdbcc8' : '#dfeaf1'); foggy = true; scene.fog.color.copy(fogC); scene.fog.near = d - curR * .15 + (1 - blz) * 60; scene.fog.far = d + curR * .72 + (1 - blz) * 160; scene.background = fogC; } else if (foggy) { foggy = false; scene.fog.near = 1e5; scene.fog.far = 2e5; scene.background = skies[curSky]?.t || scene.background; }
@@ -259,7 +290,7 @@ export function flyIn() { Object.assign(c, { p: .8, d: 34, az: Math.PI / 2 + 1.1
 export async function prewarm(extra = [], step = () => {}) {
   const rest = () => new Promise(r => setTimeout(r, 12)); await skyReady; let k = 0; for (const t of textures) { R.initTexture(t); step(++k / textures.length * .5); await rest(); }
 
-  const g = new T.Group(), tri = new T.BoxGeometry(.01, .01, .01); g.position.y = -30; for (const m of [cubeM, haloM, slickM, blobM, warnMat, rockMat, ...bumpM, ...extra]) { g.add(new T.Mesh(tri, m)); const i = new T.InstancedMesh(tri, m, 1); g.add(i); } const s = new T.Sprite(qM); g.add(s); scene.add(g); makeSealOnce();
+  const g = new T.Group(), tri = new T.BoxGeometry(.01, .01, .01); g.position.y = -30; for (const m of [crateM, snowM, swirlM, slickM, blobM, warnMat, rockMat, ...bumpM, ...extra]) { g.add(new T.Mesh(tri, m)); const i = new T.InstancedMesh(tri, m, 1); g.add(i); } const s = new T.Sprite(qM); g.add(s); scene.add(g); makeSealOnce();
   const was = view.mode; size(); for (const m of ['aim', was]) { view.mode = m; quality.near = m !== 'aim'; gather(); } step(.55);
   try { await Promise.race([R.compileAsync(scene, cam), new Promise(r => setTimeout(r, 5000))]); } catch {} step(.8); await rest();
   g.position.y = 0; for (const o of g.children) o.frustumCulled = false; for (const m of ['aim', was]) { view.mode = m; frame(performance.now() / 1000, 0); step(m === 'aim' ? .9 : 1); await rest(); }
