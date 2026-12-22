@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b2b3c">
+<title>Colony Crew · Pen Island</title>
+<style>
+@font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2");font-display:block}
+@font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--ink:#0b2b3c;--snow:#eff6f7;--board:#fdfdf9;--soft:#48646f;--yel:#ffc51f;--red:#e5341f;--blu:#1f78b4;--grn:#1f8a5b;--rc:#ffc51f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#bfe0ee,#e7f3f8 60%,#fff);overscroll-behavior:none}
+body{color:var(--ink);font:550 16px/1.35 Archivo,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button,input{font:inherit;color:var(--ink)}
+button{cursor:pointer;border:0;min-height:48px;border-radius:10px;background:var(--board);box-shadow:0 4px 0 #b9ccd3;padding:0 16px;font-weight:750}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #b9ccd3}
+.big{font:400 23px/1 Bagel,Archivo,sans-serif;min-height:58px;width:100%}
+.y{background:var(--yel);box-shadow:0 5px 0 #c98c00}.r{background:var(--red);color:#fff;box-shadow:0 5px 0 #9c1d0f}.b{background:var(--blu);color:#fff;box-shadow:0 5px 0 #114c77}.k{background:var(--ink);color:#fff;box-shadow:0 5px 0 #000}
+input{width:100%;height:56px;border-radius:10px;border:3px solid var(--ink);background:#fff;padding:0 14px;font:400 26px Bagel,sans-serif;text-transform:uppercase;letter-spacing:.2em;text-align:center}
+h1{font:400 clamp(44px,13vw,64px)/.95 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;rotate:-2deg}
+h2{font:400 30px/1 Bagel,sans-serif;margin:0}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);gap:12px;overflow:auto}
+.scr.on{display:flex}
+.sp{flex:1}
+.card{background:var(--snow);border-radius:18px;padding:14px;box-shadow:0 4px 0 #b9ccd3}
+.muted{color:var(--soft);font-size:14px}
+.row{display:flex;gap:10px;align-items:center}
+.code{font:400 54px/1 Bagel,sans-serif;letter-spacing:.12em;text-align:center}
+.crew{display:grid;gap:8px}
+.mate{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:6px 10px;border-left:6px solid var(--c)}
+.mate b{font:400 19px/1 Bagel,sans-serif}.mate small{display:block;color:var(--soft);font-weight:650}
+.mate svg{width:38px;height:38px;flex:none}
+/* play */
+#play{padding-top:calc(env(safe-area-inset-top) + 10px);gap:10px}
+.hud{display:grid;grid-template-columns:auto 1fr auto;gap:8px 10px;align-items:center;font-weight:800;font-size:14px}
+.bar{height:12px;border-radius:7px;background:rgba(11,43,60,.15);overflow:hidden}.bar i{display:block;height:100%;border-radius:7px;transition:width .25s}
+#runB i{background:linear-gradient(90deg,#8fd3f4,#e9f7fd);box-shadow:inset 0 0 0 2px #5fb6dd}#runB.low i{background:#ff9b8a;box-shadow:inset 0 0 0 2px var(--red)}
+#prgB i{background:var(--yel)}
+.role{display:flex;align-items:center;gap:8px;font:400 18px/1 Bagel,sans-serif}.role em{font:700 12px Archivo;font-style:normal;background:var(--rc);padding:3px 8px;border-radius:6px}
+#ord{background:var(--ink);color:#fff;border-radius:18px;padding:14px 14px 12px;min-height:112px;display:grid;gap:10px;align-content:center;position:relative;overflow:hidden;transition:background .2s}
+#ord.ok{background:var(--grn)}#ord.miss{background:var(--red)}
+#ordT{font:400 clamp(24px,7.4vw,34px)/1.05 Bagel,sans-serif;text-align:center}
+#ordS{font-size:13px;text-align:center;color:#bcd3dc;font-weight:650}
+#tm{height:10px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden}#tm i{display:block;height:100%;background:var(--yel);border-radius:6px}
+#panel{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row dense;gap:10px;align-content:start;transition:transform .6s cubic-bezier(.3,1.5,.5,1)}
+#panel.flip{transform:rotate(180deg)}
+.ctl{background:#fff;border-radius:14px;padding:8px 9px 9px;box-shadow:0 4px 0 #b9ccd3;display:grid;gap:6px;align-content:space-between;min-height:92px}
+.ctl.w{grid-column:span 2}
+.ctl label{font:800 14px/1.1 Archivo;text-transform:uppercase;letter-spacing:.02em}
+.ctl.st label{color:var(--red)}
+.push{min-height:52px;border-radius:26px;background:var(--red);color:#fff;box-shadow:0 5px 0 #9c1d0f;font:400 18px Bagel,sans-serif}
+.tog{position:relative;height:52px;border-radius:26px;background:#cfdde3;box-shadow:inset 0 3px 0 rgba(0,0,0,.12);padding:0;font:800 14px Archivo;color:var(--soft)}
+.tog i{position:absolute;top:5px;left:5px;width:42px;height:42px;border-radius:50%;background:#fff;box-shadow:0 3px 0 #9fb4bd;transition:left .15s}
+.tog.on{background:var(--grn);color:#fff}.tog.on i{left:calc(100% - 47px)}
+.tog span{position:absolute;top:0;bottom:0;left:52px;right:12px;display:grid;place-items:center;font-size:16px}.tog.on span{left:12px;right:52px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.seg button{min-height:46px;padding:0;border-radius:9px;font-weight:800;font-size:15px;box-shadow:0 3px 0 #b9ccd3;background:#eaf1f3}
+.seg button.on{background:var(--blu);color:#fff;box-shadow:0 3px 0 #114c77}
+.dial .seg button{font-size:12px}
+/* chaos */
+.ov{position:fixed;inset:0;display:none;z-index:5}
+#orca{background:rgba(156,29,15,.92);color:#fff;place-content:center;text-align:center;gap:18px;padding:24px}
+#orca.on,#seal.on{display:grid}
+#orca h2,#seal h2{font-size:40px;-webkit-text-stroke:8px var(--ink);paint-order:stroke fill}
+#hud2{width:min(80vw,300px);height:150px;border-radius:75px;font:400 40px Bagel,sans-serif;background:var(--yel);box-shadow:0 8px 0 #c98c00;justify-self:center}
+#hud2.done{background:var(--grn);color:#fff;box-shadow:0 8px 0 #125a3b}
+#seal{background:rgba(11,43,60,.55);color:#fff;text-align:center;padding:24px;align-content:start}
+#sealB{position:absolute;width:118px;height:84px;border-radius:50% 50% 45% 45%;background:#9fb0b8 radial-gradient(circle at 70% 35%,#0b2b3c 6px,transparent 7px);box-shadow:0 6px 0 #5f7179;transition:left .12s,top .12s;font:400 18px Bagel,sans-serif;color:var(--ink)}
+#frost{position:fixed;inset:0;z-index:4;display:none;touch-action:none}
+#frost.on{display:block}
+#frostT{position:fixed;left:0;right:0;top:40%;text-align:center;z-index:4;font:400 28px Bagel,sans-serif;color:var(--ink);pointer-events:none;display:none}
+#frost.on+#frostT{display:block}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 62px);transform:translateX(-50%);z-index:6;background:var(--yel);border-radius:16px;padding:7px 14px;font-weight:800;white-space:nowrap;display:none}
+#toast.on{display:block;animation:pop .35s cubic-bezier(.3,1.7,.5,1)}
+@keyframes pop{0%{transform:translateX(-50%) scale(.6)}}
+.shake{animation:sh .25s infinite}@keyframes sh{25%{transform:translate(4px,-3px) rotate(1deg)}75%{transform:translate(-4px,3px) rotate(-1deg)}}
+#qscr{background:var(--ink);color:#fff;justify-content:center;text-align:center}
+#qscr h1{font-size:54px}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat div{background:#fff;color:var(--ink);border-radius:14px;padding:10px}.stat b{display:block;font:400 26px Bagel,sans-serif}.stat small{font-weight:750;color:var(--soft);text-transform:uppercase;font-size:12px}
+.how{font-size:15px;display:grid;gap:6px}.how b{font-weight:850}
+</style>
+</head><body>
+
+<section class="scr on" id="home">
+  <div class="sp"></div>
+  <h1>Colony<br>Crew</h1>
+  <p style="margin:6px 0 0;font-weight:700">Run a penguin startup with friends in the same room. Your orders show up on your screen, but the controls are on someone else's. Shout!</p>
+  <div class="card how">
+    <div><b>1.</b> Everyone opens Colony Crew. One penguin starts a crew, the rest join with the code.</div>
+    <div><b>2.</b> Read your order out loud. Whoever has that control taps it.</div>
+    <div><b>3.</b> Finish enough orders to close the quarter before the ice sheet melts.</div>
+  </div>
+  <div class="sp"></div>
+  <button class="big y" id="bNew">Start a crew</button>
+  <div class="row"><input id="inCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button class="b" id="bJoin" style="min-height:56px">Join</button></div>
+  <button class="big" id="bSolo">Practice alone</button>
+  <button id="bBack">Back to Pen Island</button>
+  <div class="muted" id="netS" style="text-align:center"></div>
+</section>
+
+<section class="scr" id="lobby">
+  <div class="row"><button id="bLeave">Leave</button><div class="sp"></div><span class="muted" id="netL"></span></div>
+  <div class="card" style="text-align:center"><div class="muted">Crew code</div><div class="code" id="cCode">----</div><div class="muted">Friends tap Colony Crew in Pen Island and enter this code</div></div>
+  <h2>The crew</h2>
+  <div class="crew" id="crewL"></div>
+  <div class="sp"></div>
+  <div class="muted" id="lobT" style="text-align:center"></div>
+  <button class="big y" id="bStart">Start the company</button>
+</section>
+
+<section class="scr" id="play">
+  <div class="hud">
+    <span id="qL">Q1</span><div class="bar" id="prgB"><i></i></div><span id="vL">🐟0</span>
+    <span>Ice</span><div class="bar" id="runB"><i></i></div><span id="pL">0/0</span>
+  </div>
+  <div class="row"><div class="role" id="roleL"></div><div class="sp"></div><button id="bQuit" style="min-height:36px;font-size:13px;padding:0 10px">Quit</button></div>
+  <div id="ord"><div id="ordT">Get ready…</div><div id="tm"><i></i></div><div id="ordS"></div></div>
+  <div id="panel"></div>
+</section>
+
+<section class="scr" id="qscr">
+  <div class="sp"></div>
+  <h1 id="qT">Q1 closed!</h1>
+  <p id="qP" style="font-weight:700"></p>
+  <div class="stat" id="qS"></div>
+  <div class="sp"></div>
+  <div class="muted" style="color:#bcd3dc" id="qN">New controls coming…</div>
+</section>
+
+<section class="scr" id="over">
+  <div class="sp"></div>
+  <h1 id="oT">The ice melted</h1>
+  <p id="oP" style="font-weight:700"></p>
+  <div class="stat" id="oS"></div>
+  <div class="sp"></div>
+  <button class="big y" id="bAgain">Play again</button>
+  <button class="big" id="bHome">Crew menu</button>
+</section>
+
+<div class="ov" id="orca"><h2>ORCA ATTACK!</h2><p style="font-weight:750;margin:0">Everyone hit HUDDLE now!</p><button id="hud2">HUDDLE</button><p id="orcaN" style="margin:0;font-weight:700"></p></div>
+<div class="ov" id="seal"><h2>Leopard seal!</h2><p style="font-weight:750">Tap it until it swims off</p><button id="sealB">SEAL</button></div>
+<canvas id="frost"></canvas><div id="frostT">Blizzard! Rub the snow off</div>
+<div id="toast"></div>
+
+<script>
+// Local test relay only: lets two browser tabs play without the public relays
+{ const r = new URLSearchParams(location.search).get('relay'); if (r && /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(r)) window.__relays = [r]; }
+</script>
+<script type="module">
+import { net } from './js/link.js';
+
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const uid = n => Array.from({ length: n }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.random() * 32 | 0]).join('');
+const pick = a => a[Math.random() * a.length | 0];
+const shuf = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+
+let pid = sessionStorage.getItem('cc-pid'); if (!pid) { pid = uid(10); sessionStorage.setItem('cc-pid', pid); }
+const nick = () => (ls('lf-nick') || 'Penguin').slice(0, 12);
+const fit = (() => { try { return JSON.parse(ls('lf-fit')) || {}; } catch { return {}; } })();
+const HATC = { none: '#0b2b3c', beanie: '#ee5a5a', santa: '#e5341f', bow: '#ff7eb6', party: '#8b5cf6', prop: '#ffc51f', phones: '#3b4a55', chef: '#ffffff', top: '#1a1a1a', cowboy: '#9c6b3c', viking: '#b0b7bd', pirate: '#111111', crown: '#ffc51f', wizard: '#4b3fc7', shark: '#6a8ea8', halo: '#ffe680' };
+
+const ROLES = [
+  { n: 'Emperor', s: 'CEO', c: '#ffc51f', w: ['Vision Beam', 'Board Bell', 'Pivot Lever', 'Crown Polish', 'Mission Gong', 'Speech Mic', 'Iceberg Roadmap', 'Investor Wave', 'Throne Warmer', 'Synergy Scepter', 'Quarterly Drum', 'Founder Flag'] },
+  { n: 'Chief Engineer', s: 'CTO', c: '#6cb6ea', w: ['Fish Cannon', 'Server Igloo', 'Krill AI Throttle', 'Bug Net', 'Snow Compiler', 'Deploy Sled', 'Frost Firewall', 'Cloud Iceberg', 'Beak Bot', 'Debug Flipper', 'Robo Waddle', 'Cache Freezer'] },
+  { n: 'Marketing Chief', s: 'CMO', c: '#ff8a7a', w: ['Hype Horn', 'Billboard Glow', 'Viral Waddle', 'Snowstagram Filter', 'Slogan Mixer', 'Coupon Cannon', 'Influencer Fan', 'Brand Sparkle', 'Ad Blimp', 'Meme Machine', 'Jingle Organ', 'Logo Shiner'] },
+  { n: 'Fish Keeper', s: 'CFO', c: '#6fd3a0', w: ['Fish Vault', 'Krill Futures', 'Herring Hedge', 'Burn Valve', 'Cod Coupons', 'Tax Glacier', 'Runway Ruler', 'Salmon Shares', 'Coin Flipper', 'Audit Lamp', 'Budget Blender', 'Profit Pump'] },
+  { n: 'People & Ops', s: 'COO', c: '#b9a2ff', w: ['Huddle Heater', 'Nap Schedule', 'Snack Chute', 'Hiring Slide', 'Morale Mittens', 'Igloo Wi-Fi', 'Fish Pizza Oven', 'Waddle Desk', 'Culture Kazoo', 'Molting Leave', 'Badge Printer', 'Coffee Glacier'] },
+  { n: 'Chick Intern', s: 'Intern', c: '#ffb3cf', w: ['Copy Machine', 'Sticky Notes', 'Fetch Lever', 'Coffee Run', 'Shred-o-Matic', 'Lanyard Spinner', 'Stapler Turbo', 'Plant Mister', 'Ping Pong Bell', 'Lost Mitten Bin', 'Email Sorter', 'Snack Drawer'] },
+];
+const DIALS = [['Herring', 'Krill', 'Squid', 'Cod'], ['Low', 'Mid', 'High', 'Max'], ['North', 'South', 'East', 'West'], ['Beta', 'Live', 'Viral', 'Legend'], ['Slush', 'Snow', 'Ice', 'Berg']];
+const VERB = ['Press', 'Hit', 'Slap', 'Bonk', 'Smash'];
+
+const fmt = v => '🐟' + (v >= 1e12 ? (v / 1e12).toFixed(1) + 'T' : v >= 1e9 ? (v / 1e9).toFixed(1) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'K' : Math.round(v));
+const peng = (col, hat) => `<svg viewBox="0 0 24 24"><ellipse cx="12" cy="14" rx="8" ry="9" fill="#0b2b3c"/><ellipse cx="12" cy="16" rx="5" ry="6.5" fill="#fff"/><circle cx="9.5" cy="10" r="1.3" fill="#fff"/><circle cx="14.5" cy="10" r="1.3" fill="#fff"/><path d="M10.5 12.5h3l-1.5 2z" fill="#ffb21f"/>${hat && hat !== 'none' ? `<rect x="6" y="2.5" width="12" height="4" rx="2" fill="${HATC[hat] || col}" stroke="#0b2b3c" stroke-width=".6"/>` : ''}<rect x="4" y="21" width="16" height="2" rx="1" fill="${col}"/></svg>`;
+
+// ---------- sound and buzz ----------
+let ac; const beep = (f, d = .09, type = 'square', v = .05) => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), gn = ac.createGain(); o.type = type; o.frequency.value = f; gn.gain.value = v; gn.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d); o.connect(gn).connect(ac.destination); o.start(); o.stop(ac.currentTime + d); } catch {} };
+const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
+
+// ---------- shared state ----------
+let code = null, solo = false, g = null, off = 0, lastNow = 0;
+const me = { c: {}, t: {}, h: 0, l: 0 };          // control values, button taps, huddles, seal taps
+const isHost = () => g && g.host === pid;
+function pub() { net.publish({ pid, nick: nick(), fit: { h: fit.h || 'none' }, code: solo ? null : code, in: me, g: isHost() && !solo ? g : null }); }
+const peers = () => net.peers().filter(p => p.code === code);
+function inputOf(id) { if (id === pid) return me; const p = net.peers().find(q => q.pid === id); return p?.in || { c: {}, t: {}, h: 0, l: 0 }; }
+const now = () => Date.now() + off;
+
+// ---------- host ----------
+function newGame() { g = { host: pid, ph: 'lobby', pl: [], q: 0, run: 10, prog: 0, tgt: 0, ok: 0, miss: 0, val: 0, P: {}, I: {}, E: null, nev: 0, fx: {}, now: Date.now(), best: 0 }; }
+function entry(id, n, h) { return { id, n: String(n || 'Penguin').slice(0, 12), h: HATC[h] ? h : 'none' }; }
+
+function panelsFor(q) {
+  const P = {}, n = g.pl.length, cnt = Math.min(6, 3 + Math.ceil(q / 2));
+  g.pl.forEach((p, k) => {
+    const pool = shuf(solo ? ROLES.flatMap(r => r.w) : ROLES[p.r].w);
+    let wide = 0;
+    P[p.id] = pool.slice(0, cnt).map((name, i) => {
+      let r = Math.random(), t = r < .25 ? 'b' : r < .55 ? 't' : r < .75 ? 's' : 'd';
+      if ((t === 's' || t === 'd') && wide >= 3) t = r < .5 ? 'b' : 't'; if (t === 's' || t === 'd') wide++;
+      return { i: `${q}${k}${i}`, n: name, t, ...(t === 'd' ? { o: Math.random() * DIALS.length | 0 } : {}) };
+    });
+  });
+  return P;
+}
+function startQuarter(q) {
+  g.q = q; g.prog = 0; g.ph = 'play'; g.I = {}; g.E = null; g.fx = {};
+  const n = g.pl.length; g.tgt = solo ? 8 + q * 3 : 8 + n * 6 + q * 3;
+  g.P = panelsFor(q); g.nev = Date.now() + (q >= 2 ? 9000 + Math.random() * 8000 : 1e12);
+  g.pl.forEach((p, k) => { g.I[p.id] = null; });
+  const t0 = Date.now() + 2500; g.pl.forEach((p, k) => issue(p.id, t0 + k * 700));
+}
+const dur = () => Math.max(4500, 11500 - g.q * 900);
+const valOf = (o, c) => +(inputOf(o).c[c.i] || 0);
+function issue(id, start = Date.now()) {
+  const busy = new Set(Object.values(g.I).filter(Boolean).map(I => I.c)), all = [];
+  for (const p of g.pl) for (const c of g.P[p.id] || []) if (!busy.has(c.i)) all.push([p.id, c]);
+  if (!all.length) { g.I[id] = null; return; }
+  const others = all.filter(([o]) => o !== id), mine = all.filter(([o]) => o === id);
+  const [o, c] = others.length && (Math.random() < .8 || !mine.length) ? pick(others) : pick(mine);
+  const cur = valOf(o, c), inp = inputOf(o);
+  let v = 1, x;
+  if (c.t === 'b') x = `${pick(VERB)} ${c.n}`;
+  else if (c.t === 't') { v = cur ? 0 : 1; x = `Turn ${v ? 'ON' : 'OFF'} ${c.n}`; }
+  else if (c.t === 's') { do v = Math.random() * 5 | 0; while (v === cur); x = `Set ${c.n} to ${v}`; }
+  else { do v = Math.random() * 4 | 0; while (v === cur); x = `Switch ${c.n} to ${DIALS[c.o][v]}`; }
+  const d = dur();
+  g.I[id] = { c: c.i, o, v, b: +(inp.t[c.i] || 0), x, s: start, e: start + d, d };
+}
+function done(I) { const c = (g.P[I.o] || []).find(c => c.i === I.c); if (!c) return false; const inp = inputOf(I.o); return c.t === 'b' ? +(inp.t[c.i] || 0) > I.b : +(inp.c[c.i] || 0) === I.v; }
+function drop(id) {
+  g.pl = g.pl.filter(p => p.id !== id); delete g.P[id]; delete g.I[id];
+  for (const k in g.I) if (g.I[k] && g.I[k].o === id) issue(k);
+  if (!g.pl.length) g.ph = 'over';
+}
+function chaos() {
+  const t = Date.now(), ids = g.pl.map(p => p.id), ks = ['seal', 'blizzard', 'crack', 'skua']; if (g.q >= 3 && ids.length > 1) ks.push('orca', 'orca');
+  const k = pick(ks), tgt = pick(ids);
+  if (k === 'orca' || k === 'seal') {
+    const len = k === 'orca' ? 6000 : 7000;
+    g.E = { k, e: t + len, b: Object.fromEntries(ids.map(id => [id, k === 'orca' ? inputOf(id).h : inputOf(id).l])) };
+    for (const id in g.I) if (g.I[id]) g.I[id].e += len;        // orders wait while everyone deals with it
+  } else if (k === 'skua') { const c = pick(g.P[tgt] || [{}]); g.E = { k, e: t + 12000, t: tgt, c: c.i }; }
+  else g.E = { k, e: t + (k === 'blizzard' ? 14000 : 11000), t: tgt };
+  g.nev = t + 16000 + Math.random() * 12000 - Math.min(6000, g.q * 700);
+}
+function hostTick() {
+  if (!isHost()) return; const t = Date.now(); let ch = false;
+  if (g.ph === 'lobby') {
+    const pl = [entry(pid, nick(), fit.h), ...peers().filter(p => !p.g && net.age(p.pid) < 15000).map(p => entry(p.pid, p.nick, p.fit?.h))].slice(0, 6);
+    if (JSON.stringify(pl) !== JSON.stringify(g.pl)) { g.pl = pl; ch = true; }
+  } else if (g.ph === 'play') {
+    if (!solo) for (const p of [...g.pl]) if (p.id !== pid && net.age(p.id) > 20000) { drop(p.id); ch = true; }
+    for (const p of g.pl) {
+      const I = g.I[p.id]; if (!I) { issue(p.id); ch = true; continue; }
+      if (t < I.s) continue;
+      if (done(I)) { g.prog++; g.ok++; g.val += 250000 * g.q * g.q * (1 + g.pl.length / 3); g.fx[p.id] = { k: 'ok', t }; issue(p.id); ch = true; }
+      else if (t > I.e) { g.run--; g.miss++; g.fx[p.id] = { k: 'miss', t }; issue(p.id); ch = true; }
+    }
+    if (g.E) {
+      const E = g.E;
+      if (E.k === 'orca' || E.k === 'seal') {
+        const need = E.k === 'orca' ? 1 : 5, all = g.pl.every(p => (E.k === 'orca' ? inputOf(p.id).h : inputOf(p.id).l) - (E.b[p.id] ?? 0) >= need);
+        if (all) { g.E = null; g.prog++; g.fx._ = { k: E.k + 'ok', t }; ch = true; }
+        else if (t > E.e) { g.run -= E.k === 'orca' ? 2 : 1; g.E = null; g.fx._ = { k: E.k + 'miss', t }; ch = true; }
+      } else if (t > E.e) { g.E = null; ch = true; }
+    } else if (t > g.nev) { chaos(); ch = true; }
+    if (g.run <= 0) { g.run = 0; g.ph = 'over'; g.best = g.q - 1; ch = true; }
+    else if (g.prog >= g.tgt) { g.ph = 'q'; g.qe = t + 4500; g.run = Math.min(10, g.run + 2); g.val *= 1.25; ch = true; }
+  } else if (g.ph === 'q' && t > g.qe) { startQuarter(g.q + 1); ch = true; }
+  if (ch || t - g.now > 1000) { g.now = t; if (!solo) pub(); render(); }
+}
+setInterval(hostTick, 90);
+
+// ---------- client ----------
+net.onChange(() => {
+  if (!code || isHost() || solo) return;
+  const hp = peers().find(p => p.g && p.g.host === p.pid);
+  if (hp && hp.g.now !== lastNow) { lastNow = hp.g.now; off = hp.g.now - Date.now(); const was = g; g = hp.g; seen(was); render(); }
+});
+function seen(was) { if (!g) return; const f = g.fx?.[pid], w = was?.fx?.[pid]; if (f && (!w || w.t !== f.t)) flash(f.k); const a = g.fx?._, b = was?.fx?._; if (a && (!b || b.t !== a.t)) flash(a.k); }
+let lastFx = '';
+function flash(k) {
+  if (k === 'ok') { beep(880, .08); setTimeout(() => beep(1320, .1), 70); }
+  else if (k === 'miss') { beep(160, .25, 'sawtooth'); buzz(120); }
+  else if (k.endsWith('ok')) { toast(k === 'orcaok' ? 'Huddle held! The orca swam off' : 'The seal is gone!'); beep(660, .1); setTimeout(() => beep(990, .15), 90); }
+  else if (k.endsWith('miss')) { toast(k === 'orcamiss' ? 'The orca bit off a chunk of ice!' : 'The seal ate some ice'); buzz(250); beep(120, .35, 'sawtooth'); }
+  const o = $('#ord'); if (k === 'ok' || k === 'miss') { o.classList.remove('ok', 'miss'); void o.offsetWidth; o.classList.add(k); setTimeout(() => o.classList.remove(k), 380); }
+}
+let tT; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.remove('on'); void t.offsetWidth; t.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('on'), 2200); }
+
+// ---------- screens ----------
+function show(id) { $$('.scr').forEach(s => s.classList.toggle('on', s.id === id)); }
+let panelKey = '', lastPh = '', awarded = false;
+function render() {
+  if (!g) return;
+  const ph = g.ph;
+  if (ph === 'lobby') { show('lobby'); lobby(); }
+  else if (ph === 'play') { if (!g.pl.some(p => p.id === pid)) { show('lobby'); $('#lobT').textContent = 'This crew is already playing. Wait for the next round.'; return; } show('play'); play(); }
+  else if (ph === 'q') { show('qscr'); qscr(); }
+  else if (ph === 'over') { show('over'); over(); }
+  if (ph !== lastPh) { if (ph === 'q') { beep(523, .12); setTimeout(() => beep(659, .12), 120); setTimeout(() => beep(784, .2), 240); } if (ph === 'over') beep(110, .6, 'triangle', .08); lastPh = ph; }
+  chaosUI();
+}
+function lobby() {
+  $('#cCode').textContent = code ? code.slice(3) : '';
+  $('#crewL').innerHTML = g.pl.map((p, k) => `<div class="mate" style="--c:${ROLES[k].c}">${peng(ROLES[k].c, p.h)}<div><b>${esc(p.n)}${p.id === pid ? ' (you)' : ''}</b><small>${ROLES[k].n} · ${ROLES[k].s}${k === 0 ? ' · runs the room' : ''}</small></div></div>`).join('');
+  const n = g.pl.length;
+  $('#bStart').style.display = isHost() ? '' : 'none';
+  $('#bStart').disabled = n < 2;
+  $('#lobT').textContent = isHost() ? (n < 2 ? 'Need at least 2 penguins. Up to 6 can play.' : `${n} penguins ready. Everyone in the same room, sound on!`) : 'Waiting for the Emperor to start…';
+  $('#netL').textContent = net.connected() ? '● Live' : 'Connecting…';
+}
+function play() {
+  const P = g.P[pid] || [], k = g.pl.findIndex(p => p.id === pid), role = solo ? { n: 'Solo founder', s: 'All roles', c: '#ffc51f' } : ROLES[k];
+  document.documentElement.style.setProperty('--rc', role.c);
+  $('#roleL').innerHTML = `${esc(role.n)} <em>${role.s}</em>`;
+  $('#qL').textContent = 'Q' + g.q; $('#vL').textContent = fmt(g.val); $('#pL').textContent = `${g.prog}/${g.tgt}`;
+  $('#prgB i').style.width = Math.min(100, g.prog / g.tgt * 100) + '%';
+  $('#runB i').style.width = g.run * 10 + '%'; $('#runB').classList.toggle('low', g.run <= 3);
+  const key = P.map(c => c.i).join();
+  if (key !== panelKey) { panelKey = key; buildPanel(P); }
+  syncPanel(P);
+}
+function buildPanel(P) {
+  for (const c of P) { if (me.c[c.i] === undefined && c.t !== 'b') me.c[c.i] = 0; if (c.t === 'b' && me.t[c.i] === undefined) me.t[c.i] = 0; }
+  $('#panel').innerHTML = P.map(c => {
+    let w = '';
+    if (c.t === 'b') w = `<button class="push" data-b="${c.i}">PUSH</button>`;
+    else if (c.t === 't') w = `<button class="tog" data-t="${c.i}"><span>OFF</span><i></i></button>`;
+    else if (c.t === 's') w = `<div class="seg">${[0, 1, 2, 3, 4].map(v => `<button data-s="${c.i}" data-v="${v}">${v}</button>`).join('')}</div>`;
+    else w = `<div class="seg">${DIALS[c.o].map((o, v) => `<button data-s="${c.i}" data-v="${v}">${o}</button>`).join('')}</div>`;
+    return `<div class="ctl ${c.t === 'd' || c.t === 's' ? 'w ' : ''}${c.t === 'd' ? 'dial' : ''}" data-c="${c.i}"><label>${esc(c.n)}</label>${w}</div>`;
+  }).join('');
+  if (!solo) pub();
+}
+function syncPanel(P) {
+  const st = g.E && g.E.k === 'skua' && g.E.t === pid ? g.E.c : null;
+  for (const c of P) {
+    const el = $(`.ctl[data-c="${c.i}"]`); if (!el) continue;
+    el.classList.toggle('st', c.i === st); el.querySelector('label').textContent = c.i === st ? '??? a skua stole the label' : c.n;
+    if (c.t === 't') { const tg = el.querySelector('.tog'); tg.classList.toggle('on', !!me.c[c.i]); tg.firstChild.textContent = me.c[c.i] ? 'ON' : 'OFF'; }
+    if (c.t === 's' || c.t === 'd') el.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', +b.dataset.v === +me.c[c.i]));
+  }
+}
+$('#panel').addEventListener('pointerdown', e => {
+  const b = e.target.closest('button'); if (!b) return; e.preventDefault();
+  if (b.dataset.b) { me.t[b.dataset.b] = (me.t[b.dataset.b] || 0) + 1; beep(420, .05); }
+  else if (b.dataset.t) { me.c[b.dataset.t] = me.c[b.dataset.t] ? 0 : 1; beep(me.c[b.dataset.t] ? 600 : 300, .05); }
+  else if (b.dataset.s) { me.c[b.dataset.s] = +b.dataset.v; beep(300 + 80 * b.dataset.v, .04); }
+  buzz(10); if (!solo) pub(); if (g) syncPanel(g.P[pid] || []);
+});
+function qscr() {
+  $('#qT').textContent = `Q${g.q} closed!`;
+  $('#qP').textContent = g.q >= 3 ? 'Investors are waddling in. It only gets faster from here.' : 'Nice teamwork. The ice sheet grew back a little.';
+  $('#qS').innerHTML = `<div><small>Valuation</small><b>${fmt(g.val)}</b></div><div><small>Ice sheet</small><b>${g.run}/10</b></div><div><small>Orders done</small><b>${g.ok}</b></div><div><small>Missed</small><b>${g.miss}</b></div>`;
+  $('#qN').textContent = `Quarter ${g.q + 1}: new controls, shorter timers${g.q + 1 >= 2 ? ', more chaos' : ''}`;
+  if (g.q >= 3 && !awarded && !solo) { awarded = true; try { ls('lf-wins', String((+ls('lf-wins') || 0) + 1)); toast('+1 Pen Island win toward new outfits'); } catch {} }
+}
+function over() {
+  const q = Math.max(0, g.q - 1), best = Math.max(q, +ls('cc-best') || 0); ls('cc-best', best);
+  $('#oT').textContent = g.pl.length ? 'The ice melted' : 'Crew left';
+  $('#oP').textContent = q ? `Your crew survived ${q} quarter${q > 1 ? 's' : ''}.` : 'The company sank in its first quarter. Shout louder!';
+  $('#oS').innerHTML = `<div><small>Valuation</small><b>${fmt(g.val)}</b></div><div><small>Quarters</small><b>${q}</b></div><div><small>Orders done</small><b>${g.ok}</b></div><div><small>Best ever</small><b>${best}</b></div>`;
+  $('#bAgain').style.display = isHost() ? '' : 'none';
+}
+
+// ---------- chaos on screen ----------
+let frostOn = false, rub = 0;
+function chaosUI() {
+  const E = g && g.ph === 'play' ? g.E : null;
+  $('#orca').classList.toggle('on', !!E && E.k === 'orca');
+  if (E && E.k === 'orca') { const mine = inputOf(pid).h - (E.b[pid] ?? 0) >= 1, left = g.pl.filter(p => inputOf(p.id).h - (E.b[p.id] ?? 0) < 1).length; $('#hud2').classList.toggle('done', mine); $('#hud2').textContent = mine ? 'HUDDLED' : 'HUDDLE'; $('#orcaN').textContent = isHost() || solo ? `${left} still to huddle` : 'Make sure everyone taps!'; }
+  const seal = !!E && E.k === 'seal';
+  if (seal && !$('#seal').classList.contains('on')) { $('#seal').classList.add('on'); moveSeal(); }
+  if (!seal) $('#seal').classList.remove('on');
+  $('#play').classList.toggle('shake', seal);
+  $('#panel').classList.toggle('flip', !!E && E.k === 'crack' && E.t === pid);
+  const fz = !!E && E.k === 'blizzard' && E.t === pid;
+  if (fz && !frostOn) startFrost(); if (!fz && frostOn) stopFrost();
+}
+function moveSeal() { const b = $('#sealB'); b.style.left = 20 + Math.random() * (innerWidth - 160) + 'px'; b.style.top = 150 + Math.random() * (innerHeight - 300) + 'px'; }
+$('#sealB').addEventListener('pointerdown', e => { e.preventDefault(); me.l++; beep(200 + me.l % 5 * 60, .06); buzz(15); moveSeal(); if (!solo) pub(); });
+$('#hud2').addEventListener('pointerdown', e => { e.preventDefault(); me.h++; beep(700, .1); buzz(30); if (!solo) pub(); render(); });
+function startFrost() {
+  frostOn = true; rub = 0; const cv = $('#frost'), d = devicePixelRatio || 1; cv.width = innerWidth * d; cv.height = innerHeight * d; const x = cv.getContext('2d'); x.scale(d, d);
+  x.fillStyle = 'rgba(240,248,252,.97)'; x.fillRect(0, 0, innerWidth, innerHeight);
+  for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(255,255,255,${Math.random() * .9})`; x.beginPath(); x.arc(Math.random() * innerWidth, Math.random() * innerHeight, 2 + Math.random() * 9, 0, 7); x.fill(); }
+  cv.classList.add('on'); toast('Blizzard! Rub your screen clear');
+}
+function stopFrost() { frostOn = false; $('#frost').classList.remove('on'); }
+{ const cv = $('#frost'); let lx, ly;
+  const go = e => { if (!frostOn) return; const x = cv.getContext('2d'); x.globalCompositeOperation = 'destination-out'; x.lineWidth = 70; x.lineCap = 'round'; x.beginPath(); x.moveTo(lx ?? e.clientX, ly ?? e.clientY); x.lineTo(e.clientX, e.clientY); x.stroke(); x.globalCompositeOperation = 'source-over'; rub += Math.hypot(e.clientX - (lx ?? e.clientX), e.clientY - (ly ?? e.clientY)); lx = e.clientX; ly = e.clientY; if (rub > innerWidth * 9) stopFrost(); };
+  cv.addEventListener('pointerdown', e => { lx = e.clientX; ly = e.clientY; go(e); }); cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') go(e); }); cv.addEventListener('pointerup', () => { lx = ly = undefined; }); }
+
+// ---------- timer bar ----------
+(function loop() {
+  requestAnimationFrame(loop);
+  if (!g || g.ph !== 'play') return;
+  const I = g.I[pid], t = now();
+  if (!I) { $('#ordT').textContent = 'Stand by…'; $('#tm i').style.width = '0'; $('#ordS').textContent = ''; return; }
+  if (t < I.s) { $('#ordT').textContent = 'Get ready…'; $('#ordS').textContent = 'Read your orders out loud'; $('#tm i').style.width = '100%'; return; }
+  if ($('#ordT').dataset.k !== I.c + I.s) { $('#ordT').dataset.k = I.c + I.s; $('#ordT').textContent = I.x; beep(520, .04, 'triangle'); }
+  const owner = I.o === pid ? 'This one is on your panel!' : solo ? '' : 'Shout it! Someone else has this control';
+  $('#ordS').textContent = owner;
+  const left = Math.max(0, (I.e - t) / I.d); $('#tm i').style.width = left * 100 + '%'; $('#tm i').style.background = left < .3 ? '#ff6b57' : '';
+})();
+
+// ---------- buttons ----------
+const LET = 'BCDFGHJKLMNPQRSTVWXZ';
+function enterRoom(c) { code = 'cc-' + c; solo = false; g = null; lastNow = 0; panelKey = ''; awarded = false; show('lobby'); $('#cCode').textContent = c; $('#crewL').innerHTML = ''; $('#lobT').textContent = 'Finding the crew…'; $('#bStart').style.display = 'none'; pub(); }
+$('#bNew').onclick = () => { const c = Array.from({ length: 4 }, () => pick([...LET])).join(''); enterRoom(c); newGame(); g.pl = [entry(pid, nick(), fit.h)]; pub(); render(); };
+$('#bJoin').onclick = () => { const c = $('#inCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) { toast('Enter the 4-letter crew code'); return; } enterRoom(c); };
+$('#inCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bJoin').click(); });
+$('#bSolo').onclick = () => { solo = true; code = null; panelKey = ''; newGame(); g.pl = [entry(pid, nick(), fit.h)]; g.pl[0].r = 0; startQuarter(1); render(); };
+$('#bStart').onclick = () => { if (!isHost() || g.pl.length < 2) return; g.pl.forEach((p, k) => p.r = k); g.run = 10; g.ok = g.miss = g.val = 0; startQuarter(1); g.now = Date.now(); pub(); render(); };
+$('#bAgain').onclick = () => { if (!isHost()) return; panelKey = ''; awarded = false; if (solo) { g.run = 10; g.ok = g.miss = g.val = 0; startQuarter(1); render(); return; } g.ph = 'lobby'; g.run = 10; g.ok = g.miss = g.val = 0; g.now = Date.now(); pub(); render(); };
+const leave = () => { code = null; solo = false; g = null; stopFrost(); net.publish({ pid, code: null, g: null, in: null }); show('home'); };
+$('#bLeave').onclick = leave; $('#bHome').onclick = leave; $('#bQuit').onclick = () => { if (confirmQuit()) leave(); };
+function confirmQuit() { const b = $('#bQuit'); if (b.dataset.sure) return true; b.dataset.sure = 1; b.textContent = 'Tap again to quit'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Quit'; }, 2500); return false; }
+$('#bBack').onclick = () => { location.href = './'; };
+
+// host gone?
+setInterval(() => {
+  $('#netS').textContent = net.connected() ? `Playing as ${nick()} · online` : 'Connecting to the colony…';
+  if (code && !solo && g && !isHost()) { const hp = peers().find(p => p.g && p.g.host === p.pid); if (!hp || net.age(hp.pid) > 15000) { if (g.ph !== 'lobby' || !hp) { $('#lobT').textContent = 'Lost the Emperor. Waiting for them to come back…'; } } }
+  if (g && g.ph === 'lobby') lobby();
+}, 1000);
+window.__cc = { get g() { return g; }, pid };
+const q0 = new URLSearchParams(location.search).get('code'); if (q0 && /^[A-Z]{4}$/i.test(q0)) { $('#inCode').value = q0.toUpperCase(); }
+</script>
+</body></html>
