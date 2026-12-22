@@ -159,7 +159,11 @@ export function setItems(I) {
   for (const [, x, z] of I || []) { if (items.some(o => o.key === x + ',' + z)) continue; const g = new T.Group(), q = new T.Sprite(qM), o = new T.Mesh(cubeG, cubeM), h = new T.Mesh(haloG, haloM); q.visible = false; q.renderOrder = 8; o.renderOrder = 7; h.position.y = .02; h.renderOrder = 2; g.add(q, o, h, Object.assign(new T.Mesh(blobG, blobM), { renderOrder: 1 })); g.position.set(x, 0, z); g.key = x + ',' + z; g.born = wu.t.value; deck.add(g); items.push(g); }
 }
 const PARTY = ['#ff5fa2', '#ffb03a', '#fff06a', '#5fe08c', '#49c2ff', '#a98bff'].map(c => new T.Color(c));
-export function takeItem(x, z) { const i = items.findIndex(o => o.key === x + ',' + z); if (i >= 0) { deck.remove(items[i]); items.splice(i, 1); } for (let n = 0; n < 34; n++) puff(x, .6, z, rn() * 5, 1.5 + Math.random() * 3.5, rn() * 5, .13, .8, PARTY[n % 6]); }
+let pops = [];                                              // boxes that were just hit: they leap, spin and burst
+export function takeItem(x, z) { const i = items.findIndex(o => o.key === x + ',' + z); if (i < 0) return; const g = items[i]; items.splice(i, 1); g.t = 0; g.children[2].visible = g.children[3].visible = false; pops.push(g); burst(x, .5, z, 12, 3); }
+function burst(x, y, z, n, v) { while (n--) puff(x, y, z, rn() * v * 1.6, 1.2 + Math.random() * v, rn() * v * 1.6, .13, .75, PARTY[n % 6]); }
+// Little extras thrown off by the dances: 0 party bits, 1 tears, 2 snow from a belly spin.
+export function danceBits(m, x, y, z) { if (m === 1) for (const s of [-1, 1]) puff(x + s * .2, y + 1.15, z, s * (1 + Math.random()), 1.4 + Math.random(), rn() * .8, .1, .7, PARTY[4], 9); else if (m === 0) puff(x + rn() * .8, y + 1.5, z + rn() * .8, rn() * 2, 2 + Math.random() * 1.5, rn() * 2, .1, .9, PARTY[Math.random() * 6 | 0], 5); else { const a = Math.random() * 6.283; puff(x + Math.cos(a) * .6, y + .08, z + Math.sin(a) * .6, Math.cos(a) * 3, 1 + Math.random(), Math.sin(a) * 3, .14, .5); } }
 export function confetti(x = 0, z = 0, n = 70) { while (n--) puff(x + rn() * 7, 3 + Math.random() * 2.5, z + rn() * 7, rn() * 2, 1 + Math.random() * 2.5, rn() * 2, .16, 2.2, PARTY[n % 6], 2.2); }
 export function hearts(x, z) { for (let n = 0; n < 10; n++) puff(x, 1.4, z, rn() * 2, 1 + Math.random() * 2, rn() * 2, .12, .8, PARTY[0], 1); }
 // ---- slick puddles --------------------------------------------------------------
@@ -187,6 +191,7 @@ export function setBumpers(K) {
 }
 export function boing(x, z) { const b = bumps.find(b => Math.hypot(b.position.x - x, b.position.z - z) < .1); if (b) b.pop = 1; }
 function bob(t, dt) {
+  pops = pops.filter(g => { g.t += dt; const k = g.t / .5; if (k >= 1) { deck.remove(g); burst(g.position.x, 1.7, g.position.z, 26, 3.2); return false; } const s = k < .55 ? 1 + .5 * Math.sin(k / .55 * 1.571) : 1.5 * (1 - Math.pow((k - .55) / .45, 2)); g.scale.setScalar(Math.max(.01, s)); g.children[1].position.y = (.7 + 1.15 * Math.sin(Math.min(1, k * 1.3) * 1.571)) / Math.max(.6, s); g.children[1].rotation.y += dt * (10 + 26 * k); g.children[1].rotation.x += dt * 7; return true; });
   items.forEach((g, i) => { const a = Math.min(1, (t - g.born) * 1.6), pop = a < 1 ? 1 - Math.pow(1 - a, 3) * Math.cos(a * 9) : 1; g.scale.setScalar(Math.max(.01, pop)); g.children[0].position.y = g.children[1].position.y = .7 + .09 * Math.sin(t * 2.4 + i * 2); g.children[1].rotation.set(.5, view.az * -1 + Math.PI / 2 + Math.sin(t * .9 + i) * .7, .1 * Math.sin(t * 1.7 + i), 'YXZ'); g.children[2].scale.setScalar(1 + .14 * Math.sin(t * 3 + i)); });
   if (sealO?.visible) { if (sealP > 0) { sealP -= dt; const k = Math.min(1, (2.6 - sealP) * 5) * Math.min(1, Math.max(0, sealP) * 2.2); sealO.body.position.y = -1.5 + 1.75 * k; sealO.body.rotation.y = Math.sin(t * 5) * .5; if (sealP <= 0) sealO.visible = false; } else { sealO.body.position.y = sealO.soon ? -.78 + .07 * Math.sin(t * 9) : -1.12 + .05 * Math.sin(t * 3); sealO.warn.material.opacity = sealO.soon ? .55 + .4 * Math.sin(t * 11) : .3; } sealO.body.rotation.y ||= 0; }
   slicks.forEach(m => m.material.normalMap.offset.set(0, 0)); blz += ((wx === 2 ? 1 : 0) - blz) * Math.min(1, dt * 1.2);

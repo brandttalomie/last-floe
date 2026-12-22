@@ -1,5 +1,5 @@
 // Physics. Uses only + - * / sqrt, so every phone gets the same slide from the same aims.
-import { MAPS, RULES, GHOST, STONE, SWAP, RING, GIANT, friction } from './config.js';
+import { MAPS, RULES, GHOST, STONE, SWAP, RING, GIANT, friction, bounce } from './config.js';
 export const DT = 1 / 120;
 
 export function reach(shape, x, z) {            // edge distance for unit direction (x,z), as a multiple of R
@@ -25,7 +25,7 @@ export function makeSim(g) {
   for (const [i, k, j] of g.U || []) { const b = B[i]; if (!b) continue; if (k === RING) b.ring = true; if (k === GIANT) { b.giant = true; b.r = RULES.giantR; b.m = RULES.giantM; }
     if (k === SWAP && B[j]) { const x = b.x, z = b.z; b.x = B[j].x; b.z = B[j].z; B[j].x = x; B[j].z = z; } if (k === GHOST) b.ghost = true; if (k === STONE) { b.m = RULES.stoneM; b.stone = true; } }
   const rocks = rocksOf(map, g.R0, g.R);
-  return { map, a, B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])], Q: g.Q || [], w: g.w, Z: g.Z && g.Z[2] === 0 ? g.Z : null };
+  return { map, a, e: bounce(g.set), B, rocks, R: g.R, t: 0, done: false, events: [], K: (g.K || []).map(k => ({ x: k[0], z: k[1], r: RULES.bumperR })), I: (g.I || []).map(i => [...i]), H: [...(g.H || [])], Q: g.Q || [], w: g.w, Z: g.Z && g.Z[2] === 0 ? g.Z : null };
 }
 export function step(s) {
   const { B, map, a } = s; let moving = false;
@@ -55,7 +55,7 @@ export function step(s) {
       p.x -= dx * o / p.m; p.z -= dz * o / p.m; q.x += dx * o / q.m; q.z += dz * o / q.m;
       const rv = (q.vx - p.vx) * dx + (q.vz - p.vz) * dz;
       if (rv < 0) {
-        const J = -(1 + RULES.bounce) * rv / w;
+        const J = -(1 + s.e) * rv / w;
         p.vx -= J * dx / p.m; p.vz -= J * dz / p.m; q.vx += J * dx / q.m; q.vz += J * dz / q.m;
         if (p.o !== q.o) { p.hit = q.o; q.hit = p.o; } 
         moving = true; s.events.push({ k: 'hit', a: p.i, b: q.i, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, f: -rv });
@@ -66,7 +66,7 @@ export function step(s) {
       if (d2 >= rr * rr) continue;
       const d = Math.sqrt(d2) || 1; dx /= d; dz /= d; p.x = k.x + dx * rr; p.z = k.z + dz * rr;
       const vn = p.vx * dx + p.vz * dz;
-      if (vn < 0) { p.vx -= 1.85 * vn * dx; p.vz -= 1.85 * vn * dz; s.events.push({ k: 'rock', a: p.i, x: k.x + dx * k.r, z: k.z + dz * k.r, f: -vn }); }
+      if (vn < 0) { p.vx -= (1 + s.e * .75) * vn * dx; p.vz -= (1 + s.e * .75) * vn * dz; s.events.push({ k: 'rock', a: p.i, x: k.x + dx * k.r, z: k.z + dz * k.r, f: -vn }); }
     }
   }
   for (const b of B) {
@@ -76,9 +76,10 @@ export function step(s) {
       const d = Math.sqrt(d2) || 1; dx /= d; dz /= d; b.x = k.x + dx * rr; b.z = k.z + dz * rr; const vn = b.vx * dx + b.vz * dz;
       if (vn < -.05) { const out = Math.max(-vn * 1.25, 4.5); b.vx += (out - vn) * dx; b.vz += (out - vn) * dz; moving = true; s.events.push({ k: 'boing', a: b.i, x: k.x, z: k.z, f: out }); }
     }
-    if (!b.ball && (b.vx || b.vz) && s.H[b.o] < 0) for (let n = 0; n < s.I.length; n++) {
+    if (!b.ball && (b.vx || b.vz))                    // sliding through a box always takes it; a new power replaces the old one
+      for (let n = 0; n < s.I.length; n++) {
       const dx = b.x - s.I[n][1], dz = b.z - s.I[n][2], rr = b.r + RULES.itemR; if (dx * dx + dz * dz >= rr * rr) continue;
-      s.H[b.o] = s.I[n][0]; s.events.push({ k: 'pick', o: b.o, p: s.I[n][0], x: s.I[n][1], z: s.I[n][2] }); s.I.splice(n, 1); break;
+      s.H[b.o] = s.I[n][0]; s.events.push({ k: 'pick', i: b.i, o: b.o, p: s.I[n][0], x: s.I[n][1], z: s.I[n][2] }); s.I.splice(n, 1); break;
     }
   }
   for (const b of B) {

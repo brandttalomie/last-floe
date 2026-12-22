@@ -59,7 +59,7 @@ export function stage(t, dt, demos, n, lobby, still) {
     if (k.hidden) return; const s = spot(i, n, lobby); let [x, z, y = 0] = s;
     if (!lobby && i === 5) {                                    // the clumsy one: belly-slides into the title, sees stars, waddles off
       if (gag < 0 && !k.act && L?.every(l => l.down) && !still) { k.act = 1; }
-      if (k.act === 1) { x = 3.3; z = Z; if (k.x < 3.62) { k.act = 2; k.wait = 1.5; k.bonk(9); ripple(3.1, -1, 2.1); stage.onBonk?.(); const up = demos[2]; if (up && !up.hidden) { up.emote(2); up.sv -= 6; } } }
+      if (k.act === 1) { x = 3.3; z = Z; if (k.x < 3.62) { k.act = 2; k.wait = 1.5; k.bonk(9); ripple(3.1, -1, 2.1); stage.onBonk?.(); const up = demos[2]; if (up && !up.hidden) { up.emote(2, 0); up.sv -= 6; } } }
       if (k.act === 2) { x = k.x; z = k.z; if ((k.wait -= dt) < 0) { k.act = 0; gag = 7 + Math.random() * 5; } }
     }
     if (i === 2 && !lobby && !(shown && L?.every(l => l.down))) { y = 0; k.p.g.visible = false; k.blob.visible = false; k.drop = 1; k.x = x; k.z = z; k.y = 5.5; return; }
@@ -75,7 +75,7 @@ export function poke(px, py, demos) {
   ray.setFromCamera({ x: px / innerWidth * 2 - 1, y: 1 - py / innerHeight * 2 }, cam); let best = null, bd = 1e9; const o = deck.position.y;
   demos.forEach((k, i) => { if (k.hidden) return; sph.set(v.set(k.x, k.y + .75 + o, k.z), .72); const h = ray.ray.intersectSphere(sph, new T.Vector3()); if (h && h.distanceTo(cam.position) < bd) { bd = h.distanceTo(cam.position); best = { k, i }; } });
   if (shown) L.forEach(l => { if (!l.down) return; box.min.set(l.x - l.w / 2, l.y0, Z - .3); box.max.set(l.x + l.w / 2, l.y0 + l.h, Z + .3); const h = ray.ray.intersectBox(box, new T.Vector3()); if (h && h.distanceTo(cam.position) < bd) { bd = h.distanceTo(cam.position); best = { l, x: h.x }; } });
-  if (best?.k) { best.k.bonk(3); best.k.emote([0, 1, 2, 5][Math.random() * 4 | 0]); } if (best?.l) { best.l.vy = 4.2; best.l.y += .01; ripple(best.l.x, best.x < best.l.x ? -1 : 1, 1.3); } return best;
+  if (best?.k) { best.k.bonk(3); best.m = Math.random() * 3 | 0; best.k.emote(best.m, 0); } if (best?.l) { best.l.vy = 4.2; best.l.y += .01; ripple(best.l.x, best.x < best.l.x ? -1 : 1, 1.3); } return best;
 }
 // Where a penguin's name tag goes on screen.
 export function tagAt(k, back) { v.set(k.x, k.y + deck.position.y + (back ? 2.02 : -.12), k.z + (back ? 0 : .35)).project(cam); return [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight]; }

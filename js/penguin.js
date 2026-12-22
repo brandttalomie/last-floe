@@ -126,6 +126,7 @@ function scarfMat(ci, pat) {
   const k = kit(), key = ci + pat; if (k.pats[key]) return k.pats[key]; const t = k.pats['t' + pat] ||= knit(pat), m = new T.MeshStandardMaterial({ color: COLORS[ci], map: t, bumpMap: t, bumpScale: 2.2, roughness: .95 });
   m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 kn = texture2D(map, vMapUv); diffuseColor.rgb = mix(vec3(.93, .92, .86), diffuseColor.rgb, kn.a) * kn.rgb;'); }; return k.pats[key] = m;
 }
+const LIFT = .09;                                          // keeps a sliding belly on the ice, not in it
 const HS = 1.5;                                             // baby proportions: big head, squat body
 function make(ci, look) {
   const k = kit(), g = new T.Group(), tilt = new T.Group(), torso = new T.Group(), head = new T.Group(); g.add(tilt); tilt.add(torso, head); torso.scale.set(1.1, .76, 1.08); head.position.y = .775; head.scale.setScalar(HS); const all = [];
@@ -138,29 +139,48 @@ function make(ci, look) {
   const stars = new T.Group(); for (let i = 0; i < 4; i++) stars.add(stand(k.star, k.mstar)); stars.position.y = .62; head.add(stars); stars.visible = false;
   return { g, tilt, head, fl, all, eye, happy, ring, prop, stars };
 }
+// ---- dances: 0 happy, 1 sad, 2 funny. d is seconds since it began. -------------------------------
+const st = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, arc = (a, b, x) => x > a && x < b ? Math.sin((x - a) / (b - a) * Math.PI) : 0;
+export const DANCE = 3.5;
+function dance(m, d) {
+  const o = { x: 0, y: 0, yaw: 0, roll: 0, pitch: 0, sq: 0, fl: .3, fr: .3, fx: 0, hx: 0, hy: 0, hz: 0, lie: 0, eye: 1, smile: false };
+  if (m === 0) {                                              // bouncing on the beat, flippers up, with a jumping spin
+    const b = d * 2.2 * Math.PI, hop = Math.abs(Math.sin(b)), spin = arc(1.5, 2.3, d), side = Math.sin(b); o.y = hop * .34 + spin * .55; o.sq = hop < .3 ? -(.3 - hop) * .75 : .07; o.roll = .26 * side * (1 - spin); o.x = .12 * side; o.yaw = 6.28318 * st(1.5, 2.3, d);
+    o.fl = 1.75 + .75 * side; o.fr = 1.75 - .75 * side; if (spin) o.fl = o.fr = 2.5; o.hz = -.35 * side; o.hx = -.12; o.smile = true;
+  } else if (m === 1) {                                       // head down, sobbing, then flat on the ice having a tantrum
+    const sob = Math.sin(d * 14), down = st(1.55, 1.8, d) * (1 - st(2.95, 3.25, d)); o.pitch = .1 * (1 - down); o.hx = .1 + .1 * Math.sin(d * 2.6) - .45 * down + .05 * sob; o.hy = .3 * Math.sin(d * 3.2); o.sq = -.12 + .05 * sob; o.roll = .06 * Math.sin(d * 2.4) + down * .1 * Math.sin(d * 21); o.fl = .06 + down * (1.5 + .8 * Math.sin(d * 21)); o.fr = .06 + down * (1.5 - .8 * Math.sin(d * 21)); o.lie = down; o.eye = .42;
+  } else {                                                    // turns round and wiggles its tail, spins on its belly, ta-da
+    const wig = 1 - st(1.4, 1.6, d), bel = st(1.42, 1.62, d) * (1 - st(2.6, 2.78, d)), tada = st(2.72, 2.9, d), w = Math.sin(d * 19); o.yaw = Math.PI * st(0, .25, d) + Math.PI * 3 * st(1.45, 2.8, d); o.roll = .36 * w * wig; o.x = -.13 * w * wig; o.y = .08 * Math.abs(w) * wig + .6 * arc(2.66, 3.02, d); o.pitch = .28 * wig; o.lie = bel;
+    o.fl = 1.1 * wig + 1.5 * bel + 2.45 * tada; o.fr = o.fl; o.hy = 1.15 * wig * (d % .9 < .45 ? 1 : -1) * st(.2, .35, d); o.hz = .2 * w * wig; o.smile = tada > .5 || (d > .3 && d < 1.4 && d % .9 > .3); o.eye = bel > .5 ? 1.3 : 1; o.hx = -.2 * tada;
+  } return o;
+}
 export class Penguin {
-  constructor(ci, look = {}) { this.p = make(ci, look); track3(this.p.g); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, lie: 0, seed: Math.random() * 99, spin: 0, hy: 0, look: null, cheer: 0, fx: '', big: 1, bigTo: 1, sq: 0, sv: 0, dizzy: 0, scared: 0, mood: '', moodT: 0, ringOn: false, floating: false }); }
+  constructor(ci, look = {}) { this.p = make(ci, look); track3(this.p.g); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, lie: 0, seed: Math.random() * 99, spin: 0, hy: 0, look: null, cheer: 0, fx: '', big: 1, bigTo: 1, sq: 0, sv: 0, dizzy: 0, scared: 0, mood: 0, moodT: 0, face: 0, dk: 0, ringOn: false, floating: false }); }
   effect(name) { if (this.fx === name) return; this.fx = name; const mat = name && kit()[name]; this.p.all.forEach((m, i) => { m.mat = mat && !(name === 'stone' && i === 2) ? mat : m.base; }); this.p.g.mirror = name !== 'ghost'; }
   bonk(f) { this.sv -= Math.min(9, f * 1.5); if (f > 4) this.dizzy = Math.min(2.2, f * .22); }
-  emote(m) { this.mood = m; this.moodT = 2.4; }
+  emote(m, face) { this.mood = m; this.moodT = DANCE; if (face !== undefined) this.face = face; }
   pose(t, dt, vx = 0, vz = 0) {
     const v = Math.hypot(vx, vz), slide = v > 1.2 && !this.floating ? 1 : 0; this.lie += (slide - this.lie) * Math.min(1, dt * (slide ? 13 : 5));
     if (v > .4) this.yaw += wrapAng(Math.atan2(vx, vz) - this.yaw) * Math.min(1, dt * 12);
-    const stone = this.fx === 'stone', still = stone ? 0 : 1, s = t * still + this.seed, up = 1 - this.lie, cheer = this.cheer || (this.moodT > 0 && (this.mood === 0 || this.mood === 5)), flail = this.spin > 0 || this.scared > .5;
+    const stone = this.fx === 'stone', still = stone ? 0 : 1, s = t * still + this.seed, flail = this.spin > 0 || this.scared > .5; this.moodT = Math.max(0, this.moodT - dt);
+    const on = (this.moodT > 0 || this.cheer) && !stone && !slide && !this.spin ? 1 : 0, D = this.moodT > 0 ? dance(this.mood, DANCE - this.moodT) : dance(0, t % 2.7273); this.dk += ((this.moodT > .25 || (this.cheer && on) ? on : 0) - this.dk) * Math.min(1, dt * 11); const k = this.dk < .004 ? 0 : this.dk, q = 1 - k, lieD = this.floating ? 0 : D.lie * k, L = Math.min(1, this.lie + lieD), up = 1 - L;
     for (let n = 0; n < 2; n++) { this.sv += (-this.sq * 190 - this.sv * 11) * dt / 2; this.sq += this.sv * dt / 2; } this.sq = Math.max(-.42, Math.min(.42, this.sq));          // jelly wobble after a bump
-    this.big += (this.bigTo - this.big) * Math.min(1, dt * 7); this.dizzy = Math.max(0, this.dizzy - dt); this.moodT = Math.max(0, this.moodT - dt);
-    const wad = Math.sin(s * 2.1), breathe = Math.sin(s * 2.1) * .014, sway = (Math.sin(s * 1.05) * .055 + (flail ? Math.sin(t * 24) * .08 : 0) + (this.dizzy ? Math.sin(t * 7) * .16 : 0)) * up, hopP = cheer ? Math.abs(Math.sin(s * 6)) : Math.pow(Math.max(0, Math.sin(s * .41)), 60) * Math.abs(Math.sin(s * 9)), hop = hopP * (cheer ? .3 : .12) * still * up;
+    this.big += (this.bigTo - this.big) * Math.min(1, dt * 7); this.dizzy = Math.max(0, this.dizzy - dt);
+    const wad = Math.sin(s * 2.1), breathe = Math.sin(s * 2.1) * .014, sway = (Math.sin(s * 1.05) * .055 + (flail ? Math.sin(t * 24) * .08 : 0) + (this.dizzy ? Math.sin(t * 7) * .16 : 0)) * up * q, hop = Math.pow(Math.max(0, Math.sin(s * .41)), 60) * Math.abs(Math.sin(s * 9)) * .12 * still * up * q;
     let hy = this.look ? T.MathUtils.clamp(wrapAng(Math.atan2(this.look[0] - this.x, this.look[1] - this.z) - this.yaw), -1.2, 1.2) : Math.sin(s * .37) * Math.sin(s * .23 + 2) * .9; this.hy += (hy * up - this.hy) * Math.min(1, dt * 5) * still;
-    const nod = Math.sin(s * .53 + 1) * .06 * up - this.lie * .9 + (this.moodT && this.mood === 3 ? .3 : 0) + (this.moodT && this.mood === 0 ? Math.sin(t * 18) * .1 : 0), cock = Math.sin(s * .31 + 2) * .16 * up, blink = !still || (s * .37) % 1 < .045 || (s * .23 + .4) % 1 < .03 ? .08 : 1, wide = flail || this.scared ? 1.22 : this.moodT && this.mood === 2 ? 1.35 : 1, smile = !stone && (cheer || (this.moodT && this.mood === 1)) && !flail;
-    const sc = this.big, sy = 1 + this.sq * .8 - breathe + (cheer ? (hopP - .5) * .1 : 0), sx = 1 - this.sq * .55 + breathe;
+    const nod = Math.sin(s * .53 + 1) * .06 * up * q - L * .9 + D.hx * k, cock = Math.sin(s * .31 + 2) * .16 * up * q, blink = !still || (s * .37) % 1 < .045 || (s * .23 + .4) % 1 < .03 ? .08 : 1 + (D.eye - 1) * k, wide = flail || this.scared ? 1.22 : 1, smile = k > .5 && D.smile && !flail;
+    const sc = this.big, Q = this.sq + D.sq * k, sy = 1 + Q * .8 - breathe, sx = 1 - Q * .55 + breathe, yaw = this.yaw + (wrapAng(this.face - this.yaw) + D.yaw) * k, side = D.x * k;
     { const p = this.p;
-      p.g.position.set(this.x, this.y + hop, this.z); p.g.rotation.y = this.yaw; p.g.scale.setScalar(sc);
-      p.tilt.rotation.set(this.lie * 1.42 + this.spin, 0, sway); p.tilt.position.set(0, this.lie * .37, -this.lie * .55); p.tilt.scale.set(sx, sy, sx);
-      p.head.rotation.set(nod, this.hy, cock - sway * .9); p.eye.visible = !smile; p.happy.visible = smile; p.eye.scale.set(wide, blink * wide, 1);
-      const f = .30 + .10 * Math.max(0, wad) * up + this.lie * .75 + (cheer ? 1.1 + .55 * Math.sin(s * 16) : 0) + (flail ? 1.2 + .8 * Math.sin(t * 34) : 0) + (this.floating && !cheer ? .5 : 0), wave = this.floating && Math.sin(s * .5) > .3 ? 1.4 + .4 * Math.sin(t * 11) : 0; p.fl[0].rotation.z = -f; p.fl[1].rotation.z = f + wave; p.fl[0].rotation.x = p.fl[1].rotation.x = this.lie * .35;
+      p.g.position.set(this.x + Math.cos(yaw) * side, this.y + hop + D.y * k, this.z - Math.sin(yaw) * side); p.g.rotation.y = yaw; p.g.scale.setScalar(sc);
+      p.tilt.rotation.set(L * 1.42 + this.spin + D.pitch * k, 0, sway + D.roll * k); p.tilt.position.set(0, L * (.37 + LIFT + Math.max(0, sx - 1) * .5), -L * .55); p.tilt.scale.set(sx, sy, sx);
+      p.head.rotation.set(nod, this.hy * q + D.hy * k, cock - sway * .9 + D.hz * k); p.eye.visible = !smile; p.happy.visible = smile; p.eye.scale.set(wide, blink * wide, 1);
+      p.all[1].rotation.x = L * 1.25; p.all[2].scale.z = 1.2 - L * .5;                                         // feet trail behind, scarf tucks in
+      const f = (.30 + .10 * Math.max(0, wad) * up + this.lie * .75 + (flail ? 1.2 + .8 * Math.sin(t * 34) : 0) + (this.floating ? .5 : 0)) * q, wave = this.floating && Math.sin(s * .5) > .3 ? (1.4 + .4 * Math.sin(t * 11)) * q : 0; p.fl[0].rotation.z = -f - D.fl * k; p.fl[1].rotation.z = f + wave + D.fr * k; p.fl[0].rotation.x = p.fl[1].rotation.x = this.lie * .35;
       p.ring.visible = this.ringOn || this.floating; if (p.prop) p.prop.rotation.y = t * (6 + v * 5); p.stars.visible = this.dizzy > 0; if (this.dizzy) p.stars.children.forEach((x, n) => { const a = t * 5 + n * 1.571; x.position.set(Math.cos(a) * .24, .03 * Math.sin(t * 8 + n), Math.sin(a) * .24); x.rotation.y = t * 4 + n; });
     }
   }
+  // What the dance is throwing off right now, if anything.
+  bits() { if (this.dk < .5 || this.hidden) return -1; const d = DANCE - this.moodT; return !this.moodT ? (this.cheer ? 0 : -1) : this.mood !== 2 ? this.mood : d > 1.6 && d < 2.6 ? 2 : -1; }
   show(v) { this.hidden = !v; this.p.g.visible = v; }
   dispose() { drop3(this.p.g); }
 }
