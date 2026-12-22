@@ -141,7 +141,7 @@ export let skyReady = Promise.resolve();
 export function setSky(id) {
   if (id === curSky) return; curSky = id; const s = SKY[id];
   sun.color.set(s.c); sun.intensity = s.i; sun.position.set(...s.sun).normalize().multiplyScalar(36); waterMat.color.set(s.water); wu.shelf.value.set(s.shelf); wu.amb.value.set(s.amb).multiplyScalar(s.lit); deepMat.color.copy(DEEP).multiplyScalar(s.lit); dim(s.lit * .8); scene.environmentIntensity = s.env;
-  const use = k => { if (curSky !== id) return; if (!foggy) scene.background = k.t; scene.environment = k.e; };
+  const use = k => { if (curSky !== id) return; if (!foggy) scene.background = view.bg || k.t; scene.environment = k.e; };
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
   return skyReady = pic(id).then(im => { const t = new T.Texture(im); t.needsUpdate = true; t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
@@ -289,7 +289,7 @@ const scale = { value: 600 };
 const pts = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { s: scale }, vertexShader: 'attribute vec2 k;attribute vec3 c;varying vec3 vc;varying float a;uniform float s;void main(){a=k.y;vc=c;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=k.x*s/-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float a;varying vec3 vc;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vc,a*smoothstep(.5,.08,d));}' }));
 pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
 const SNOWC = new T.Color(.93, .97, 1);
-export function puff(x, y, z, vx, vy, vz, size, life, col = SNOWC, g = 7) { const i = pi = (pi + 1) % NP; pp.set([x, y, z], i * 3); pv[i] = [vx, vy, vz, life, life, g]; col.toArray(pc, i * 3); pa[i * 2] = size; pa[i * 2 + 1] = .8; }
+export function puff(x, y, z, vx, vy, vz, size, life, col = view.dust || SNOWC, g = 7) { const i = pi = (pi + 1) % NP; pp.set([x, y, z], i * 3); pv[i] = [vx, vy, vz, life, life, g]; col.toArray(pc, i * 3); pa[i * 2] = size; pa[i * 2 + 1] = .8; }
 const rn = () => Math.random() - .5;
 export function spray(x, z, vx, vz, n = 1, f = 1) { while (n--) puff(x + rn() * .4, .05, z + rn() * .4, vx * .25 + rn() * 2 * f, .4 + Math.random() * 1.7 * f, vz * .25 + rn() * 2 * f, .05 + Math.random() * .13, .35 + Math.random() * .4); }
 let rpi = 0, lastRip = -99; export function ripple(x, z) { lastRip = wu.t.value; wu.rip.value[rpi = (rpi + 1) % 4].set(x, z, wu.t.value, 0); }
@@ -327,7 +327,7 @@ export function frame(t, dt) {
   const tv = Math.tan(c.fov * Math.PI / 360), hw = (Math.max(curR, 4.2) * (map.shape === 'square' ? 1.08 : 1.06) + .5);
   const fit = view.mode === 'cards' ? Math.max(4.05 / (tv * asp), 4.6 / tv) * 1.02 : view.mode === 'replay' ? (asp < 1 ? 8.5 : 7) : view.mode === 'dress' ? 4.6 : home ? (lobby ? Math.max(5.7 / (2 * tv * asp) + 4.1, asp < 1 ? 12 : 14) : Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2) : Math.max(hw * W / (W - pd.r) / (tv * asp), hw * Math.sin(c.p) * (view.pad ? 1.2 * Hh / Math.max(120, Hh - pd.t - pd.b) : 1.42) / tv) + hw * .1; c.d += (fit - c.d) * e;
   let az = home ? Math.PI / 2 + Math.sin(t * .23) * (lobby ? .05 : .11) : view.az; { let d = ((az - c.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; c.az += d * e; }
-  c.ty += ((view.mode === 'dress' ? (asp < 1 ? -.15 : .6) : close ? .4 : home ? (lobby ? (asp < 1 ? -1.15 - Math.max(0, 780 - innerHeight) * .0062 : -.2) : (asp < 1 ? -.75 : 0) - Math.min(2, tight) * .5) : 0) - c.ty) * e; c.tx += ((close && view.focus ? view.focus[0] : 0) - c.tx) * e; c.tz += ((close && view.focus ? view.focus[1] : 0) - c.tz) * e; view.shake *= Math.exp(-dt * 7);
+  c.ty += ((view.mode === 'dress' ? (asp < 1 ? -.15 : .6) : close ? .4 : home ? (lobby ? (asp < 1 ? -1.15 - (view.lift || 0) * .0062 - Math.max(0, 780 - innerHeight) * .0062 : -.2) : (asp < 1 ? -.75 : 0) - Math.min(2, tight) * .5) : 0) - c.ty) * e; c.tx += ((close && view.focus ? view.focus[0] : 0) - c.tx) * e; c.tz += ((close && view.focus ? view.focus[1] : 0) - c.tz) * e; view.shake *= Math.exp(-dt * 7);
   cam.fov = c.fov; if (view.mode === 'race') { if (cam.view?.enabled) cam.clearViewOffset(); } else if (home && wide) cam.setViewOffset(W, Hh, W * .2, 0, W, Hh); else if (view.mode === 'cards') cam.setViewOffset(W, Hh, 0, Hh * (asp < 1 ? .075 : .1), W, Hh); else if (view.pad) cam.setViewOffset(W, Hh, pd.r / 2, (pd.b - pd.t) / 2, W, Hh); else if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(c.tx + Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake, Math.sin(c.p) * c.d + rn() * view.shake, c.tz + Math.sin(c.az) * Math.cos(c.p) * c.d); { const k = view.track; if (k) { cam.position.lerp(trackV.set(...k.p), k.w); trackL.set(c.tx, c.ty, c.tz).lerp(trackV.set(...k.l), k.w); cam.lookAt(trackL); cam.fov = view.mode === 'race' ? view.fovR || 60 : k.fov ? c.fov + (k.fov - c.fov) * k.w : c.fov + 9 * k.w; if (k.roll) cam.rotateZ(k.roll * k.w); } else cam.lookAt(c.tx, c.ty, c.tz); } cam.updateProjectionMatrix();
   if (hidden) { deck.position.set(0, 0, 0); deck.rotation.set(0, 0, 0); if (view.sunAt) { const [x, y, z] = view.sunAt; sun.target.position.set(x, y, z); sun.position.set(...SKY[curSky].sun).normalize().multiplyScalar(36).add(sun.target.position); } }
   scale.value = Hh * pr / (2 * (hidden ? Math.tan(cam.fov * Math.PI / 360) : tv));
@@ -346,9 +346,9 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); setTimeou
 
 // Downhill Dash swaps the sea for a mountain: everything of the floe is put away, then brought back exactly as it was.
 let hidden = null; const mist = new T.Color();
-export function alps(on) {
-  if (on === !!hidden) return; if (on) { setSky('day'); hidden = [...scene.children, ...deck.children].filter(o => o.visible && o !== deck && !o.isLight && o !== sun.target && o !== pts && o !== snow && !(o.parent === deck && o.isInstancedMesh)); hidden.forEach(o => { o.visible = false; }); scene.fog.color.set('#d9e6ee'); scene.fog.near = 90; scene.fog.far = 330; view.mode = 'race'; }
-  else { hidden.forEach(o => { o.visible = true; }); hidden = null; scene.fog.near = 1e5; scene.fog.far = 2e5; view.sunAt = null; sun.target.position.set(0, 0, 0); sun.position.set(...SKY[curSky].sun).normalize().multiplyScalar(36); c.d = 14; }
+export function alps(on, look) {
+  if (on === !!hidden) return; if (on) { view.bg = look.bg ? look.bg() : null; view.dust = look.dust ? new T.Color(look.dust) : null; curSky = ''; setSky(look.sky); if (look.sun) sun.color.set(look.sun); if (look.i) sun.intensity = look.i; if (look.env) scene.environmentIntensity = look.env; if (view.bg) scene.background = view.bg; hidden = [...scene.children, ...deck.children].filter(o => o.visible && o !== deck && !o.isLight && o !== sun.target && o !== pts && o !== snow && !(o.parent === deck && o.isInstancedMesh)); hidden.forEach(o => { o.visible = false; }); scene.fog.color.set(look.fog); scene.fog.near = look.near; scene.fog.far = look.far; view.mode = 'race'; }
+  else { hidden.forEach(o => { o.visible = true; }); hidden = null; view.bg = view.dust = null; { const was = map.sky; curSky = ''; setSky(was); } scene.fog.near = 1e5; scene.fog.far = 2e5; view.sunAt = null; sun.target.position.set(0, 0, 0); sun.position.set(...SKY[curSky].sun).normalize().multiplyScalar(36); c.d = 14; }
 }
 // Opening shot: the camera is already waiting in its final place; the stage flies it in along view.track.
 export function flyIn() { view.intro = 0; }
