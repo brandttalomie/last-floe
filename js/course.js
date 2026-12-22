@@ -72,8 +72,9 @@ function carve(C, r, u, dt, W) {                               // hold a turn an
   if (r.dr) { if (r.tum > 0 || r.fin || r.sled > 0) { r.dr = r.ch = r.ht = 0; return; } if (u * r.dr < .25) { const l = level(r); if (l) { boost(r, [0, .6, 1.05, 1.7][l]); r.ev.push({ k: 'carved', i: l }); } r.dr = r.ch = r.ht = 0; return; } const was = level(r); if (r.a <= 0 && Math.abs(r.x) < W + .4) r.ch += dt * (r.dr * bend(C, r.s) < -.002 ? 1.15 : .75); if (level(r) > was) r.ev.push({ k: 'spark', i: level(r) }); return; }
   if (r.a > 0 || r.v < 11 || r.tum > 0 || r.sled > 0) { if (r.ht < 9) r.ht = 0; return; } if (Math.abs(u) > .74 || (r.ht >= 9 && Math.abs(u) > .4)) { r.ht += dt; if (r.ht > .3) { r.dr = Math.sign(u); r.ch = 0; r.ev.push({ k: 'drift' }); } } else r.ht = 0;
 }
-export function hurt(r, k = 'crash') {                          // a tree, a rock, a snowball. true if it hurt
-  if (safe(r)) return false; if (r.ring) { r.ring = 0; r.inv = 1.2; r.ev.push({ k: 'saved' }); return false; } r.tum = { eaten: 2.6, ball: 1.4, hawk: 1.7, slip: 1, burn: 1, train: 1.3 }[k] ?? .95; r.inv = r.tum + 1.5; r.boost = 0; r.v *= { eaten: 0, ball: .25, hawk: .35, slip: .45, burn: .5, train: .1 }[k] ?? .3; r.dr = r.ch = r.tr = r.tn = 0; const n = Math.min(5, r.fish); r.fish -= n; r.ev.push({ k, n }); return true;
+export const GAG = { tree: 1, rock: 1, roll: 2, burn: 3, fall: 4, train: 5, hawk: 6 };      // which wipeout: headfirst, flat, singed, frozen, sky-high, carried off
+export function hurt(r, k = 'crash', why = k) {                          // a tree, a rock, a snowball. true if it hurt
+  if (safe(r)) return false; if (r.ring) { r.ring = 0; r.inv = 1.2; r.ev.push({ k: 'saved' }); return false; } r.tum = { eaten: 2.6, ball: 1.4, hawk: 1.7, slip: 1, burn: 1.25, train: 1.9 }[k] ?? 1.2; r.gag = GAG[why] || 0; r.full = r.tum; if (r.gag) { r.a = r.va = 0; r.jmp = 0; } r.inv = r.tum + 1.5; r.boost = 0; r.v *= { eaten: 0, ball: .25, hawk: .35, slip: .45, burn: .5, train: .1 }[k] ?? .3; r.dr = r.ch = r.tr = r.tn = 0; const n = Math.min(5, r.fish); r.fish -= n; r.ev.push({ k, n, why }); return true;
 }
 export function useItem(r) {
   const i = r.item; if (i < 0 || r.tum > 0 || r.fin) return -1; if (i === TRIPLE && --r.ammo > 0) return SNOW; r.item = -1;
@@ -99,13 +100,13 @@ export function ride(C, r, dt, T, luck) {                      // one small step
     if (q.t === PAD) { if (ds > 0 && ds < 4 && dx < q.r && r.a < .4 && r.boost < .6) { r.boost = 1; r.ev.push({ k: 'pad' }); } continue; }
     if (q.t === VENT) { if (Math.abs(ds) < 1.5 && dx < q.r + .3 && r.a < .5 && venting(q, T) && r.tum <= 0) { r.a = Math.max(r.a, .3); r.va = 9.6; r.air = .01; r.jmp = 1; r.tr = r.tn = 0; r.ev.push({ k: 'vent' }); } continue; }
     if (q.t === TRAIN) { if (Math.abs(ds) < q.r + .4 && r.a < 2.55 && !(r.ghost > 0)) { const n = trainX(q, T) * q.dir, x = r.x * q.dir; if (x < n + .5 && x > n - TRAINL) { if (!safe(r) || r.big > 0) { r.big = 0; r.inv = 0; hurt(r, 'train'); } if (!(r.sled > 0)) { r.s = Math.min(r.s, q.s - q.r - .6); r.v = Math.min(r.v, 3); } } } continue; }
-    if (q.t === FALL) { const f = fallIn(q, T); if (f > CYCLE - .16 && Math.hypot(ds, dx) < q.r + size && r.a < 2.4) { if (hurt(r, 'crash')) r.vx = (Math.sign(r.x - q.x) || 1) * 5; } continue; }
-    if (q.t === ROLL) { const X = rollX(q, T); if (r.got[q.id] === undefined && Math.hypot(ds, r.x - X) < q.r + size - .15 && r.a < q.r * 1.6 && !(r.ghost > 0)) { if (r.big > 0 || sled) { r.got[q.id] = T; r.ev.push({ k: 'smash', id: q.id }); } else if (hurt(r)) r.vx = (Math.sign(r.x - X) || 1) * 6; } continue; }
+    if (q.t === FALL) { const f = fallIn(q, T); if (f > CYCLE - .16 && Math.hypot(ds, dx) < q.r + size && r.a < 2.4) { if (hurt(r, 'crash', 'fall')) r.vx = (Math.sign(r.x - q.x) || 1) * 5; } continue; }
+    if (q.t === ROLL) { const X = rollX(q, T); if (r.got[q.id] === undefined && Math.hypot(ds, r.x - X) < q.r + size - .15 && r.a < q.r * 1.6 && !(r.ghost > 0)) { if (r.big > 0 || sled) { r.got[q.id] = T; r.ev.push({ k: 'smash', id: q.id }); } else if (hurt(r, 'crash', 'roll')) r.vx = (Math.sign(r.x - X) || 1) * 6; } continue; }
     if (q.t === ICE || q.t === LAVA || Math.abs(ds) > q.r + size || dx > q.r + size) continue;
     if (q.t === CRATE) { if (r.a < 1.6 && !(T - (r.got[q.id] ?? -9) < 3)) { r.got[q.id] = T; { let i = -1; if (r.item < 0) { i = luck(); if (i === SHIELD && r.ring) i = ROCKET; if (i === SHIELD) r.ring = 1; else { r.item = i; r.ammo = 3; } } r.ev.push({ k: 'crate', id: q.id, i }); } } continue; }
     if (r.got[q.id] !== undefined || r.ghost > 0 || r.a > (q.t === TREE ? 3 : 1.05)) continue; if (Math.hypot(ds, dx) > q.r + size) continue;
     if (q.t === SNOWMAN) { r.got[q.id] = T; r.ev.push({ k: 'snowman', id: q.id }); if (!(r.big > 0) && !sled && !(r.boost > 0)) r.v *= .72; continue; }
-    if (r.big > 0 || sled) { r.got[q.id] = T; r.ev.push({ k: 'smash', id: q.id }); continue; } if (r.inv > 0) continue; hurt(r); r.vx = (Math.sign(r.x - q.x) || 1) * 5; r.s = Math.min(r.s, q.s - .2);
+    if (r.big > 0 || sled) { r.got[q.id] = T; r.ev.push({ k: 'smash', id: q.id }); continue; } if (r.inv > 0) continue; hurt(r, 'crash', q.t === TREE ? 'tree' : 'rock'); r.vx = (Math.sign(r.x - q.x) || 1) * 5; r.s = Math.min(r.s, q.s - .2);
   }
   if (!done && r.s >= C.L) { r.fin = Math.max(.001, T); r.ev.push({ k: 'fin' }); }
 }

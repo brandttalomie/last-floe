@@ -8,5 +8,12 @@ A penguin game for 2 to 6 phones. Take turns knocking everyone else off the ice.
 
 Phones exchange game moves through free public message relays, so don't put anything private in your name.
 
+## Snowbrawl
+A 3v3 snowball fight on its own page, `brawl.html`. Add a room code after `#` to join friends.
+- Rules, maps and bots: `js/brawl-sim.js`
+- Playing together: `js/brawl-net.js` (each phone runs its own penguin, the host runs the bots)
+- Picture, controls and rooms: `js/brawl.js`, with props in `js/brawl-kit.js` and sounds in `js/brawl-sound.js`
+- Build with `sh tools/build-brawl.sh N`. Tests: `tools/tests/brawl.mjs` and `tools/tests/brawl-net.mjs`
+
 ## Building
 The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh N` with a higher number, then publish.
