@@ -1,8 +1,9 @@
 import * as T from 'three';
+import { tex, pic, textures } from './assets.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { reach, rocksOf } from './sim.js?v=15';
-import { MAPS, RULES } from './config.js?v=15';
-import { stand, track3, drop3, setHome, gather, quality } from './batch.js?v=15';
+import { reach, rocksOf } from './sim.js';
+import { MAPS, RULES } from './config.js';
+import { stand, track3, drop3, setHome, gather, quality } from './batch.js';
 
 const SKY = {
   day: { sun: [.55, .52, .45], c: '#fff1dc', i: 3.6, env: 1.0, water: '#06303f', shelf: '#2fb3bd' },
@@ -19,8 +20,6 @@ export const cam = new T.PerspectiveCamera(50, 1, .3, 900); scene.fog = new T.Fo
 const sun = new T.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 70 }); scene.add(sun, sun.target);
 
-const TL = new T.TextureLoader(), aniso = Math.min(8, R.capabilities.getMaxAnisotropy());
-const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=15'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
 const iceC = tex('ice_c', 1), iceD = tex('ice_d'), iceN = tex('ice_n'), watN = tex('water_n');
 
 // ---- materials ------------------------------------------------------------
@@ -114,13 +113,14 @@ export function showWarn(r) {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I); warn = new T.Mesh(g, warnMat); warnMat.side = T.DoubleSide; warn.renderOrder = 3; deck.add(warn);
 }
 const pm = new T.PMREMGenerator(R), skies = {};
+export let skyReady = Promise.resolve();
 export function setSky(id) {
   if (id === curSky) return; curSky = id; const s = SKY[id];
   sun.color.set(s.c); sun.intensity = s.i; sun.position.set(...s.sun).normalize().multiplyScalar(36); waterMat.color.set(s.water); wu.shelf.value.set(s.shelf); scene.environmentIntensity = s.env;
   const use = k => { if (curSky !== id) return; if (!foggy) scene.background = k.t; scene.environment = k.e; };
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
-  return TL.loadAsync('tex/' + id + '.jpg?v=15').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
+  return skyReady = pic(id).then(im => { const t = new T.Texture(im); t.needsUpdate = true; t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
 }
 
 // ---- drifting ice and nearby bergs -------------------------------------------
@@ -211,7 +211,7 @@ const snow = new T.Points(sg, new T.ShaderMaterial({ transparent: true, depthWri
 snow.frustumCulled = false; sg.setDrawRange(0, 240); snow.renderOrder = 6; scene.add(snow);
 
 // ---- camera and frame loop ---------------------------------------------------
-export const view = { mode: 'home', az: Math.PI / 2, shake: 0, focus: null }; const c = { p: .16, d: 13, az: 1.2, fov: 50, ty: 1, tx: 0, tz: 0 }; let W = 0, Hh = 0, pr = 1; export const stats = { fps: 60, scale: 1 };
+export const view = { intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null }; const c = { p: .16, d: 13, az: 1.2, fov: 50, ty: 1, tx: 0, tz: 0 }; let W = 0, Hh = 0, pr = 1; export const stats = { fps: 60, scale: 1 };
 // ---- picture quality: four steps, and "auto" finds the best one this phone can hold ------
 const dpr = devicePixelRatio || 1, STEPS = [{ pr: 2, sh: 2048, mir: 1, ev: 1 }, { pr: 1.75, sh: 1024, mir: 1, ev: 1 }, { pr: 1.4, sh: 1024, mir: 1, ev: 2 }, { pr: 1.1, sh: 512, mir: 0, ev: 3 }];
 let lvl = 1, mode = 'auto', avg = .016, slow = 0, warm = 0, was = 0, dud = 0, fixed = false, nf = 0;
@@ -227,7 +227,7 @@ function size() { const w = innerWidth, h = innerHeight; if (w === W && h === Hh
 export function frame(t, dt) {
   size(); wu.t.value = t; const asp = W / Hh, lobby = view.mode === 'lobby', home = view.mode === 'home' || lobby, wide = asp > 1 && innerHeight < 560, tight = home && !wide ? Math.max(0, 780 - innerHeight) / 116 : 0;
   const close = view.mode === 'replay' || view.mode === 'dress', want = view.mode === 'replay' ? { p: .34, fov: asp < 1 ? 58 : 40 } : view.mode === 'dress' ? { p: .16, fov: asp < 1 ? 50 : 36 } : home ? { p: .315, fov: asp < 1 ? 56 : 42 } : view.mode === 'aim' ? { p: .92, fov: asp < 1 ? 50 : 38 } : { p: asp < 1 ? .5 : .42, fov: asp < 1 ? 58 : 42 };
-  const e = 1 - Math.exp(-dt * (view.mode === 'replay' ? 7 : 2.6)); c.p += (want.p - c.p) * e; c.fov += (want.fov - c.fov) * e;
+  view.intro = Math.min(1, view.intro + dt / 2); const e = 1 - Math.exp(-dt * (view.mode === 'replay' ? 7 : 2.6 * Math.min(1, .3 + view.intro * 1.6))); c.p += (want.p - c.p) * e; c.fov += (want.fov - c.fov) * e;
   const tv = Math.tan(c.fov * Math.PI / 360), hw = (Math.max(curR, 4.2) * (map.shape === 'square' ? 1.08 : 1.06) + .5);
   const fit = view.mode === 'replay' ? (asp < 1 ? 8.5 : 7) : view.mode === 'dress' ? 4.6 : home ? (lobby ? Math.max(5.7 / (2 * tv * asp) + 4.1, asp < 1 ? 12 : 14) : Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2) : Math.max(hw / (tv * asp), hw * Math.sin(c.p) * 1.42 / tv) + hw * .1; c.d += (fit - c.d) * e;
   let az = home ? Math.PI / 2 + Math.sin(t * .23) * (lobby ? .05 : .11) : view.az; { let d = ((az - c.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; c.az += d * e; }
@@ -237,7 +237,7 @@ export function frame(t, dt) {
   for (let i = 0; i < NP; i++) { const q = pv[i]; if (q[3] <= 0) continue; q[3] -= dt; q[1] -= (q[5] || 7) * dt; const k = i * 3; pp[k] += q[0] * dt; pp[k + 1] += q[1] * dt; pp[k + 2] += q[2] * dt; pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * .85; if (q[3] <= 0) pp[k + 1] = -99; }
   pg.attributes.position.needsUpdate = pg.attributes.k.needsUpdate = pg.attributes.c.needsUpdate = true;
   chunks = chunks.filter(k => { k.t += dt; const u = Math.max(0, k.t); if (u > 3.4) { free(k.g); return false; } const s = u * k.s; k.g.position.set(k.dx * s * .9, -.02 * u - Math.max(0, u - .5) ** 2 * .22, k.dz * s * .9); k.g.rotation.set(k.rx * .12 * u, 0, k.rz * .12 * u); return true; });
-  deck.position.y = Math.sin(t * .7) * .022; deck.rotation.set(Math.sin(t * .53) * .0045, 0, Math.sin(t * .61 + 1) * .0045); if (trkD && ++trkN % 3 === 0) { trkT.needsUpdate = true; trkD = false; } bob(t, dt);
+  for (let n = 0; n < 2; n++) { view.dv += (-view.dip * 70 - view.dv * 7) * dt / 2; view.dip += view.dv * dt / 2; } deck.position.y = Math.sin(t * .7) * .022 + Math.max(-.16, view.dip); deck.rotation.set(Math.sin(t * .53) * .0045, 0, Math.sin(t * .61 + 1) * .0045); if (trkD && ++trkN % 3 === 0) { trkT.needsUpdate = true; trkD = false; } bob(t, dt);
   if (warn) warnMat.opacity = .42 + .16 * Math.sin(t * 3);
   wu.on.value = t - lastRip < 4 ? 1 : 0; quality.near = home || close; gather(); R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0; R.render(scene, cam);
   // keep the frame rate up: drop internal resolution when a phone can't keep pace
@@ -247,9 +247,17 @@ export const ray = new T.Raycaster(); const plane = new T.Plane(new T.Vector3(0,
 export function toIce(px, py) { ray.setFromCamera({ x: px / innerWidth * 2 - 1, y: 1 - py / innerHeight * 2 }, cam); return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : null; }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); setTimeout(() => location.reload(), 400); });
 
-// Build every shader up front, so nothing stutters the first time it appears.
-export function prewarm(extra = []) {
+// Opening shot: start high and far out, then glide down to the island.
+export function flyIn() { Object.assign(c, { p: .8, d: 34, az: Math.PI / 2 + 1.15, fov: 54, ty: .5 }); view.intro = 0; }
+// Everything slow happens here, behind the loading screen: pictures go to the graphics chip one by one,
+// every shader is built, and one frame of each kind is drawn, so nothing stutters later.
+export async function prewarm(extra = [], step = () => {}) {
+  const rest = () => new Promise(r => setTimeout(r, 12)); await skyReady; let k = 0; for (const t of textures) { R.initTexture(t); step(++k / textures.length * .5); await rest(); }
+
   const g = new T.Group(), tri = new T.BoxGeometry(.01, .01, .01); g.position.y = -30; for (const m of [cubeM, haloM, slickM, blobM, warnMat, rockMat, ...bumpM, ...extra]) { g.add(new T.Mesh(tri, m)); const i = new T.InstancedMesh(tri, m, 1); g.add(i); } const s = new T.Sprite(qM); g.add(s); scene.add(g); makeSealOnce();
-  const done = () => { scene.remove(g); }; try { R.compileAsync(scene, cam).then(done, done); } catch { done(); }
+  const was = view.mode; size(); for (const m of ['aim', was]) { view.mode = m; quality.near = m !== 'aim'; gather(); } step(.55);
+  try { await Promise.race([R.compileAsync(scene, cam), new Promise(r => setTimeout(r, 5000))]); } catch {} step(.8); await rest();
+  g.position.y = 0; for (const o of g.children) o.frustumCulled = false; for (const m of ['aim', was]) { view.mode = m; frame(performance.now() / 1000, 0); step(m === 'aim' ? .9 : 1); await rest(); }
+  scene.remove(g); view.mode = was; view.shake = 0;
 }
 function makeSealOnce() { if (!sealO) sealO = makeSeal(); sealO.visible = false; }

@@ -1,5 +1,5 @@
 // Physics. Uses only + - * / sqrt, so every phone gets the same slide from the same aims.
-import { MAPS, RULES, GHOST, STONE, SWAP, RING, GIANT, friction } from './config.js?v=15';
+import { MAPS, RULES, GHOST, STONE, SWAP, RING, GIANT, friction } from './config.js';
 export const DT = 1 / 120;
 
 export function reach(shape, x, z) {            // edge distance for unit direction (x,z), as a multiple of R

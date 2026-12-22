@@ -7,7 +7,7 @@ const LIVE = 10_000, LOBBY = 600_000, EXPIRE = 1800;          // ms, ms, seconds
 const base = c => `last-floe/v4/${c}/`;
 let clients = [], sent = {}, seen = new Map(), lib, readyAt = 0, stamp = 0, last = 0, queued = false; const subs = new Set();
 const tell = () => subs.forEach(f => f()), up = () => clients.filter(c => c.connected);
-const load = () => lib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/mqtt.min.js'; s.onload = ok; s.onerror = () => { lib = null; no(); }; document.head.append(s); });
+export const load = () => lib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/mqtt.min.js?v=' + (typeof __V__ === 'number' ? __V__ : 1); s.onload = ok; s.onerror = () => { lib = null; no(); }; document.head.append(s); });
 
 async function connect() {
   if (clients.length) return; try { await load(); } catch { setTimeout(connect, 2000); return; } if (clients.length) return;

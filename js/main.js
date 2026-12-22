@@ -1,11 +1,12 @@
 import * as T from 'three';
-import { COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, SLICK, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES } from './config.js?v=15';
-import { makeSim, step, run, onIce, botAim, DT } from './sim.js?v=15';
-import { net, web } from './link.js?v=15';
-import { renderer, scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts, unblob, setGraphics, prewarm } from './world.js?v=15';
-import { Penguin, snowball, wrapAng, warmMats } from './penguin.js?v=15';
-import { stand, track3, drop3 } from './batch.js?v=15';
-import { stage as scenery, title, poke, spot, isBack, tagAt, stageMat } from './stage.js?v=15';
+import { COLORS, MAPS, DEFAULTS, RULES, LIMITS, POWERS, GHOST, SPEED, STONE, BUMPER, SWAP, RING, SLICK, GIANT, WEATHER, TEAMS, EMOTES, HATS, SCARVES } from './config.js';
+import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
+import { net, web, load } from './link.js';
+import { jobs, url } from './assets.js';
+import { renderer, scene, deck, frame, view, buildFloe, showWarn, spray, splash, toIce, stats, track, blob, setItems, takeItem, setBumpers, boing, setSlicks, setSeal, popSeal, hideSeal, setWeather, edgeAt, confetti, hearts, unblob, setGraphics, prewarm, flyIn } from './world.js';
+import { Penguin, snowball, wrapAng, warmMats } from './penguin.js';
+import { stand, track3, drop3 } from './batch.js';
+import { stage as scenery, title, poke, spot, isBack, tagAt, stageMat } from './stage.js';
 
 const $ = id => document.getElementById(id), now = () => performance.now() / 1000;
 const keep = (s, k, v) => { try { return v === undefined ? s.getItem(k) : s.setItem(k, v); } catch { return null; } };
@@ -277,7 +278,7 @@ function chips() { const c = $('chips'); c.replaceChildren(...g.pl.map((p, o) =>
 // ---- lobby and home ----------------------------------------------------------------
 function show(id) { if (id !== 'lobby') sheet(false); if (id === 'hud' && !$('fit').hidden) dress(false); if ($('hud').hidden !== (id !== 'hud')) $('tray').hidden = true; if (id !== 'hud') { setWeather(0); $('wind').hidden = true; } for (const s of ['home', 'lobby', 'hud']) $(s).hidden = s !== id; if (id !== 'hud') $('ban').hidden = true; if (id === 'home') { view.mode = 'home'; demo(true); redemo(); title(true); } }
 const SL = [['size', 'Floe size', 80, 130, 5, '%'], ['slip', 'Slipperiness', 0, 100, 5, ''], ['melt', 'Melt speed', 0, 25, 1, '%'], ['time', 'Aim time', 5, 40, 5, 's'], ['win', 'Rounds to win', 1, 7, 1, '']];
-$('maps').append(...MAPS.map((m, i) => { const b = document.createElement('button'); b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=15)`; b.append(m.name); const s = document.createElement('span'); s.textContent = m.blurb; b.append(s); b.onclick = () => tune({ map: i }); return b; }));
+$('maps').append(...MAPS.map((m, i) => { const b = document.createElement('button'); b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=${__V__})`; b.append(m.name); const s = document.createElement('span'); s.textContent = m.blurb; b.append(s); b.onclick = () => tune({ map: i }); return b; }));
 $('sl').append(...SL.map(([k, n, a, z, st, u]) => { const l = document.createElement('label'); l.className = 'sl'; l.append(n); const r = Object.assign(document.createElement('input'), { type: 'range', min: a, max: z, step: st, id: 's-' + k }), o = document.createElement('output'); r.oninput = () => { o.textContent = r.value + u; }; r.onchange = () => tune({ [k]: +r.value }); l.append(r, o); return l; }));
 function tune(p) { if (g?.ph !== 'lobby') return; keep(localStorage, 'lf-set3', JSON.stringify({ ...g.set, ...p })); ask('set', p); }
 const toggle = (id, on, fn) => { const b = $(id); b.setAttribute('aria-checked', !!on); b.onclick = fn; };
@@ -370,12 +371,23 @@ function draw(t, dt) {
 }
 // ---- start -------------------------------------------------------------------------------
 net.onChange(() => { sync(); home(); readEmotes(); });
-function boot(d) {
-  setGraphics(gfx, +(keep(localStorage, 'lf-lvl') || NaN) || undefined); buildFloe(0, 6.6, 6.6); show('home'); menu(false); prewarm([...warmMats(), stageMat]);
+const L = window.__load;                                     // the loading screen, drawn by index.html
+async function boot(d) {
+  let k = 0; jobs.forEach(j => j.then(() => L.p(.3 + .35 * ++k / jobs.length), () => {})); L.p(.3); await Promise.all(jobs);
+  setGraphics(gfx, +(keep(localStorage, 'lf-lvl') || NaN) || undefined); buildFloe(0, 6.6, 6.6); show('home'); menu(false);
   if (web && !d?.g) try { const s = JSON.parse(keep(sessionStorage, 'lf-g') || 'null'); if (s?.code && s.code === invite()) d = { ...s, pid }; } catch {}
   if (d?.g && valid(d.g) && d.code) { pid = d.pid; solo = !!d.solo; code = d.code; g = d.g; me(); enter(null); } else me();
-  document.body.classList.add('on'); requestAnimationFrame(loop); setInterval(tick, 100);
+  draw(now(), 0); await Promise.race([load(), new Promise(r => setTimeout(r, 1200))]).catch(() => {}); await prewarm([...warmMats(), stageMat], v => L.p(.65 + .35 * v));
+  if (!g && !calmly) flyIn(); last = now(); draw(last, 0); await L.done();
+  last = now(); requestAnimationFrame(loop); setInterval(tick, 100); setTimeout(() => document.body.classList.add('on'), g || calmly ? 0 : 800);
   net.ready.then(ok => { say(ok ? web && invite() ? 'Type your name, then join.' : '2 to 6 players, each on their own phone.' : 'Practice works here. To link phones, open this page signed in to Claude.'); home(); });
+  setTimeout(keepFiles, 6000);
 }
-const hot = window.claude?.hot; hot?.snapshot?.(() => ({ g, code, solo, pid })); hot?.ready ? hot.ready(boot) : boot(hot?.data);
+// Once things are quiet: keep the files on this phone, so next time opens almost at once, and fetch the other skies early.
+async function keepFiles() {
+  try { if ('serviceWorker' in navigator) { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise(r => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 3000); }); } } catch {}
+  const list = new Set([url('dusk'), url('night'), ...performance.getEntriesByType('resource').map(r => r.name).filter(n => n.startsWith(location.origin) && /\?v=\d+$/.test(n))]);
+  for (const u of list) { while (g && g.ph !== 'lobby') await new Promise(r => setTimeout(r, 4000)); try { await fetch(u); } catch {} }
+}
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ g, code, solo, pid })); const start = d => boot(d).catch(e => { console.error(e); L.fail(); }); hot?.ready ? hot.ready(start) : start(hot?.data);
 window.__lf = { get g() { return g; }, draw, stats, view, set aims(a) { aims = a; sendAim(); hint(); }, get sim() { return sim; }, get demos() { return demos; }, get bub() { return bubbles.length; } };
