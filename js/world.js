@@ -189,7 +189,7 @@ function paintCrate() {
 }
 const qM = new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false, toneMapped: false });      // keeps the sprite shader ready
 paintCrate(); document.fonts?.load?.('400 176px Bagel', '?').then(paintCrate, () => {});
-const crateM = new T.MeshStandardMaterial({ map: crateT, roughness: .72 }), snowM = new T.MeshStandardMaterial({ color: '#f4f9fc', roughness: .85, normalMap: iceN, normalScale: new T.Vector2(.5, .5) });
+export const crateM = new T.MeshStandardMaterial({ map: crateT, roughness: .72 }), snowM = new T.MeshStandardMaterial({ color: '#f4f9fc', roughness: .85, normalMap: iceN, normalScale: new T.Vector2(.5, .5) });
 const lump = (r, sx, sy, sz, x, y, z) => { const g = new T.SphereGeometry(r, 14, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .1 * Math.sin(p.getX(i) / r * 5 + x * 9) * Math.sin(p.getZ(i) / r * 4 + z * 7); p.setXYZ(i, p.getX(i) * sx * k, p.getY(i) * sy * k, p.getZ(i) * sz * k); } g.computeVertexNormals(); g.translate(x, y, z); return g; };
 const crateG = new RoundedBoxGeometry(.78, .78, .78, 3, .045), S2 = .39;
 const capG = mergeGeometries([lump(.12, 1.5, .24, .7, -.27, S2, -.31), lump(.1, 1.7, .2, .55, .02, S2, -.34), lump(.13, 1.1, .3, .9, .3, S2, -.29), lump(.09, .6, .26, 1.5, .345, S2, -.04), lump(.08, .6, .22, 1.3, -.35, S2, -.06), lump(.075, 1.4, .24, .7, -.26, S2, .335), lump(.055, .5, 1.5, .4, .385, S2 - .06, -.2), lump(.05, .5, 1.4, .4, -.18, S2 - .05, -.385), lump(.045, .9, 1.5, .4, -.29, S2 - .05, .385)]);
@@ -205,7 +205,7 @@ const PARTY = ['#ff5fa2', '#ffb03a', '#fff06a', '#5fe08c', '#49c2ff', '#a98bff']
 let pops = [];                                              // boxes that were just hit: they leap, spin and burst
 export function takeItem(x, z) { const i = items.findIndex(o => o.key === x + ',' + z); if (i < 0) return; const g = items[i]; items.splice(i, 1); g.t = 0; g.base.visible = false; g.box.position.y = .39; pops.push(g); burst(x, .4, z, 14, 2.6, CRATE); }
 const CRATE = ['#d8321e', '#c4976a', '#f4f9fc', '#ffc51f', '#b98a58', '#f4f9fc'].map(c => new T.Color(c));
-function burst(x, y, z, n, v, C = PARTY) { while (n--) puff(x, y, z, rn() * v * 1.6, 1.2 + Math.random() * v, rn() * v * 1.6, .13, .75, C[n % 6]); }
+export function burst(x, y, z, n, v, C = PARTY) { while (n--) puff(x, y, z, rn() * v * 1.6, 1.2 + Math.random() * v, rn() * v * 1.6, .13, .75, C[n % 6]); }
 // Little extras thrown off by the dances: 0 party bits, 1 tears, 2 snow from a belly spin.
 export function danceBits(m, x, y, z) { if (m === 1) for (const s of [-1, 1]) puff(x + s * .2, y + 1.15, z, s * (1 + Math.random()), 1.4 + Math.random(), rn() * .8, .1, .7, PARTY[4], 9); else if (m === 0) puff(x + rn() * .8, y + 1.5, z + rn() * .8, rn() * 2, 2 + Math.random() * 1.5, rn() * 2, .1, .9, PARTY[Math.random() * 6 | 0], 5); else { const a = Math.random() * 6.283; puff(x + Math.cos(a) * .6, y + .08, z + Math.sin(a) * .6, Math.cos(a) * 3, 1 + Math.random(), Math.sin(a) * 3, .14, .5); } }
 export function confetti(x = 0, z = 0, n = 70) { while (n--) puff(x + rn() * 7, 3 + Math.random() * 2.5, z + rn() * 7, rn() * 2, 1 + Math.random() * 2.5, rn() * 2, .16, 2.2, PARTY[n % 6], 2.2); }
@@ -304,14 +304,15 @@ export function frame(t, dt) {
   const fit = view.mode === 'cards' ? Math.max(4.05 / (tv * asp), 4.6 / tv) * 1.02 : view.mode === 'replay' ? (asp < 1 ? 8.5 : 7) : view.mode === 'dress' ? 4.6 : home ? (lobby ? Math.max(5.7 / (2 * tv * asp) + 4.1, asp < 1 ? 12 : 14) : Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2) : Math.max(hw / (tv * asp), hw * Math.sin(c.p) * 1.42 / tv) + hw * .1; c.d += (fit - c.d) * e;
   let az = home ? Math.PI / 2 + Math.sin(t * .23) * (lobby ? .05 : .11) : view.az; { let d = ((az - c.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; c.az += d * e; }
   c.ty += ((view.mode === 'dress' ? (asp < 1 ? -.15 : .6) : close ? .4 : home ? (lobby ? (asp < 1 ? -1.15 - Math.max(0, 780 - innerHeight) * .0062 : -.2) : (asp < 1 ? -.75 : 0) - Math.min(2, tight) * .5) : 0) - c.ty) * e; c.tx += ((close && view.focus ? view.focus[0] : 0) - c.tx) * e; c.tz += ((close && view.focus ? view.focus[1] : 0) - c.tz) * e; view.shake *= Math.exp(-dt * 7);
-  cam.fov = c.fov; if (home && wide) cam.setViewOffset(W, Hh, W * .2, 0, W, Hh); else if (view.mode === 'cards') cam.setViewOffset(W, Hh, 0, Hh * (asp < 1 ? .075 : .1), W, Hh); else if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(c.tx + Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake, Math.sin(c.p) * c.d + rn() * view.shake, c.tz + Math.sin(c.az) * Math.cos(c.p) * c.d); { const k = view.track; if (k) { cam.position.lerp(trackV.set(...k.p), k.w); trackL.set(c.tx, c.ty, c.tz).lerp(trackV.set(...k.l), k.w); cam.lookAt(trackL); cam.fov = c.fov + 9 * k.w; } else cam.lookAt(c.tx, c.ty, c.tz); } cam.updateProjectionMatrix();
-  scale.value = Hh * pr / (2 * tv);
+  cam.fov = c.fov; if (view.mode === 'race') { if (cam.view?.enabled) cam.clearViewOffset(); } else if (home && wide) cam.setViewOffset(W, Hh, W * .2, 0, W, Hh); else if (view.mode === 'cards') cam.setViewOffset(W, Hh, 0, Hh * (asp < 1 ? .075 : .1), W, Hh); else if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(c.tx + Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake, Math.sin(c.p) * c.d + rn() * view.shake, c.tz + Math.sin(c.az) * Math.cos(c.p) * c.d); { const k = view.track; if (k) { cam.position.lerp(trackV.set(...k.p), k.w); trackL.set(c.tx, c.ty, c.tz).lerp(trackV.set(...k.l), k.w); cam.lookAt(trackL); cam.fov = view.mode === 'race' ? view.fovR || 60 : c.fov + 9 * k.w; } else cam.lookAt(c.tx, c.ty, c.tz); } cam.updateProjectionMatrix();
+  if (hidden) { deck.position.set(0, 0, 0); deck.rotation.set(0, 0, 0); if (view.sunAt) { const [x, y, z] = view.sunAt; sun.target.position.set(x, y, z); sun.position.set(...SKY[curSky].sun).normalize().multiplyScalar(36).add(sun.target.position); } }
+  scale.value = Hh * pr / (2 * (hidden ? Math.tan(cam.fov * Math.PI / 360) : tv));
   for (let i = 0; i < NP; i++) { const q = pv[i]; if (q[3] <= 0) continue; q[3] -= dt; q[1] -= (q[5] || 7) * dt; const k = i * 3; pp[k] += q[0] * dt; pp[k + 1] += q[1] * dt; pp[k + 2] += q[2] * dt; pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * .85; if (q[3] <= 0) pp[k + 1] = -99; }
   pg.attributes.position.needsUpdate = pg.attributes.k.needsUpdate = pg.attributes.c.needsUpdate = true;
   chunks = chunks.filter(k => { k.t += dt; const u = Math.max(0, k.t); if (u > 3.4) { free(k.g); return false; } const s = u * k.s; k.g.position.set(k.dx * s * .9, -.02 * u - Math.max(0, u - .5) ** 2 * .22, k.dz * s * .9); k.g.rotation.set(k.rx * .12 * u, 0, k.rz * .12 * u); return true; });
-  for (let n = 0; n < 2; n++) { view.dv += (-view.dip * 70 - view.dv * 7) * dt / 2; view.dip += view.dv * dt / 2; } deck.position.y = Math.sin(t * .7) * .022 + Math.max(-.16, view.dip); deck.rotation.set(Math.sin(t * .53) * .0045, 0, Math.sin(t * .61 + 1) * .0045); if (trkD && ++trkN % 3 === 0) { trkT.needsUpdate = true; trkD = false; } bob(t, dt);
+  for (let n = 0; n < 2; n++) { view.dv += (-view.dip * 70 - view.dv * 7) * dt / 2; view.dip += view.dv * dt / 2; } if (!hidden) deck.position.y = Math.sin(t * .7) * .022 + Math.max(-.16, view.dip); if (!hidden) deck.rotation.set(Math.sin(t * .53) * .0045, 0, Math.sin(t * .61 + 1) * .0045); if (trkD && ++trkN % 3 === 0) { trkT.needsUpdate = true; trkD = false; } bob(t, dt);
   if (warn) warnMat.opacity = .42 + .16 * Math.sin(t * 3);
-  wu.on.value = t - lastRip < 4 ? 1 : 0; quality.near = home || close; gather(); R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0; R.render(scene, cam);
+  wu.on.value = t - lastRip < 4 ? 1 : 0; quality.near = home || close; gather(); R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0; R.info.render.frame++; R.render(scene, cam);      // the extra count matters: without it three.js skips moving shadow-casters on frames that reuse the old shadow, and bodies trail a frame behind
   // keep the frame rate up: drop internal resolution when a phone can't keep pace
 pace(dt);
 }
@@ -319,6 +320,12 @@ export const ray = new T.Raycaster(); const plane = new T.Plane(new T.Vector3(0,
 export function toIce(px, py) { ray.setFromCamera({ x: px / innerWidth * 2 - 1, y: 1 - py / innerHeight * 2 }, cam); return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : null; }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); setTimeout(() => location.reload(), 400); });
 
+// Downhill Dash swaps the sea for a mountain: everything of the floe is put away, then brought back exactly as it was.
+let hidden = null; const mist = new T.Color();
+export function alps(on) {
+  if (on === !!hidden) return; if (on) { setSky('day'); hidden = [...scene.children, ...deck.children].filter(o => o.visible && o !== deck && !o.isLight && o !== sun.target && o !== pts && o !== snow && !(o.parent === deck && o.isInstancedMesh)); hidden.forEach(o => { o.visible = false; }); scene.fog.color.set('#d9e6ee'); scene.fog.near = 90; scene.fog.far = 330; view.mode = 'race'; }
+  else { hidden.forEach(o => { o.visible = true; }); hidden = null; scene.fog.near = 1e5; scene.fog.far = 2e5; view.sunAt = null; sun.target.position.set(0, 0, 0); sun.position.set(...SKY[curSky].sun).normalize().multiplyScalar(36); c.d = 14; }
+}
 // Opening shot: the camera is already waiting in its final place; the stage flies it in along view.track.
 export function flyIn() { view.intro = 0; }
 // Everything slow happens here, behind the loading screen: pictures go to the graphics chip one by one,

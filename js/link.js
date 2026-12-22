@@ -4,8 +4,8 @@
 export const web = true;
 const RELAYS = window.__relays || ['wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://public:public@public.cloud.shiftr.io:443', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const LIVE = 180_000, LOBBY = 600_000, EXPIRE = 1800;          // ms, ms, seconds
-const base = c => `last-floe/v10/${c}/`;
-let clients = [], sent = {}, seen = new Map(), lib, readyAt = 0, stamp = 0, last = 0, queued = false; const subs = new Set();
+const base = c => `last-floe/v11/${c}/`;
+let clients = [], sent = {}, seen = new Map(), lib, readyAt = 0, stamp = 0, last = 0, queued = false; const subs = new Set(); let onFast = () => {};
 const tell = () => subs.forEach(f => f()), up = () => clients.filter(c => c.connected);
 export const load = () => lib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/mqtt.min.js?v=' + (typeof __V__ === 'number' ? __V__ : 1); s.onload = ok; s.onerror = () => { lib = null; no(); }; document.head.append(s); });
 
@@ -16,6 +16,7 @@ async function connect() {
     const c = window.mqtt.connect(u.href, { ...who, protocolVersion: v4 ? 4 : 5, clean: true, keepalive: 20, reconnectPeriod: 1500, connectTimeout: 8000, queueQoSZero: false, clientId: 'lf' + Math.random().toString(36).slice(2, 14) });
     c.on('connect', () => { if (sent.code) enter(c); }); c.on('error', () => {});
     c.on('message', (topic, buf) => {
+      if (topic.endsWith('/f')) { const id = topic.split('/')[3]; if (sent.code && topic.startsWith(base(sent.code)) && id !== sent.pid && buf.length < 3000) try { onFast(id, JSON.parse(buf.toString())); } catch {} return; }
       const code = sent.code, pid = topic.split('/')[3]; if (!code || !topic.startsWith(base(code)) || pid === sent.pid) return;
       if (!buf.length) { if (seen.delete(pid)) tell(); return; } if (buf.length > 9000) return;
       let m; try { m = JSON.parse(buf.toString()); } catch { return; }
@@ -26,7 +27,7 @@ async function connect() {
     return c;
   });
 }
-function enter(c) { c.subscribe(base(sent.code) + '+', { qos: 0 }, e => { if (!e && !readyAt) readyAt = Date.now(); }); post([c]); }
+function enter(c) { c.subscribe(base(sent.code) + '+/f', { qos: 0 }); c.subscribe(base(sent.code) + '+', { qos: 0 }, e => { if (!e && !readyAt) readyAt = Date.now(); }); post([c]); }
 function post(to = up()) {                                    // kept by the relay, so late joiners get it at once
   if (!sent.code || !sent.pid) return; stamp = Math.max(stamp + 1, Date.now()); last = Date.now(); const s = JSON.stringify({ t: stamp, p: sent });
   for (const c of to) c.publish(base(sent.code) + sent.pid, s, { qos: 0, retain: true, ...(c.options.protocolVersion === 5 ? { properties: { messageExpiryInterval: EXPIRE } } : {}) });
@@ -39,6 +40,8 @@ let hidAt = 0; document.addEventListener('visibilitychange', () => {   // phones
 connect();
 
 export const net = {
+  fast(d) { if (!sent.code || !sent.pid) return; const s = JSON.stringify(d); for (const c of up().slice(0, 3)) c.publish(base(sent.code) + sent.pid + '/f', s, { qos: 0 }); },   // quick, throwaway positions during a race
+  onFast: f => { onFast = f; },
   ready: Promise.resolve(true),
   live: () => true,
   up: () => up().length > 0,
@@ -48,7 +51,7 @@ export const net = {
   onChange: f => subs.add(f),
   publish(patch) {
     const was = sent.code;
-    if (was && 'code' in patch && patch.code !== was) for (const c of up()) { c.publish(base(was) + sent.pid, '', { qos: 0, retain: true }); c.unsubscribe(base(was) + '+'); }
+    if (was && 'code' in patch && patch.code !== was) for (const c of up()) { c.publish(base(was) + sent.pid, '', { qos: 0, retain: true }); c.unsubscribe([base(was) + '+', base(was) + '+/f']); }
     Object.assign(sent, patch); for (const k in sent) if (sent[k] === null) delete sent[k];
     if (sent.code !== was) { seen.clear(); readyAt = 0; if (sent.code) up().forEach(enter); } else if (sent.code) soon();
   },
