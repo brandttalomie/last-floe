@@ -8,7 +8,7 @@ import { HATS, SCARVES, GEAR } from '../js/config.js';
 import { frame, view, cam, deck, setGraphics, prewarm, setWeather, setSeal, popSeal, hideSeal, confetti, blob } from '../js/world.js';
 import { Penguin, warmMats } from '../js/penguin.js';
 import { stalk, bite, beastTick, readyBeasts, word } from '../js/beasts.js';
-import { buildBase, tickBase, react, occupy, setIce, loadSkies, spotOf, angleOf, STAND, launchBalloon, cheerAll } from './base.js';
+import { buildBase, tickBase, react, occupy, setIce, loadSkies, spotOf, angleOf, STAND, launchBalloon, cheerAll, toss, sink } from './base.js';
 import { K, typeOf, needOf, span, say, stationHTML, sync, bind } from './stations.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -58,7 +58,7 @@ const ctrls = id => (g.P[id] || []).flatMap(s => s.c);
 const findC = (o, cid) => ctrls(o).find(c => c.i === cid);
 
 // ---------- host ----------
-function newGame() { g = { host: pid, ph: 'lobby', pl: [], q: 0, run: 10, prog: 0, tgt: 0, ok: 0, miss: 0, val: 0, P: {}, I: {}, M: null, E: null, nev: 0, nmis: 0, lead: null, fx: {}, now: Date.now() }; }
+function newGame() { g = { host: pid, ph: 'lobby', pl: [], q: 0, run: 10, prog: 0, tgt: 0, ok: 0, miss: 0, val: 0, st: 0, best: 0, P: {}, I: {}, M: null, E: null, nev: 0, nmis: 0, lead: null, fx: {}, now: Date.now() }; }
 const entry = (id, n, f = {}) => ({ id, n: String(n || 'Penguin').slice(0, 12), h: okIn(HATS, f.h, 'none'), p: okIn(SCARVES, f.p, 'solid'), x: okIn(GEAR, f.x, 'none') });
 function panels(q) {
   const P = {};
@@ -74,7 +74,7 @@ function startSeason(q) {
   g.P = panels(q); g.nev = t + (q >= 2 ? 13000 + Math.random() * 8000 : 1e13); g.nmis = t + (solo || n < 2 ? 1e13 : 9000);
   g.pl.forEach((p, k) => issue(p.id, t + 3000 + k * 700));
 }
-const dur = () => Math.max(5000, 12500 - g.q * 900);
+const dur = () => Math.max(5000, 12500 - g.q * 900) + (g.q === 1 && g.ok < 6 ? 3000 : 0);      // a gentle first minute
 const valOf = (o, c) => +(inputOf(o).c[c.i] || 0);
 function busy() { const s = new Set(Object.values(g.I).filter(Boolean).map(I => I.c)); g.M?.reqs.forEach(r => s.add(r.c)); return s; }
 function freeCtrls(filter) { const b = busy(), out = []; for (const p of g.pl) for (const c of ctrls(p.id)) if (!b.has(c.i) && filter(p.id, c)) out.push([p.id, c]); return out; }
@@ -103,11 +103,12 @@ function mission(t) {
 }
 function chaos() {
   const t = Date.now(), ids = g.pl.map(p => p.id), ks = ['seal', 'blizzard', 'crack', 'skua']; if (g.q >= 3 && ids.length > 1) ks.push('orca', 'orca');
-  const k = pick(ks), tgt = pick(ids);
+  ks.push('freeze'); const k = pick(ks), tgt = pick(ids);
   if (k === 'orca' || k === 'seal') {
     const len = k === 'orca' ? 6500 : 7000; g.E = { k, e: t + len, t: tgt, b: Object.fromEntries(ids.map(id => [id, k === 'orca' ? inputOf(id).h : inputOf(id).l])) };
     for (const id in g.I) if (g.I[id]) g.I[id].e += len; if (g.M) g.M.e += len;
   } else if (k === 'skua') { const c = pick(ctrls(tgt)); g.E = { k, e: t + 12000, t: tgt, c: c?.i }; }
+  else if (k === 'freeze') { const c = pick(ctrls(tgt)); g.E = { k, e: t + 15000, t: tgt, c: c?.i }; }
   else g.E = { k, e: t + (k === 'blizzard' ? 14000 : 11000), t: tgt };
   g.nev = t + 17000 + Math.random() * 12000 - Math.min(6000, g.q * 700);
 }
@@ -118,12 +119,12 @@ function hostTick() {
     if (JSON.stringify(pl) !== JSON.stringify(g.pl)) { g.pl = pl; ch = true; }
   } else if (g.ph === 'play') {
     if (!solo) for (const p of [...g.pl]) if (p.id !== pid && net.age(p.id) > 20000) { drop(p.id); ch = true; }
-    const pay = k => 250000 * g.q * g.q * (1 + g.pl.length / 3) * k;
+    const pay = k => 250000 * g.q * g.q * (1 + g.pl.length / 3) * k * (1 + Math.min(g.st, 10) * .1);
     for (const p of g.pl) {
       const I = g.I[p.id]; if (!I) { if (!(g.M && g.M.lead === p.id)) { issue(p.id); ch = true; } continue; }
       if (t < I.s) continue;
-      if (met(I.o, I.c, I.v, I.b, I.n)) { g.prog++; g.ok++; g.val += pay(1); g.fx[p.id] = { k: 'ok', t, o: I.o }; issue(p.id); ch = true; }
-      else if (t > I.e) { g.run--; g.miss++; g.fx[p.id] = { k: 'miss', t, o: I.o }; issue(p.id); ch = true; }
+      if (met(I.o, I.c, I.v, I.b, I.n)) { g.prog++; g.ok++; g.st++; g.best = Math.max(g.best || 0, g.st); g.val += pay(1); g.fx[p.id] = { k: 'ok', t, o: I.o }; issue(p.id); ch = true; }
+      else if (t > I.e) { g.run--; g.miss++; g.st = 0; g.fx[p.id] = { k: 'miss', t, o: I.o }; issue(p.id); ch = true; }
     }
     if (g.M) {
       const M = g.M; let all = true; for (const r of M.reqs) { const d = met(r.o, r.c, r.v) ? 1 : 0; if (d !== r.d) { r.d = d; ch = true; } if (!d) all = false; }
@@ -153,7 +154,7 @@ net.onChange(() => {
 });
 
 // ---------- reacting to the game ----------
-let seen = { fx: {}, run: 10, q: 0, ph: '', E: '' }, awarded = false;
+let seen = { fx: {}, run: 10, q: 0, ph: '', E: '', M: 0 }, awarded = false, iceHits = 0;
 function onState() {
   if (!g) return;
   for (const p of g.pl) { const f = g.fx?.[p.id], w = seen.fx[p.id]; if (f && (!w || w.t !== f.t)) effect(p.id, f); }
@@ -162,13 +163,18 @@ function onState() {
   if (g.ph !== seen.ph) phaseChange(seen.ph, g.ph);
   if (g.run !== seen.run || g.q !== seen.q) { setIce(g.ph === 'lobby' ? 10 : g.run, Math.max(1, g.q)); if (g.run < seen.run && g.ph !== 'lobby') { beep(110, .4, 'sawtooth', .07); buzz(150); } seen.run = g.run; seen.q = g.q; }
   const ek = g.E ? g.E.k + g.E.e : ''; if (ek !== seen.E) { chaosStart(g.E); seen.E = ek; }
+  const mk = g.M ? g.M.s : 0; if (mk !== seen.M) { const k = crewIx(g.M?.lead ?? g.lead), P = pens[k]; pens.forEach(q => { if (q) q.bigTo = 1; }); if (g.M && P) { P.bigTo = 1.3; P.emote(0); word('MISSION!', P.x, 3.2, P.z, 2.2); shot(2200, k); if (g.M.lead === pid) { buzz([60, 40, 60]); for (let i = 0; i < 3; i++) setTimeout(() => beep(700 + i * 150, .1, 'triangle', .07), i * 90); } else beep(500, .2, 'triangle'); } seen.M = mk; }
   render();
 }
 const crewIx = id => g ? g.pl.findIndex(p => p.id === id) : -1;
 function effect(id, f) {
   const k = crewIx(id), o = crewIx(f.o);
-  if (f.k === 'ok') { if (o >= 0) react(o, true); if (pens[k]) pens[k].emote(pick([0, 3, 5])); if (o >= 0 && pens[o] && o !== k) pens[o].emote(pick([0, 2, 4])); if (id === pid) { beep(880, .08); setTimeout(() => beep(1320, .1), 70); flash('ok'); } }
-  else if (f.k === 'miss') { if (o >= 0) react(o, false); if (pens[k]) pens[k].emote(1); if (id === pid) { beep(160, .25, 'sawtooth'); buzz(120); flash('miss'); } }
+  if (f.k === 'ok') {
+    if (o >= 0) react(o, true); const P = pens[o], Q = pens[k];
+    if (P && Q && o !== k) { P.face = Math.atan2(Q.x - P.x, Q.z - P.z); P.emote(2); toss([P.x, P.z], [Q.x, Q.z], () => { Q.emote(pick([0, 3, 5])); Q.sv = 4; }); } else if (Q) Q.emote(pick([0, 3, 5]));
+    if (id === pid) { beep(880, .08); setTimeout(() => beep(1320, .1), 70); flash('ok'); pop(g.st > 2 ? `+1 · streak ${g.st}` : '+1'); }
+  }
+  else if (f.k === 'miss') { if (o >= 0) react(o, false); if (pens[k]) { pens[k].bonk(7); pens[k].emote(1); } if (id === pid) { beep(160, .25, 'sawtooth'); buzz(120); flash('miss'); } }
   else if (f.k === 'mission') { cheerAll(); launchBalloon(); confetti(0, 0, 90); pens.forEach(p => p?.emote(pick([0, 3, 5]))); toast(`Mission done: ${f.m}!`); shot(3500); for (let i = 0; i < 4; i++) setTimeout(() => beep(523 + i * 131, .15, 'triangle', .07), i * 110); }
   else if (f.k === 'missionmiss') { toast(`Mission failed: ${f.m}. The ice cracked`); pens.forEach(p => p?.emote(1)); buzz(250); }
   else if (f.k === 'orcaok') { bite('miss'); toast('Huddle held! The orca missed'); beep(660, .1); setTimeout(() => beep(990, .15), 90); }
@@ -184,13 +190,17 @@ function chaosStart(E) {
   if (E.k === 'skua' && pen) { stalk(2, pen, snd); setTimeout(() => { if (g?.E?.k === 'skua') bite('miss'); }, 2200); }
   if (E.k === 'seal' && pen) { const a = angleOf(k), r = 1.4; setSeal([Math.cos(a) * r, Math.sin(a) * r, 0]); popSeal(); }
   if (E.k === 'crack') { view.shake = .35; }
-  if (E.t === pid) { if (E.k === 'blizzard') startFrost(); if (E.k === 'crack') { $('#panelWrap').classList.add('flip'); toast('Ice crack! Your console flipped. Turn your phone around'); } if (E.k === 'skua') toast('A skua stole one of your labels!'); }
+  if (E.k === 'freeze' && pen) { pen.scared = 1; setTimeout(() => { if (pen) pen.scared = 0; }, 1500); }
+  if (E.t === pid) { if (E.k === 'freeze') { iceHits = 0; toast('A control froze solid! Tap the ice to break it'); }  if (E.k === 'blizzard') startFrost(); if (E.k === 'crack') { $('#panelWrap').classList.add('flip'); toast('Ice crack! Your console flipped. Turn your phone around'); } if (E.k === 'skua') toast('A skua stole one of your labels!'); }
 }
 function phaseChange(a, b) {
   seen.ph = b;
   if (b === 'q') { for (let i = 0; i < 3; i++) setTimeout(() => beep([523, 659, 784][i], .15), i * 120); cheerAll(); if (g.q >= 3 && !awarded && !solo) { awarded = true; ls('lf-wins', String((+ls('lf-wins') || 0) + 1)); toast('+1 Pen Island win toward new outfits'); } }
   if (b === 'over') { beep(110, .6, 'triangle', .08); const q = Math.max(0, g.q - 1); ls('cc-best', Math.max(q, +ls('cc-best') || 0)); }
-  if (b === 'play') { tab = 0; panelKey = ''; }
+  if (b === 'play') { tab = 0; panelKey = ''; gather(false); }
+  if (b === 'q') gather(true);
+  if (b === 'over') { sink(true); pens.forEach((k, i) => { if (!k) return; k.floating = true; k.y = -.32; k.emote(1); }); }
+  if (b === 'lobby' || (a === 'over' && b !== 'over')) { pens.forEach(k => { if (k) { k.floating = false; k.y = 0; } }); }
 }
 
 // ---------- penguins on the floe ----------
@@ -205,6 +215,14 @@ function syncPens() {
   occupy(pl.length);
 }
 
+function gather(on) { pens.forEach((k, i) => { if (!k) return; const [x, z] = on ? spotOf(i, 1.15 + (i % 2) * .5) : spotOf(i, STAND); k.tx = x; k.tz = z; }); }
+function walk(k, i, dt) {
+  if (k.tx === undefined) { k.pose(performance.now() / 1000, dt); return; }
+  const dx = k.tx - k.x, dz = k.tz - k.z, d = Math.hypot(dx, dz), sp = Math.min(d / dt, 5.5); let vx = 0, vz = 0;
+  if (d > .05) { vx = dx / d * sp; vz = dz / d * sp; k.x += vx * dt; k.z += vz * dt; } else if (k.moving) { k.moving = false; k.yaw = k.face = Math.atan2(k.x, k.z) + (g?.ph === 'q' ? Math.PI : 0); if (g?.ph === 'q') k.emote(pick([0, 3, 4, 5])); }
+  if (d > .05) k.moving = true; if (blobs[i]) blobs[i].position.set(k.x, .008, k.z);
+  k.pose(performance.now() / 1000, dt, vx, vz);
+}
 // ---------- camera ----------
 const cp = new T.Vector3(0, 9, 16), cl = new T.Vector3(0, .6, 0), V = new T.Vector3();
 let shotUntil = 0, shotAt = -1;
@@ -239,7 +257,7 @@ function render() {
 function hud() {
   if (!g || g.ph === 'lobby') return; const lead = g.pl.find(p => p.id === g.lead);
   $('#sL').textContent = `Season ${g.q}`; $('#cL').textContent = lead ? `Chief: ${lead.id === pid ? 'you' : lead.n}` : ''; $('#vL').textContent = fmt(g.val);
-  $('#iceB i').style.width = g.run * 10 + '%'; $('#iceB').classList.toggle('low', g.run <= 3); $('#prgB i').style.width = Math.min(100, g.prog / Math.max(1, g.tgt) * 100) + '%'; $('#pL').textContent = `${g.prog}/${g.tgt}`;
+  $('#stL').hidden = !(g.st > 2); $('#stL').textContent = `Streak ${g.st} · x${(1 + Math.min(g.st, 10) * .1).toFixed(1)}`; $('#iceB i').style.width = g.run * 10 + '%'; $('#iceB').classList.toggle('low', g.run <= 3); $('#prgB i').style.width = Math.min(100, g.prog / Math.max(1, g.tgt) * 100) + '%'; $('#pL').textContent = `${g.prog}/${g.tgt}`;
 }
 function lobby() {
   $('#cCode').textContent = code ? code.slice(3) : '';
@@ -257,7 +275,7 @@ function play() {
     panelKey = key; $('#tabs').innerHTML = S.map((s, i) => `<button class="${i === tab ? 'on' : ''}" data-tab="${i}">${esc(s.n)}</button>`).join('');
     $('#panel').innerHTML = S[tab] ? stationHTML(S[tab]) : '';
   }
-  if (S[tab]) sync($('#panel'), S[tab], me, g.E && g.E.k === 'skua' && g.E.t === pid ? g.E.c : null);
+  if (S[tab]) sync($('#panel'), S[tab], me, g.E && g.E.k === 'skua' && g.E.t === pid ? g.E.c : null); frozen();
   const M = g.M, lead = M && M.lead === pid;
   $('#mis').hidden = !lead; $('#ord').hidden = !!lead; $('#heads').hidden = !(M && !lead);
   if (lead) { $('#misT').textContent = M.m; $('#misL').innerHTML = M.reqs.map(r => `<li class="${r.d ? 'done' : ''}" style="--c:${ROLES[r.r]?.c || '#fff'}"><b>${esc(g.pl[r.r]?.n || '')}</b> ${esc(r.x)}</li>`).join(''); }
@@ -275,6 +293,22 @@ function over() {
   $('#oS').innerHTML = `<div><small>Valuation</small><b>${fmt(g.val)}</b></div><div><small>Seasons</small><b>${q}</b></div><div><small>Orders done</small><b>${g.ok}</b></div><div><small>Best ever</small><b>${best}</b></div>`;
   $('#bAgain').hidden = !isHost();
 }
+function pop(t) { const d = document.createElement('div'); d.className = 'pop'; d.textContent = t; $('#ord').append(d); setTimeout(() => d.remove(), 900); }
+function frozen() {
+  const E = g?.E, mine = E && E.k === 'freeze' && E.t === pid && iceHits < 6 ? E.c : null;
+  $$('#panel .ctl').forEach(el => { const on = el.dataset.c === mine; el.classList.toggle('frozen', on); let ice = el.querySelector('.ice'); if (on && !ice) { el.insertAdjacentHTML('beforeend', '<button class="ice"><b>FROZEN</b><small>tap to crack</small></button>'); } else if (!on && ice) ice.remove(); if (on) el.querySelector('.ice').style.setProperty('--crack', iceHits / 6); });
+}
+$('#panel').addEventListener('pointerdown', e => { const ice = e.target.closest('.ice'); if (!ice) { if (e.target.closest('.frozen')) { e.stopImmediatePropagation(); e.preventDefault(); } return; } e.stopImmediatePropagation(); e.preventDefault(); iceHits++; beep(1400 - iceHits * 120, .05, 'triangle'); buzz(15); ice.classList.remove('hit'); void ice.offsetWidth; ice.classList.add('hit'); if (iceHits >= 6) { beep(300, .2, 'sawtooth'); toast('Cracked it!'); } frozen(); }, true);
+// a beat under everything that speeds up when time or ice runs short
+let mute = ls('cc-mute') === '1', beatT = 0, step = 0;
+function music() {
+  clearTimeout(beatT); const on = g && g.ph === 'play' && !mute; const I = g?.I?.[pid], t = now(), left = I ? (I.e - t) / I.d : 1, hot = g ? (g.run <= 3 ? .25 : 0) + (left < .3 ? .2 : 0) + Math.min(.3, g.q * .04) : 0, ms = 300 * (1 - hot);
+  if (on) { const bass = [55, 55, 65.4, 49][step >> 2 & 3]; if (step % 2 === 0) beep(bass * (step % 4 ? 1.5 : 1), .12, 'triangle', .07); if (step % 2) beep(5200, .02, 'square', .012); if (step % 8 === 4) beep(180, .05, 'sawtooth', .03); step++; }
+  beatT = setTimeout(music, on ? ms : 500);
+}
+music();
+$('#bMute').onclick = () => { mute = !mute; ls('cc-mute', mute ? '1' : '0'); $('#bMute').textContent = mute ? 'Music off' : 'Music'; };
+$('#bMute').textContent = mute ? 'Music off' : 'Music';
 let flT; function flash(k) { const o = $('#ord'); o.classList.remove('ok', 'miss'); void o.offsetWidth; o.classList.add(k); clearTimeout(flT); flT = setTimeout(() => o.classList.remove(k), 400); }
 let tT; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.remove('on'); void t.offsetWidth; t.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('on'), 2600); }
 
@@ -314,19 +348,21 @@ function stopFrost() { frostOn = false; $('#frost').hidden = true; $('#frostT').
 let last = performance.now() / 1000; const STILL = /[?&]still\b/.test(location.search);       // test phones that never draw
 function loop() {
   requestAnimationFrame(loop); const t = performance.now() / 1000, dt = Math.min(.1, t - last); last = t;
-  syncPens(); pens.forEach((k, i) => { if (!k) return; k.look = [cp.x, cp.z]; k.pose(t, dt); });
+  syncPens(); pens.forEach((k, i) => { if (!k) return; k.look = [cp.x, cp.z]; walk(k, i, dt); }); if (g?.ph === 'q' && Math.random() < dt * .8) confetti(0, 0, 30);
   if (!STILL) { tickBase(t, dt); beastTick(t, dt); camera(t, dt); frame(t, dt); tags(); } timers();
 }
+let tickS = 0;
 function timers() {
   if (!g || g.ph !== 'play') return; const t = now();
   if (g.M && g.M.lead === pid) { const u = Math.max(0, (g.M.e - t) / g.M.d); $('#misB i').style.width = u * 100 + '%'; return; }
   const I = g.I[pid], T0 = $('#ordT');
   if (!I) { T0.textContent = g.M ? 'Listen to the Chief!' : 'Stand by…'; $('#tm i').style.width = '0'; $('#ordS').textContent = ''; return; }
   if (t < I.s) { T0.textContent = 'Get ready…'; $('#ordS').textContent = 'Read your orders out loud'; $('#tm i').style.width = '100%'; return; }
-  if (T0.dataset.k !== I.c + I.s) { T0.dataset.k = I.c + I.s; T0.textContent = I.x; beep(520, .04, 'triangle'); }
-  const who = I.o === pid ? 'This one is on your console!' : solo ? '' : 'Shout it! Someone else has this control';
+  if (T0.dataset.k !== I.c + I.s) { T0.dataset.k = I.c + I.s; T0.textContent = I.x; beep(520, .04, 'triangle'); T0.classList.remove('slam'); void T0.offsetWidth; T0.classList.add('slam'); }
+  const who = solo ? (I.o === pid ? 'On your console' : '') : 'Check your console, then shout it!';
   if ($('#ordS').textContent !== who) $('#ordS').textContent = who;
-  const left = Math.max(0, (I.e - t) / I.d); $('#tm i').style.width = left * 100 + '%'; $('#tm i').classList.toggle('low', left < .3);
+  const left = Math.max(0, (I.e - t) / I.d); $('#tm i').style.width = left * 100 + '%'; $('#tm i').classList.toggle('low', left < .3); $('#ord').classList.toggle('hurry', left < .3);
+  const sec = Math.ceil((I.e - t) / 1000); if (left < .3 && sec !== tickS) { tickS = sec; beep(1000, .03, 'square', .03); }
 }
 
 // ---------- buttons ----------
@@ -342,7 +378,7 @@ $('#inCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bJoin
 $('#bSolo').onclick = () => { solo = true; code = null; panelKey = ''; reset(); newGame(); g.pl = [entry(pid, nick(), fit)]; g.pl[0].r = 0; g.run = 10; startSeason(1); onState(); };
 $('#bStart').onclick = () => { if (!isHost() || g.pl.length < 2) return; g.pl.forEach((p, k) => p.r = k); g.run = 10; g.ok = g.miss = g.val = 0; startSeason(1); g.now = Date.now(); pub(); onState(); };
 $('#bAgain').onclick = () => { if (!isHost()) return; panelKey = ''; awarded = false; g.run = 10; g.ok = g.miss = g.val = 0; if (solo) { startSeason(1); onState(); return; } g.ph = 'lobby'; g.q = 0; g.now = Date.now(); pub(); onState(); };
-const leave = () => { code = null; solo = false; g = null; stopFrost(); setWeather(0); hideSeal(); seen = { fx: {}, run: 10, q: 0, ph: '', E: '' }; setIce(10, 1); net.publish({ pid, code: null, g: null, in: null }); show('home'); };
+const leave = () => { code = null; solo = false; g = null; stopFrost(); setWeather(0); hideSeal(); seen = { fx: {}, run: 10, q: 0, ph: '', E: '', M: 0 }; pens.forEach(k => { if (k) { k.floating = false; k.y = 0; } }); setIce(10, 1); net.publish({ pid, code: null, g: null, in: null }); show('home'); };
 $('#bLeave').onclick = leave; $('#bHome').onclick = leave;
 $('#bQuit').onclick = () => { const b = $('#bQuit'); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'Quit'; leave(); return; } b.dataset.sure = 1; b.textContent = 'Tap again'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Quit'; }, 2500); };
 $('#bBack').onclick = toIsland; $('#bPI').onclick = toIsland;

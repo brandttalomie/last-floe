@@ -1,7 +1,7 @@
 // Floe Station: the research base the crew runs. Six buildings in a ring on the floe, doors facing the sea,
 // each crew penguin standing outside its own. Everything here is looks only; the game decides what happens.
 import * as T from 'three';
-import { deck, puff, burst, view, buildFloe, setSky, skyReady } from '../js/world.js';
+import { deck, puff, burst, view, buildFloe, setSky, skyReady, showWarn, splash } from '../js/world.js';
 
 const M = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: .68, ...o });
 const RED = M('#e2452f'), WHITE = M('#eef3f5'), DARK = M('#2b3a44', { roughness: .5 }), YEL = M('#f2b61f'), SNOW = M('#f4f9fc', { roughness: .92 }),
@@ -110,7 +110,21 @@ export function react(i, ok) {
 }
 export function launchBalloon() { const b = B[5]; if (b && !b.fly) b.fly = .001; }
 export function cheerAll() { B.forEach((b, i) => { b.pulse = 1; b.s = 1.4; const p = b.g.position; burst(p.x, 2, p.z, 16, 3); }); }
+// a fish flies from the penguin who did the job to the one who asked for it
+const fishG = (() => { const a = new T.ConeGeometry(.09, .32, 10); a.rotateZ(-Math.PI / 2); const tail = new T.ConeGeometry(.08, .14, 3); tail.rotateZ(Math.PI / 2); tail.translate(-.2, 0, 0); return [a, tail]; })();
+const fishM = M('#3d8ee8', { roughness: .35, metalness: .2 }), flying = [];
+export function toss(a, b, done) {
+  const g = new T.Group(); fishG.forEach(x => mesh(x, fishM, 0, 0, 0, g)); g.position.set(a[0], 1.1, a[1]); deck.add(g);
+  const d = Math.hypot(b[0] - a[0], b[1] - a[1]); flying.push({ g, a, b, t: 0, T: .55 + d * .06, h: 1.4 + d * .22, done });
+}
+// the station goes under at the end, and comes back up for the next game
+let sunk = 0, sinkTo = 0; export function sink(on) { sinkTo = on ? 1 : 0; if (on) { for (const b of B) { const p = b.g.position; splash(p.x, p.z); } buildFloe(0, RMAX, 2.4, true); iceNow = 2.4; view.shake = .5; } }
 export function tickBase(t, dt) {
+  for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt; const u = Math.min(1, f.t / f.T); const x = f.a[0] + (f.b[0] - f.a[0]) * u, z = f.a[1] + (f.b[1] - f.a[1]) * u, y = 1.1 + Math.sin(u * Math.PI) * f.h; f.g.lookAt(x + (f.b[0] - f.a[0]) * .01, y + Math.cos(u * Math.PI) * f.h * .03, z + (f.b[1] - f.a[1]) * .01); f.g.position.set(x, y, z); f.g.rotateX(t * 20);
+    if (Math.random() < .5) puff(x, y, z, 0, .2, 0, .06, .35, WARM, 0);
+    if (u >= 1) { deck.remove(f.g); flying.splice(i, 1); burst(x, y, z, 8, 1.6); f.done?.(); } }
+  sunk += (sinkTo - sunk) * Math.min(1, dt * (sinkTo ? .7 : 3));
+  B.forEach((b, i) => { b.g.position.y = -sunk * (1.2 + i % 3 * .3); b.g.rotation.z = sunk * (i % 2 ? .25 : -.2); b.g.rotation.x = sunk * .15 * (i % 3 - 1); });
   for (const b of B) {
     b.pulse = Math.max(0, b.pulse - dt * 2.2); b.shake = Math.max(0, b.shake - dt * 2.5); b.s = Math.max(0, b.s - dt * .7);
     const q = Math.sin(b.pulse * Math.PI * 2.5) * b.pulse; b.inner.scale.set(1 + q * .07, 1 - q * .09, 1 + q * .07); b.inner.rotation.z = Math.sin(t * 40) * .05 * b.shake;
@@ -121,7 +135,7 @@ export function tickBase(t, dt) {
 let iceNow = -1; const SKIES = ['day', 'dusk', 'night'];
 export const radiusOf = run => 4.75 + Math.max(0, run) * .295;
 export function setIce(run, season = 1) {
-  const r = radiusOf(run), sky = SKIES[(season - 1) % 3];
+  const r = radiusOf(run), sky = SKIES[(season - 1) % 3]; showWarn(run > 0 && run <= 3 ? r : 0); if (sinkTo && run >= 10) sinkTo = 0;
   if (iceNow < 0 || Math.abs(r - iceNow) > .01) { const melt = iceNow > 0 && r < iceNow; buildFloe(0, RMAX, r, melt); if (melt) { view.shake = Math.max(view.shake, .25); view.dv -= .6; } iceNow = r; }
   setSky(sky);
 }
