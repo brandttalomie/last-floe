@@ -1,8 +1,8 @@
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { reach, rocksOf } from './sim.js?v=13';
-import { MAPS, RULES } from './config.js?v=13';
-import { stand, track3, drop3, setHome, gather, quality } from './batch.js?v=13';
+import { reach, rocksOf } from './sim.js?v=14';
+import { MAPS, RULES } from './config.js?v=14';
+import { stand, track3, drop3, setHome, gather, quality } from './batch.js?v=14';
 
 const SKY = {
   day: { sun: [.55, .52, .45], c: '#fff1dc', i: 3.6, env: 1.0, water: '#06303f', shelf: '#2fb3bd' },
@@ -20,7 +20,7 @@ const sun = new T.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.
 Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 70 }); scene.add(sun, sun.target);
 
 const TL = new T.TextureLoader(), aniso = Math.min(8, R.capabilities.getMaxAnisotropy());
-const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=13'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
+const tex = (n, srgb) => { const t = TL.load('tex/' + n + '.jpg?v=14'); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
 const iceC = tex('ice_c', 1), iceD = tex('ice_d'), iceN = tex('ice_n'), watN = tex('water_n');
 
 // ---- materials ------------------------------------------------------------
@@ -120,7 +120,7 @@ export function setSky(id) {
   const use = k => { if (curSky !== id) return; if (!foggy) scene.background = k.t; scene.environment = k.e; };
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
-  return TL.loadAsync('tex/' + id + '.jpg?v=13').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
+  return TL.loadAsync('tex/' + id + '.jpg?v=14').then(t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; skies[id] = { t, e: pm.fromEquirectangular(t).texture }; use(skies[id]); });
 }
 
 // ---- drifting ice and nearby bergs -------------------------------------------
@@ -138,7 +138,7 @@ const seedR = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 
     let g = new T.IcosahedronGeometry(1, phone ? 13 : 20); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); const p = g.attributes.position, col = [], k = b * 3.7, v = new T.Vector3(), uv = new T.BufferAttribute(new Float32Array(p.count * 2), 2); g.setAttribute('uv', uv);
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i); let h = 0, a = 1, f = 1.7; for (let q = 0; q < 5; q++) { h += a * (1 - Math.abs(Math.sin(v.x * f + k + q) * Math.cos(v.z * f * 1.1 + k * 2 - q) + .5 * Math.sin(v.y * f * 1.4 + q + k))); a *= .5; f *= 2.03; }
-      const s = .62 + .34 * h, tall = .75 + .75 * Math.max(0, Math.sin(v.x * 1.9 + k) * .6 + .5), y = v.y > 0 ? v.y * s * tall : v.y * .25; p.setXYZ(i, v.x * s, y, v.z * s); const l = Math.round(y * 9 + Math.sin(v.x * 3) * .7) % 2 ? .06 : 0;
+      const s = .62 + .34 * h, tall = .75 + .75 * Math.max(0, Math.sin(v.x * 1.9 + k) * .6 + .5), y = v.y > 0 ? v.y * s * tall : v.y * .03; p.setXYZ(i, v.x * s, y, v.z * s); const l = Math.round(y * 9 + Math.sin(v.x * 3) * .7) % 2 ? .06 : 0;
       c.copy(cA).lerp(cB, T.MathUtils.smoothstep(y, -.02, .05)).lerp(cC, T.MathUtils.smoothstep(y, .05, .3) - l); col.push(c.r, c.g, c.b); uv.setXY(i, v.x * s * 1.2 + v.z, y * 1.2);
     }
     g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); const a = b / 6 * 6.283 + seedR() * .7, r = 62 + seedR() * 55, s = 5 + seedR() * 7, x = new T.Mesh(g, m); x.position.set(Math.cos(a) * r, -.7, Math.sin(a) * r); x.scale.set(s, s * (.7 + seedR() * .5), s); x.rotation.y = seedR() * 6; scene.add(x);
