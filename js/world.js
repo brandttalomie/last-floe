@@ -224,7 +224,7 @@ function level(n) { lvl = n; const q = STEPS[n]; pr = Math.min(dpr, q.pr); quali
 export function setGraphics(m, start) { mode = m; fixed = false; dud = was = slow = 0; warm = -2; level(m === 'sharp' ? 0 : m === 'smooth' ? 3 : start ?? (phone ? 1 : 0)); }
 function pace(dt) {
   if (mode !== 'auto' || dt > .24 || fixed) return; avg += (dt - avg) * .05; if ((warm += dt) < 3) return;
-  slow = avg > .0205 ? slow + dt : Math.max(0, slow - dt * 2); if (slow < 1.2) return; slow = 0; warm = 1;
+  slow = avg > .0188 ? slow + dt : Math.max(0, slow - dt * 2); if (slow < 1.2) return; slow = 0; warm = 1;
   if (was && avg > was * .93 && ++dud > 1) { level(phone ? 1 : 0); fixed = true; return; }      // no gain: the phone itself is capping the rate, so stay sharp
   was = avg; if (lvl < 3) { level(lvl + 1); stats.onLevel?.(lvl); } else fixed = true;
 }

@@ -20,21 +20,19 @@ def scales(rows,cols,seed):
     tip=1-np.clip((np.abs(fx)*1.7)**2+((1-fy))**2*.9,0,1); shaft=np.exp(-(fx*14)**2)*.25
     return tip+shaft, rnd
 s1,r1=scales(150,96,1); n1=noise(8,8,6,2); n2=noise(48,60,4,3); fine=noise(180,240,2,5)
-black=hx('#101319'); slate=hx('#38434f'); white=hx('#f1f2ef'); cream=hx('#f4e3a8'); gold=hx('#ee9a14'); dirty=hx('#cfc8b8')
+black=hx('#0e1218'); slate=hx('#4a5c70'); white=hx('#f1f2ef'); cream=hx('#f4e3a8'); gold=hx('#ee9a14'); dirty=hx('#cfc8b8')
 j=(n1-.5)*.10+(n2-.5)*.10+(r1-.5)*.018+(fine-.5)*.05
 edge=1.82-.32*sm(.04,.16,t)-.24*sm(.2,.62,t)+.08*sm(.64,.7,t)
 back=sm(1.75,2.9,a)*(1-sm(.66,.75,t)); col=black+(slate-black)*(np.clip(back*.85+(r1-.5)*.28*back+(n2-.5)*.5*back,0,1))[...,None]
 front=(1-sm(edge-.075,edge+.075,a+j))*(1-sm(.70,.735,t+j*.12))
-w=white+(cream-white)*(sm(.50,.70,t)*.92)[...,None]; w=w*(1-.13*(1-sm(0,.13,t)))[...,None]; w=w+(dirty-w)*(np.clip((1-sm(.02,.3,t))*(n1*.9),0,.5))[...,None]; w*= (.93+.09*s1+.10*(n2-.5))[...,None]
+w=white+(cream-white)*(sm(.50,.70,t)*.16)[...,None]; w=w*(1-.13*(1-sm(0,.13,t)))[...,None]; w=w+(dirty-w)*(np.clip((1-sm(.02,.3,t))*(n1*.9),0,.5))[...,None]; w*= (.93+.09*s1+.10*(n2-.5))[...,None]
 col=col*(1-front[...,None])+w*front[...,None]
 band=np.exp(-((a+j-edge-.07)/.045)**2)*(1-sm(.62,.7,t)); col*=(1-.55*band)[...,None]           # dark flank line
-ed=np.sqrt(((a-1.46+j*.8)/(.33-.9*(.785-t)))**2+((t-.772+j*.12)/np.where(t>.782,.062,.085))**2); ear=1-sm(.72,1.05,ed); ec=cream+(gold-cream)*sm(.70,.78,t)[...,None]; col=col*(1-ear[...,None])+ec*(.88+.2*s1[...,None])*ear[...,None]
-# baby face: white mask around each eye, black cap with a widow's peak, pink cheeks
-eye=np.sqrt(((a-.50+j*.5)/.50)**2+((t-.862+j*.05)/.070)**2); low=np.sqrt((a/.62)**2+((t-.808)/.045)**2); mask=np.maximum(1-sm(.80,1.0,eye),1-sm(.8,1.0,low))
-face=hx('#fbf7ee'); col=col*(1-mask[...,None])+face*(.94+.07*s1[...,None])*mask[...,None]
-ck=np.exp(-(((a-1.0)/.17)**2+((t-.815)/.020)**2)); col=col*(1-.75*ck[...,None])+hx('#ff8f93')*.75*ck[...,None]
-col*=(.90+.14*s1+.10*(fine-.5))[...,None]
-def out(n,c,q): cv2.imwrite(n,(np.clip(c,0,1)[::-1,:,::-1]**(1/2.2)*255+.5).astype(np.uint8),[1,q])
-out('tex/skin_c.jpg',col,90)
-h=(s1*.9+fine*.35+n2*.5)*(1-.35*sm(.7,.8,t)); gx=(np.roll(h,1,1)-np.roll(h,-1,1))*1.1; gy=(np.roll(h,1,0)-np.roll(h,-1,0))*1.1; l=np.sqrt(gx*gx+gy*gy+1)
-nm=np.stack([gx/l,gy/l,1/l],-1)*.5+.5; cv2.imwrite('tex/skin_n.jpg',(nm[::-1,:,::-1]*255).astype(np.uint8),[1,86])
+# Adelie head: solid black with a blue sheen, the black running to a soft point on the throat
+throat=np.exp(-(a/.55)**2)*sm(.655,.70,t+j*.10)*(1-sm(.74,.76,t)); col=col*(1-.96*throat[...,None])+black*.96*throat[...,None]
+strand0=noise(300,40,3,11); col*=(.90+.07*s1+.16*(strand0-.5)+.07*(fine-.5))[...,None]
+def out(n,c,q): cv2.imwrite(n,(np.clip(c,0,1)[::-1,:,::-1]**(1/2.2)*255+.5).astype(np.uint8),[cv2.IMWRITE_WEBP_QUALITY,q])
+out('tex/skin_c.webp',col,86)
+strand=noise(330,46,3,11); tuft=noise(90,16,3,12)                    # feathers lie downward: long fine strands, a hint of overlapping rows
+h=(strand*1.25+tuft*1.1+s1*.32+fine*.2)*(1-.35*sm(.7,.8,t)); gx=(np.roll(h,1,1)-np.roll(h,-1,1))*1.15; gy=(np.roll(h,1,0)-np.roll(h,-1,0))*1.15; l=np.sqrt(gx*gx+gy*gy+1)
+nm=np.stack([gx/l,gy/l,1/l],-1)*.5+.5; cv2.imwrite('tex/skin_n.webp',(nm[::-1,:,::-1]*255).astype(np.uint8),[cv2.IMWRITE_WEBP_QUALITY,84])
