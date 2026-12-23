@@ -34,7 +34,7 @@ export const TEAMS = [{ n: 'Team Frost', c: '#6fd3ff' }, { n: 'Team Ember', c: '
 export const EMOTES = [['Happy', 0], ['Sad', 0], ['Funny', 0], ['Backflip', 3], ['Worm', 6], ['Moonwalk', 10]];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
-export const GAMES = ['Penguin Slide', 'Crazy Eights', 'Downhill Dash', 'Penguin Party'];
+export const GAMES = ['Penguin Slide', 'Crazy Eights', 'Downhill Dash', 'Penguin Party', 'Snowbrawl'];
 export const GORE = ['Off', 'Rare', 'Some', 'Lots'], GORE_ODDS = [0, .14, .28, .55], GORE_CARDS = [0, 2, 4, 6];   // how often a slide is hunted; attack cards in the deck
 export const SPY = ['Everyone', 'Only you', 'Mixed'];
 // Outfits: need = matches won on this phone to unlock it.
@@ -45,7 +45,7 @@ export const GEAR = [['none', 'Nothing', 0], ['shades', 'Sunglasses', 2], ['pack
 // turns: 1 = one player at a time, 0 = everyone at once. pow: superpowers on or off.
 // pw: each power on or off. give: everyone starts a round holding one.
 export const DEFAULTS = { map: 0, maps: 0, size: 100, slip: 50, bnc: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 0, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 1, team: 0, gore: 0, spy: 0, mtn: 0, cup: 4, len: 1, minis: 255, pn: 5, game: 0 };
-export const LIMITS = { map: [0, MAPS.length - 1], maps: [0, (1 << MAPS.length) - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 3], spy: [0, 2], mtn: [0, 4], cup: [1, 8], len: [0, 2], minis: [1, 255], pn: [3, 8], game: [0, 3] };
+export const LIMITS = { map: [0, MAPS.length - 1], maps: [0, (1 << MAPS.length) - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 3], spy: [0, 2], mtn: [0, 4], cup: [1, 8], len: [0, 2], minis: [1, 255], pn: [3, 8], game: [0, 4] };
 
 export const RULES = {
   maxPlayers: 6,
