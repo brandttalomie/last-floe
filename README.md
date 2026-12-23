@@ -9,14 +9,14 @@ A penguin game for 2 to 6 phones. Take turns knocking everyone else off the ice.
 Phones exchange game moves through free public message relays, so don't put anything private in your name.
 
 ## Snowbrawl
-A 3v3 snowball fight on its own page, `brawl.html`. Add a room code after `#` to join friends.
+Snowball battles on their own page, `brawl.html`, picked in a room like the other games (the whole room moves there and back together): 3v3 modes, and The Flipper Games for twelve (`js/brawl-games.js`, map in `js/brawl-valley.js`). Add a room code after `#` to join friends.
 - Rules, maps and bots: `js/brawl-sim.js`
 - Playing together: `js/brawl-net.js` (each phone runs its own penguin, the host runs the bots)
 - Picture, controls and rooms: `js/brawl.js`, with props in `js/brawl-kit.js` and sounds in `js/brawl-sound.js`
 - Build with `sh tools/build-brawl.sh N`. Tests: `tools/tests/brawl.mjs` and `tools/tests/brawl-net.mjs`
 
 ## Penguin Party
-Eight mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Test: `tools/tests/minis.mjs`.
+Eight mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
 
 ## Ultra violence
 `js/deaths.js` holds the deaths every game shares (torn in half, blown up, icicle, orca, squid and so on). To add one, write it in `fateTick` and put its name in `FATES`. The match itself decides who gets which, so every phone and the replay agree.
