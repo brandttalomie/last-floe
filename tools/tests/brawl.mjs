@@ -164,9 +164,9 @@ const incoming = (s, b, I) => {
     [a, b] = s.P;
   b.frozen = true;
   b.ice = 26;
-  b.x = 9.4;
+  b.x = 7.2;
   b.z = 0;
-  a.x = 7.6;
+  a.x = 5.4;
   a.z = 0;
   s.P[3].x = -3;
   const E = run(s, 2, { 0: { mx: 1, mz: 0, dash: true } });
@@ -183,8 +183,8 @@ for (const map in MAPS) {
     [a, b] = s.P;
   b.frozen = true;
   b.ice = 26;
-  b.x = 9;
-  a.x = 7.3;
+  b.x = 7.6;
+  a.x = 5.9;
   a.z = b.z = 0;
   b.vx = 20;
   s.clock = LEN.freeze - 40;

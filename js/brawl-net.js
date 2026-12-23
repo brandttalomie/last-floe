@@ -2,6 +2,7 @@
 // Messages can be late, doubled or lost, so anything that matters is repeated for half a second and only acted on once.
 import { MAPS, WEAPONS, POWERS, GEAR, hear, end, TUNE } from './brawl-sim.js';
 import { KINDS } from './brawl-games.js';
+import { pack, unpack } from './brawl-pack.js';
 const GK = Object.keys(WEAPONS),
   PK = Object.keys(POWERS),
   n2 = v => Math.round(v * 100),
@@ -56,6 +57,7 @@ export function makeSync(s) {
           wi: s.wins,
           ...(s.mode !== 'games' ? { x: s.X.map(c => [c.k, c.x, c.z]) } : q % 6 === 0 ? { x: s.X.map(c => [KINDS.indexOf(c.k), c.x, c.z]) } : {}),
           ...(s.mode === 'fish' ? { f: s.fish.map(o => [o.id, o.x, o.z]), pf: s.P.map(p => p.fish), ld: s.lead, hd: n2(s.hold) } : {}),
+          ...(s.W?.length ? { wf: pack(s) } : {}),
           ...(q % 10 === 0 ? { st: s.P.map(p => [p.kills, p.saves, p.deaths, p.place || 0]) } : {}),
         };
       // Messages have a size limit. If this one is over it, drop sights and sounds first (oldest first, and those already sent once); never anything that counts.
@@ -164,6 +166,7 @@ export function makeSync(s) {
       s.wins = h.wi;
       if (s.mode !== 'freeze' && h.sc) s.score = h.sc;
       if (h.ov > 0 && !s.over) end(s, h.w, !!h.mt);
+      if (s.mode === 'games') unpack(s, h.wf);
       const had = s.X.length;
       if (h.x)
         s.X = h.x

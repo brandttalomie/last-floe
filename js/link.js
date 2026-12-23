@@ -12,7 +12,7 @@ const RELAYS = window.__relays || [
 const LIVE = 180_000,
   LOBBY = 600_000,
   EXPIRE = 1800; // ms, ms, seconds
-const base = c => `last-floe/v24/${c}/`;
+const base = c => `last-floe/v25/${c}/`;
 let clients = [],
   sent = {},
   seen = new Map(),
@@ -28,7 +28,7 @@ const tell = () => subs.forEach(f => f()),
 export const load = () =>
   (lib ||= new Promise((ok, no) => {
     const s = document.createElement('script');
-    s.src = 'js/mqtt.min.js?v=' + (typeof __V__ === 'number' ? __V__ : 1);
+    s.src = 'js/mqtt.min.js?v=1';
     s.onload = ok;
     s.onerror = () => {
       lib = null;
