@@ -1576,7 +1576,7 @@ export function frame(t, dt) {
   c.ty +=
     ((view.mode === 'dress'
       ? asp < 1
-        ? -0.15
+        ? 0.75 - (view.dressUp || 0.5) * 2.35
         : 0.6
       : close
         ? 0.4

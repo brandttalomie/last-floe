@@ -1,5 +1,6 @@
 // Downhill Dash on screen: the snow, the trees and everything on the piste, and the race as this phone sees it. Each
 // phone rides its own penguin and tells the others where it is about eight times a second; whoever runs the room rides the bots.
+import * as Shelf from './shelf.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { deck, scene, sparkle, puff, splash, view, alps, crateM, blob, unblob, burst } from './world.js';
@@ -1346,9 +1347,9 @@ export function raceTick(t, dt, u) {
         else {
           K.steer(C, r, clock);
           const gap = (mineR && !mineR.fin ? mineR.s : r.s) - r.s;
-          r.skill = 0.9 + ((o * 7) % 5) * 0.014 + clamp(gap / 420, -0.07, 0.1);
+          r.skill = [0.83, 0.9, 0.955][H.lvl()] + ((o * 7) % 5) * 0.014 + clamp(gap / 420, -0.07, [0.05, 0.1, 0.12][H.lvl()]);
           if (r.item >= 0) {
-            r.hold = (r.hold ?? 1 + Math.random() * 4) - h;
+            r.hold = (r.hold ?? 1 + Math.random() * [8, 4, 2][H.lvl()]) - h;
             if (r.hold < 0) {
               r.hold = r.item === K.TRIPLE && r.ammo > 1 ? 0.8 : undefined;
               fire(o);
@@ -1502,7 +1503,7 @@ function botish(r, h) {
     r.cv = (r.cv || 0) + h;
     if (r.cv > 1.5) {
       r.cv = -1.5;
-      if (Math.random() < 0.6) K.boost(r, 0.6);
+      if (Math.random() < [0.25, 0.6, 0.85][H.lvl()]) K.boost(r, 0.6);
     }
   } else r.cv = Math.min(0, (r.cv || 0) + h);
   if (r.jmp && r.a > 1.5 && r.va > 1 && r.tr <= 0 && Math.random() < h * 2.5) K.trick(r);
@@ -1869,7 +1870,7 @@ function happened(r, o, e) {
       snd.thud(9);
       view.shake = 0.3;
       try {
-        navigator.vibrate?.(60);
+        Shelf.buzz(60);
       } catch {}
     });
   }

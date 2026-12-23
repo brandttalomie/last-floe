@@ -135,6 +135,8 @@ export const EMOTES = [
   ['Backflip', 3],
   ['Worm', 6],
   ['Moonwalk', 10],
+  ['Headspin', 14],
+  ['Swimmer', 18],
 ];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
@@ -161,6 +163,11 @@ export const HATS = [
   ['wizard', 'Wizard', 14],
   ['shark', 'Shark bite', 18],
   ['halo', 'Halo', 22],
+  ['duck', 'Rubber duck', 6],
+  ['cone', 'Traffic cone', 9],
+  ['cake', 'Birthday cake', 13],
+  ['cactus', 'Cactus', 16],
+  ['ufo', 'Tiny saucer', 30],
 ];
 export const SCARVES = [
   ['solid', 'Plain', 0],
@@ -179,6 +186,9 @@ export const GEAR = [
   ['shell', 'Turtle shell', 11],
   ['jet', 'Jetpack', 16],
   ['wings', 'Wings', 25],
+  ['tube', 'Pool ring', 9],
+  ['guitar', 'Guitar', 14],
+  ['fish', 'Giant fish', 20],
 ];
 
 // turns: 1 = one player at a time, 0 = everyone at once. pow: superpowers on or off.
@@ -209,6 +219,9 @@ export const DEFAULTS = {
   pn: 5,
   game: 0,
   free: 0,
+  lvl: 1, // bots: easy, normal, hard
+  bm: 0, // Snowbrawl's mode and map
+  bmap: 3,
 };
 export const LIMITS = {
   map: [0, MAPS.length - 1],
@@ -235,6 +248,9 @@ export const LIMITS = {
   pn: [3, 12],
   game: [0, 4],
   free: [0, 1],
+  lvl: [0, 2],
+  bm: [0, 3],
+  bmap: [0, 3],
 };
 
 export const RULES = {
