@@ -6,6 +6,7 @@ The room has a host (`g.boss`): they pick games, change settings, start, end a g
 
 - Maps, player colors and rules: `js/config.js`
 - Physics: `js/sim.js`
+- Penguins, their outfits and dances: `js/penguin.js` and `js/newgear.js`. Items, names and prices (need x 20 fish): `HATS`, `FACES`, `SCARVES`, `GEAR` and `EMOTES` in `js/config.js`
 - Phone-to-phone connections: `js/link.js` (uses MQTT.js, MIT license)
 
 Phones exchange game moves through free public message relays, so don't put anything private in your name.
@@ -18,7 +19,7 @@ Snowball battles on their own page, `brawl.html`, picked in a room like the othe
 - Build with `sh tools/build-brawl.sh N`. Tests: `tools/tests/brawl.mjs` and `tools/tests/brawl-net.mjs`
 
 ## Penguin Party
-Eight mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
+Twelve mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
 
 ## Building
 The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh N` with a higher number, then publish.
@@ -32,3 +33,9 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
     for p in host name full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
+
+## Pictures
+Pictures have their own number, `PICS` in `js/assets.js`, shared by every page. New code does not change it, so nobody downloads the pictures again for every update. Raise it only when a picture that already exists has changed. Phones load the half-size `_s` copies of the four biggest ones (`tex/ice_*_s.webp`, `tex/skin_n_s.webp`): remake those too if the originals change.
+
+## Snowbrawl extras
+`js/brawl-pack.js` has the rules for teaming up and the wolves in the Flipper Games, `js/brawl-wolf.js` draws the wolves. Map outlines (`waist`, `rink`, `claw`) are in `reach()` in `js/sim.js` and, for the shoreline, in the water shader in `js/world.js`.

@@ -26,7 +26,7 @@ import {
   burst,
   phone,
 } from './world.js';
-import { MAPS, COLORS } from './config.js';
+import { MAPS, COLORS, newLook } from './config.js';
 import * as F from './brawl-valley.js';
 import { Penguin, wrapAng } from './penguin.js';
 import { gore, bones, feathers, beastTick } from './beasts.js';
@@ -156,7 +156,7 @@ const chgM = Q.M.basic('#ffffff'),
   coldM = Q.M.basic('#7be8ff');
 function penguin(i, look) {
   const team = solo() ? 1 : i % 2,
-    k = new Penguin(solo() ? colorOf(i) : team ? 5 : 1, { h: look.h, p: look.p, x: look.x, f: solo() && !look.f ? 0 : 1 }),
+    k = new Penguin(solo() ? colorOf(i) : team ? 5 : 1, { h: look.h, p: look.p, x: look.x, e: look.e, f: solo() && !look.f ? 0 : 1 }),
     v = { i, team, k, blob: blob(), ph: rnd() * 6, th: 9, rec: 0, x: 0, z: 0, px: 0, pz: 0, tum: 0, die: null, ice: 0, sw: 9, hop: 0 };
   k.fx = '';
   {
@@ -262,15 +262,20 @@ function fresh(v) {
   k.p.head.position.set(0, 0.925, 0);
   k.show(true);
   v.blob.visible = true;
-  if (v.hat) v.hat.visible = true;
+  hatOn(v, true);
   v.hatT = 0;
   k.floating = false;
   k.y = 0;
   v.sqz = 0;
 }
+// a space helmet's glass comes and goes with it
+function hatOn(v, on) {
+  if (v.hat) v.hat.visible = on;
+  if (v.k.p.bowl) v.k.p.bowl.visible = on;
+}
 function flyHat(v, ux = 0, uz = 0) {
   if (!v.hat || !v.hat.visible) return;
-  v.hat.visible = false;
+  hatOn(v, false);
   v.hatT = 5;
   const o = track3(stand(v.hat.geo, v.hat.mat, { cast: true, mirror: true }));
   o.position.set(v.k.x, v.k.y + 1, v.k.z);
@@ -290,7 +295,7 @@ function flyHat(v, ux = 0, uz = 0) {
 }
 const charred = v =>
   v.k.p.all.forEach(m => {
-    m.mat = Q.M.char;
+    if (m !== v.k.p.bowl) m.mat = Q.M.char;
   });
 
 // ---- loose bits: bricks, ice, bones, brass, hats --------------------------------------
@@ -1608,7 +1613,7 @@ function draw1(v, p, a, t, dt) {
     FL.z -= 0.9 * v.shk;
     FR.z += 0.9 * v.shk;
   }
-  if (v.hatT > 0 && (v.hatT -= dt) <= 0 && v.hat) v.hat.visible = true;
+  if (v.hatT > 0 && (v.hatT -= dt) <= 0) hatOn(v, true);
   if (p.flat > 0 || v.sqz > 0) {
     v.sqz = max(0, v.sqz - dt);
     const u = v.sqz > 0.25 ? 1 : v.sqz / 0.25,
@@ -2841,8 +2846,8 @@ const fitNow = () => {
   },
   fit0 = () => {
     try {
-      const f = JSON.parse(ls('lf-fit') || 'null');
-      return f && f.h ? { h: String(f.h), p: String(f.p), x: String(f.x || 'none'), c: f.c, f: f.f ? 1 : 0 } : LOOKS[0];
+      const f = newLook(JSON.parse(ls('lf-fit') || 'null'));
+      return f && f.h ? { h: String(f.h), p: String(f.p), x: String(f.x || 'none'), e: String(f.e || 'none'), c: f.c, f: f.f ? 1 : 0 } : LOOKS[0];
     } catch {
       return LOOKS[0];
     }
@@ -2967,7 +2972,14 @@ function follow() {
     }
     looks = G.who.map(w =>
       w?.f && typeof w.f === 'object'
-        ? { h: String(w.f.h || 'none'), p: String(w.f.p || 'solid'), x: String(w.f.x || 'none'), c: w.f.c, f: w.f.f ? 1 : 0 }
+        ? {
+            h: String(w.f.h || 'none'),
+            p: String(w.f.p || 'solid'),
+            x: String(w.f.x || 'none'),
+            e: String(newLook(w.f).e || 'none'),
+            c: w.f.c,
+            f: w.f.f ? 1 : 0,
+          }
         : null,
     );
     if (match !== G.id) {

@@ -4,6 +4,23 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { COLORS } from './config.js';
 import { stand, track3, drop3 } from './batch.js';
+import {
+  HAT_IDS,
+  SOFT,
+  FACE_IDS,
+  NECK_IDS,
+  WRAP_IDS,
+  WOOLLY,
+  BACK_IDS,
+  KEY_AT,
+  newHat,
+  newFace,
+  newNeck,
+  newWrap,
+  newBack,
+  bubble,
+  keyBow,
+} from './newgear.js';
 export const wrapAng = d => ((((d + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 
 const lerp = (a, b, t) => a + (b - a) * t,
@@ -310,6 +327,7 @@ const TOP = 0.372;
 function hat(id, ci) {
   // every hat is made in its owner's colour
   if (!id || id === 'none') return null;
+  if (HAT_IDS.includes(id)) return newHat(id, ci);
   const parts = [],
     add = (g, col, x = 0, y = 0, z = 0.03) => {
       g.translate(x, y, z);
@@ -543,10 +561,6 @@ function hat(id, ci) {
     }
     add(tor(0.128, 0.02), M, 0, 0.345, 0.02);
   }
-  if (id === 'cone') {
-    add(new RoundedBoxGeometry(0.4, 0.035, 0.4, 3, 0.015), '#ff6a13', 0, 0.3);
-    add(new T.CylinderGeometry(0.035, 0.145, 0.42, 34, 21), (c, x, y) => c.copy((y > 0.4 && y < 0.47) || (y > 0.54 && y < 0.6) ? W : new T.Color('#ff6a13')), 0, 0.52);
-  }
   if (id === 'cake') {
     add(new T.CylinderGeometry(0.175, 0.175, 0.13, 40, 6), (c, x, y) => c.copy(y > 0.335 && y < 0.36 ? W : M), 0, 0.345);
     add(new T.CylinderGeometry(0.18, 0.18, 0.02, 40), W, 0, 0.415);
@@ -590,6 +604,7 @@ function hat(id, ci) {
     add(new T.CylinderGeometry(0.006, 0.006, 0.09, 6), '#5d666e', 0, 0.72);
     add(new T.SphereGeometry(0.018, 12, 8), '#ff4d4d', 0, 0.77);
   }
+  if (!parts.length) return null; // something from a newer version of the game
   const g = weld(parts);
   if (id !== 'phones') {
     g.translate(0, -0.24, 0);
@@ -617,8 +632,11 @@ function hat(id, ci) {
 }
 const weld = P => mergeGeometries(P.some(g => !g.index) ? P.map(g => (g.index ? g.toNonIndexed() : g)) : P);
 // Gear is worn on the face or the back.
+const girth = y => curve(RAD, y / H),
+  front = y => curve(FWD, y / H) + girth(y);
 function gear(id, ci) {
   if (!id || id === 'none') return null;
+  if (BACK_IDS.includes(id)) return newBack(id, ci, girth);
   const parts = [],
     add = (g, col, x = 0, y = 0, z = 0) => {
       g.translate(x, y, z);
@@ -712,19 +730,6 @@ function gear(id, ci) {
   if (id === 'tube') {
     add(new T.TorusGeometry(0.47, 0.105, 18, 60).rotateX(Math.PI / 2), (c, x, y, z) => c.copy(Math.floor(((Math.atan2(z, x) / Math.PI + 1) * 4) % 8) % 2 ? W : M), 0, 0.42, 0);
   }
-  if (id === 'guitar') {
-    const tilt = g => g.rotateZ(-0.62).translate(0, 0.62, -0.42);
-    for (const [r, x, y] of [
-      [0.165, 0, -0.17],
-      [0.125, 0, 0.03],
-    ])
-      add(tilt(new T.CylinderGeometry(r, r, 0.09, 36).rotateX(Math.PI / 2).translate(x, y, 0)), M);
-    add(tilt(new T.CylinderGeometry(0.05, 0.05, 0.1, 26).rotateX(Math.PI / 2).translate(0, -0.03, -0.002)), '#0d0f13');
-    add(tilt(new T.BoxGeometry(0.12, 0.025, 0.115).translate(0, -0.21, 0)), '#3a2413');
-    add(tilt(new T.BoxGeometry(0.046, 0.46, 0.05).translate(0, 0.34, 0)), '#4a2d17');
-    add(tilt(new RoundedBoxGeometry(0.09, 0.13, 0.05, 2, 0.015).translate(0, 0.62, 0)), deep);
-    for (const s of [-1, 1]) for (let n = 0; n < 3; n++) add(tilt(new T.SphereGeometry(0.014, 8, 6).translate(s * 0.056, 0.58 + n * 0.04, 0)), '#d9b24a');
-  }
   if (id === 'fish') {
     // nearly as big as its owner, slung over the back
     const lay = g => g.rotateZ(0.95).translate(0, 0.62, -0.4),
@@ -750,7 +755,7 @@ function gear(id, ci) {
           add(g, (c, x, y) => c.copy(W).lerp(M, row ? 0.55 : 0.12), s * (0.09 + n * 0.012), 0.86 - n * 0.012, -0.37 - row * 0.022);
         }
   }
-  return weld(parts);
+  return parts.length ? weld(parts) : null;
 }
 const propeller = ci => {
   const g = new T.SphereGeometry(1, 14, 8);
@@ -904,6 +909,17 @@ function scarf(d = 1) {
   return g;
 }
 let K;
+// Clear in the middle, bright round the edge, like a real glass bowl
+function glass() {
+  const m = new T.MeshStandardMaterial({ color: '#d8f1ff', transparent: true, opacity: 1, roughness: 0.04, envMapIntensity: 1.6, depthWrite: false });
+  m.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'float gv = 1. - saturate(dot(normal, normalize(vViewPosition))); diffuseColor.a = .07 + .8 * pow(gv, 2.6) + .9 * smoothstep(.93, .97, dot(normal, normalize(vec3(-.45, .55, .7))));\n outgoingLight += .35 * pow(gv, 3.);\n#include <opaque_fragment>',
+    );
+  };
+  return m;
+}
 function rim(m, k) {
   m.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace(
@@ -942,6 +958,7 @@ function kit() {
     ring: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.28 }),
     cloth: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }),
     wool: rim(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, bumpMap: knit('solid'), bumpScale: 2.6 }), '.7'),
+    yarn: rim(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide }), '.6'),
     ball: new T.IcosahedronGeometry(0.36, 4),
     skin: rim(new T.MeshStandardMaterial({ map: sc, normalMap: sn, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.6 }), '1.1'),
     wing: rim(
@@ -1044,7 +1061,22 @@ function make(ci, look) {
     big = { cast: true, mirror: true };
   m(k.body, dy.skin, torso, big);
   m(k.feet, k.foot).scale.set(1.12, 1.3, 1.12);
-  m(k.scarf, scarfMat(ci, look.p || 'solid'), torso, { mirror: true }).scale.set(1.12, 1, 1.12);
+  // index 2 is whatever is round the neck: other files count on the order of these parts
+  const neck = NECK_IDS.includes(look.p),
+    wrap = WRAP_IDS.includes(look.p),
+    nk = neck
+      ? m((k.gear[look.p + ci] ||= newNeck(look.p, ci, front)), look.p === 'medal' ? k.ring : k.cloth, torso, big)
+      : wrap
+        ? m(
+            (k.gear[look.p + ci] ||= newWrap(look.p, ci, front, girth)),
+            WOOLLY.includes(look.p) ? k.yarn : look.p === 'candy' ? k.ring : k.sheet,
+            torso,
+            big,
+          )
+        : m(k.scarf, scarfMat(ci, 'solid'), torso, { mirror: true });
+  nk.scale.set(wrap ? 1.03 : 1.12, wrap ? 1.06 : 1, wrap ? 1.03 : 1.12);
+  if (wrap) nk.position.y = -0.05;
+  nk.tuck = neck || wrap ? 0.08 : 0.45;
   m(k.head, dy.skin, head, big);
   m(k.hg, k.gloss, head, { mirror: true });
   const eye = m(k.eye, k.gloss, head, { mirror: true }),
@@ -1057,9 +1089,21 @@ function make(ci, look) {
   fl.forEach(f => f.scale.set(1.1, 0.92, 1.1));
   const hg = look.h && look.h !== 'none' ? (k.hats[look.h + ci] ||= hat(look.h, ci)) : null;
   let prop = null;
-  if (hg) m(hg, ['beanie', 'santa'].includes(look.h) ? k.wool : k.cloth, head, big);
-  const gg = look.x && look.x !== 'none' ? (k.gear[look.x + ci] ||= gear(look.x, ci)) : null;
-  if (gg) m(gg, look.x === 'shades' ? k.gloss : look.x === 'cape' || look.x === 'wings' ? k.sheet : k.cloth, look.x === 'shades' ? head : torso, big);
+  if (hg) m(hg, ['beanie', 'santa', ...SOFT].includes(look.h) ? k.wool : k.cloth, head, big);
+  const gg = look.x && look.x !== 'none' && look.x !== 'shades' ? (k.gear[look.x + ci] ||= gear(look.x, ci)) : null;
+  if (gg) m(gg, look.x === 'cape' || look.x === 'wings' ? k.sheet : k.cloth, torso, big);
+  // sunglasses used to be gear, so a look from before the face slot still works
+  const fc = look.e && look.e !== 'none' ? look.e : look.x === 'shades' ? 'shades' : null;
+  if (fc) {
+    const q = fc === 'shades' ? (k.gear[fc + ci] ||= gear(fc, ci)) : FACE_IDS.includes(fc) ? (k.gear[fc + ci] ||= newFace(fc, ci)) : null;
+    if (q) m(q, ['shades', 'goggles', 'monocle'].includes(fc) ? k.gloss : k.cloth, head, big);
+  }
+  const bowl = look.h === 'space' ? m((k.bubble ||= bubble()), (k.glass ||= glass()), head, { order: 4 }) : null;
+  let key = null;
+  if (look.x === 'key') {
+    key = m((k.keyG ||= keyBow()), k.gloss, torso, big);
+    key.position.set(...KEY_AT);
+  }
   if (look.h === 'prop') {
     prop = m((k.prop[ci] ||= propeller(ci)), k.cloth, head);
     prop.position.set(0, 0.515, 0.0);
@@ -1106,7 +1150,7 @@ function make(ci, look) {
   stars.position.y = 0.62;
   head.add(stars);
   stars.visible = false;
-  return { g, tilt, head, torso, fl, all, eye, happy, ring, prop, stars, brows, ko, mouth, tears, sk };
+  return { g, tilt, head, torso, fl, all, eye, happy, ring, prop, key, bowl, stars, brows, ko, mouth, tears, sk };
 }
 // ---- dances: 0 happy, 1 sad, 2 funny. d is seconds since it began. -------------------------------
 const st = (a, b, x) => {
@@ -1249,6 +1293,103 @@ function dance(m, d) {
     o.y = 0.05 * Math.abs(Math.sin(w)) * swim + 0.22 * arc(2.4, 2.75, d);
     o.eye = dive > 0.5 ? 0.5 : 1.1;
     o.smile = wave > 0.5;
+  } else if (m === 8) {
+    // belly laugh: points at somebody, shakes, goes over backwards and kicks
+    const down = st(1.25, 1.55, d) * (1 - st(2.95, 3.25, d)),
+      ha = Math.sin(d * 27),
+      pt = st(0.05, 0.2, d) * (1 - st(1.1, 1.3, d));
+    o.yaw = 1.05 * down;
+    o.flip = -1.42 * down;
+    o.y = -0.2 * down + 0.05 * Math.abs(ha) * (1 - down) + 0.03 * Math.abs(ha) * down;
+    o.pitch = -0.2 * pt + 0.07 * ha * pt;
+    o.sq = 0.09 * ha;
+    o.fr = 0.25 + 1.45 * pt + down * 0.35;
+    o.fl = 0.15 + down * (0.3 + 0.25 * Math.abs(ha));
+    o.swing = -1.25 * pt;
+    o.hx = -0.3 * pt - 0.1 * ha;
+    o.hz = 0.12 * Math.sin(d * 9);
+    o.roll = 0.2 * Math.sin(d * 7) * down;
+    o.feet = 0.5 * Math.sin(d * 19) * down;
+    o.smile = true;
+  } else if (m === 9) {
+    // snow angel: tips over backwards, sweeps wide, hops up to admire it
+    const down = st(0.3, 0.62, d) * (1 - st(2.7, 2.95, d)),
+      w = Math.sin((d - 0.7) * 6.2);
+    o.yaw = 1.2 * down;
+    o.flip = -1.5 * down;
+    o.y = -0.23 * down + 0.45 * arc(2.66, 3.05, d) + 0.1 * arc(0.3, 0.6, d);
+    o.sq = -0.2 * arc(0.58, 0.85, d);
+    o.fl = o.fr = 0.3 + (0.95 + 0.85 * w) * down + 2.2 * st(2.8, 3, d);
+    o.feet = 0.3 * w * down;
+    o.hz = 0.1 * w * down;
+    o.smile = d > 0.7;
+    o.hx = -0.15 * st(2.8, 3, d);
+  } else if (m === 10) {
+    // robot: every joint snaps to the beat, then the power runs out
+    const B = 0.32,
+      P = [
+        [0, 1.57, 0.2, 0, 0],
+        [0.6, 1.57, 1.57, 0.7, 0],
+        [0.6, 0.2, 1.57, -0.7, 0],
+        [-0.6, 0.2, 2.6, -0.7, 0.22],
+        [-0.6, 1.57, 2.6, 0.5, -0.22],
+        [0, 2.6, 1.57, 0, 0],
+        [0, 1.57, 1.57, 0.8, 0.2],
+        [0, 1.57, 1.57, -0.8, -0.2],
+      ],
+      n = Math.min(7, Math.floor(d / B)),
+      a = P[Math.max(0, n - 1)],
+      b = P[n],
+      k = st(0, 0.09, d - n * B),
+      off = st(2.62, 3.05, d),
+      at = i => a[i] + (b[i] - a[i]) * k;
+    o.yaw = at(0);
+    o.fl = at(1) * (1 - off) + 0.05 * off;
+    o.fr = at(2) * (1 - off) + 0.05 * off;
+    o.hy = at(3) * (1 - off);
+    o.hz = at(4) * (1 - off);
+    o.sq = 0.06 * arc(0, 0.12, d - n * B) - 0.12 * off;
+    o.hx = 0.62 * off;
+    o.pitch = 0.24 * off;
+    o.eye = off > 0.5 ? 0.12 : 1.1;
+  } else if (m === 11) {
+    // plays dead: clutches its chest, staggers, topples, one last kick, peeks
+    const fall = st(1.15, 1.5, d) * (1 - st(3.05, 3.3, d)),
+      st2 = st(0, 0.15, d) * (1 - st(1.05, 1.2, d)),
+      peek = d > 2.55 && d < 3.05;
+    o.yaw = 6.28318 * st(0.25, 1.15, d);
+    o.roll = 0.24 * Math.sin(d * 9) * st2 + 1.5 * fall;
+    o.x = 0.1 * Math.sin(d * 9) * st2;
+    o.y = 0.4 * fall + 0.13 * arc(1.48, 1.68, d) + 0.35 * arc(3, 3.3, d);
+    o.fr = 0.1 + 2.3 * st2 + 0.6 * fall + 0.7 * arc(1.95, 2.2, d);
+    o.fl = 0.1 + 0.2 * fall;
+    o.hx = -0.4 * st2 - 0.15 * fall;
+    o.feet = 0.5 * arc(1.95, 2.2, d);
+    o.sq = -0.16 * arc(1.48, 1.72, d);
+    o.face = d < 1.2 ? 'shock' : d > 1.4 && !peek && d < 3.05 ? 'ko' : '';
+    o.hy = peek ? 0.5 * Math.sin((d - 2.55) * 12) : 0;
+    o.smile = d > 3.1;
+  } else if (m === 12) {
+    // blast off: shakes, launches out of sight, comes down beak first and gets stuck
+    const load = st(0, 0.5, d) * (1 - st(0.75, 0.82, d)),
+      goes = d > 0.75 && d < 1.75,
+      stuck = d >= 1.75 && d < 2.8,
+      out = st(2.8, 3.12, d);
+    o.sq = -0.34 * load + (d > 0.8 && d < 1.2 ? 0.25 : 0) - 0.16 * arc(1.75, 1.95, d);
+    o.x = 0.03 * Math.sin(d * 70) * load;
+    o.y = goes ? 5.2 * Math.sin((Math.PI * (d - 0.75)) / 1) : 0;
+    o.flip = 3.14159 * (st(1.15, 1.45, d) + out);
+    if (d > 1.45 && d < 2.8) o.y += -0.12;
+    o.y += 0.75 * arc(2.78, 3.15, d) - (d >= 2.8 ? 0.12 * (1 - out) : 0);
+    o.fl = o.fr = stuck ? 1.2 + 0.7 * Math.sin(d * 24) : goes ? (d < 1.2 ? 0.05 : 2.4) : 0.3 + 0.5 * load + 2.2 * st(3.05, 3.2, d);
+    if (stuck) {
+      o.fr = 1.2 - 0.7 * Math.sin(d * 24);
+      o.roll = 0.13 * Math.sin(d * 17);
+      o.feet = 0.6 * Math.sin(d * 24);
+    }
+    o.eye = 1.3;
+    o.face = goes ? 'shock' : '';
+    o.smile = d > 3.1;
   } else {
     // turns round and wiggles its tail, spins on its belly, ta-da
     const wig = 1 - st(1.4, 1.6, d),
@@ -1308,6 +1449,7 @@ export class Penguin {
     this.fx = name;
     const mat = name && kit()[name];
     this.p.all.forEach((m, i) => {
+      if (m === this.p.bowl) return; // glass stays glass, or nobody could see in
       m.mat =
         mat && !(name === 'stone' && i === 2) && !(name === 'coal' && (i === 5 || i === 6 || m.base === K.gloss || m.base === K.drop)) ? mat : m.base;
     });
@@ -1413,7 +1555,16 @@ export class Penguin {
       p.tilt.scale.set(sx, sy, sx);
       p.head.rotation.set(nod, this.hy * q + D.hy * k, cock - sway * 0.9 + D.hz * k);
       this.mindT = Math.max(0, (this.mindT || 0) - dt);
-      const e = this.mindT > 0 ? this.mind : flail || this.scared ? 'shock' : k > 0.5 && this.moodT > 0 && this.mood === 1 ? 'sad' : '',
+      const e =
+          this.mindT > 0
+            ? this.mind
+            : D.face && k > 0.5
+              ? D.face
+              : flail || this.scared
+                ? 'shock'
+                : k > 0.5 && this.moodT > 0 && this.mood === 1
+                  ? 'sad'
+                  : '',
         ko = e === 'ko',
         F = FACE[e];
       p.ko.visible = ko;
@@ -1438,7 +1589,7 @@ export class Penguin {
         if (on) d.position.set(s * (0.128 + 0.07 * u), 0.19 - 0.02 + 0.05 * u - 0.3 * u * u, 0.17 + 0.09 * u);
       });
       p.all[1].rotation.x = L * 1.25;
-      p.all[2].scale.z = 1.12 - L * 0.45; // feet trail behind, scarf tucks in
+      p.all[2].scale.z = p.all[2].scale.x - L * p.all[2].tuck; // feet trail behind, scarf tucks in
       if (D.flip || this.roll) {
         const a = D.flip * k + (this.roll || 0),
           b = p.tilt.rotation.x;
@@ -1462,8 +1613,10 @@ export class Penguin {
       p.fl[0].rotation.z = -f - D.fl * k;
       p.fl[1].rotation.z = f + wave + D.fr * k;
       p.fl[0].rotation.x = p.fl[1].rotation.x = this.lie * 0.35;
+      p.fl[1].rotation.x += (D.swing || 0) * k;
       p.ring.visible = this.ringOn || this.floating;
       if (p.prop) p.prop.rotation.y = t * (6 + v * 5);
+      if (p.key) p.key.rotation.z = -t * (1.6 + v * 2) - 0.5 * Math.sin(t * 6);
       p.stars.visible = this.dizzy > 0;
       if (this.dizzy)
         p.stars.children.forEach((x, n) => {
@@ -1497,9 +1650,15 @@ export class Penguin {
               ? d > 0.3 && d < 2.4
                 ? 2
                 : -1
-              : d > 2.8
-                ? 0
-                : -1;
+              : m === 8
+                ? d > 0.3 && d < 2.9
+                  ? 2
+                  : -1
+                : m === 11
+                  ? -1
+                  : d > 2.8
+                    ? 0
+                    : -1;
   }
   show(v) {
     this.hidden = !v;
@@ -1516,5 +1675,21 @@ export const snowball = () => {
 };
 export const warmMats = () => {
   const k = kit();
-  return [k.skin, k.wing, k.gloss, k.foot, k.cloth, k.wool, k.sheet, k.ring, k.ghost, k.stone, k.mstar, k.mw, scarfMat(0, 'solid')];
+  return [
+    k.skin,
+    k.wing,
+    k.gloss,
+    k.foot,
+    k.cloth,
+    k.wool,
+    k.yarn,
+    k.sheet,
+    k.ring,
+    k.ghost,
+    k.stone,
+    k.mstar,
+    k.mw,
+    (k.glass ||= glass()),
+    scarfMat(0, 'solid'),
+  ];
 };
