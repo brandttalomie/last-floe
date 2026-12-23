@@ -29,7 +29,7 @@ const BUILD = [
     return { glow, tick(t, s) { const p = cloth.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(t * (4 + s * 8) + x * 6) * .07 * (x + .38)); } p.needsUpdate = true; flag.rotation.y = Math.sin(t * .7) * .3 + s * t * 6; }, top: [0, 1.3, 0] };
   },
   function power(g) {                                                      // Generator Shed
-    mesh(box(1.7, 1.1, 1.3), RED, 0, .55, 0, g); mesh(box(1.86, .12, 1.46), WHITE, 0, 1.16, 0, g);
+    mesh(box(1.7, 1.1, 1.3), RED, 0, .55, 0, g); mesh(box(1.86, .12, 1.46), WHITE, 0, 1.16, 0, g); mesh(box(1.7, .1, 1.3), SNOW, .05, 1.27, -.02, g);
     mesh(box(.42, .72, .04), DARK, -.3, .36, .66, g); const glow = glowMat('#ffd36b'); mesh(box(.42, .28, .04), glow, .42, .72, .66, g);
     mesh(cyl(.12, .15, .75), DARK, -.5, 1.55, -.25, g);
     const tur = new T.Group(); tur.position.set(1.05, 0, -.55); g.add(tur); mesh(cyl(.045, .06, 2.5), METAL, 0, 1.25, 0, tur);
@@ -39,7 +39,7 @@ const BUILD = [
     return { glow, tick(t, s, dt) { spin += dt * (2 + s * 14); hub.rotation.z = spin; if ((sm -= dt) < 0) { sm = s > .1 ? .05 : .35; const p = g.localToWorld(new T.Vector3(-.5, 1.95, -.25)); deck.worldToLocal(p); puff(p.x, p.y, p.z, (Math.random() - .5) * .4, 1 + s * 2, (Math.random() - .5) * .4, .16 + s * .1, 1.4, s > .1 ? DARKS : GREY, -.6); } }, top: [0, 1.25, 0] };
   },
   function radio(g) {                                                      // Radio Mast
-    mesh(box(1.1, .85, 1.0), WHITE, 0, .42, 0, g); mesh(box(1.12, .14, 1.02), RED, 0, .62, 0, g); mesh(box(.36, .6, .04), DARK, 0, .3, .51, g);
+    mesh(box(1.1, .85, 1.0), WHITE, 0, .42, 0, g); mesh(box(1.12, .14, 1.02), RED, 0, .62, 0, g); mesh(box(1.05, .08, .95), SNOW, 0, .89, 0, g); mesh(box(.36, .6, .04), DARK, 0, .3, .51, g);
     const m = new T.Group(); m.position.set(0, .85, -.15); g.add(m);
     for (const [x, z] of [[-.16, -.16], [.16, -.16], [-.16, .16], [.16, .16]]) { const leg = mesh(cyl(.025, .03, 3.1, 6), RED, x * .55, 1.55, z * .55, m); leg.rotation.z = -x * .1; leg.rotation.x = z * .1; }
     for (let y = .3; y < 3; y += .42) mesh(box(.34 - y * .07, .035, .34 - y * .07), WHITE, 0, y, 0, m);
@@ -66,7 +66,7 @@ const BUILD = [
   },
   function bunks(g) {                                                      // Bunkhouse
     const body = new T.Group(); body.position.y = .55; g.add(body);
-    mesh(box(2.1, .85, 1.0), RED, 0, .42, 0, body); mesh(box(2.12, .1, 1.02), WHITE, 0, .62, 0, body); mesh(box(2.16, .08, 1.06), WHITE, 0, .88, 0, body);
+    mesh(box(2.1, .85, 1.0), RED, 0, .42, 0, body); mesh(box(2.12, .1, 1.02), WHITE, 0, .62, 0, body); mesh(box(2.16, .08, 1.06), WHITE, 0, .88, 0, body); mesh(box(2.0, .1, .95), SNOW, .02, .97, 0, body);
     for (const [x, z] of [[-.9, -.4], [.9, -.4], [-.9, .4], [.9, .4]]) mesh(cyl(.05, .05, .55, 6), DARK, x, -.27, z, body);
     const glow = glowMat('#ffd36b'); for (const x of [-.6, 0, .6]) mesh(box(.32, .26, .04), glow, x, .36, .51, body);
     mesh(box(.34, .65, .04), DARK, .85, .3, .51, body); for (let k = 0; k < 3; k++) mesh(box(.4, .06, .16), METAL, .85, -.1 - k * .15, .62 + k * .13, body);
@@ -86,7 +86,7 @@ const DARKS = new T.Color('#4d5961');
 
 let built = null; const B = [];
 export function buildBase() {
-  if (built) return; built = new T.Group(); deck.add(built);
+  if (built) return; built = new T.Group(); deck.add(built); dress();
   for (let i = 0; i < 6; i++) {
     const g = new T.Group(), [x, z] = spotOf(i), a = angleOf(i); g.position.set(x, 0, z); g.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); built.add(g);
     const inner = new T.Group(); g.add(inner); const parts = BUILD[i](inner); B.push({ g, inner, ...parts, pulse: 0, shake: 0, s: 0, on: false });
@@ -110,6 +110,81 @@ export function react(i, ok) {
 }
 export function launchBalloon() { const b = B[5]; if (b && !b.fly) b.fly = .001; }
 export function cheerAll() { B.forEach((b, i) => { b.pulse = 1; b.s = 1.4; const p = b.g.position; burst(p.x, 2, p.z, 16, 3); }); }
+
+// ---------- what each console game does to the base ----------
+const fx = [], SPARK = new T.Color('#ffe27a'), ORANGEC = new T.Color('#ff9a4a'), WHITEC = new T.Color('#ffffff'), CYAN = new T.Color('#7fe0ff');
+const ringM = new T.MeshBasicMaterial({ color: '#7fe0ff', transparent: true, opacity: .8, depthWrite: false, toneMapped: false });
+function topOf(i, up = 0) { const b = B[i]; const p = b.g.localToWorld(new T.Vector3(b.top[0], b.top[1] + up, b.top[2])); deck.worldToLocal(p); return p; }
+function ring(p, col) { const r = new T.Mesh(new T.TorusGeometry(.25, .035, 6, 32), ringM.clone()); r.material.color.set(col); r.position.copy(p); r.rotation.x = Math.PI / 2; deck.add(r); fx.push({ k: 'ring', o: r, t: 0, T: 1 }); }
+function rocket(p, col = '#ff6b57') { const m = new T.Mesh(new T.SphereGeometry(.09, 8, 6), new T.MeshBasicMaterial({ color: col, toneMapped: false })); m.position.copy(p); deck.add(m); fx.push({ k: 'rocket', o: m, t: 0, T: 1.1, vy: 7, col }); }
+export function fxKind(kind, i, v = 0) {
+  const b = B[i]; if (!b) return; const p = topOf(i), g0 = b.g.position;
+  b.pulse = Math.max(b.pulse, .6);
+  switch (kind) {
+    case 'valve': for (let k = 0; k < 14; k++) puff(p.x + (Math.random() - .5) * .3, p.y, p.z + (Math.random() - .5) * .3, (Math.random() - .5) * .6, 3 + Math.random() * 2, (Math.random() - .5) * .6, .22, 1.3, WHITEC, -.5); break;
+    case 'fuse': burst(p.x, p.y, p.z, 14, 2.4); b.glow.emissiveIntensity = 4; setTimeout(() => { b.glow.emissiveIntensity = b.on ? 1.3 : .12; }, 160); break;
+    case 'tuner': case 'morse': case 'dish': ring(p, kind === 'morse' ? '#ffd36b' : '#7fe0ff'); setTimeout(() => ring(p, '#7fe0ff'), 160); if (kind === 'dish' && i === 2) b.aim = (v - 1) * .9; break;
+    case 'catch': for (let k = 0; k < 3; k++) toss([g0.x, g0.z], [g0.x + (Math.random() - .5) * 1.6, g0.z + (Math.random() - .5) * 1.6]); break;
+    case 'scale': case 'vault': case 'stamp': burst(p.x, p.y + .2, p.z, 12, 2); for (let k = 0; k < 6; k++) puff(p.x, p.y, p.z, (Math.random() - .5) * 3, 2 + Math.random() * 2, (Math.random() - .5) * 3, .08, 1, SPARK, 3); break;
+    case 'bunk': b.glow.emissiveIntensity = .05; setTimeout(() => { b.glow.emissiveIntensity = b.on ? 1.3 : .12; }, 600); for (let k = 0; k < 3; k++) setTimeout(() => puff(p.x, p.y, p.z, .3, .8, 0, .12, 1.4, WHITEC, -.3), k * 200); break;
+    case 'heater': for (let k = 0; k < 10; k++) puff(p.x, p.y, p.z, (Math.random() - .5) * .4, 1.6 + Math.random(), (Math.random() - .5) * .4, .2, 1.4, ORANGEC, -.6); break;
+    case 'scope': b.glow.emissiveIntensity = 4; setTimeout(() => { b.glow.emissiveIntensity = b.on ? 1.3 : .12; }, 300); for (let k = 0; k < 8; k++) puff(p.x, p.y, p.z, (Math.random() - .5) * 2, 1 + Math.random() * 2, (Math.random() - .5) * 2, .07, .8, CYAN, 0); break;
+    case 'drill': view.shake = Math.max(view.shake, .12); for (let k = 0; k < 16; k++) puff(g0.x + (Math.random() - .5), .1, g0.z + (Math.random() - .5), (Math.random() - .5) * 3, 1 + Math.random() * 2, (Math.random() - .5) * 3, .07, .7, WHITEC, 4); break;
+    case 'key': rocket(p); break;
+    case 'flags': burst(p.x, p.y + .4, p.z, 10, 2); break;
+  }
+}
+// the all-hands beacon: a beam of light off the radio mast
+let beam = null;
+export function beacon() { if (!beam) { beam = new T.Mesh(new T.CylinderGeometry(.12, .7, 30, 16, 1, true), new T.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, toneMapped: false })); deck.add(beam); } const p = topOf(2); beam.position.set(p.x, p.y + 15, p.z); beam.t = 4; for (let k = 0; k < 5; k++) setTimeout(() => rocket(topOf(2), ['#ff6b57', '#ffd36b', '#7fe0ff', '#9dff8a', '#ff8fd0'][k]), k * 250); }
+// a cargo plane flies over and drops a crate when a mission succeeds
+let air = null;
+export function plane() {
+  if (!air) { air = new T.Group(); const body = mesh(new T.CylinderGeometry(.28, .2, 2.6, 10), M('#f4f6f8'), 0, 0, 0, air); body.rotation.z = Math.PI / 2; mesh(box(.5, .06, 3.2), RED, 0, .05, 0, air); mesh(box(.12, .55, .05), RED, -1.15, .3, 0, air); mesh(box(.3, .05, 1.1), RED, -1.15, .1, 0, air); air.visible = false; deck.add(air); }
+  air.visible = true; air.t = 0; air.drop = false;
+}
+let crate = null;
+// ---------- sky dressing: northern lights and searchlights at night ----------
+let aurora = null, lights = null, skyNow = 'day';
+function dress() {
+  if (aurora) return;
+  const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { t: { value: 0 }, a: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; uniform float t; void main(){ vUv=uv; vec3 p=position; p.z+=sin(p.x*.12+t*.4)*3.0; p.y+=sin(p.x*.2+t*.7)*.6; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }',
+    fragmentShader: 'varying vec2 vUv; uniform float t; uniform float a; void main(){ float band=smoothstep(0.0,.25,vUv.y)*smoothstep(1.0,.35,vUv.y); float w=.55+.45*sin(vUv.x*40.0+t*1.3)*sin(vUv.x*13.0-t*.6); vec3 c=mix(vec3(.15,1.0,.55),vec3(.55,.35,1.0),vUv.y); gl_FragColor=vec4(c*band*w*a,band*w*a*.8); }' });
+  aurora = new T.Group(); for (let k = 0; k < 3; k++) { const m = new T.Mesh(new T.PlaneGeometry(90, 14, 60, 1), mat); m.position.set(Math.cos(k * 2.1) * 30, 9 + k * 2.5, Math.sin(k * 2.1) * 30); m.lookAt(0, 9, 0); aurora.add(m); } aurora.mat = mat; deck.add(aurora);
+  lights = new T.Group(); const lm = new T.MeshBasicMaterial({ color: '#fff6d0', transparent: true, opacity: .14, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, toneMapped: false });
+  for (let k = 0; k < 2; k++) { const c = new T.Mesh(new T.CylinderGeometry(.05, 1.6, 12, 16, 1, true), lm); c.geometry.translate(0, 6, 0); const piv = new T.Group(); piv.add(c); lights.add(piv); } deck.add(lights);
+}
+// ---------- upgrade buildings between the stations, near the water ----------
+const UPB = {}, upSpot = j => spotOf(j + .5, 4.45);
+const BUILDUP = {
+  greenhouse(g) { mesh(box(1.1, .7, .8), new T.MeshStandardMaterial({ color: '#bff5d0', transparent: true, opacity: .55, roughness: .1 }), 0, .35, 0, g); mesh(box(1.14, .06, .84), WHITE, 0, .72, 0, g); for (const x of [-.3, 0, .3]) mesh(new T.SphereGeometry(.13, 8, 6), GREEN, x, .2, 0, g); const gl = glowMat('#9dff8a'); gl.emissiveIntensity = .6; mesh(box(.9, .04, .04), gl, 0, .66, .4, g); },
+  helipad(g) { mesh(cyl(.75, .75, .06, 24), DARK, 0, .03, 0, g); mesh(box(.12, .02, .6), YEL, -.18, .07, 0, g); mesh(box(.12, .02, .6), YEL, .18, .07, 0, g); mesh(box(.36, .02, .12), YEL, 0, .07, 0, g); for (let k = 0; k < 8; k++) { const a = k * .785; mesh(new T.SphereGeometry(.04, 6, 4), glowMat('#ff6b57'), Math.cos(a) * .7, .08, Math.sin(a) * .7, g); } },
+  lamp(g) { mesh(cyl(.05, .07, 2.4), METAL, 0, 1.2, 0, g); const o = mesh(new T.SphereGeometry(.24, 16, 12), glowMat('#b58cff'), 0, 2.5, 0, g); o.material.emissiveIntensity = 2; },
+  rocket(g) { mesh(cyl(.5, .55, .12, 16), DARK, 0, .06, 0, g); mesh(cyl(.16, .2, 1.1, 14), WHITE, 0, .72, 0, g); mesh(new T.ConeGeometry(.16, .35, 14), RED, 0, 1.44, 0, g); for (let k = 0; k < 3; k++) { const f = mesh(box(.04, .3, .22), RED, Math.cos(k * 2.09) * .18, .3, Math.sin(k * 2.09) * .18, g); f.rotation.y = -k * 2.09; } },
+  hotel(g) { const ice = new T.MeshStandardMaterial({ color: '#cfefff', transparent: true, opacity: .8, roughness: .15 }); for (const [x, y, z, w] of [[-.3, .25, 0, .55], [.3, .25, 0, .55], [0, .72, 0, .6]]) mesh(box(w, .5, .6), ice, x, y, z, g); const gl = glowMat('#7fe0ff'); gl.emissiveIntensity = .8; mesh(box(.2, .3, .02), gl, 0, .2, .31, g); },
+};
+export function setUpgrades(list) {
+  if (!built) return;
+  const order = ['greenhouse', 'helipad', 'lamp', 'rocket', 'hotel'];
+  order.forEach((id, j) => { const want = list.includes(id); if (want && !UPB[id]) { const g = new T.Group(), [x, z] = upSpot(j), a = angleOf(j + .5); g.position.set(x, 0, z); g.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); BUILDUP[id](g); built.add(g); UPB[id] = g; g.scale.setScalar(.01); g.grow = 0; burst(x, 1, z, 20, 3); }
+    if (!want && UPB[id]) { built.remove(UPB[id]); delete UPB[id]; } });
+}
+function tickExtras(t, dt) {
+  for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; const u = f.t / f.T;
+    if (f.k === 'ring') { f.o.scale.setScalar(1 + u * 6); f.o.material.opacity = .8 * (1 - u); f.o.position.y += dt * .6; }
+    if (f.k === 'rocket') { f.o.position.y += f.vy * dt; f.vy -= 4 * dt; puff(f.o.position.x, f.o.position.y, f.o.position.z, 0, -.5, 0, .07, .5, ORANGEC, 0); if (u >= 1) { const p = f.o.position; burst(p.x, p.y, p.z, 26, 4.2); } }
+    if (u >= 1) { deck.remove(f.o); f.o.geometry.dispose(); f.o.material.dispose?.(); fx.splice(i, 1); } }
+  if (beam) { beam.t = Math.max(0, (beam.t || 0) - dt); beam.material.opacity = Math.min(.5, beam.t * .3) * (.8 + .2 * Math.sin(t * 20)); beam.visible = beam.t > 0; }
+  if (air && air.visible) { air.t += dt; const u = air.t / 6; air.position.set(-26 + u * 52, 8.5 - Math.sin(u * Math.PI) * 1.2, -6 + u * 8); air.rotation.set(Math.sin(t * 2) * .05, -.15, 0);
+    if (!air.drop && air.position.x > -2) { air.drop = true; if (!crate) { crate = new T.Group(); mesh(box(.45, .45, .45), WOOD, 0, 0, 0, crate); const chute = mesh(new T.SphereGeometry(.7, 14, 6, 0, 6.283, 0, 1.3), new T.MeshStandardMaterial({ color: '#ff8a3a', side: T.DoubleSide }), 0, 1.4, 0, crate); chute.castShadow = false; deck.add(crate); } crate.visible = true; crate.position.copy(air.position); crate.vy = 0; }
+    if (u > 1) air.visible = false; }
+  if (crate && crate.visible) { crate.vy = Math.min(crate.vy + dt * 4, 1.6); crate.position.y -= crate.vy * dt; crate.rotation.y += dt; if (crate.position.y < .25) { crate.visible = false; burst(crate.position.x, .6, crate.position.z, 30, 3.5); for (let k = 0; k < 10; k++) puff(crate.position.x, .3, crate.position.z, (Math.random() - .5) * 3, 1, (Math.random() - .5) * 3, .2, .9, WHITEC, 2); } }
+  for (const id in UPB) { const g = UPB[id]; if (g.grow < 1) { g.grow = Math.min(1, g.grow + dt * 1.6); const e = 1 + Math.sin(g.grow * Math.PI) * .25; g.scale.setScalar(g.grow * e); } }
+  if (aurora) { const night = skyNow === 'night' ? 1 : skyNow === 'dusk' ? .35 : 0; aurora.mat.uniforms.t.value = t; aurora.mat.uniforms.a.value += (night - aurora.mat.uniforms.a.value) * Math.min(1, dt); aurora.visible = aurora.mat.uniforms.a.value > .01;
+    const p = topOf(2); lights.position.set(p.x, p.y - .2, p.z); lights.children.forEach((c, k) => { c.rotation.set(1.0 + Math.sin(t * .5 + k) * .25, t * .45 + k * Math.PI, 0); c.children[0].material.opacity = .16 * aurora.mat.uniforms.a.value; }); lights.visible = night > .3; }
+}
+
 // a fish flies from the penguin who did the job to the one who asked for it
 const fishG = (() => { const a = new T.ConeGeometry(.09, .32, 10); a.rotateZ(-Math.PI / 2); const tail = new T.ConeGeometry(.08, .14, 3); tail.rotateZ(Math.PI / 2); tail.translate(-.2, 0, 0); return [a, tail]; })();
 const fishM = M('#3d8ee8', { roughness: .35, metalness: .2 }), flying = [];
@@ -125,6 +200,7 @@ export function tickBase(t, dt) {
     if (u >= 1) { deck.remove(f.g); flying.splice(i, 1); burst(x, y, z, 8, 1.6); f.done?.(); } }
   sunk += (sinkTo - sunk) * Math.min(1, dt * (sinkTo ? .7 : 3));
   B.forEach((b, i) => { b.g.position.y = -sunk * (1.2 + i % 3 * .3); b.g.rotation.z = sunk * (i % 2 ? .25 : -.2); b.g.rotation.x = sunk * .15 * (i % 3 - 1); });
+  tickExtras(t, dt);
   for (const b of B) {
     b.pulse = Math.max(0, b.pulse - dt * 2.2); b.shake = Math.max(0, b.shake - dt * 2.5); b.s = Math.max(0, b.s - dt * .7);
     const q = Math.sin(b.pulse * Math.PI * 2.5) * b.pulse; b.inner.scale.set(1 + q * .07, 1 - q * .09, 1 + q * .07); b.inner.rotation.z = Math.sin(t * 40) * .05 * b.shake;
@@ -137,7 +213,7 @@ export const radiusOf = run => 4.75 + Math.max(0, run) * .295;
 export function setIce(run, season = 1) {
   const r = radiusOf(run), sky = SKIES[(season - 1) % 3]; showWarn(run > 0 && run <= 3 ? r : 0); if (sinkTo && run >= 10) sinkTo = 0;
   if (iceNow < 0 || Math.abs(r - iceNow) > .01) { const melt = iceNow > 0 && r < iceNow; buildFloe(0, RMAX, r, melt); if (melt) { view.shake = Math.max(view.shake, .25); view.dv -= .6; } iceNow = r; }
-  setSky(sky);
+  setSky(sky); skyNow = sky;
 }
 export async function loadSkies() { for (const s of ['night', 'dusk', 'day']) { setSky(s); await skyReady; } }
 export { WARM };

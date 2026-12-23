@@ -8,8 +8,8 @@ import { HATS, SCARVES, GEAR } from '../js/config.js';
 import { frame, view, cam, deck, setGraphics, prewarm, setWeather, setSeal, popSeal, hideSeal, confetti, blob } from '../js/world.js';
 import { Penguin, warmMats } from '../js/penguin.js';
 import { stalk, bite, beastTick, readyBeasts, word } from '../js/beasts.js';
-import { buildBase, tickBase, react, occupy, setIce, loadSkies, spotOf, angleOf, STAND, launchBalloon, cheerAll, toss, sink } from './base.js';
-import { K, typeOf, needOf, span, say, stationHTML, sync, bind } from './stations.js';
+import { buildBase, tickBase, react, occupy, setIce, loadSkies, spotOf, angleOf, STAND, launchBalloon, cheerAll, toss, sink, fxKind, beacon, plane, setUpgrades } from './base.js';
+import { K, typeOf, needOf, span, say, sayHidden, label, relayable, stationHTML, mount, tickConsole, stolen } from './stations.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const uid = n => Array.from({ length: n }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.random() * 32 | 0]).join('');
@@ -17,6 +17,7 @@ const pick = a => a[Math.random() * a.length | 0], shuf = a => { a = [...a]; for
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
 
+const STILL = /[?&]still\b/.test(location.search);       // test phones that never draw
 let pid = sessionStorage.getItem('cc-pid'); if (!pid) { pid = uid(10); sessionStorage.setItem('cc-pid', pid); }
 const nick = () => (ls('lf-nick') || 'Penguin').slice(0, 12);
 const okIn = (L, v, d) => L.some(x => x[0] === v) ? v : d;
@@ -24,17 +25,17 @@ const fit = (() => { let f = {}; try { f = JSON.parse(ls('lf-fit')) || {}; } cat
 
 // ---------- the crew ----------
 export const ROLES = [
-  { n: 'Director', b: 'Command Igloo', c: '#f2b61f', st: ['Throne', 'Signal Deck', 'Launch Pad'], k: ['knob', 'compass', 'hold', 'button', 'lever', 'toggle'],
+  { n: 'Director', b: 'Command Igloo', c: '#f2b61f', st: ['Throne', 'Signal Deck', 'Launch Pad'], k: ['key', 'flags', 'stamp', 'vault', 'heater', 'dish'],
     w: ['Vision Beam', 'Board Bell', 'Pivot Lever', 'Crown Polish', 'Mission Gong', 'Speech Mic', 'Flag Hoist', 'Investor Wave', 'Throne Warmer', 'Synergy Scepter', 'Season Drum', 'Founder Flag', 'Launch Key', 'Royal Fan'] },
-  { n: 'Engineer', b: 'Generator Shed', c: '#e8413c', st: ['Boiler', 'Fuse Box', 'Pipe Works'], k: ['lever', 'toggle', 'crank', 'knob', 'button', 'thermo'],
+  { n: 'Engineer', b: 'Generator Shed', c: '#e8413c', st: ['Boiler', 'Fuse Box', 'Pipe Works'], k: ['valve', 'fuse', 'drill', 'heater', 'tuner', 'key'],
     w: ['Fish Cannon', 'Snow Compiler', 'Krill Throttle', 'Bug Net', 'Deploy Sled', 'Frost Firewall', 'Beak Bot', 'Debug Flipper', 'Robo Waddle', 'Cache Freezer', 'Boiler Valve', 'Turbine Brake', 'Fuse Twelve', 'Pipe Wrench'] },
-  { n: 'Comms', b: 'Radio Mast', c: '#2f7df0', st: ['Radio Desk', 'Dish Roof', 'Telegraph'], k: ['tuner', 'compass', 'morse', 'toggle', 'knob', 'button'],
+  { n: 'Comms', b: 'Radio Mast', c: '#2f7df0', st: ['Radio Desk', 'Dish Roof', 'Telegraph'], k: ['tuner', 'dish', 'morse', 'flags', 'fuse', 'stamp'],
     w: ['Radio Dial', 'Satellite Dish', 'Hype Horn', 'Morse Key', 'Billboard Glow', 'Viral Waddle', 'Snowstagram Filter', 'Slogan Mixer', 'Ad Blimp', 'Meme Machine', 'Jingle Organ', 'Static Scrubber', 'Signal Booster', 'Echo Chamber'] },
-  { n: 'Fish Keeper', b: 'Fish Depot', c: '#1fb574', st: ['Weigh Station', 'Loading Dock', 'Vault'], k: ['scale', 'crates', 'knob', 'lever', 'button', 'toggle'],
+  { n: 'Fish Keeper', b: 'Fish Depot', c: '#1fb574', st: ['Weigh Station', 'Loading Dock', 'Vault'], k: ['catch', 'scale', 'vault', 'bunk', 'valve', 'morse'],
     w: ['Fish Vault', 'Krill Futures', 'Herring Hedge', 'Burn Valve', 'Cod Coupons', 'Tax Glacier', 'Runway Ruler', 'Salmon Shares', 'Coin Flipper', 'Audit Lamp', 'Budget Blender', 'Profit Pump', 'Fish Scale', 'Crate Crane'] },
-  { n: 'People & Ops', b: 'Bunkhouse', c: '#f27a2c', st: ['Bunk Room', 'Mess Hall', 'Heater Room'], k: ['thermo', 'toggle', 'knob', 'button', 'crates', 'lever'],
+  { n: 'People & Ops', b: 'Bunkhouse', c: '#f27a2c', st: ['Bunk Room', 'Mess Hall', 'Heater Room'], k: ['bunk', 'heater', 'catch', 'stamp', 'scale', 'fuse'],
     w: ['Huddle Heater', 'Nap Schedule', 'Snack Chute', 'Hiring Slide', 'Morale Mittens', 'Igloo Wi-Fi', 'Fish Pizza Oven', 'Waddle Desk', 'Culture Kazoo', 'Molting Leave', 'Badge Printer', 'Cocoa Glacier', 'Bunk Bell', 'Sock Dryer'] },
-  { n: 'Scientist', b: 'Lab Dome', c: '#b25be8', st: ['Microscope', 'Core Drill', 'Sample Lab'], k: ['lever', 'crank', 'toggle', 'tuner', 'hold', 'knob'],
+  { n: 'Scientist', b: 'Lab Dome', c: '#b25be8', st: ['Microscope', 'Core Drill', 'Sample Lab'], k: ['scope', 'drill', 'tuner', 'valve', 'dish', 'flags'],
     w: ['Microscope Focus', 'Ice Core Drill', 'Sample Mixer', 'Krill Counter', 'Aurora Lamp', 'Balloon Winch', 'Petri Fridge', 'Plankton Zoom', 'Gizmo Lever', 'Data Igloo', 'Spectro Dial', 'Lab Goggles', 'Beaker Bubbler', 'Tide Gauge'] },
 ];
 const MISSIONS = ['Launch the weather balloon', 'Send the supply signal', 'Fire up the aurora lamp', 'Ship the fish export', 'Survive the board meeting', 'Pitch the walrus investors', 'Restart the big generator', 'Beam the quarterly report'];
@@ -57,14 +58,19 @@ const now = () => Date.now() + off;
 const ctrls = id => (g.P[id] || []).flatMap(s => s.c);
 const findC = (o, cid) => ctrls(o).find(c => c.i === cid);
 
+// ---------- station upgrades: fish earned in every game add up, and the base grows ----------
+export const UPG = [['greenhouse', 'Greenhouse', 1e7], ['helipad', 'Helipad', 6e7], ['lamp', 'Aurora Lamp', 2.5e8], ['rocket', 'Rocket Pad', 1e9], ['hotel', 'Ice Hotel', 5e9]];
+const station = () => { try { const s = JSON.parse(ls('cc-station')); if (s && typeof s.f === 'number' && Array.isArray(s.u)) return s; } catch {} return { f: 0, u: [] }; };
+function bank() { const st = station(); st.f += g.val; const neu = UPG.filter(([id, , f]) => st.f >= f && !st.u.includes(id)); st.u.push(...neu.map(u => u[0])); ls('cc-station', JSON.stringify(st)); g.up = st.u; g.unl = neu.map(u => u[1]); g.sf = st.f; }
+
 // ---------- host ----------
-function newGame() { g = { host: pid, ph: 'lobby', pl: [], q: 0, run: 10, prog: 0, tgt: 0, ok: 0, miss: 0, val: 0, st: 0, best: 0, P: {}, I: {}, M: null, E: null, nev: 0, nmis: 0, lead: null, fx: {}, now: Date.now() }; }
+function newGame() { g = { host: pid, ph: 'lobby', pl: [], q: 0, run: 10, prog: 0, tgt: 0, ok: 0, miss: 0, val: 0, st: 0, best: 0, P: {}, I: {}, M: null, E: null, nev: 0, nmis: 0, lead: null, fx: {}, now: Date.now(), up: station().u, sf: station().f, unl: [] }; }
 const entry = (id, n, f = {}) => ({ id, n: String(n || 'Penguin').slice(0, 12), h: okIn(HATS, f.h, 'none'), p: okIn(SCARVES, f.p, 'solid'), x: okIn(GEAR, f.x, 'none') });
 function panels(q) {
   const P = {};
   g.pl.forEach((p, k) => {
     const R = ROLES[p.r], kinds = solo ? shuf(Object.keys(K)).slice(0, 6) : shuf(R.k), names = shuf(solo ? ROLES.flatMap(r => r.w) : R.w), st = solo ? shuf(ROLES.flatMap(r => r.st)).slice(0, 3) : R.st;
-    P[p.id] = st.map((n, s) => ({ n, c: [0, 1].map(j => { const kind = kinds[s * 2 + j]; return { i: `${q}${k}${s}${j}`, n: names[s * 2 + j], k: kind, ...(kind === 'knob' ? { o: Math.random() * 6 | 0 } : {}) }; }) }));
+    P[p.id] = st.map((n, s) => ({ n, c: [0, 1].map(j => { const kind = kinds[s * 2 + j]; return { i: `${q}${k}${s}${j}`, n: names[s * 2 + j], k: kind }; }) }));
   });
   return P;
 }
@@ -84,8 +90,10 @@ function issue(id, start = Date.now()) {
   const all = freeCtrls(() => true); if (!all.length) { g.I[id] = null; return; }
   const others = all.filter(([o]) => o !== id), mine = all.filter(([o]) => o === id);
   const [o, c] = others.length && (Math.random() < .8 || !mine.length) ? pick(others) : pick(mine);
-  const v = want(o, c), d = dur();
-  g.I[id] = { c: c.i, o, v, b: +(inputOf(o).t[c.i] || 0), n: needOf(c), x: say(c, v), s: start, e: start + d, d };
+  const v = want(o, c), d = dur(), I = { c: c.i, o, v, b: +(inputOf(o).t[c.i] || 0), n: needOf(c), x: say(c, v), s: start, e: start + d, d };
+  const readers = g.pl.filter(p => p.id !== id && p.id !== o);          // relay: a third penguin has the number
+  if (relayable(c) && readers.length && g.q >= 1 && Math.random() < .3) { const r = pick(readers); I.r = r.id; I.code = label(c, v); I.x = `${sayHidden(c)}. ${r.n} has the code!`; I.d += 3000; I.e += 3000; }
+  g.I[id] = I;
 }
 const met = (o, cid, v, b, n) => { const c = findC(o, cid); if (!c) return false; const inp = inputOf(o); return typeOf(c) === 'tap' ? +(inp.t[cid] || 0) - b >= n : +(inp.c[cid] || 0) === v; };
 function drop(id) {
@@ -103,18 +111,20 @@ function mission(t) {
 }
 function chaos() {
   const t = Date.now(), ids = g.pl.map(p => p.id), ks = ['seal', 'blizzard', 'crack', 'skua']; if (g.q >= 3 && ids.length > 1) ks.push('orca', 'orca');
-  ks.push('freeze'); const k = pick(ks), tgt = pick(ids);
+  ks.push('freeze'); if (ids.length > 1 && g.q >= 2) ks.push('beacon'); const k = pick(ks), tgt = pick(ids);
   if (k === 'orca' || k === 'seal') {
     const len = k === 'orca' ? 6500 : 7000; g.E = { k, e: t + len, t: tgt, b: Object.fromEntries(ids.map(id => [id, k === 'orca' ? inputOf(id).h : inputOf(id).l])) };
     for (const id in g.I) if (g.I[id]) g.I[id].e += len; if (g.M) g.M.e += len;
   } else if (k === 'skua') { const c = pick(ctrls(tgt)); g.E = { k, e: t + 12000, t: tgt, c: c?.i }; }
   else if (k === 'freeze') { const c = pick(ctrls(tgt)); g.E = { k, e: t + 15000, t: tgt, c: c?.i }; }
+  else if (k === 'beacon') { g.E = { k, e: t + 10000, t: tgt, hs: 0 }; for (const id in g.I) if (g.I[id]) g.I[id].e += 10000; if (g.M) g.M.e += 10000; }
   else g.E = { k, e: t + (k === 'blizzard' ? 14000 : 11000), t: tgt };
   g.nev = t + 17000 + Math.random() * 12000 - Math.min(6000, g.q * 700);
 }
 function hostTick() {
   if (!isHost()) return; const t = Date.now(); let ch = false;
   if (g.ph === 'lobby') {
+    if (g.unl?.length) g.unl = [];
     const pl = [entry(pid, nick(), fit), ...peers().filter(p => !p.g && net.age(p.pid) < 15000).map(p => entry(p.pid, p.nick, p.fit))].slice(0, 6);
     if (JSON.stringify(pl) !== JSON.stringify(g.pl)) { g.pl = pl; ch = true; }
   } else if (g.ph === 'play') {
@@ -137,9 +147,12 @@ function hostTick() {
         const need = E.k === 'orca' ? 1 : 5, all = g.pl.every(p => (E.k === 'orca' ? inputOf(p.id).h : inputOf(p.id).l) - (E.b[p.id] ?? 0) >= need);
         if (all) { g.E = null; g.prog++; g.fx._ = { k: E.k + 'ok', t, p: E.t }; ch = true; }
         else if (t > E.e) { g.run -= E.k === 'orca' ? 2 : 1; g.E = null; g.fx._ = { k: E.k + 'miss', t, p: E.t }; ch = true; }
+      } else if (E.k === 'beacon') {
+        const all = g.pl.every(p => inputOf(p.id).hb); if (all && !E.hs) { E.hs = t; ch = true; } if (!all && E.hs) { E.hs = 0; ch = true; }
+        if (E.hs && t - E.hs > 1500) { g.E = null; g.prog += 2; g.fx._ = { k: 'beaconok', t }; ch = true; } else if (t > E.e) { g.run--; g.E = null; g.fx._ = { k: 'beaconmiss', t }; ch = true; }
       } else if (t > E.e) { g.E = null; ch = true; }
     } else if (t > g.nev) { chaos(); ch = true; }
-    if (g.run <= 0) { g.run = 0; g.ph = 'over'; ch = true; }
+    if (g.run <= 0) { g.run = 0; g.ph = 'over'; bank(); ch = true; }
     else if (g.prog >= g.tgt) { g.ph = 'q'; g.qe = t + 5500; g.run = Math.min(10, g.run + 2); g.val *= 1.25; g.M = null; g.E = null; ch = true; }
   } else if (g.ph === 'q' && t > g.qe) { startSeason(g.q + 1); ch = true; }
   if (ch || t - g.now > 1000) { g.now = t; if (!solo) pub(); onState(); }
@@ -154,7 +167,7 @@ net.onChange(() => {
 });
 
 // ---------- reacting to the game ----------
-let seen = { fx: {}, run: 10, q: 0, ph: '', E: '', M: 0 }, awarded = false, iceHits = 0;
+let seen = { fx: {}, run: 10, q: 0, ph: '', E: '', M: 0, U: '' }, awarded = false, iceHits = 0;
 function onState() {
   if (!g) return;
   for (const p of g.pl) { const f = g.fx?.[p.id], w = seen.fx[p.id]; if (f && (!w || w.t !== f.t)) effect(p.id, f); }
@@ -164,6 +177,8 @@ function onState() {
   if (g.run !== seen.run || g.q !== seen.q) { setIce(g.ph === 'lobby' ? 10 : g.run, Math.max(1, g.q)); if (g.run < seen.run && g.ph !== 'lobby') { beep(110, .4, 'sawtooth', .07); buzz(150); } seen.run = g.run; seen.q = g.q; }
   const ek = g.E ? g.E.k + g.E.e : ''; if (ek !== seen.E) { chaosStart(g.E); seen.E = ek; }
   const mk = g.M ? g.M.s : 0; if (mk !== seen.M) { const k = crewIx(g.M?.lead ?? g.lead), P = pens[k]; pens.forEach(q => { if (q) q.bigTo = 1; }); if (g.M && P) { P.bigTo = 1.3; P.emote(0); word('MISSION!', P.x, 3.2, P.z, 2.2); shot(2200, k); if (g.M.lead === pid) { buzz([60, 40, 60]); for (let i = 0; i < 3; i++) setTimeout(() => beep(700 + i * 150, .1, 'triangle', .07), i * 90); } else beep(500, .2, 'triangle'); } seen.M = mk; }
+  const uk = (g.up || []).join(); if (uk !== seen.U) { setUpgrades(g.up || []); seen.U = uk; }
+  watch();
   render();
 }
 const crewIx = id => g ? g.pl.findIndex(p => p.id === id) : -1;
@@ -175,7 +190,9 @@ function effect(id, f) {
     if (id === pid) { beep(880, .08); setTimeout(() => beep(1320, .1), 70); flash('ok'); pop(g.st > 2 ? `+1 · streak ${g.st}` : '+1'); }
   }
   else if (f.k === 'miss') { if (o >= 0) react(o, false); if (pens[k]) { pens[k].bonk(7); pens[k].emote(1); } if (id === pid) { beep(160, .25, 'sawtooth'); buzz(120); flash('miss'); } }
-  else if (f.k === 'mission') { cheerAll(); launchBalloon(); confetti(0, 0, 90); pens.forEach(p => p?.emote(pick([0, 3, 5]))); toast(`Mission done: ${f.m}!`); shot(3500); for (let i = 0; i < 4; i++) setTimeout(() => beep(523 + i * 131, .15, 'triangle', .07), i * 110); }
+  else if (f.k === 'beaconok') { beacon(); toast('Beacon lit! The whole crew held it'); for (let i = 0; i < 4; i++) setTimeout(() => beep(523 + i * 131, .15, 'triangle', .07), i * 110); }
+  else if (f.k === 'beaconmiss') { toast('The beacon went dark. Someone let go!'); buzz(200); }
+  else if (f.k === 'mission') { plane(); cheerAll(); launchBalloon(); confetti(0, 0, 90); pens.forEach(p => p?.emote(pick([0, 3, 5]))); toast(`Mission done: ${f.m}!`); shot(3500); for (let i = 0; i < 4; i++) setTimeout(() => beep(523 + i * 131, .15, 'triangle', .07), i * 110); }
   else if (f.k === 'missionmiss') { toast(`Mission failed: ${f.m}. The ice cracked`); pens.forEach(p => p?.emote(1)); buzz(250); }
   else if (f.k === 'orcaok') { bite('miss'); toast('Huddle held! The orca missed'); beep(660, .1); setTimeout(() => beep(990, .15), 90); }
   else if (f.k === 'orcamiss') { bite('miss'); word('CRUNCH!', 0, 3, 0, 2.6); toast('The orca took a bite of the ice!'); buzz(300); }
@@ -203,6 +220,15 @@ function phaseChange(a, b) {
   if (b === 'lobby' || (a === 'over' && b !== 'over')) { pens.forEach(k => { if (k) { k.floating = false; k.y = 0; } }); }
 }
 
+// ---------- every console change shows up in the base, on every phone ----------
+const lastIn = {};
+function watch() {
+  if (!g || g.ph !== 'play') return;
+  g.pl.forEach((p, k) => { const inp = inputOf(p.id), L = lastIn[p.id] ||= { c: {}, t: {} };
+    for (const c of ctrls(p.id)) { const v = inp.c?.[c.i] ?? 0, tt = inp.t?.[c.i] ?? 0, was = L.c[c.i], wt = L.t[c.i]; L.c[c.i] = v; L.t[c.i] = tt;
+      if ((was !== undefined && was !== v) || (wt !== undefined && wt !== tt)) { fxKind(c.k, k, v); if (pens[k]) pens[k].workT = 1.2; const I = g.I[pid]; if (I && I.o === p.id && I.c === c.i && p.id !== pid && !STILL) shot(1300, k); } } });
+}
+
 // ---------- penguins on the floe ----------
 const pens = [], blobs = [];
 function syncPens() {
@@ -221,6 +247,7 @@ function walk(k, i, dt) {
   const dx = k.tx - k.x, dz = k.tz - k.z, d = Math.hypot(dx, dz), sp = Math.min(d / dt, 5.5); let vx = 0, vz = 0;
   if (d > .05) { vx = dx / d * sp; vz = dz / d * sp; k.x += vx * dt; k.z += vz * dt; } else if (k.moving) { k.moving = false; k.yaw = k.face = Math.atan2(k.x, k.z) + (g?.ph === 'q' ? Math.PI : 0); if (g?.ph === 'q') k.emote(pick([0, 3, 4, 5])); }
   if (d > .05) k.moving = true; if (blobs[i]) blobs[i].position.set(k.x, .008, k.z);
+  if (!k.moving && g?.ph === 'play') { k.workT = Math.max(0, (k.workT || 0) - dt); const want = Math.atan2(k.x, k.z) + (k.workT > 0 ? Math.PI : 0); let d2 = want - k.yaw; d2 = Math.atan2(Math.sin(d2), Math.cos(d2)); k.yaw += d2 * Math.min(1, dt * 8); k.face = k.yaw; }
   k.pose(performance.now() / 1000, dt, vx, vz);
 }
 // ---------- camera ----------
@@ -230,7 +257,7 @@ function shot(ms, k = -1) { shotUntil = performance.now() + ms; shotAt = k; }
 function camera(t, dt) {
   const k = crewIx(pid), playing = g && g.ph === 'play' && k >= 0, over = performance.now() < shotUntil;
   let p, l, fov = 46;
-  if (playing && !over) { const a = angleOf(k), d = [Math.cos(a), Math.sin(a)]; p = [d[0] * 11.8 + d[1] * 2, 6.6, d[1] * 11.8 - d[0] * 2]; l = [d[0] * 2.9, .75, d[1] * 2.9]; fov = 46; }
+  if (playing && !over) { const a = angleOf(k), d = [Math.cos(a), Math.sin(a)]; p = [d[0] * 13.4 + d[1] * 2.4, 7.8, d[1] * 13.4 - d[0] * 2.4]; l = [d[0] * 2.4, .9, d[1] * 2.4]; fov = 50; }
   else if (over && shotAt >= 0) { const a = angleOf(shotAt), d = [Math.cos(a), Math.sin(a)]; p = [d[0] * 9 + d[1] * 3, 5.5, d[1] * 9 - d[0] * 3]; l = [d[0] * 4, .6, d[1] * 4]; }
   else { const a = t * .06 + 1.1; p = [Math.cos(a) * 15.5, 9.5, Math.sin(a) * 15.5]; l = [0, .4, 0]; fov = g?.ph === 'play' ? 48 : 44; }
   const e = 1 - Math.exp(-dt * 2.2); cp.lerp(V.set(...p), e); cl.lerp(V.set(...l), e);
@@ -269,13 +296,13 @@ function lobby() {
 function play() {
   const S = g.P[pid] || [], k = crewIx(pid), R = solo ? { n: 'Solo founder', b: 'Every station', c: '#f2b61f' } : ROLES[k];
   document.documentElement.style.setProperty('--rc', R.c);
-  $('#roleL').innerHTML = `${esc(R.n)} <small>${esc(R.b)}</small>`;
+  $('#roleL').textContent = R.n;
   const key = S.map(s => s.c.map(c => c.i).join()).join('|') + tab;
   if (key !== panelKey) {
     panelKey = key; $('#tabs').innerHTML = S.map((s, i) => `<button class="${i === tab ? 'on' : ''}" data-tab="${i}">${esc(s.n)}</button>`).join('');
-    $('#panel').innerHTML = S[tab] ? stationHTML(S[tab]) : '';
+    $('#panel').innerHTML = S[tab] ? stationHTML(S[tab]) : ''; if (S[tab]) mount($('#panel'), S[tab], me, tell);
   }
-  if (S[tab]) sync($('#panel'), S[tab], me, g.E && g.E.k === 'skua' && g.E.t === pid ? g.E.c : null); frozen();
+  stolen($('#panel'), g.E && g.E.k === 'skua' && g.E.t === pid ? g.E.c : null); frozen(); intel();
   const M = g.M, lead = M && M.lead === pid;
   $('#mis').hidden = !lead; $('#ord').hidden = !!lead; $('#heads').hidden = !(M && !lead);
   if (lead) { $('#misT').textContent = M.m; $('#misL').innerHTML = M.reqs.map(r => `<li class="${r.d ? 'done' : ''}" style="--c:${ROLES[r.r]?.c || '#fff'}"><b>${esc(g.pl[r.r]?.n || '')}</b> ${esc(r.x)}</li>`).join(''); }
@@ -292,6 +319,8 @@ function over() {
   $('#oP').textContent = q ? `Your crew ran Floe Station for ${q} season${q > 1 ? 's' : ''}.` : 'The station sank in its first season. Shout louder!';
   $('#oS').innerHTML = `<div><small>Valuation</small><b>${fmt(g.val)}</b></div><div><small>Seasons</small><b>${q}</b></div><div><small>Orders done</small><b>${g.ok}</b></div><div><small>Best ever</small><b>${best}</b></div>`;
   $('#bAgain').hidden = !isHost();
+  const nx = UPG.find(([id]) => !(g.up || []).includes(id));
+  $('#oU').innerHTML = (g.unl?.length ? `<b>New at Floe Station: ${g.unl.map(esc).join(', ')}!</b> ` : '') + `Station upgrades: ${(g.up || []).length} of ${UPG.length}.` + (nx ? ` Next: ${nx[1]} at ${fmt(nx[2])} earned (crew has ${fmt(g.sf || 0)}).` : ' Fully built!');
 }
 function pop(t) { const d = document.createElement('div'); d.className = 'pop'; d.textContent = t; $('#ord').append(d); setTimeout(() => d.remove(), 900); }
 function frozen() {
@@ -307,17 +336,34 @@ function music() {
   beatT = setTimeout(music, on ? ms : 500);
 }
 music();
-$('#bMute').onclick = () => { mute = !mute; ls('cc-mute', mute ? '1' : '0'); $('#bMute').textContent = mute ? 'Music off' : 'Music'; };
-$('#bMute').textContent = mute ? 'Music off' : 'Music';
+$('#bMute').onclick = () => { mute = !mute; ls('cc-mute', mute ? '1' : '0'); $('#bMute').classList.toggle('off', mute); };
+$('#bMute').classList.toggle('off', mute);
 let flT; function flash(k) { const o = $('#ord'); o.classList.remove('ok', 'miss'); void o.offsetWidth; o.classList.add(k); clearTimeout(flT); flT = setTimeout(() => o.classList.remove(k), 400); }
 let tT; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.remove('on'); void t.offsetWidth; t.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('on'), 2600); }
 
 // ---------- console input ----------
-const tell = (kind, id) => {
-  if (kind === 'set') beep(320 + Math.random() * 300, .04); else if (kind === 'tap') { beep(440, .06); buzz(12); } else if (kind === 'hold') beep(260, .05, 'triangle'); else if (kind === 'crank') { if (Math.random() < .25) beep(180 + Math.random() * 60, .02); return; }
-  if (!solo) pub(); if (g?.P[pid]?.[tab]) sync($('#panel'), g.P[pid][tab], me, null);
+let tone = null;
+const SFX = {
+  grab: () => beep(500, .03, 'triangle', .04), vent: () => { for (let i = 0; i < 6; i++) setTimeout(() => beep(2000 + Math.random() * 3000, .05, 'sawtooth', .015), i * 25); }, zap: () => { beep(1200, .05, 'square', .05); setTimeout(() => beep(1800, .08, 'square', .04), 50); buzz(20); },
+  lock: () => { beep(880, .06, 'triangle', .06); setTimeout(() => beep(1320, .1, 'triangle', .06), 60); buzz(25); }, err: () => { beep(140, .2, 'sawtooth', .06); buzz(80); },
+  beepOn: () => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); tone = ac.createOscillator(); const gn = ac.createGain(); gn.gain.value = .05; tone.frequency.value = 760; tone.connect(gn).connect(ac.destination); tone.start(); } catch {} }, beepOff: () => { try { tone?.stop(); } catch {} tone = null; },
+  catch: () => { beep(990, .05, 'square', .05); setTimeout(() => beep(1480, .07, 'square', .04), 45); buzz(15); }, miss: () => beep(220, .04, 'triangle', .03), plop: () => beep(300 + Math.random() * 100, .06, 'sine', .08),
+  click: () => { beep(2600, .012, 'square', .04); buzz(6); }, clunk: () => { beep(90, .18, 'square', .08); buzz(40); }, heat: () => beep(180, .08, 'sawtooth', .03), grind: () => beep(120 + Math.random() * 60, .03, 'sawtooth', .03),
+  core: () => { beep(523, .1, 'triangle', .07); setTimeout(() => beep(784, .14, 'triangle', .07), 90); buzz(30); }, launch: () => { for (let i = 0; i < 8; i++) setTimeout(() => beep(300 + i * 120, .06, 'sawtooth', .03), i * 30); buzz(50); },
+  flap: () => beep(420, .04, 'triangle', .05), stamp: () => { beep(70, .15, 'square', .1); buzz(45); },
 };
-bind($('#panel'), me, tell);
+let workT = 0;
+const tell = (kind, id, extra) => {
+  if (kind === 'sfx') { SFX[extra]?.(); workT = .8; return; }
+  workT = 1;
+  if (!solo) pub();
+};
+$('#panel').addEventListener('pointerdown', () => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume?.(); } catch {} }, true);
+function intel() {                                                     // codes this penguin holds for relay orders
+  const mine = Object.entries(g.I || {}).filter(([who, I]) => I && I.r === pid && who !== pid);
+  const html = mine.map(([who, I]) => { const c = findC(I.o, I.c), asker = g.pl.find(p => p.id === who); return c ? `<div><b>${esc(asker?.n || '')}</b> needs the code for <b>${esc(c.n)}</b>: <em>${esc(I.code)}</em></div>` : ''; }).join('');
+  const el = $('#intel'); el.hidden = !html; if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = `<span class="lbl">You have the code. Shout it!</span>${html}`; if (html) { beep(1100, .05, 'triangle', .05); setTimeout(() => beep(1100, .05, 'triangle', .05), 120); buzz([30, 40, 30]); } }
+}
 $('#tabs').addEventListener('pointerdown', e => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = +b.dataset.tab; beep(600, .03, 'triangle'); render(); });
 { let sx = null; const p = $('#panel'); p.addEventListener('touchstart', e => { sx = e.target.closest('[data-lev],[data-crank],[data-hold]') ? null : e.touches[0].clientX; }, { passive: true }); p.addEventListener('touchend', e => { if (sx === null || !g?.P[pid]) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 70) { const n = g.P[pid].length; tab = (tab + (dx < 0 ? 1 : n - 1)) % n; beep(600, .03, 'triangle'); render(); } sx = null; }); }
 
@@ -327,11 +373,14 @@ function chaosUI() {
   const E = g && g.ph === 'play' ? g.E : null;
   $('#orca').hidden = !(E && E.k === 'orca');
   if (E && E.k === 'orca') { const mine = inputOf(pid).h - (E.b[pid] ?? 0) >= 1, left = g.pl.filter(p => inputOf(p.id).h - (E.b[p.id] ?? 0) < 1).length; $('#hud2').classList.toggle('done', mine); $('#hud2').textContent = mine ? 'HUDDLED' : 'HUDDLE'; $('#orcaN').textContent = isHost() || solo ? `${left} still to huddle` : 'Everyone has to tap!'; }
+  $('#beaconOv').hidden = !(E && E.k === 'beacon');
+  if (E && E.k === 'beacon') { const n = g.pl.filter(p => inputOf(p.id).hb).length; $('#beaconN').textContent = `${n} of ${g.pl.length} holding${E.hs ? ' · KEEP HOLDING!' : ''}`; $('#beaconB').classList.toggle('lit', !!E.hs); }
   const seal = !!E && E.k === 'seal'; if (seal && $('#seal').hidden) { $('#seal').hidden = false; moveSeal(); } if (!seal) $('#seal').hidden = true;
   document.body.classList.toggle('quake', seal);
 }
 function moveSeal() { const b = $('#sealB'); b.style.left = 20 + Math.random() * (innerWidth - 150) + 'px'; b.style.top = innerHeight * .45 + Math.random() * (innerHeight * .4) + 'px'; }
 $('#sealB').addEventListener('pointerdown', e => { e.preventDefault(); me.l++; beep(200 + me.l % 5 * 60, .06); buzz(15); moveSeal(); if (!solo) pub(); });
+{ const b = $('#beaconB'); const on = v => e => { e.preventDefault(); if (me.hb === v) return; me.hb = v; b.classList.toggle('down', !!v); if (v) { beep(330, .1, 'triangle'); buzz(30); } if (!solo) pub(); render(); }; b.addEventListener('pointerdown', on(1)); for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, on(0)); }
 $('#hud2').addEventListener('pointerdown', e => { e.preventDefault(); me.h++; beep(700, .1); buzz(30); if (!solo) pub(); render(); });
 function startFrost() {
   frostOn = true; rub = 0; const cv = $('#frost'), d = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; const x = cv.getContext('2d'); x.scale(d, d);
@@ -345,10 +394,11 @@ function stopFrost() { frostOn = false; $('#frost').hidden = true; $('#frostT').
   cv.addEventListener('pointerdown', e => { lx = e.clientX; ly = e.clientY; go(e); }); cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') go(e); }); cv.addEventListener('pointerup', () => { lx = ly = undefined; }); }
 
 // ---------- per frame ----------
-let last = performance.now() / 1000; const STILL = /[?&]still\b/.test(location.search);       // test phones that never draw
+let last = performance.now() / 1000, wT = 0; 
 function loop() {
   requestAnimationFrame(loop); const t = performance.now() / 1000, dt = Math.min(.1, t - last); last = t;
   syncPens(); pens.forEach((k, i) => { if (!k) return; k.look = [cp.x, cp.z]; walk(k, i, dt); }); if (g?.ph === 'q' && Math.random() < dt * .8) confetti(0, 0, 30);
+  tickConsole(dt); if (pens[crewIx(pid)] && workT > 0) { pens[crewIx(pid)].workT = Math.max(pens[crewIx(pid)].workT || 0, workT); workT = 0; } if ((wT += dt) > .1) { wT = 0; watch(); }
   if (!STILL) { tickBase(t, dt); beastTick(t, dt); camera(t, dt); frame(t, dt); tags(); } timers();
 }
 let tickS = 0;
@@ -370,7 +420,7 @@ const LET = 'BCDFGHJKLMNPQRSTVWXZ';
 const Q = new URLSearchParams(location.search), ROOM = /^[A-Z]{4}$/i.test(Q.get('room') || '') ? Q.get('room').toUpperCase() : null;     // came from a Pen Island room
 const toIsland = () => { location.href = './' + (ROOM ? '#' + ROOM : ''); };
 function host(c) { enterRoom(c); newGame(); g.pl = [entry(pid, nick(), fit)]; pub(); onState(); }
-const reset = () => { for (const k of ['c', 't']) me[k] = {}; me.h = me.l = 0; };
+const reset = () => { for (const k of ['c', 't']) me[k] = {}; me.h = me.l = me.hb = 0; for (const k in lastIn) delete lastIn[k]; };
 function enterRoom(c) { code = 'cc-' + c; solo = false; g = null; lastNow = 0; panelKey = ''; awarded = false; reset(); show('lobby'); $('#cCode').textContent = c; $('#crewL').innerHTML = ''; $('#lobT').textContent = 'Finding the crew…'; $('#bStart').hidden = true; pub(); }
 $('#bNew').onclick = () => host(Array.from({ length: 4 }, () => pick([...LET])).join(''));
 $('#bJoin').onclick = () => { const c = $('#inCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) { toast('Enter the 4-letter crew code'); return; } enterRoom(c); };
@@ -387,7 +437,7 @@ setInterval(() => {
   if (code && !solo && g && !isHost()) { const hp = peers().find(p => p.g && p.g.host === p.pid); if (!hp || net.age(hp.pid) > 15000) $('#lobT').textContent = 'Lost the host. Waiting for them to come back…'; }
   if (g && g.ph === 'lobby') lobby();
 }, 1000);
-window.__cc = { get g() { return g; }, pid, me, act: (id, v, n) => { if (n) me.t[id] = (me.t[id] || 0) + n; else me.c[id] = v; tell('set', id); } };
+window.__cc = { get g() { return g; }, pid, me, hold: v => { me.hb = v; pub(); }, act: (id, v, n) => { if (n) me.t[id] = (me.t[id] || 0) + n; else me.c[id] = v; tell('set', id); } };
 
 // ---------- start ----------
 (async () => {
