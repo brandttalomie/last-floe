@@ -4,8 +4,8 @@ export const [HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY] = [0, 1, 2, 
 const ROAM = 'Drag anywhere to run. Tap to belly bump.';
 export const MINIS = [
   { name: 'Hot Herring', rule: 'Touch somebody to pass the ticking fish before it blows.', how: ROAM, T: 75, R: 4.9, map: 0 },
-  { name: 'Whale Burp', rule: 'Get off the red ice before the whale comes up.', how: ROAM, T: 46, R: 5, map: 0 },
-  { name: 'Statue!', rule: 'Reach the walrus. Don’t move while he’s looking.', how: 'Hold to sneak. Let go to freeze.', T: 60, R: 9, map: 0 },
+  { name: 'Whale Attack', rule: 'Get off the red ice before a whale bursts through it.', how: ROAM, T: 46, R: 5, map: 0 },
+  { name: 'Statue!', rule: 'Sneak past the night guard. Don’t move while he’s looking.', how: 'Hold to sneak. Let go to freeze.', T: 60, R: 9, map: 0 },
   { name: 'Belly Bounce', rule: 'Bounce on the beat or lose your balance.', how: 'Tap when the ring closes on your penguin.', T: 45, R: 4.4, map: 0 },
   { name: 'Fish Frenzy', rule: 'Catch the most fish. Mind the anvils.', how: ROAM, T: 32, R: 4.9, map: 0 },
   { name: 'Egg Panic', rule: 'Keep your egg on your feet the longest.', how: 'Tilt your phone, or hold a side of the screen, to keep it in the middle.', T: 60, R: 5.4, map: 0 },
@@ -18,7 +18,7 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
 // ---- Hot Herring: how long each fuse is ---------------------------------------------
 export const fuse = (seed, i) => Math.max(4.5, 9 - i * .9) + rng(seed + i * 77)() * 3;
-// ---- Whale Burp: t is when it comes up, w how long the warning lasts. big: everywhere except the safe circle -------
+// ---- Whale Attack: t is when it comes up, w how long the warning lasts. big: everywhere except the safe circle -------
 export function waves(seed, R) {
   const r = rng(seed), W = []; let t = 3.4;
   for (let i = 0; t < 44; i++) {

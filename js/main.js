@@ -14,7 +14,8 @@ import { stage as scenery, title, opening, cutShort, poke, spot, isBack, tagAt, 
 import { openRace, closeRace, raceOn, raceTick, packet, hear, fire, jump, ranks, finishes, raceClock, racers, map as raceMap, racePen, myRace, pilot, target, ready, flick, slopeMats, stand as podiumUp, COUNT } from './slope.js';
 import { ITEMS, LENGTHS, LANDS } from './course.js';
 import * as Mini from './minis.js';
-import { openParty, closeParty, partyOn, partyPen, partyClock, partyRows, partyState, partyTick, partyPacket, partyHear, partyTap, partyMove, partyStand } from './party.js';
+import { openParty, closeParty, partyOn, partyPen, partyClock, partyRows, partyState, partyTick, partyPacket, partyHear, partyTap, partyMove, partyStand, partyReady } from './party.js';
+import { placeMats } from './places.js';
 import { propMats } from './props.js';
 import { tune as music } from './music.js';
 import { QUICK, lineFor, story, chance } from './chat.js';
@@ -669,7 +670,7 @@ let lastLead = -1, leadAt = 0, mapT = 0, fastOn = 0, shakeUI = 0; const raceEndA
 $('mpick').append(...[{ name: 'Shuffle' }, ...Mini.MINIS].map((m, i) => { const b = document.createElement('button'), s = document.createElement('span'); if (i) b.style.backgroundImage = `linear-gradient(transparent 40%,rgba(3,18,28,.85)),url(tex/mini${i - 1}.webp?v=${__V__})`; else b.className = 'any'; s.textContent = m.name; b.append(s); b.onclick = () => { snd.tick(); tune({ minis: i ? 1 << i - 1 : Mini.ALL }); }; return b; }));
 $('minis').append(...Mini.MINIS.map((m, i) => { const b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('small'), im = document.createElement('img'); b.className = 'tg'; b.setAttribute('role', 'switch'); im.src = `tex/mini${i}.webp?v=${__V__}`; im.alt = ''; t.textContent = m.name; n.textContent = m.rule; t.append(n); b.append(im, t, document.createElement('u')); b.onclick = () => { const v = g.set.minis ^ 1 << i; v ? tune({ minis: v }) : snd.tick(); }; return b; }));
 $('pns').append(...[3, 5, 8].map(n => { const b = document.createElement('button'); b.className = 'seg'; b.textContent = n; b.onclick = () => tune({ pn: n }); return b; }));
-function bag() { [...$('mpick').children].forEach((b, i) => b.setAttribute('aria-pressed', i ? g.set.minis !== Mini.ALL && !!(g.set.minis >> i - 1 & 1) : g.set.minis === Mini.ALL)); [...$('minis').children].forEach((b, i) => b.setAttribute('aria-checked', !!(g.set.minis >> i & 1))); [...$('pns').children].forEach(b => b.setAttribute('aria-pressed', +b.textContent === g.set.pn)); }
+function bag() { if (g.set.game === 3) partyReady(); [...$('mpick').children].forEach((b, i) => b.setAttribute('aria-pressed', i ? g.set.minis !== Mini.ALL && !!(g.set.minis >> i - 1 & 1) : g.set.minis === Mini.ALL)); [...$('minis').children].forEach((b, i) => b.setAttribute('aria-checked', !!(g.set.minis >> i & 1))); [...$('pns').children].forEach(b => b.setAttribute('aria-pressed', +b.textContent === g.set.pn)); }
 const partyRound = (rd, n) => { const L = rd > 1 && Array.isArray(g.X?.L) ? g.X.L : Mini.deal(g.set.minis, g.set.pn); return { ...cardRound(rd, n), C: null, ph: 'party', X: { seed: 1 + (Math.random() * 1e9 | 0), k: L[rd - 1] ?? 0, L }, nx: undefined }; };
 let partyAt = 0, pkey = '', padsUI = '', stickP = null, holdP = 0, keysP = {}, autoP = null, flash = -1, flashT = 0;
 const PH = Object.create(HOOKS, Object.getOwnPropertyDescriptors({
@@ -846,7 +847,7 @@ async function boot(d) {
   setGraphics(gfx, +(keep(localStorage, 'lf-lvl') || NaN) || undefined); buildFloe(0, 6.6, 6.6); show('home'); menu(false);
   if (web && !d?.g) try { const s = JSON.parse(keep(sessionStorage, 'lf-g') || 'null'); if (s?.code && s.code === invite()) d = { ...s, pid }; } catch {}
   if (d?.g && valid(d.g) && d.code) { pid = d.pid; solo = !!d.solo; code = d.code; g = d.g; me(); enter(null); } else me();
-  await skyReady; draw(now(), 0); await Promise.race([load(), new Promise(r => setTimeout(r, 1200))]).catch(() => {}); await prewarm([...warmMats(), ...goreMats(), ...tableMats(), ...slopeMats(), ...propMats(), stageMat, ...dulls([...warmMats(), stageMat])], v => L.p(.65 + .35 * v));
+  await skyReady; draw(now(), 0); await Promise.race([load(), new Promise(r => setTimeout(r, 1200))]).catch(() => {}); await prewarm([...warmMats(), ...goreMats(), ...tableMats(), ...slopeMats(), ...propMats(), ...placeMats(), stageMat, ...dulls([...warmMats(), stageMat])], v => L.p(.65 + .35 * v));
   const again = keep(sessionStorage, 'lf-seen'); if (!g && !calmly) { keep(sessionStorage, 'lf-seen', 1); flyIn(); opening(!!again); } last = now(); draw(last, 0); await L.done();
   last = now(); requestAnimationFrame(loop); setInterval(tick, 100); setTimeout(() => document.body.classList.add('on'), g || calmly ? 0 : again ? 2300 : 4000);
   addEventListener('pointerdown', () => { if (cutShort()) setTimeout(() => document.body.classList.add('on'), 250); }, true);
