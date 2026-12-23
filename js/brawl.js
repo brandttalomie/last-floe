@@ -511,7 +511,8 @@ function news(t) {
 }
 // Speech bubbles, and the short things there is time to say in a fight.
 const QUICK = ['Help!', 'Over here!', 'Nice shot!', 'Behind you!', 'Truce?', 'Ha ha!', 'Run!', 'Sorry!'];
-let says = [];
+let says = [],
+  quiet = false;
 function bubble(i, t, sec) {
   if (demo || !V[i]) return;
   says = says.filter(q => q.i !== i || (q.d.remove(), false));
@@ -757,7 +758,7 @@ function happen(e) {
       if (e.off) pop(pick(['Shoo!', 'Bad dog!', 'Go home!']), e.x, 1.7, e.z, '#ffd83d', 28);
       break;
     case 'chat':
-      if (QUICK[e.n]) {
+      if (QUICK[e.n] && !quiet) {
         bubble(e.i, QUICK[e.n], 2.6);
         snd.chat(L);
       }
@@ -3427,6 +3428,10 @@ async function boot() {
     const c = (location.hash.slice(1) || ss('pi-brawl-room') || '').toUpperCase();
     const Q = new URLSearchParams(location.search),
       how = Q.get('room');
+    if (Q.get('c') === '0') {
+      quiet = true;
+      $('bTalk').hidden = true;
+    } // the room has chat switched off
     if (Q.has('m')) {
       // set up in the room already, so it starts by itself once everyone is here
       Object.assign(opt, {
