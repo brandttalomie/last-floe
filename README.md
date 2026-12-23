@@ -2,6 +2,8 @@
 
 A penguin game for 2 to 6 phones. Take turns knocking everyone else off the ice.
 
+The room has a host (`g.boss`): they pick games, change settings, start, end a game early, lock the room, remove players or hand the job on. `g.host` is just the phone doing the sums. Colors are in `COLORS` in `js/config.js`.
+
 - Maps, player colors and rules: `js/config.js`
 - Physics: `js/sim.js`
 - Phone-to-phone connections: `js/link.js` (uses MQTT.js, MIT license)

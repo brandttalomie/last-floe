@@ -142,7 +142,7 @@ let K;
 function rim(m, k) { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float rv = 1. - saturate(dot(normal, normalize(vViewPosition))); outgoingLight += (diffuseColor.rgb * .6 + vec3(.05, .07, .09)) * pow(rv, 3.) * ${k};\n#include <opaque_fragment>`); }; return m; }
 function kit() {
   if (K) return K; const sc = tex('skin_c', 1), sn = tex('skin_n'), g2 = g => { g.translate(0, -NECK * H, 0); return g; }, stoneN = tex('ice_n');
-  K = { body: { hi: skin(0, NECK + .035, 44, 44), lo: skin(0, NECK + .035, 20, 22) }, head: { hi: g2(skin(NECK - .035, 1, 28, 38)), lo: g2(skin(NECK - .035, 1, 15, 22)) }, hg: headGloss(), feet: feet(), fl: [-1, 1].map(n => ({ hi: flipper(n), lo: flipper(n, 8, 10) })), scarf: { hi: scarf(), lo: scarf(.55) }, eye: { hi: eyes(), lo: eyes('', .5) }, happy: eyes('happy'), prop: {}, star: star(), rings: COLORS.map(swimRing), hats: {}, gear: {}, pats: {}, sheet: new T.MeshStandardMaterial({ vertexColors: true, roughness: .75, side: T.DoubleSide }),
+  K = { body: { hi: skin(0, NECK + .035, 44, 44), lo: skin(0, NECK + .035, 20, 22) }, head: { hi: g2(skin(NECK - .035, 1, 28, 38)), lo: g2(skin(NECK - .035, 1, 15, 22)) }, hg: headGloss(), feet: feet(), fl: [-1, 1].map(n => ({ hi: flipper(n), lo: flipper(n, 8, 10) })), scarf: { hi: scarf(), lo: scarf(.55) }, eye: { hi: eyes(), lo: eyes('', .5) }, happy: eyes('happy'), prop: {}, star: star(), rings: {}, hats: {}, gear: {}, pats: {}, sheet: new T.MeshStandardMaterial({ vertexColors: true, roughness: .75, side: T.DoubleSide }),
     mstar: new T.MeshBasicMaterial({ color: '#ffd83d', side: T.DoubleSide, toneMapped: false }), ring: new T.MeshStandardMaterial({ vertexColors: true, roughness: .28 }), cloth: new T.MeshStandardMaterial({ vertexColors: true, roughness: .55 }), wool: rim(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, bumpMap: knit('solid'), bumpScale: 2.6 }), '.7'), ball: new T.IcosahedronGeometry(.36, 4),
     skin: rim(new T.MeshStandardMaterial({ map: sc, normalMap: sn, normalScale: new T.Vector2(.55, .55), roughness: .6 }), '1.1'),
     wing: rim(new T.MeshStandardMaterial({ vertexColors: true, normalMap: sn, normalScale: new T.Vector2(.45, .45), roughness: .55, side: T.DoubleSide }), '.8'),
@@ -158,20 +158,26 @@ function scarfMat(ci, pat) {
   const k = kit(), key = ci + pat; if (k.pats[key]) return k.pats[key]; const t = k.pats['t' + pat] ||= knit(pat), m = new T.MeshStandardMaterial({ color: COLORS[ci], map: t, bumpMap: t, bumpScale: 2.2, roughness: .95 });
   m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 kn = texture2D(map, vMapUv); diffuseColor.rgb = mix(vec3(.93, .92, .86), diffuseColor.rgb, kn.a) * kn.rgb;'); }; return k.pats[key] = m;
 }
+// Colored feathers: whatever is dark on a penguin takes on its color, and the white front stays white.
+function coat(ci) {
+  const k = kit(), K1 = k.coats ||= {}; if (K1[ci]) return K1[ci]; const tint = new T.Color(COLORS[ci]), L = tint.r * .3 + tint.g * .59 + tint.b * .11, dye = (src, power) => { const m = src.clone(); m.onBeforeCompile = s => { s.uniforms.uTint = { value: tint }; s.uniforms.uRim = { value: power }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uRim;').replace('#include <color_fragment>', `#include <color_fragment>
+{ float lu = dot(diffuseColor.rgb, vec3(.3, .59, .11)), dk = 1. - smoothstep(.10, .30, lu); diffuseColor.rgb = mix(diffuseColor.rgb, uTint * (.62 + lu * 5.), dk * .93); }`).replace('#include <opaque_fragment>', `float rv = 1. - saturate(dot(normal, normalize(vViewPosition))); outgoingLight += (diffuseColor.rgb * .6 + vec3(.05, .07, .09)) * pow(rv, 3.) * uRim;\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'coat'; return m; };
+  return K1[ci] = { skin: dye(k.skin, .8), wing: dye(k.wing, .6), foot: dye(k.foot, 0) };
+}
 const LIFT = .05;                                          // keeps a sliding belly on the ice, not in it
 const HS = 1.2;                                             // a touch more head than a real one, so faces still read from across the ice
 function make(ci, look) {
-  const k = kit(), g = new T.Group(), tilt = new T.Group(), torso = new T.Group(), head = new T.Group(); g.add(tilt); tilt.add(torso, head); torso.scale.set(1.02, .9, 1.02); head.position.y = .925; head.scale.setScalar(HS); const all = [];
+  const k = kit(), dy = look.f === 0 ? coat(ci) : k, g = new T.Group(), tilt = new T.Group(), torso = new T.Group(), head = new T.Group(); g.add(tilt); tilt.add(torso, head); torso.scale.set(1.02, .9, 1.02); head.position.y = .925; head.scale.setScalar(HS); const all = [];
   const m = (a, b, to = torso, o = {}) => { const x = stand(a, b, { receive: true, ...o }); x.base = b; to.add(x); all.push(x); return x; }, big = { cast: true, mirror: true };
-  m(k.body, k.skin, torso, big); m(k.feet, k.foot).scale.set(1.12, 1.3, 1.12); m(k.scarf, scarfMat(ci, look.p || 'solid'), torso, { mirror: true }).scale.set(1.12, 1, 1.12); m(k.head, k.skin, head, big); m(k.hg, k.gloss, head, { mirror: true });
+  m(k.body, dy.skin, torso, big); m(k.feet, k.foot).scale.set(1.12, 1.3, 1.12); m(k.scarf, scarfMat(ci, look.p || 'solid'), torso, { mirror: true }).scale.set(1.12, 1, 1.12); m(k.head, dy.skin, head, big); m(k.hg, k.gloss, head, { mirror: true });
   const eye = m(k.eye, k.gloss, head, { mirror: true }), happy = m(k.happy, k.gloss, head); eye.position.y = happy.position.y = EY - NECK * H; happy.visible = false;
-  const fl = [m(k.fl[0], k.wing, torso, { cast: true }), m(k.fl[1], k.wing, torso, { cast: true })]; fl[0].position.set(-.335, .9, .0); fl[1].position.set(.335, .9, .0); fl.forEach(f => f.scale.set(1.1, .92, 1.1));
+  const fl = [m(k.fl[0], dy.wing, torso, { cast: true }), m(k.fl[1], dy.wing, torso, { cast: true })]; fl[0].position.set(-.335, .9, .0); fl[1].position.set(.335, .9, .0); fl.forEach(f => f.scale.set(1.1, .92, 1.1));
   const hg = look.h && look.h !== 'none' ? (k.hats[look.h + ci] ||= hat(look.h, ci)) : null; let prop = null; if (hg) m(hg, ['beanie', 'santa'].includes(look.h) ? k.wool : k.cloth, head, big); const gg = look.x && look.x !== 'none' ? (k.gear[look.x + ci] ||= gear(look.x, ci)) : null; if (gg) m(gg, look.x === 'shades' ? k.gloss : look.x === 'cape' || look.x === 'wings' ? k.sheet : k.cloth, look.x === 'shades' ? head : torso, big); if (look.h === 'prop') { prop = m(k.prop[ci] ||= propeller(ci), k.cloth, head); prop.position.set(0, .515, .0); }
   const ey = EY - NECK * H, brows = [-1, 1].map(s => { const q = new T.Group(), b = m(k.brow ||= brow(), k.gloss, q); q.rotation.y = s * EA; q.position.set(s * Math.sin(EA) * .2, ey + .068, .03 + Math.cos(EA) * .2); head.add(q); q.visible = false; q.b = b; return q; });
   const ko = m(k.ko ||= knockout(), k.gloss, head), mouth = m(k.wail ||= wail(), k.gloss, head); ko.position.y = ey; ko.visible = false; mouth.position.set(0, ey - .118, .208); mouth.visible = false;
   const tears = [0, 1, 2, 3].map(() => { const x = m(k.tear ||= new T.SphereGeometry(.02, 10, 8).scale(1, 1.35, 1), k.drop ||= new T.MeshStandardMaterial({ color: '#7fd0ff', roughness: .05, emissive: '#2a86c8', emissiveIntensity: .35 }), head); x.visible = false; return x; });
   const sk = [m(k.sb ||= skelBody(), k.boneM ||= new T.MeshStandardMaterial({ vertexColors: true, roughness: .55 }), torso, big), m(k.sh ||= skelHead(), k.boneM, head, big), ...fl.map(f => m(k.sa ||= skelArm(), k.boneM, f, { cast: true }))]; sk.forEach(x => { x.visible = false; });
-  const ring = m(k.rings[ci], k.ring, tilt); ring.position.y = .34; ring.visible = false;
+  const ring = m(k.rings[ci] ||= swimRing(COLORS[ci]), k.ring, tilt); ring.position.y = .34; ring.visible = false;
   const stars = new T.Group(); for (let i = 0; i < 4; i++) stars.add(stand(k.star, k.mstar)); stars.position.y = .62; head.add(stars); stars.visible = false;
   return { g, tilt, head, torso, fl, all, eye, happy, ring, prop, stars, brows, ko, mouth, tears, sk };
 }
@@ -198,7 +204,7 @@ function dance(m, d) {
   } return o;
 }
 export class Penguin {
-  constructor(ci, look = {}) { this.p = make(ci, look); this.wear = { ci, ...look }; track3(this.p.g); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, lie: 0, seed: Math.random() * 99, spin: 0, hy: 0, look: null, cheer: 0, fx: '', big: 1, bigTo: 1, sq: 0, sv: 0, dizzy: 0, scared: 0, mood: 0, moodT: 0, face: 0, dk: 0, ringOn: false, floating: false }); }
+  constructor(ci, look = {}) { if (COLORS[look.c]) ci = look.c; this.p = make(ci, look); this.wear = { ci, ...look }; track3(this.p.g); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, lie: 0, seed: Math.random() * 99, spin: 0, hy: 0, look: null, cheer: 0, fx: '', big: 1, bigTo: 1, sq: 0, sv: 0, dizzy: 0, scared: 0, mood: 0, moodT: 0, face: 0, dk: 0, ringOn: false, floating: false }); }
   effect(name) { if (this.fx === name) return; this.fx = name; const mat = name && kit()[name]; this.p.all.forEach((m, i) => { m.mat = mat && !(name === 'stone' && i === 2) && !(name === 'coal' && (i === 5 || i === 6 || m.base === K.gloss || m.base === K.drop)) ? mat : m.base; }); this.p.g.mirror = name !== 'ghost'; }
   // How it feels: angry, sad, shock, smug, ko. Lasts a moment, then the face relaxes.
   feel(name, secs = 1.6) { this.mind = name; this.mindT = secs; }

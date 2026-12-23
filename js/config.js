@@ -2,7 +2,8 @@
 // Everything you are likely to want to change lives here.
 // Add a map: copy an entry in MAPS.
 // ---------------------------------------------------------------------------
-export const COLORS = ['#e8413c', '#2f7df0', '#f2b61f', '#1fb574', '#b25be8', '#f27a2c'];
+export const COLORS = ['#e8413c', '#2f7df0', '#f2b61f', '#1fb574', '#b25be8', '#f27a2c', '#ff78bd', '#2fcfe6', '#92dc34', '#f3f6f8', '#2c323c', '#8a5a34', '#2f3fa8', '#8f1f3e', '#0c8a84', '#ff9384', '#b7a6ff', '#cbb189'];
+export const HUES = ['Cherry', 'Ocean', 'Mustard', 'Clover', 'Grape', 'Clementine', 'Bubblegum', 'Lagoon', 'Lime', 'Snow', 'Midnight', 'Cocoa', 'Navy', 'Plum', 'Teal', 'Salmon', 'Lavender', 'Sand'];      // the first six are who gets what when nobody chooses
 
 // shape: circle | square | trefoil
 // hole:  radius of open water in the middle (0 = none), in metres
@@ -44,8 +45,8 @@ export const GEAR = [['none', 'Nothing', 0], ['shades', 'Sunglasses', 2], ['pack
 
 // turns: 1 = one player at a time, 0 = everyone at once. pow: superpowers on or off.
 // pw: each power on or off. give: everyone starts a round holding one.
-export const DEFAULTS = { map: 0, maps: 0, size: 100, slip: 50, bnc: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 0, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 1, team: 0, gore: 0, spy: 0, mtn: 0, cup: 4, len: 1, minis: 255, pn: 5, game: 0 };
-export const LIMITS = { map: [0, MAPS.length - 1], maps: [0, (1 << MAPS.length) - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 3], spy: [0, 2], mtn: [0, 4], cup: [1, 8], len: [0, 2], minis: [1, 255], pn: [3, 8], game: [0, 4] };
+export const DEFAULTS = { map: 0, maps: 0, size: 100, slip: 50, bnc: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 0, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 1, team: 0, gore: 0, spy: 0, mtn: 0, cup: 4, len: 1, minis: 255, pn: 5, game: 0, free: 0 };
+export const LIMITS = { map: [0, MAPS.length - 1], maps: [0, (1 << MAPS.length) - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 3], spy: [0, 2], mtn: [0, 4], cup: [1, 8], len: [0, 2], minis: [1, 255], pn: [3, 8], game: [0, 4], free: [0, 1] };
 
 export const RULES = {
   maxPlayers: 6,

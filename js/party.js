@@ -20,7 +20,7 @@ const drop = m => { if (!m) return; m.parent?.remove(m); m.traverse?.(o => { if 
 const holds = o => S.F?.some(f => f.hold === o), holding = o => S.F?.find(f => f.hold === o);
 export function openParty(k, sd, pl, mine, wears, hooks) {
   closeParty(); kind = k; seed = sd; me = mine; H = hooks; R = M.MINIS[k].R; clock = -INTRO; evs = []; evN = 0; seen = {}; stage3 = null; eye = null; tapN = 0; buildFloe(M.MINIS[k].map, R, R); alps(true, LOOKS[k]); G = new T.Group(); deck.add(G); S = {}; deck.add(openPlace(k, R, H, Penguin)); view.dip = view.dv = 0;
-  pens = pl.map((p, o) => { const q = new Penguin(o, wears(p)); q.p.g.mirror = k === WHALE; q.blob = blob(); q.ring = P.hoop(COLORS[o], o === mine ? .2 : .11, o === mine ? 1 : .75); q.ring.scale.setScalar(.62); G.add(q.ring); return q; });
+  pens = pl.map((p, o) => { const q = new Penguin(o, wears(p)); q.p.g.mirror = k === WHALE; q.blob = blob(); q.ring = P.hoop(COLORS[p.c] || COLORS[o], o === mine ? .2 : .11, o === mine ? 1 : .75); q.ring.scale.setScalar(.62); G.add(q.ring); return q; });
   const n = pl.length; Rs = pl.map((p, o) => { const [x, z, yaw] = home(o, n); pens[o].yaw = yaw; return { o, x, z, hx: x, hz: z, vx: 0, vz: 0, y: 0, out: 0, score: 0, stun: 0, dash: 0, cd: 0, a: 0, mv: 0, skill: .8 + M.rng(sd + o * 31)() * .35, lag: .3, flat: 0, mt: 9, off: false, bonus: 0, bag: 0, ammo: 3 }; }); balls = []; showWarn(0);
   OPEN[k]?.(n); aim(0, 1); cam.fov = view.fovR;
 }
