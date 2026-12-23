@@ -451,3 +451,197 @@ export const seat = () => {
   m.castShadow = m.receiveShadow = true;
   return m;
 };
+// ---- for the second box of games ---------------------------------------------------------------
+const boxy = (c, w, h, d, x, y, z, r = 0.08, rx = 0, rz = 0) => {
+  const s = new T.Shape(),
+    a = w / 2 - r,
+    b = h / 2 - r;
+  s.absarc(a, b, r, 0, Math.PI / 2);
+  s.absarc(-a, b, r, Math.PI / 2, Math.PI);
+  s.absarc(-a, -b, r, Math.PI, Math.PI * 1.5);
+  s.absarc(a, -b, r, Math.PI * 1.5, Math.PI * 2);
+  return paint(
+    new T.ExtrudeGeometry(s, {
+      depth: Math.max(0.01, d - r),
+      bevelEnabled: true,
+      bevelSize: r * 0.5,
+      bevelThickness: r * 0.5,
+      bevelSegments: 2,
+      curveSegments: 5,
+    })
+      .translate(0, 0, -(d - r) / 2)
+      .rotateX(rx)
+      .rotateZ(rz)
+      .translate(x, y, z),
+    c,
+  );
+};
+// The ice machine: an angry face on the front, and a seat for one very smug penguin. It drives towards +z.
+export function zamboni(colour) {
+  const g = new T.Group(),
+    body = new T.Group();
+  g.add(body);
+  body.add(
+    mesh('zam', () => [
+      boxy('#f3f6f7', 1.75, 0.95, 2.1, 0, 0.98, 0.35, 0.16),
+      boxy('#dfe6ea', 1.55, 0.35, 1.3, 0, 1.6, 0.6, 0.12),
+      boxy('#2c3640', 1.62, 0.3, 2.9, 0, 0.42, 0, 0.08),
+      boxy('#f3f6f7', 1.5, 0.5, 0.75, 0, 0.8, -1.05, 0.12),
+      boxy('#3a4652', 0.85, 0.7, 0.16, 0, 1.45, -1.32, 0.07, -0.12),
+      tube('#39434d', 0.68, 1.95, -0.3, 0.07, 0.07, 1.1),
+      tube('#1d242b', 0.68, 2.5, -0.3, 0.1, 0.1, 0.08),
+      tube('#39434d', 0, 1.62, -0.28, 0.035, 0.035, 0.6, 0.6),
+      paint(new T.TorusGeometry(0.24, 0.035, 8, 24).rotateX(-0.95).translate(0, 1.86, -0.42), '#1d242b'),
+      boxy('#c9d3d9', 1.95, 0.42, 0.55, 0, 0.36, -1.62, 0.08),
+      ...[-1, 1].flatMap(s => [
+        ball('#ffffff', s * 0.42, 1.18, 1.42, 0.27, 0.29, 0.13),
+        ball('#12181d', s * 0.36, 1.14, 1.53, 0.12, 0.14, 0.06),
+        paint(new T.CapsuleGeometry(0.055, 0.42, 4, 8).rotateZ(Math.PI / 2 + s * 0.42).translate(s * 0.42, 1.5, 1.47), '#1d242b'),
+        ball('#ffe9a0', s * 0.7, 0.72, 1.42, 0.12, 0.12, 0.07),
+      ]),
+      ...[-3, -2, -1, 0, 1, 2, 3].map(i => cone('#ffffff', i * 0.2, 0.86, 1.47, 0.09, 0.26, Math.PI, 0, 4)),
+    ]),
+  );
+  const stripe = new T.Mesh(
+    (G.zstripe ||= mergeGeometries([
+      boxy('#ffffff', 1.94, 0.34, 2.02, 0, 0.92, 0.32, 0.06),
+      boxy('#ffffff', 1.4, 0.1, 1.15, 0, 1.86, 0.6, 0.04),
+      boxy('#ffffff', 1.62, 0.2, 0.6, 0, 0.92, -1.06, 0.06),
+    ])),
+    new T.MeshPhysicalMaterial({ color: colour, roughness: 0.3, clearcoat: 0.8 }),
+  );
+  stripe.castShadow = true;
+  body.add(stripe);
+  g.jaw = new T.Group();
+  g.jaw.position.set(0, 0.52, 1.2);
+  g.jaw.add(
+    mesh('zjaw', () => [
+      boxy('#39434d', 1.7, 0.26, 0.75, 0, -0.08, 0.3, 0.08),
+      boxy('#a32430', 1.4, 0.05, 0.6, 0, 0.07, 0.28, 0.02),
+      ...[-3, -2, -1, 0, 1, 2, 3].map(i => cone('#ffffff', i * 0.21, 0.17, 0.56, 0.09, 0.24, 0, 0, 4)),
+    ]),
+  );
+  body.add(g.jaw);
+  g.wheels = [
+    [-0.82, 0.95],
+    [0.82, 0.95],
+    [-0.82, -0.85],
+    [0.82, -0.85],
+  ].map(([x, z]) => {
+    const w = mesh(
+      'zwheel',
+      () => [
+        tube('#1b2026', 0, 0, 0, 0.36, 0.36, 0.26, 0, Math.PI / 2, 24),
+        tube('#c9d3d9', 0, 0, 0, 0.17, 0.17, 0.29, 0, Math.PI / 2, 14),
+        ...[0, 1, 2, 3, 4, 5].map(i => paint(new T.BoxGeometry(0.28, 0.07, 0.07).translate(0, 0.35, 0).rotateX((i * Math.PI) / 3), '#2c343c')),
+      ],
+      dry,
+    );
+    w.position.set(x, 0.37, z);
+    g.add(w);
+    return w;
+  });
+  g.lamp = new T.Mesh((G.zlamp ||= new T.SphereGeometry(0.12, 14, 10)), new T.MeshBasicMaterial({ color: '#ffb000', toneMapped: false }));
+  g.lamp.position.set(-0.6, 1.9, 0.5);
+  body.add(g.lamp);
+  g.body = body;
+  return g;
+}
+export function puckFish() {
+  // a fish frozen in a puck of ice
+  const g = new T.Group(),
+    f = herring();
+  f.scale.setScalar(0.5);
+  f.rotation.z = Math.PI / 2;
+  g.add(f);
+  const i = new T.Mesh((G.puck ||= new T.CylinderGeometry(0.46, 0.48, 0.36, 28)), icy);
+  i.castShadow = true;
+  i.renderOrder = 4;
+  const rim = mesh('prim', () => [
+    paint(new T.TorusGeometry(0.46, 0.028, 8, 36).rotateX(Math.PI / 2).translate(0, 0.17, 0), '#ffffff'),
+    paint(new T.TorusGeometry(0.48, 0.028, 8, 36).rotateX(Math.PI / 2).translate(0, -0.17, 0), '#cfeaf5'),
+  ]);
+  g.add(i, rim);
+  return g;
+}
+const icy = new T.MeshPhysicalMaterial({ color: '#aee3fb', roughness: 0.06, transparent: true, opacity: 0.45, clearcoat: 1, depthWrite: false });
+export function goalNet(c) {
+  // stands with its mouth towards -z
+  const g = new T.Group(),
+    w = 1.42,
+    h = 1.15,
+    post = new T.Mesh(
+      mergeGeometries([
+        new T.CylinderGeometry(0.075, 0.075, h, 14).translate(-w, h / 2, 0),
+        new T.CylinderGeometry(0.075, 0.075, h, 14).translate(w, h / 2, 0),
+        new T.CylinderGeometry(0.075, 0.075, w * 2 + 0.15, 14).rotateZ(Math.PI / 2).translate(0, h, 0),
+      ]),
+      new T.MeshPhysicalMaterial({ color: c, roughness: 0.3, clearcoat: 0.8 }),
+    );
+  post.castShadow = true;
+  const L = [];
+  for (let i = 0; i <= 14; i++) {
+    const x = -w + (i / 14) * w * 2;
+    L.push([x, h, 0, x * 0.92, h * 0.72, 0.6], [x * 0.92, h * 0.72, 0.6, x * 0.9, 0, 0.85]);
+  }
+  for (let j = 0; j <= 7; j++) {
+    const u = j / 7,
+      y = h * (1 - u) * (1 - 0.2 * u),
+      z = 0.6 * Math.min(1, u * 2.2) + 0.25 * u;
+    L.push([-w * 0.92, y, z, w * 0.92, y, z], [-w, y, 0, -w * 0.92, y, z], [w, y, 0, w * 0.92, y, z]);
+  }
+  const b = new T.BufferGeometry();
+  b.setAttribute('position', new T.Float32BufferAttribute(L.flat(), 3));
+  const net = new T.LineSegments(b, new T.LineBasicMaterial({ color: '#f4f8fa', transparent: true, opacity: 0.85 }));
+  net.own = post.own = 1;
+  g.add(post, net);
+  g.net = net;
+  return g;
+}
+export function pennant(c) {
+  const m = new T.Mesh((G.penn ||= new T.OctahedronGeometry(0.17).scale(1, 1.35, 1)), new T.MeshBasicMaterial({ color: c, toneMapped: false }));
+  return m;
+}
+export function fishPile() {
+  const g = new T.Group();
+  let s = 5;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 46; i++) {
+    const f = herring(i % 9 === 4 ? 1 : 0),
+      a = r() * 6.283,
+      l = i < 26 ? 0 : i < 39 ? 1 : 2,
+      d = [1.45, 0.9, 0.35][l] * Math.sqrt(r());
+    f.position.set(Math.cos(a) * d * 1.35, 0.14 + l * 0.24, Math.sin(a) * d * 0.62);
+    f.rotation.set((r() - 0.5) * 0.4, r() * 6.283, Math.PI / 2 + (r() - 0.5) * 0.5);
+    f.r0 = f.rotation.z;
+    f.scale.setScalar(0.5);
+    g.add(f);
+  }
+  return g;
+}
+export function armful() {
+  // what one penguin has got away with so far, stacked on its head
+  const g = new T.Group();
+  for (let i = 0; i < 14; i++) {
+    const f = herring(i % 7 === 6 ? 1 : 0);
+    f.scale.setScalar(0.36);
+    f.position.set(0.05 * Math.sin(i * 2.4), 0.1 + i * 0.15, 0.04 * Math.cos(i * 1.7));
+    f.rotation.set(0, i * 1.9, Math.PI / 2);
+    f.visible = false;
+    g.add(f);
+  }
+  g.show = n => g.children.forEach((f, i) => (f.visible = i < n));
+  return g;
+}
+export const paintCan = () =>
+  mesh('can', () => [
+    tube('#dfe5e9', 0, 0.42, 0, 0.4, 0.4, 0.8, 0, 0, 28),
+    paint(new T.TorusGeometry(0.4, 0.035, 8, 30).rotateX(Math.PI / 2).translate(0, 0.82, 0), '#aab4bb'),
+    paint(new T.TorusGeometry(0.4, 0.035, 8, 30).rotateX(Math.PI / 2).translate(0, 0.03, 0), '#aab4bb'),
+    paint(new T.CylinderGeometry(0.405, 0.405, 0.42, 30, 1, true).translate(0, 0.42, 0), (q, x, y, z) =>
+      q.setHSL((Math.atan2(z, x) / 6.283 + 1) % 1, 0.85, 0.55),
+    ),
+    tube('#ff5ab0', 0, 0.8, 0, 0.35, 0.35, 0.03, 0, 0, 28),
+    paint(new T.TorusGeometry(0.4, 0.018, 6, 24, Math.PI).translate(0, 0.78, 0), '#7f8a92'),
+    ball('#ff5ab0', 0.33, 0.7, 0.2, 0.07, 0.17, 0.07),
+  ]);

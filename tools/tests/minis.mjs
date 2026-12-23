@@ -86,4 +86,37 @@ for (let i = 0; i < 200; i++) {
   assert(M.deal(5, 8).every((x, i, a) => (x === 0 || x === 2) && x !== a[i - 1]));
 }
 assert.equal(M.deal(0, 3).length, 3);
+// ---- the four newer games
+const Z = L =>
+  M.rank(
+    M.ZAM,
+    L.map(([out, cap], o) => ({ o, out, cap: !!cap, score: 0 })),
+  )
+    .sort((a, b) => a.o - b.o)
+    .map(r => r.pts);
+assert.deepEqual(Z([[0, 1], [3], [5], [9]]), [10, 3, 4, 5]); // he got everybody
+assert.deepEqual(Z([[0, 1], [0], [0]]), [2, 9, 9]); // he got nobody
+assert.equal(M.done(M.ZAM, [{ cap: true, out: 0 }, { out: 4 }, { out: 6 }], 7), 8.6);
+for (let s = 1; s < 300; s++) {
+  for (const n of [2, 3, 6]) assert(M.captain(s, n) >= 0 && M.captain(s, n) < n);
+  // the frozen fish never leaves the rink except through a net
+  const k = { x: 0, z: 0, vx: Math.cos(s) * 13, vz: Math.sin(s) * 13 };
+  for (let i = 0; i < 600; i++) {
+    if (M.slidePuck(k, 1 / 60)) break;
+    if (Math.abs(k.z) < M.RD - 0.5) assert(M.rink(k.x, k.z)[0] < 0.1, 'puck out of the rink');
+  }
+  const N = M.naps(s);
+  N.forEach((r, i) => {
+    assert(r.wake - r.open >= 2 && r.end > r.wake && (!i || r.a >= N[i - 1].end));
+    r.stirs.forEach(q => assert(q > r.open && q < r.wake));
+  });
+}
+for (let h = 0; h < 9; h += 0.1) assert(M.loot(h + 0.1) >= M.loot(h));
+const W = new Uint8Array(M.PN * M.PN),
+  RR = 5;
+M.dab(W, RR, 0, 0, 99, 1);
+assert(Math.abs(M.shares(W, 2, RR)[0] - 1000) < 15); // the whole floor is a hundred per cent
+M.dab(W, RR, 1, 1, 1.5, 2);
+const [s1, s2] = M.shares(W, 2, RR);
+assert(s2 > 60 && Math.abs(s1 + s2 - 1000) < 16);
 console.log('mini games ok');

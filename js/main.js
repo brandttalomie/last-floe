@@ -22,12 +22,13 @@ import {
   HATS,
   SCARVES,
   GEAR,
+  FACES,
+  newLook,
   BEASTS,
   GAMES,
   PICK,
   BRAWL,
   CREW,
-  BRAWL_MODES,
   BRAWL_MAPS,
   GORE,
   GORE_ODDS,
@@ -36,6 +37,8 @@ import {
 } from './config.js';
 import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
 import { net, web, load } from './link.js';
+import * as Shelf from './shelf.js';
+import qrcode from 'qrcode-generator';
 import { jobs, url } from './assets.js';
 import {
   renderer,
@@ -145,11 +148,13 @@ import {
   partyMove,
   partyStand,
   partyReady,
+  partyDone,
   partyThrow,
   partyReload,
   partyPose,
 } from './party.js';
 import { placeMats } from './places.js';
+import { TEAMN } from './party2.js';
 import { propMats } from './props.js';
 import { tune as music } from './music.js';
 import { QUICK, lineFor, story, chance, roll } from './chat.js';
@@ -188,15 +193,16 @@ let g = null,
   lastG = null,
   rep = null,
   em = null;
-let fit = { h: 'beanie', p: 'solid', x: 'none' };
+let fit = { h: 'beanie', p: 'solid', x: 'none', e: 'none' };
 try {
-  Object.assign(fit, JSON.parse(keep(localStorage, 'lf-fit') || '{}'));
+  Object.assign(fit, newLook(JSON.parse(keep(localStorage, 'lf-fit') || '{}')));
 } catch {}
 const myWins = () => +(keep(localStorage, 'lf-wins') || 0),
   okHat = h => (HATS.some(x => x[0] === h) ? h : 'none'),
   okScarf = p => (SCARVES.some(x => x[0] === p) ? p : 'solid'),
   okGear = x => (GEAR.some(q => q[0] === x) ? x : 'none'),
-  wears = p => ({ h: p.h, p: p.p, x: p.x, c: p.c, f: p.f ? 1 : 0 });
+  okFace = e => (FACES.some(q => q[0] === e) ? e : 'none'),
+  wears = p => ({ h: p.h, p: p.p, x: p.x, e: p.e, c: p.c, f: p.f ? 1 : 0 });
 // Everyone in a room has a color of their own. c is an entry in COLORS, f is 1 for plain black feathers.
 const okC = c => Number.isInteger(c) && c >= 0 && c < COLORS.length,
   tint = o => {
@@ -246,11 +252,17 @@ if (!keep(localStorage, 'lf-own')) {
     ['h', HATS, 2],
     ['p', SCARVES, 2],
     ['x', GEAR, 2],
+    ['e', FACES, 2],
     ['d', EMOTES, 1],
   ])
     for (const x of L) if (x[at] > 0 && x[at] <= w) own.add(idOf(k, x[0]));
   keep(localStorage, 'lf-own', JSON.stringify([...own]));
 } // whatever was won before is kept
+if (own.has('x:shades')) {
+  own.delete('x:shades');
+  own.add('e:shades');
+  keep(localStorage, 'lf-own', JSON.stringify([...own]));
+} // sunglasses moved from gear to faces
 // Admin: the password (kept only as a fingerprint, since this code is public) opens every outfit and dance on this phone.
 // Nothing is bought or spent, so locking again puts things back as they were.
 const ADMIN = '4af0fe013362de539044d9409d97ca8081e7310c3edad991622d9694d213195e';
@@ -261,8 +273,7 @@ const has = (kind, v, need) => !need || admin || own.has(idOf(kind, v)),
   };
 function earn(n) {
   if (!(n > 0)) return '';
-  fish += n;
-  keep(localStorage, 'lf-fish', fish);
+  fish = Shelf.pay(n);
   purse();
   return `+${n} fish. You have ${fish}.`;
 }
@@ -338,7 +349,63 @@ const double = (pl, q) => {
   return n === 'Player' ? -1 : pl.findIndex(p => p.b !== 1 && p.n === n && p.id !== q.pid && absent(p.id) > 2000);
 };
 let naps = '';
+// Three, two, one, on every phone at once. ready: who has said so. vote: which game they fancy.
+let cdAt = 0,
+  cdSeen = 0,
+  cdShown = -1,
+  sig = '';
+const mineSays = { rdy: null, vt: null },
+  saysOf = id => (id === pid ? mineSays : away().find(p => p.pid === id)) || {},
+  isReady = p => !p.b && (p.id === g.boss || !!saysOf(p.id).rdy);
+function declare(p) {
+  Object.assign(mineSays, p);
+  net.publish(p);
+  if (g?.ph === 'lobby') lobby();
+}
+function counting() {
+  const c = g?.ph === 'lobby' ? g.cd || 0 : 0;
+  if (c !== cdSeen) {
+    cdSeen = c;
+    cdAt = c ? now() : 0;
+    cdShown = -1;
+    if (g?.ph === 'lobby') lobby();
+    if (!c) $('cd').hidden = true;
+  }
+  if (!cdAt) return;
+  const n = Math.max(1, Math.ceil(3 - (now() - cdAt)));
+  if (n === cdShown) return;
+  cdShown = n;
+  $('cd').hidden = false;
+  $('cdN').textContent = n;
+  $('cdN').style.animation = 'none';
+  void $('cdN').offsetWidth;
+  $('cdN').style.animation = '';
+  snd.tick();
+  Shelf.buzz(20);
+}
+// How quickly another phone answers, in thousandths of a second.
+const lag = new Map();
+let pingAt = 0;
+function pings() {
+  if (!g || solo || g.ph !== 'lobby' || now() - pingAt < 3) return;
+  pingAt = now();
+  net.fast({ pg: Math.round(performance.now()) });
+}
+const bars = id => {
+  const m = lag.get(id);
+  return m === undefined ? '' : m < 180 ? 'Strong connection' : m < 450 ? 'Okay connection' : 'Weak connection';
+};
 function presence() {
+  if (g && !solo && g.ph === 'lobby') {
+    const s = away()
+      .map(p => [p.pid, !!p.rdy, p.vt ?? ''].join())
+      .sort()
+      .join('|');
+    if (s !== sig) {
+      sig = s;
+      lobby();
+    }
+  } else if (mineSays.rdy || mineSays.vt !== null) declare({ rdy: null, vt: null });
   // tell everyone when somebody nods off or comes back
   if (!g || solo) {
     naps = '';
@@ -366,7 +433,7 @@ function push(patch) {
 }
 const save = () => web && !solo && g && keep(sessionStorage, 'lf-g', JSON.stringify({ g, code }));
 function me() {
-  net.publish({ pid, nick: nick(), code: solo ? null : code, born, fit, ...(g && isHost() && !solo ? { g } : {}) });
+  net.publish({ pid, did: Shelf.did, nick: nick(), code: solo ? null : code, born, fit, ...(g && isHost() && !solo ? { g } : {}) });
 }
 
 function create(practice) {
@@ -381,6 +448,7 @@ function open(bots) {
   let old = {};
   try {
     old = JSON.parse(keep(localStorage, 'lf-set5') || 'null') || { ...JSON.parse(keep(localStorage, 'lf-set4') || '{}'), turns: 0, seal: 1 };
+    if (Mini.OLD_ALL.includes(old.minis)) old.minis = Mini.ALL;
   } catch {}
   const set = clean({ ...DEFAULTS, ...old, bots });
   joinAt = 0;
@@ -409,7 +477,8 @@ function clean(x) {
 const leads = () => !!g && (solo || !g.boss || g.boss === pid),
   mayPick = () => leads() || !!g?.set.free,
   bossName = () => g?.pl.find(p => p.id === g.boss)?.n || 'the host',
-  letIn = id => !g?.out?.includes(id) && (!g?.lock || g.lock.includes(id));
+  markOf = id => (id === pid ? Shelf.did : net.peers().find(p => p.pid === id)?.did),
+  letIn = id => !g?.out?.includes(id) && !g?.out?.includes(markOf(id) || '-') && (!g?.lock || g.lock.includes(id));
 const SHARED = ['set', 'start', 'room', 'pick', 'map', 'go'],
   RUN = ['lead', 'kick', 'lock', 'end'];
 let queued = [];
@@ -426,7 +495,19 @@ function rule(k, d) {
     if (d.startsWith('bot')) {
       if (g.ph === 'lobby') act('set', { bots: Math.max(0, g.set.bots - 1) }, g.boss);
     } else if (d !== g.boss) {
-      push({ out: [...(g.out || []), d].slice(-20), lock: g.lock?.filter(x => x !== d), ...(d === pid ? { host: g.boss } : {}) });
+      push({
+        out: [
+          ...(g.out || []),
+          d,
+          ...net
+            .peers()
+            .filter(p => p.pid === d && p.did)
+            .map(p => p.did),
+          ...(d === pid ? [Shelf.did] : []),
+        ].slice(-30),
+        lock: g.lock?.filter(x => x !== d),
+        ...(d === pid ? { host: g.boss } : {}),
+      });
     }
   }
   if (k === 'end' && g.ph !== 'lobby') toRoom();
@@ -482,7 +563,12 @@ function act(k, d, from) {
     set.bots = Math.min(set.bots, RULES.maxPlayers - g.pl.filter(p => !p.b).length);
     push({ set });
   }
-  if (k === 'start' && (g.ph === 'lobby' || g.ph === 'over')) startMatch();
+  if (k === 'start' && (g.ph === 'lobby' || g.ph === 'over')) {
+    if (g.cd)
+      push({ cd: undefined }); // pressed again: stop the countdown
+    else if (g.ph === 'lobby' && !solo && g.pl.filter(p => !p.b).length > 1) push({ cd: Date.now() });
+    else startMatch();
+  }
   if (k === 'room' && (g.ph === 'over' || (g.ph === 'round' && g.set.game >= 2))) toRoom();
   if (k === 'pick' && (g.ph === 'over' || g.ph === 'round') && g.set.game === 2 && d >= 0 && d <= LANDS.length && g.nx !== d) push({ nx: d }); // where to race next
   if (k === 'map' && g.ph === 'over' && !g.set.game && MAPS[d]) push({ set: { ...g.set, map: d, maps: 1 << d } });
@@ -496,9 +582,23 @@ function onward() {
   const pl = arrivals(g.pl);
   push({ pl, ...nextRound(g.rd + 1, pl.length) });
 }
+// Snowbrawl keeps its own tally on each phone while the room is over there; add it to tonight's score when back.
+function bringHome() {
+  let T = {};
+  try {
+    T = JSON.parse(keep(sessionStorage, 'lf-bw') || '{}');
+  } catch {}
+  keep(sessionStorage, 'lf-bw', '');
+  const tw = { ...g.tw };
+  for (const id in T) tw[id] = (tw[id] || 0) + (+T[id] || 0);
+  g = { ...g, tw };
+  return Object.keys(T).length;
+}
 function toRoom() {
+  bringHome();
   push({
     nx: undefined,
+    cd: undefined,
     ph: 'lobby',
     P: [],
     A: [],
@@ -564,7 +664,7 @@ const say = t => {
 };
 function roster() {
   const ps = [
-    { id: pid, n: nick(), t: born, h: fit.h, p: fit.p, x: fit.x, c: fit.c, f: fit.f ? 1 : 0 },
+    { id: pid, n: nick(), t: born, h: fit.h, p: fit.p, x: fit.x, e: fit.e, c: fit.c, f: fit.f ? 1 : 0 },
     ...(solo
       ? []
       : away()
@@ -576,6 +676,7 @@ function roster() {
             h: okHat(p.fit?.h),
             p: okScarf(p.fit?.p),
             x: okGear(p.fit?.x),
+            e: okFace(newLook(p.fit)?.e),
             c: p.fit?.c,
             f: p.fit?.f ? 1 : 0,
           }))),
@@ -589,12 +690,13 @@ function roster() {
     all = [...old, ...ps.filter(p => !old.includes(p)).sort((a, b) => a.t - b.t)].slice(0, RULES.maxPlayers);
   const bots = ['Pebble', 'Biscuit', 'Admiral', 'Squid', 'Waffles'].slice(0, Math.min(g.set.bots, RULES.maxPlayers - all.length));
   return dyed([
-    ...all.map(p => ({ id: p.id, n: p.n, h: p.h, p: p.p, x: p.x, c: p.c, f: p.f, s: 0, k: 0, w: g.tw?.[p.id] || 0 })),
+    ...all.map(p => ({ id: p.id, n: p.n, h: p.h, p: p.p, x: p.x, e: p.e, c: p.c, f: p.f, s: 0, k: 0, w: g.tw?.[p.id] || 0 })),
     ...bots.map((n, i) => ({
       id: 'bot' + i,
       n,
       h: ['santa', 'prop', 'top', 'wizard', 'viking'][i],
-      x: ['none', 'shades', 'none', 'none', 'cape'][i],
+      x: ['none', 'none', 'none', 'none', 'cape'][i],
+      e: ['none', 'shades', 'none', 'none', 'none'][i],
       p: ['stripe', 'dots', 'solid', 'check', 'stripe'][i],
       b: 1,
       s: 0,
@@ -706,11 +808,13 @@ addEventListener('pageshow', e => {
   if (e.persisted) location.reload();
 });
 const went = () => +(keep(sessionStorage, 'lf-went') || 0);
-const pickd = () => `mode=${BRAWL_MODES[g.set.bm]}&map=${BRAWL_MAPS[g.set.bp]?.[1] || 'random'}&uv=${g.set.gore ? 1 : 0}`; // the mode and map chosen here go along
 function hop(first) {
   keep(sessionStorage, 'lf-went', String(g.go || 1));
   save();
-  const to = solo ? 'brawl.html?' + pickd() : `brawl.html?room=${leads() ? 'host' : 'guest'}&${pickd()}#${code}`;
+  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}`,
+    to = solo
+      ? `brawl.html?${how}&go=1`
+      : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${g.pl.filter(p => !p.b && !asleep(p)).length}&${how}#${code}`;
   $('bStart').disabled = true;
   $('bStart').textContent = 'Off to Snowbrawl…';
   setTimeout(
@@ -727,6 +831,7 @@ const called = prev =>
   g.go > went() &&
   (prev ? prev.go !== g.go : absent(g.host) > 6000 && Math.abs(Date.now() - g.go) < 12e5); // somebody new follows along only while the others are still over there
 function startMatch() {
+  g = { ...g, cd: undefined };
   if (g.set.game === BRAWL) {
     if (!solo) push({ go: Date.now() });
     return hop(true);
@@ -880,6 +985,8 @@ function tick() {
   if (pend) return;
   signal();
   presence();
+  counting();
+  pings();
   after();
   lockWatch();
   if (!solo && g && document.hidden && g.pl.some(p => !p.b && p.id !== pid && awake(p.id))) return; // in the background: let someone else run things
@@ -943,12 +1050,14 @@ function tick() {
     return;
   }
   if (g.ph === 'lobby') {
+    if (keep(sessionStorage, 'lf-bw') && bringHome()) return push({ pl: roster() });
+    if (g.cd && cdAt && now() - cdAt > 3.1) return startMatch();
     const r = roster();
     if (JSON.stringify(r) !== JSON.stringify(g.pl)) push({ pl: r });
   } else if (g.ph === 'aim') {
     if (turnly()) return hostTurn(el);
     const n = g.P.findIndex((p, i) => p[3] && g.pl[p[0]].b && !botPlans[i]);
-    if (n >= 0) botPlans[n] = clampAim(botAim(g, n));
+    if (n >= 0) botPlans[n] = clampAim(botAim(g, n, [5, 16, 30][g.set.lvl]));
     else if (bp?.k !== key()) {
       bp = planBots();
       if (!solo && g.pl.some(p => p.b)) net.publish({ bp });
@@ -1121,6 +1230,7 @@ function welcome(m) {
         h: okHat(q.fit?.h),
         p: okScarf(q.fit?.p),
         x: okGear(q.fit?.x),
+        e: okFace(newLook(q.fit)?.e),
         c: spare(pl, q.fit?.c),
         f: q.fit?.f ? 1 : 0,
         w: g.tw?.[q.pid] || 0,
@@ -1266,7 +1376,7 @@ function hostTurn(el) {
     } else {
       const own = g.P.map((q, i) => i).filter(i => g.P[i][0] === o && g.P[i][3]),
         i = own[(Math.random() * own.length) | 0];
-      a = { [i]: botAim(g, i, 22, true) };
+      a = { [i]: botAim(g, i, [7, 22, 40][g.set.lvl], true) };
       used = Math.random() < 0.7 ? own : [];
     }
   } else if (p.id === pid) {
@@ -1759,6 +1869,7 @@ function begin(prev) {
         }
         k.y = 0;
         if (k.p.hat) k.p.hat.visible = true;
+        if (k.p.bowl) k.p.bowl.visible = true;
         if (k.p.prop) k.p.prop.visible = true;
         k.bleed = 0;
       } else drop(i, 0, 0);
@@ -1769,7 +1880,7 @@ function begin(prev) {
     if (turnly() && g.act === mine()) {
       snd.turn();
       try {
-        navigator.vibrate?.(40);
+        Shelf.buzz(40);
       } catch {}
     }
     if (!solo) net.publish({ aim: { k: key(), a: {}, l: false } });
@@ -2139,7 +2250,14 @@ function award() {
   if (o < 0) return '';
   const p = g.pl[o],
     won = tm(o) === tm(g.W);
-  if (won) keep(localStorage, 'lf-wins', myWins() + 1);
+  const news = Shelf.finish({
+    game: ['slide', 'cards', 'dash', 'party'][g.set.game],
+    won,
+    kos: g.set.game ? 0 : p.k || 0,
+    friends: !solo && g.pl.filter(q => !q.b).length > 1,
+  });
+  fish = Shelf.fish();
+  news.forEach((t, i) => setTimeout(() => cheer(t), 2600 + i * 2600));
   return earn((won ? 30 : 10) + (g.set.game >= 2 ? 0 : p.s * 6 + (g.set.game ? 0 : (p.k || 0) * 3)));
 }
 let banT;
@@ -2331,7 +2449,7 @@ function speak(x, big) {
     if (voice) u.voice = voice;
     u.rate = 1.04;
     u.pitch = 0.82;
-    u.volume = 0.9;
+    u.volume = 0.9 * Shelf.vol('voice');
     synth.cancel();
     synth.speak(u);
     music.duck(1.6 + x.length * 0.055);
@@ -2475,7 +2593,7 @@ function slot(k) {
     d.replaceWith(w);
     snd.pick();
     try {
-      navigator.vibrate?.(25);
+      Shelf.buzz(25);
     } catch {}
     setTimeout(() => {
       reels = Math.max(0, reels - 1);
@@ -2518,6 +2636,7 @@ function smack(k, by, e) {
       const H = cutHat(k);
       hat.visible = false;
       if (k.p.prop) k.p.prop.visible = false;
+      if (k.p.bowl) k.p.bowl.visible = false;
       loose(H, { v: [ux * 2.5, 5.5, uz * 2.5], low: 0.05, spurt: undefined, life: 4 });
     }
   }
@@ -2614,7 +2733,7 @@ function onEvent(e) {
     view.shake = Math.max(view.shake, 0.26);
     view.dv -= 0.7;
     try {
-      navigator.vibrate?.(40);
+      Shelf.buzz(40);
     } catch {}
   }
   if (e.k === 'boing') {
@@ -2829,6 +2948,7 @@ canvas.addEventListener('pointermove', e => {
   if (!drag.moved) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 9) return;
     drag.moved = true;
+    if (!threw) keep(localStorage, 'lf-threw', (threw = '1'));
     if (turnly()) aims = {};
   }
   const p = toIce(e.clientX, e.clientY);
@@ -2975,6 +3095,32 @@ const waiting = () => {
       ? `Waiting for ${w.length} others`
       : 'Waiting for ' + w.join(' and ');
 };
+// Your very first throw: a finger shows how, and in practice the clock waits until you have had a go.
+let threw = keep(localStorage, 'lf-threw') || (+(keep(localStorage, 'lf-wins') || 0) > 0 ? '1' : '');
+function coach(t) {
+  const o = threw || g?.ph !== 'aim' || g.set.game || locked || pend || rep || drag ? -1 : mine(),
+    i = o < 0 || !canAim(o) || !alive(o) ? -1 : g.P.findIndex(p => p[0] === o && p[3]),
+    c = $('coach');
+  c.toggleAttribute('hidden', i < 0);
+  if (i < 0) return;
+  if (solo) gAt = Math.max(gAt, now() - 1);
+  const foe = g.P.filter(p => p[0] !== o && p[3]).sort(
+      (a, b) => Math.hypot(a[1] - g.P[i][1], a[2] - g.P[i][2]) - Math.hypot(b[1] - g.P[i][1], b[2] - g.P[i][2]),
+    )[0] || [0, 0, 0],
+    at = (x, z) => {
+      tv.set(x, 0.3, z);
+      deck.localToWorld(tv);
+      tv.project(cam);
+      return [(tv.x * 0.5 + 0.5) * innerWidth, (-tv.y * 0.5 + 0.5) * innerHeight];
+    },
+    [x, y] = at(g.P[i][1], g.P[i][2]),
+    [X, Y] = at(foe[1], foe[2]),
+    u = (t % 2.4) / 2.4,
+    k = calmly ? 1 : Math.min(1, Math.max(0, (u - 0.18) / 0.5)),
+    e = k * k * (3 - 2 * k);
+  c.style.opacity = calmly ? 1 : Math.min(1, u * 9, (1 - u) * 7);
+  c.style.transform = `translate(${x + (X - x) * e}px,${y + (Y - y) * e}px) scale(${u < 0.14 ? 1.25 - u * 1.8 : 1})`;
+}
 function hint() {
   if (!g) return;
   powBtn();
@@ -3055,6 +3201,7 @@ function chips() {
 
 // ---- lobby and home ----------------------------------------------------------------
 function show(id) {
+  Shelf.awake(id !== 'home');
   if (id !== 'lobby') {
     sheet(false);
     pickSheet(false);
@@ -3148,7 +3295,7 @@ $('sl').append(
 );
 // ---- the game picker: game, then mode, then map, all on one sheet. Anyone in the room can change it. ----------
 const pic = (u, on) => `linear-gradient(transparent 30%,rgba(3,18,28,.86)),url(tex/${u}?v=${__V__})`,
-  FACES = ['slide0.webp', null, 'land0.webp', `mini${Mini.WHALE}.webp`, 'brawl0.webp', 'crew.webp'];
+  COVERS = ['slide0.webp', null, 'land0.webp', `mini${Mini.WHALE}.webp`, 'brawl0.webp', 'crew.webp'];
 const card = (cls, img, name, sub, fn) => {
   const b = document.createElement('button'),
     n = document.createElement('b'),
@@ -3163,11 +3310,13 @@ const card = (cls, img, name, sub, fn) => {
 };
 $('games').append(
   ...GAMES.map((n, i) => {
-    const b = card('gm', FACES[i], n, PICK[i].of, () => {
-      tune({ game: i });
+    const b = card('gm', COVERS[i], n, PICK[i].of, () => {
       snd.pick();
+      if (g && !mayPick()) return declare({ vt: mineSays.vt === i ? null : i }); // not in charge: it counts as a vote
+      tune({ game: i });
     });
     if (i === 1) b.insertAdjacentHTML('afterbegin', `<i>${[0, 1, 3].map(s => `<em>${suitSVG(s)}</em>`).join('')}</i>`);
+    b.append(Object.assign(document.createElement('u'), { className: 'votes' }));
     return b;
   }),
 );
@@ -3181,8 +3330,30 @@ function picker() {
   const S = g.set,
     G = PICK[S.game],
     m = modeOf(S),
-    id = S.game + '|' + (S.game === BRAWL && S.bm === 3);
-  [...$('games').children].forEach((b, i) => b.setAttribute('aria-pressed', i === S.game));
+    id = S.game + '|' + (S.game === BRAWL && S.bm === 0);
+  const free = mayPick(),
+    fans = i => (solo ? [] : g.pl.map((p, o) => [p, o]).filter(([p]) => !p.b && saysOf(p.id).vt === i));
+  [...$('games').children].forEach((b, i) => {
+    b.setAttribute('aria-pressed', i === S.game);
+    b.querySelector('.votes').replaceChildren(
+      ...fans(i).map(([, o]) => {
+        const d = document.createElement('i');
+        paintC(d, o);
+        return d;
+      }),
+    );
+  });
+  // what the others fancy, on the room screen too, so nobody has to open the sheet to find out
+  const top = GAMES.map((n, i) => [n, fans(i), i])
+    .filter(x => x[1].length && x[2] !== S.game)
+    .sort((a, b) => b[1].length - a[1].length)[0];
+  $('pkV').hidden = !top;
+  if (top)
+    $('pkV').textContent =
+      `${top[1].length > 1 ? top[1].length + ' want' : top[1][0][0].id === pid ? 'You want' : top[1][0][0].n + ' wants'} ${top[0]}`;
+  $('pick').classList.toggle('vote', !free);
+  $('pickT').textContent = free ? 'Pick a game' : 'Vote for a game';
+  $('bPickGo').textContent = free ? 'Play this' : 'Done';
   if (picked !== id) {
     picked = id;
     $('modes').replaceChildren(
@@ -3199,10 +3370,10 @@ function picker() {
             card('mp any', '', 'Random', 'A different one each round', () => tune({ maps: (1 << MAPS.length) - 1 })),
             ...MAPS.map((q, i) => card('mp', `slide${i}.webp`, q.name, q.blurb, () => tune({ maps: 1 << i, map: i }))),
           ]
-        : S.game === BRAWL && S.bm < 3
+        : S.game === BRAWL && S.bm > 0
           ? [
-              card('mp any', '', 'Random', 'Surprise us', () => tune({ bp: 3 })),
-              ...BRAWL_MAPS.map(([n], i) => card('mp', `brawl${i}.webp`, n, '', () => tune({ bp: i }))),
+              card('mp any', '', 'Random', 'Surprise us', () => tune({ bmap: 3 })),
+              ...BRAWL_MAPS.map(([n], i) => card('mp', `brawl${i}.webp`, n, '', () => tune({ bmap: i }))),
             ]
           : []),
     );
@@ -3217,7 +3388,7 @@ function picker() {
   $('pModes').hidden = !G.modes.length;
   [...$('modes').children].forEach((b, i) => b.setAttribute('aria-pressed', i === m));
   const all = (1 << MAPS.length) - 1,
-    at = S.game === 0 ? (S.maps === all ? 0 : MAPS.findIndex((_, i) => S.maps === 1 << i) + 1 || -1) : (S.bp + 1) % 4;
+    at = S.game === 0 ? (S.maps === all ? 0 : MAPS.findIndex((_, i) => S.maps === 1 << i) + 1 || -1) : (S.bmap + 1) % 4;
   [...$('pmaps').children].forEach((b, i) =>
     b.setAttribute('aria-pressed', i === at || (S.game === 0 && at < 0 && i > 0 && !!((S.maps >> (i - 1)) & 1))),
   );
@@ -3227,14 +3398,15 @@ function picker() {
     b.textContent = B && i === 3 ? 'On' : GORE[i];
     b.setAttribute('aria-pressed', B ? !!S.gore === i > 0 : i === S.gore);
   });
-  const maps = S.game === 0 || (S.game === BRAWL && S.bm < 3);
+  const maps = S.game === 0 || (S.game === BRAWL && S.bm > 0);
   $('pMaps').hidden = !maps && S.game !== 2 && S.game !== 3;
   $('pMapsT').textContent = S.game === 2 ? 'Mountain' : S.game === 3 ? 'Mini games' : 'Map';
   $('pmaps').hidden = !maps;
   $('mtns').hidden = S.game !== 2;
   $('mpick').hidden = S.game !== 3;
   $('pGore').hidden = S.game === CREW;
-  $('pSay').textContent = G.say;
+  $('pLvl').hidden = S.game !== BRAWL;
+  $('pSay').textContent = free ? G.say : `${bossName()} picks the game. Tap one to show what you would like.`;
   const n = MAPS.filter((_, i) => (S.maps >> i) & 1).length,
     where =
       S.game === 0
@@ -3248,23 +3420,23 @@ function picker() {
             ? LANDS[S.mtn - 1].name
             : 'surprise mountain'
           : S.game === BRAWL
-            ? S.bm === 3
+            ? S.bm === 0
               ? 'Crash Valley'
-              : S.bp < 3
-                ? BRAWL_MAPS[S.bp][0]
+              : S.bmap < 3
+                ? BRAWL_MAPS[S.bmap][0]
                 : 'random map'
             : '',
     gore = S.gore && S.game !== CREW ? 'ultra violence' + (S.game === BRAWL ? '' : ' ' + GORE[S.gore].toLowerCase()) : '';
   const P = $('bPick');
-  P.style.backgroundImage = FACES[S.game]
+  P.style.backgroundImage = COVERS[S.game]
     ? pic(
         S.game === 0 && n === 1
           ? `slide${S.map}.webp`
           : S.game === 2 && S.mtn
             ? `land${S.mtn - 1}.webp`
             : S.game === BRAWL
-              ? `brawl${S.bm === 3 ? 3 : S.bp % 3}.webp`
-              : FACES[S.game],
+              ? `brawl${S.bm === 0 ? 3 : S.bmap % 3}.webp`
+              : COVERS[S.game],
       )
     : 'none';
   $('pkN').textContent = GAMES[S.game];
@@ -3449,7 +3621,7 @@ function wardrobe() {
           wardrobe();
           const k = demos[meDemo()];
           k?.bonk(4);
-          k?.emote(key === 'x' && v !== 'none' && v !== 'shades' ? 2 : 0, 0);
+          k?.emote(key === 'x' && v !== 'none' ? 2 : 0, 0);
           snd.box();
         };
         return b;
@@ -3485,10 +3657,52 @@ function wardrobe() {
   }
   fill('hats', HATS, 'h');
   fill('scarves', SCARVES, 'p');
+  fill('faces', FACES, 'e');
   fill('gears', GEAR, 'x');
   $('fitN').textContent = 'Earn fish by playing any game. Winning pays best.';
   purse();
+  const T = $('fitT').dataset.on || 'color';
+  [...$('fitT').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.t === T));
+  for (const e of $('fit').querySelectorAll('[data-p]')) e.hidden = e.dataset.p !== T;
+  const sets = JSON.parse(keep(localStorage, 'lf-sets') || '[]');
+  $('sets').replaceChildren(
+    ...[0, 1, 2].map(i => {
+      const row = document.createElement('div'),
+        wear = document.createElement('button'),
+        put = document.createElement('button'),
+        s = sets[i],
+        name = (L, v) => L.find(x => x[0] === v)?.[1];
+      row.className = 'row';
+      wear.className = 'x';
+      wear.disabled = !s;
+      wear.textContent = s
+        ? [HUES[s.c] || 'Any color', s.h !== 'none' && name(HATS, s.h), s.e && s.e !== 'none' && name(FACES, s.e), s.x !== 'none' && name(GEAR, s.x)]
+            .filter(Boolean)
+            .join(', ')
+        : `Outfit ${i + 1} is empty`;
+      wear.onclick = () => {
+        fit = { e: 'none', ...newLook(s) };
+        dyeMe();
+      };
+      put.textContent = 'Save here';
+      put.onclick = () => {
+        sets[i] = { ...fit, c: g?.ph === 'lobby' && mine() >= 0 ? tint(mine()) : okC(fit.c) ? fit.c : 0 };
+        keep(localStorage, 'lf-sets', JSON.stringify([0, 1, 2].map(n => sets[n] || null)));
+        snd.pick();
+        wardrobe();
+      };
+      row.append(wear, put);
+      return row;
+    }),
+  );
+  view.dressUp = innerWidth < innerHeight ? $('fit').querySelector('.sheet').offsetHeight / innerHeight : 0;
 }
+for (const b of $('fitT').children)
+  b.onclick = () => {
+    $('fitT').dataset.on = b.dataset.t;
+    snd.tick();
+    wardrobe();
+  };
 function dyeMe() {
   keep(localStorage, 'lf-fit', JSON.stringify(fit));
   me();
@@ -3518,6 +3732,7 @@ function dress(on) {
   view.focus = spot(meDemo(), g?.pl?.length || 1, g?.ph === 'lobby').slice(0, 2);
   view.az = Math.PI / 2 - 0.3;
   view.mode = 'dress';
+  view.dressUp = innerWidth < innerHeight ? $('fit').querySelector('.sheet').offsetHeight / innerHeight : 0;
 }
 $('bFit').onclick = $('bFitH').onclick = () => {
   audio();
@@ -3607,11 +3822,19 @@ function lobby() {
   document.body.dataset.game = g.set.game;
   bag();
   picker();
+  for (const id of ['lvls', 'lvls2']) [...$(id).children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.lvl));
+  tabs();
+  [...$('mtns').children].forEach((b, i) => {
+    const t = i && +keep(localStorage, `lf-best${i - 1}${g.set.len}`);
+    b.dataset.best = t ? clockOf(t) : '';
+  });
   for (const id of ['mtns', 'mtns2']) [...$(id).children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.mtn));
   if (g.set.game === 3)
     $('sum').textContent = [
       `${g.set.pn} games`,
-      (n => (n === 8 ? 'shuffled' : n === 1 ? 'one kind' : `from ${n} kinds`))(Mini.MINIS.filter((_, i) => (g.set.minis >> i) & 1).length),
+      (n => (n === Mini.MINIS.length ? 'shuffled' : n === 1 ? 'one kind' : `from ${n} kinds`))(
+        Mini.MINIS.filter((_, i) => (g.set.minis >> i) & 1).length,
+      ),
       g.set.gore ? 'ultra violence' : '',
     ]
       .filter(Boolean)
@@ -3636,10 +3859,8 @@ function lobby() {
     pick = mayPick(),
     L0 = $('lobby');
   L0.classList.toggle('guest', !pick);
-  for (const id of ['setB']) $(id).inert = !pick;
-  $('bPick').disabled = !pick;
-  $('bPick').lastElementChild.hidden = !pick;
-  if (!pick) $('pick').hidden = true;
+  $('setB').inert = !pick;
+  $('bPick').lastElementChild.textContent = pick ? 'Change' : 'Vote';
   $('setB').classList.toggle('ro', !pick);
   $('setN').textContent = solo
     ? ''
@@ -3667,7 +3888,7 @@ function lobby() {
         d.classList.add('tm');
       }
       if (!solo && p.id === g.boss) n.prepend(crest());
-      const s = p.id === pid ? 'you' : p.b ? 'bot' : asleep(p) ? 'away' : '',
+      const s = p.b ? 'bot' : asleep(p) ? 'away' : !solo && p.id !== g.boss && isReady(p) ? 'ready' : p.id === pid ? 'you' : '',
         w = p.w ? p.w + (p.w > 1 ? ' wins' : ' win') : '';
       if (s || w) {
         const e = document.createElement('small');
@@ -3688,14 +3909,33 @@ function lobby() {
     r.nextSibling.textContent = r.value + u;
   }
   const few = g.pl.length < 2 && g.set.game < BRAWL;
-  $('bStart').disabled = few || !pick;
+  const men = g.pl.filter(p => !p.b && !asleep(p)),
+    yes = men.filter(isReady).length,
+    seat = mine() >= 0;
+  $('bStart').classList.toggle('yes', !pick && !!mineSays.rdy);
+  $('bStart').disabled = pick ? few : !seat;
   $('bStart').textContent = !pick
-    ? `Waiting for ${bossName()}`
-    : few
-      ? 'Waiting for players'
-      : g.set.game >= BRAWL
-        ? 'Go to ' + GAMES[g.set.game]
+    ? !seat
+      ? 'Room is full. Watching'
+      : mineSays.rdy
+        ? 'Ready!'
+        : 'I’m ready'
+    : g.cd
+      ? 'Stop the countdown'
+      : few
+        ? 'Waiting for players'
         : 'Start';
+  if (!solo && men.length > 1) {
+    const e = document.createElement('small');
+    e.textContent = !pick
+      ? `Waiting for ${bossName()} to start`
+      : g.cd
+        ? ''
+        : yes === men.length
+          ? 'Everyone is ready'
+          : `${yes} of ${men.length} ready`;
+    if (e.textContent) $('bStart').append(e);
+  }
   raise();
 }
 // The camera looks lower the taller the buttons are, so the penguins and their names stay in the gap above them.
@@ -3738,48 +3978,57 @@ function people() {
   $('bEnd2').hidden = !top || g.ph === 'lobby';
   $('pplN').hidden = solo || top;
   $('pplN').textContent = `${bossName()} is the host. They pick the games and start them.`;
+  $('bQR').hidden = solo || !web;
   $('pplL').replaceChildren(
-    ...g.pl.map((p, o) => {
-      const li = document.createElement('li'),
-        dot = document.createElement('i'),
-        n = document.createElement('span'),
-        s = document.createElement('small');
-      paintC(li, o);
-      n.textContent = p.n;
-      if (!solo && p.id === g.boss) n.prepend(crest());
-      s.textContent = [p.id === pid ? 'you' : p.b ? 'bot' : asleep(p) ? 'away' : '', !solo && p.id === g.boss ? 'host' : '']
-        .filter(Boolean)
-        .join(', ');
-      n.append(s);
-      li.append(dot, n);
-      const add = (t, id, f) => {
-        const b = document.createElement('button'),
-          key = id + p.id;
-        b.textContent = sure === key ? 'Sure?' : t;
-        if (sure === key) b.className = 'sure';
-        b.onclick = () => {
-          if (sure !== key) {
-            sure = key;
+    ...g.pl
+      .map((p, o) => [p, o])
+      .sort((a, b) => (b[0].w || 0) - (a[0].w || 0) || a[1] - b[1])
+      .map(([p, o]) => {
+        const li = document.createElement('li'),
+          dot = document.createElement('i'),
+          n = document.createElement('span'),
+          s = document.createElement('small');
+        paintC(li, o);
+        n.textContent = p.n;
+        if (!solo && p.id === g.boss) n.prepend(crest());
+        s.textContent = [
+          p.id === pid ? 'you' : p.b ? 'bot' : asleep(p) ? 'away' : '',
+          !solo && p.id === g.boss ? 'host' : '',
+          p.w ? `${p.w} ${p.w > 1 ? 'wins' : 'win'} tonight` : '',
+          p.b || p.id === pid || asleep(p) ? '' : bars(p.id),
+        ]
+          .filter(Boolean)
+          .join(', ');
+        n.append(s);
+        li.append(dot, n);
+        const add = (t, id, f) => {
+          const b = document.createElement('button'),
+            key = id + p.id;
+          b.textContent = sure === key ? 'Sure?' : t;
+          if (sure === key) b.className = 'sure';
+          b.onclick = () => {
+            if (sure !== key) {
+              sure = key;
+              people();
+              setTimeout(() => {
+                if (sure === key) {
+                  sure = '';
+                  if (g) people();
+                }
+              }, 3000);
+              return;
+            }
+            sure = '';
+            f();
             people();
-            setTimeout(() => {
-              if (sure === key) {
-                sure = '';
-                if (g) people();
-              }
-            }, 3000);
-            return;
-          }
-          sure = '';
-          f();
-          people();
+          };
+          li.append(b);
         };
-        li.append(b);
-      };
-      if (top && !p.b && p.id !== pid && awake(p.id)) add('Make host', 'l', () => ask('lead', p.id));
-      if ((top || solo) && p.id !== pid && (!p.b || g.ph === 'lobby'))
-        add('Remove', 'k', () => (p.b ? tune({ bots: Math.max(0, g.set.bots - 1) }) : ask('kick', p.id)));
-      return li;
-    }),
+        if (top && !p.b && p.id !== pid && awake(p.id)) add('Make host', 'l', () => ask('lead', p.id));
+        if ((top || solo) && p.id !== pid && (!p.b || g.ph === 'lobby'))
+          add('Remove', 'k', () => (p.b ? tune({ bots: Math.max(0, g.set.bots - 1) }) : ask('kick', p.id)));
+        return li;
+      }),
   );
 }
 $('bPpl').onclick = $('bPpl2').onclick = () => {
@@ -3836,6 +4085,7 @@ function after() {
 }
 function home() {
   if ($('home').hidden) return;
+  island();
   const inv = web && invite();
   $('bInvite').hidden = !inv;
   $('rowCode').hidden = !!inv;
@@ -3862,11 +4112,12 @@ function home() {
     }),
   );
 }
-$('bBack').onclick = () => join(keep(localStorage, 'lf-room'));
-$('bInvite').onclick = () => {
-  join(invite());
-  home();
-};
+$('bBack').onclick = () => withName(() => join(keep(localStorage, 'lf-room')))();
+$('bInvite').onclick = () =>
+  withName(() => {
+    join(invite());
+    home();
+  })();
 addEventListener('hashchange', () => {
   if (!g) home();
 });
@@ -3889,13 +4140,165 @@ $('nick').onchange = () => {
   keep(localStorage, 'lf-nick', nick());
   me();
 };
-$('bCreate').onclick = () => {
-  create(false);
+// ---- the front page's row of games, today's challenges and the trophy shelf ----------------------------
+const icon = i =>
+  i === 4
+    ? `<i><img src="tex/brawl.webp?v=${__V__}" alt=""></i>`
+    : i === 3
+      ? `<i><img src="tex/mini${Mini.WHALE}.webp?v=${__V__}" alt="" class="mi"></i>`
+      : i === 2
+        ? '<i><svg viewBox="0 0 64 48" height="44"><path d="M2 46 26 6l9 13 5-7 22 34z" fill="#8fb9cf"/><path d="M26 6l9 13-5 5-5-5-6 6-2-4zM40 12l7 11-5 2-4-4-3-2z" fill="#fff"/><path d="M10 46c14-3 12-11 24-12s8-6 14-8" fill="none" stroke="#e8413c" stroke-width="3.500" stroke-linecap="round"/></svg></i>'
+        : i
+          ? `<i>${[0, 1, 3].map(s => `<em>${suitSVG(s)}</em>`).join('')}</i>`
+          : `<i><img src="tex/dance4.webp?v=${__V__}" alt=""></i>`;
+$('hgames').append(
+  ...GAMES.slice(0, CREW).map((n, i) => {
+    const c = document.createElement('button');
+    c.innerHTML = icon(i);
+    c.append(n);
+    c.onclick = withName(() => {
+      try {
+        const s = JSON.parse(keep(localStorage, 'lf-set5') || '{}');
+        keep(localStorage, 'lf-set5', JSON.stringify({ ...DEFAULTS, ...s, game: i }));
+      } catch {}
+      create(false);
+    });
+    return c;
+  }),
+);
+function island() {
+  const D = Shelf.dares(),
+    left = D.filter(d => d.n < d.goal).length;
+  $('bDay').lastChild.textContent = left ? `${left} challenge${left > 1 ? 's' : ''} today` : 'Challenges done';
+}
+function shelfUp() {
+  const li = (a, b, on) => {
+    const e = document.createElement('li'),
+      t = document.createElement('span'),
+      s = document.createElement('small');
+    e.className = on ? 'on' : '';
+    t.textContent = a;
+    s.textContent = b;
+    t.append(s);
+    e.append(t);
+    return e;
+  };
+  $('dayL').replaceChildren(
+    ...Shelf.dares().map(d =>
+      li(d.text, d.n >= d.goal ? `Done. +${Shelf.PRIZE} fish` : `${d.n} of ${d.goal}. Pays ${Shelf.PRIZE} fish`, d.n >= d.goal),
+    ),
+  );
+  const got = Shelf.won().map(t => t[0]),
+    R = Shelf.record();
+  $('trN').textContent = `${got.length} of ${Shelf.TROPHIES.length}`;
+  $('trL').replaceChildren(...Shelf.TROPHIES.map(t => li(t[1], t[2], got.includes(t[0]))));
+  $('recL').replaceChildren(
+    ...Object.entries(Shelf.GAMES)
+      .filter(([k]) => R[k])
+      .map(([k, n]) => li(n, `${R[k].w} won of ${R[k].p}`, false)),
+  );
+  $('recL').previousElementSibling.hidden = !$('recL').children.length;
+}
+$('bDay').onclick = () => {
+  audio();
+  shelfUp();
+  $('isl').hidden = false;
 };
-$('bSolo').onclick = () => create(true);
-$('bJoin').onclick = () => join($('code').value);
+$('islX').onclick = () => ($('isl').hidden = true);
+$('isl').onclick = e => {
+  if (e.target === $('isl')) $('isl').hidden = true;
+};
+// ---- scan to join ------------------------------------------------------------------------------
+$('bQR').onclick = () => {
+  const q = qrcode(0, 'M');
+  q.addData(location.origin + location.pathname + '#' + code);
+  q.make();
+  $('qrP').innerHTML = q.createSvgTag({ cellSize: 8, margin: 16, scalable: true });
+  $('qrC').textContent = code;
+  $('ppl').hidden = true;
+  $('qr').hidden = false;
+};
+$('qr').onclick = () => ($('qr').hidden = true);
+// ---- settings in tabs, ready-made mixes, and the way back to normal --------------------------------------
+const MIX = {
+  Quick: { win: 1, time: 10, melt: 20, size: 90, pow: 1, give: 0, seal: 0, wx: 0, turns: 0, slip: 50, bnc: 50 },
+  Classic: { win: 2, time: 20, melt: 14, size: 100, pow: 1, give: 0, seal: 1, wx: 0, turns: 0, slip: 50, bnc: 50 },
+  Chaos: { win: 3, time: 15, melt: 16, size: 110, pow: 1, give: 1, seal: 1, wx: 3, turns: 0, slip: 80, bnc: 90, maps: (1 << MAPS.length) - 1 },
+};
+$('mix').append(
+  ...Object.entries(MIX).map(([n, v]) => {
+    const b = document.createElement('button');
+    b.className = 'seg';
+    b.textContent = n;
+    b.dataset.v = n;
+    b.onclick = () => {
+      snd.pick();
+      tune({ ...v, pw: POWERS.map(() => 1) });
+    };
+    return b;
+  }),
+);
+$('bNorm').onclick = () => {
+  snd.box();
+  const { game, bots, free } = g.set;
+  tune({ ...DEFAULTS, game, bots, free });
+};
+const tabbed = { play: 'Play', power: 'Powers', map: 'Maps', ice: 'Ice' };
+$('stabs').append(
+  ...Object.entries(tabbed).map(([k, n]) => {
+    const b = document.createElement('button');
+    b.className = 'seg';
+    b.textContent = n;
+    b.dataset.t = k;
+    b.onclick = () => {
+      $('stabs').dataset.on = k;
+      snd.tick();
+      tabs();
+    };
+    return b;
+  }),
+);
+function tabs() {
+  const on = $('stabs').dataset.on || 'play';
+  for (const b of $('stabs').children) b.setAttribute('aria-pressed', b.dataset.t === on);
+  for (const e of $('setB').children) e.classList.toggle('off', g.set.game === 0 && (e.dataset.tb || 'play') !== on);
+  for (const b of $('mix').children)
+    b.setAttribute(
+      'aria-pressed',
+      Object.entries(MIX[b.dataset.v]).every(([k, v]) => g.set[k] === v),
+    );
+}
+for (const [id, k, L] of [
+  ['lvls', 'lvl', ['Easy', 'Normal', 'Hard']],
+  ['lvls2', 'lvl', ['Easy', 'Normal', 'Hard']],
+])
+  $(id).append(
+    ...L.map((n, i) => {
+      const b = document.createElement('button');
+      b.className = 'seg';
+      b.textContent = n;
+      b.onclick = () => {
+        snd.tick();
+        tune({ [k]: i });
+      };
+      return b;
+    }),
+  );
+function withName(f) {
+  // nobody plays as “Player”: ask once, then remember
+  return () => {
+    audio();
+    Shelf.askName(() => {
+      $('nick').value = keep(localStorage, 'lf-nick') || '';
+      f();
+    });
+  };
+}
+$('bCreate').onclick = withName(() => create(false));
+$('bSolo').onclick = withName(() => create(true));
+$('bJoin').onclick = withName(() => join($('code').value));
 $('code').onkeydown = e => {
-  if (e.key === 'Enter') join($('code').value);
+  if (e.key === 'Enter') $('bJoin').click();
 };
 $('bCode').onclick = () => {
   $('rowCode').dataset.open = 1;
@@ -3911,7 +4314,7 @@ $('bQuit').onclick = () => {
   menu(false);
   leave();
 };
-$('bStart').onclick = () => ask('start');
+$('bStart').onclick = () => (g && !mayPick() ? declare({ rdy: mineSays.rdy ? null : 1 }) : ask('start'));
 $('bAgain').onclick = () => ask('start');
 $('bRoom').onclick = () => ask('room');
 $('bm').onclick = () => tune({ bots: Math.max(0, g.set.bots - 1) });
@@ -3926,7 +4329,7 @@ function redemo() {
         : i
           ? { h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i], p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i], c: i === fit.c ? 0 : i }
           : { ...fit, c: okC(fit.c) ? fit.c : 0 },
-      k = p ? [p.h, p.p, p.x, p.c, p.f].join() : 'x';
+      k = p ? [p.h, p.p, p.x, p.e, p.c, p.f].join() : 'x';
     if (d.look0 !== k && p) {
       const n = new Penguin(d.ci, wears(p));
       Object.assign(n, {
@@ -3982,6 +4385,16 @@ function demo(on) {
 }
 
 // ---- sound (made in code, no files) -----------------------------------------------------
+// Every sound effect goes through here, so one slider sets them all.
+let spk;
+const speaker = () => {
+  if (!spk || spk.context !== ac) {
+    spk = ac.createGain();
+    spk.gain.value = Shelf.vol('sfx');
+    spk.connect(ac.destination);
+  }
+  return spk;
+};
 let ac,
   mute = keep(localStorage, 'lf-mute') === '1',
   nb;
@@ -4093,6 +4506,9 @@ function menu(on) {
   $('tMus').setAttribute('aria-checked', music.on);
   $('tVox').setAttribute('aria-checked', voiceOn);
   $('tVox').hidden = !synth;
+  for (const k of ['sfx', 'music', 'voice']) $('v-' + k).value = Shelf.vol(k) * 100;
+  $('tBuzz').setAttribute('aria-checked', Shelf.get('lf-buzz') !== '0');
+  $('tBuzz').hidden = !navigator.vibrate;
   $('a2h').hidden = !!navigator.standalone || matchMedia('(display-mode:standalone)').matches || !phoneLike;
   $('tFps').setAttribute('aria-checked', showFps);
   $('fps').hidden = !showFps;
@@ -4116,6 +4532,72 @@ $('gfx').append(
     };
     return b;
   }),
+);
+for (const k of ['sfx', 'music', 'voice'])
+  $('v-' + k).oninput = e => {
+    keep(localStorage, 'lf-vol-' + k, e.target.value);
+    if (k === 'sfx' && spk) spk.gain.value = e.target.value / 100;
+    if (k === 'music') music.level(e.target.value / 100);
+  };
+$('v-sfx').onchange = () => snd.box();
+music.level(Shelf.vol('music'));
+$('tBuzz').onclick = () => {
+  keep(localStorage, 'lf-buzz', Shelf.get('lf-buzz') === '0' ? '1' : '0');
+  Shelf.buzz(40);
+  menu(true);
+};
+// Good news slides in from the top: a trophy, a finished challenge.
+let cheerT;
+// The end of a cup or a party: the winner's name fills the screen for a moment, with everything flying.
+function champ(what) {
+  const w = g.pl[g.W];
+  if (!w) return;
+  const d = $('champ');
+  paintC(d, g.W);
+  $('champN').textContent = g.W === mine() ? 'You' : w.n;
+  $('champT').textContent = `${g.W === mine() ? 'win' : 'wins'} ${what}!`;
+  d.hidden = false;
+  d.className = '';
+  void d.offsetWidth;
+  d.className = 'on';
+  if (!calmly)
+    for (let i = 0; i < 70; i++) {
+      const c = document.createElement('s'),
+        x = (i % 2 ? 1 : -1) * (0.15 + Math.random() * 0.55) * innerWidth,
+        y = -(0.25 + Math.random() * 0.6) * innerHeight;
+      c.style.cssText = `left:${i % 2 ? 0 : 100}%;background:${['#ffd62e', '#ff5a4e', '#38c6ff', '#fff', '#5ee27a'][i % 5]}`;
+      d.append(c);
+      c.animate(
+        [
+          { transform: 'none', opacity: 1 },
+          { transform: `translate(${x * 0.8}px,${y}px) rotate(${400 * Math.random()}deg)`, opacity: 1, offset: 0.35, easing: 'ease-in' },
+          { transform: `translate(${x}px,${innerHeight * 0.35}px) rotate(${1400 * Math.random()}deg)`, opacity: 0.9 },
+        ],
+        { duration: 2200 + Math.random() * 1500, easing: 'cubic-bezier(.1,.7,.4,1)', fill: 'forwards' },
+      ).onfinish = () => c.remove();
+    }
+  Shelf.buzz(g.W === mine() ? [60, 40, 60, 40, 160] : 40);
+  setTimeout(() => (d.hidden = true), 3300);
+}
+function cheer(t) {
+  const d = $('cheer');
+  d.textContent = t;
+  d.className = '';
+  void d.offsetWidth;
+  d.className = 'on';
+  clearTimeout(cheerT);
+  cheerT = setTimeout(() => (d.className = ''), 2500);
+  snd.pick();
+}
+Shelf.watch(
+  'index.html',
+  __V__,
+  () =>
+    !g &&
+    $('home').hidden === false &&
+    !document.querySelector('#ask') &&
+    document.activeElement !== $('nick') &&
+    document.activeElement !== $('code'),
 );
 const phoneLike = matchMedia('(pointer:coarse)').matches;
 $('tVox').onclick = () => {
@@ -4173,12 +4655,20 @@ function setAdmin(on) {
     free(HATS, 'h');
     free(SCARVES, 'p');
     free(GEAR, 'x');
+    free(FACES, 'e');
     keep(localStorage, 'lf-fit', JSON.stringify(fit));
     me();
     redemo();
   }
   adminUp();
   trays();
+}
+{
+  let hold = 0;
+  const h = $('home').querySelector('h1');
+  h.addEventListener('pointerdown', () => (hold = setTimeout(() => $('bAdmin').onclick(), 900)));
+  for (const e of ['pointerup', 'pointercancel', 'pointerleave']) h.addEventListener(e, () => clearTimeout(hold));
+  h.addEventListener('contextmenu', e => e.preventDefault());
 }
 $('bAdmin').onclick = () => {
   audio();
@@ -4249,7 +4739,7 @@ function noise(f, q, len, vol, type = 'bandpass', f2) {
   b.Q.value = q;
   v.gain.setValueAtTime(vol, t);
   v.gain.exponentialRampToValueAtTime(0.0005, t + len);
-  s.connect(b).connect(v).connect(ac.destination);
+  s.connect(b).connect(v).connect(speaker());
   s.start(t, Math.random() * 0.4, len);
 }
 function tone(f, f2, len, vol, at = 0, type = 'sine') {
@@ -4262,7 +4752,7 @@ function tone(f, f2, len, vol, at = 0, type = 'sine') {
   o.frequency.exponentialRampToValueAtTime(f2, t + len);
   v.gain.setValueAtTime(vol, t);
   v.gain.exponentialRampToValueAtTime(0.0005, t + len);
-  o.connect(v).connect(ac.destination);
+  o.connect(v).connect(speaker());
   o.start(t);
   o.stop(t + len);
 }
@@ -4308,6 +4798,47 @@ const snd = {
       ].forEach(([a, f]) => tone(f, f, 0.2, 0.16, 0.15 + a, 'sawtooth'));
       tone(500, 1700, 0.45, 0.1, 2.35);
       [659, 831, 988].forEach(f => tone(f, f, 0.6, 0.08, 2.85, 'triangle'));
+    } else if (i === 6) {
+      // a spinning top, faster and faster, and a cork
+      for (let n = 0, t = 0.3; n < 26; n++, t += 0.13 - n * 0.0034) tone(300 + n * 34, 420 + n * 40, 0.07, 0.09, t, 'triangle');
+      tone(180, 620, 0.3, 0.12, 0.2);
+      tone(900, 200, 0.35, 0.12, 2.6);
+      [659, 880, 1319].forEach(f => tone(f, f, 0.45, 0.08, 2.95, 'triangle'));
+    } else if (i === 7) {
+      // splash, splash, a dive, and up again
+      for (let n = 0; n < 6; n++) setTimeout(() => noise(500 + (n % 2) * 300, 0.7, 0.24, 0.1, 'bandpass', 1500), 200 + n * 210);
+      [330, 392, 440, 392, 494, 440].forEach((f, n) => tone(f, f, 0.22, 0.1, 0.2 + n * 0.2, 'triangle'));
+      tone(500, 90, 0.7, 0.13, 1.4);
+      tone(120, 900, 0.35, 0.12, 2.35);
+      [587, 740, 880].forEach(f => tone(f, f, 0.4, 0.08, 2.7, 'triangle'));
+    } else if (i === 8) {
+      // hee hee hee, thump, and more giggling from the floor
+      for (let n = 0; n < 6; n++) tone(620 - n * 22, 440 - n * 14, 0.11, 0.13, 0.15 + n * 0.17, 'triangle');
+      tone(150, 55, 0.2, 0.32, 1.5);
+      for (let n = 0; n < 8; n++) tone(700 - (n % 4) * 45, 500 - (n % 4) * 30, 0.1, 0.11, 1.72 + n * 0.15, 'triangle');
+    } else if (i === 9) {
+      noise(900, 0.5, 0.35, 0.14, 'lowpass', 300);
+      [1047, 1319, 1568, 1319, 1175, 1568, 2093].forEach((f, n) => tone(f, f, 0.5, 0.06, 0.65 + n * 0.29, 'sine'));
+      [784, 1047, 1319].forEach(f => tone(f, f, 0.5, 0.08, 2.85, 'triangle'));
+    } else if (i === 10) {
+      [220, 330, 262, 392, 294, 440, 330, 494].forEach((f, n) => {
+        tone(f, f, 0.12, 0.12, n * 0.32, 'square');
+        tone(90, 60, 0.07, 0.25, n * 0.32);
+      });
+      tone(420, 45, 0.75, 0.13, 2.6, 'sawtooth');
+    } else if (i === 11) {
+      tone(700, 520, 0.3, 0.12, 0.05, 'sawtooth');
+      tone(560, 130, 0.85, 0.11, 0.35, 'triangle');
+      tone(130, 45, 0.24, 0.36, 1.47);
+      tone(260, 200, 0.12, 0.12, 2);
+      [523, 784].forEach((f, n) => tone(f, f, 0.16, 0.1, 3.05 + n * 0.12, 'triangle'));
+    } else if (i === 12) {
+      tone(60, 150, 0.75, 0.22, 0, 'sawtooth');
+      tone(300, 2200, 0.55, 0.13, 0.78);
+      tone(1900, 220, 0.5, 0.1, 1.25);
+      tone(120, 40, 0.25, 0.4, 1.75);
+      for (let n = 0; n < 5; n++) tone(260 + (n % 2) * 70, 230, 0.08, 0.1, 1.95 + n * 0.16, 'square');
+      tone(300, 1250, 0.12, 0.2, 2.82);
     } else {
       for (let n = 0; n < 12; n++) tone(n % 2 ? 330 : 220, n % 2 ? 495 : 262, 0.09, 0.09, 0.1 + n * 0.11, 'square');
       tone(300, 1900, 1, 0.1, 1.5);
@@ -4477,6 +5008,7 @@ const HOOKS = {
   },
   time: () => now() - raceAt,
   bot: o => !!g.pl[o]?.b,
+  lvl: () => g.set.lvl,
   gore: () => g.set.gore,
   name: o => g.pl[o]?.n ?? '',
   feed,
@@ -4497,7 +5029,7 @@ const HOOKS = {
     void c.offsetWidth;
     c.className = 'go';
     try {
-      navigator.vibrate?.([40, 40, 40]);
+      Shelf.buzz([40, 40, 40]);
     } catch {}
   },
   item: i => {
@@ -4573,6 +5105,11 @@ const HOOKS = {
   },
 };
 net.onFast((id, d) => {
+  if (d.pg) return net.fast({ po: d.pg, to: id });
+  if (d.po) {
+    if (d.to === pid) lag.set(id, Math.round((lag.get(id) ?? performance.now() - d.po) * 0.5 + (performance.now() - d.po) * 0.5));
+    return;
+  }
   if (partyOn() && g?.ph === 'party' && g.pl.some(p => p.id === id)) return partyHear(id, d, g.id + g.rd, id === g.host);
   if (raceOn() && g?.ph === 'race' && g.pl.some(p => p.id === id)) hear(id, d, g.id + g.rd);
 });
@@ -4788,6 +5325,7 @@ function showRes(res, over, cup) {
     later(
       () => {
         $('resT').textContent = cup > 1 ? (you ? 'You win the cup!' : w.n + ' wins the cup!') : you ? 'You win!' : w.n + ' wins!';
+        champ(cup > 1 ? 'the cup' : 'the race');
         snd.win();
         if (won) note(won);
         tell('win', g.W, -1, id0, true);
@@ -5143,7 +5681,7 @@ $('minis').append(
   }),
 );
 $('pns').append(
-  ...[3, 5, 8].map(n => {
+  ...[3, 5, 8, 12].map(n => {
     const b = document.createElement('button');
     b.className = 'seg';
     b.textContent = n;
@@ -5164,6 +5702,9 @@ const partyRound = (rd, n) => {
   return { ...cardRound(rd, n), C: null, ph: 'party', X: { seed: 1 + ((Math.random() * 1e9) | 0), k: L[rd - 1] ?? 0, L }, nx: undefined };
 };
 let poseN = 0,
+  roleS = '',
+  scoreUI = '',
+  haulUI = '',
   partyAt = 0,
   pkey = '',
   padsUI = '',
@@ -5213,6 +5754,46 @@ const PH = Object.create(
       b.hidden = !n;
       b.className = n === 2 ? 'hot' : '';
       b.textContent = n === 2 ? 'Wait…' : 'Pose!';
+    },
+    role: s => {
+      $('cardH').textContent = roleS = s;
+    },
+    timer: (s, T0) => {
+      const q = $('clock');
+      if (s === lastSec) return;
+      lastSec = s;
+      q.hidden = false;
+      q.textContent = s;
+      q.className = s <= 5 ? 'low' : '';
+      q.style.setProperty('--p', s / T0);
+      if (s <= 3 && s) snd.tick();
+    },
+    score: (sc, side, left) => {
+      const id = [...sc, side, left].join();
+      if (id === scoreUI) return;
+      scoreUI = id;
+      const b = $('tscore'),
+        [l, m, r] = b.children;
+      b.hidden = false;
+      l.textContent = sc[0];
+      r.textContent = sc[1];
+      m.textContent = left;
+      b.dataset.me = side;
+    },
+    haul: (n, st) => {
+      const b = $('haul'),
+        id = [n, st].join();
+      if (id === haulUI) return;
+      haulUI = id;
+      b.hidden = n === null || !st;
+      b.dataset.st = st;
+      b.firstChild.textContent = st === 3 ? 0 : n;
+      b.lastChild.textContent = ['', 'fish. Let go to keep them!', 'fish kept', 'Lost them all'][st];
+    },
+    snore: () => snd.snore?.(),
+    tidy: () => {
+      $('tscore').hidden = $('haul').hidden = true;
+      scoreUI = haulUI = '';
     },
     out: () => {
       $('hint').textContent = 'You’re out! Tap a penguin to throw a snowball at it.';
@@ -5286,6 +5867,9 @@ function partyUp() {
     pkey = padsUI = '';
     const m = Mini.MINIS[g.X.k],
       live = g.ph === 'party';
+    roleS = '';
+    lastSec = -1;
+    PH.tidy();
     openParty(g.X.k, g.X.seed, g.pl, mine(), wears, PH);
     if (g.set.gore) readyBeasts();
     $('race').hidden = !live;
@@ -5299,6 +5883,7 @@ function partyUp() {
       $('cardT').textContent = m.name;
       $('cardR').textContent = m.rule;
       $('cardH').textContent = g.X.k === Mini.EGG && !tiltLive() ? 'Hold the left or right side of the screen to tip it back to the middle.' : m.how;
+      if (roleS) $('cardH').textContent = roleS;
       $('cardI').src = `tex/mini${g.X.k}.webp?v=${__V__}`;
       snd.box();
       speak(m.name, true);
@@ -5318,11 +5903,11 @@ function partyChips() {
   const S = partyState(),
     R = partyRows(),
     live = g.ph === 'party',
-    hot = o => !!S.F?.some(f => f.hold === o) || S.gull?.o === o,
+    hot = o => (S.cap === o && live) || !!S.F?.some(f => f.hold === o) || S.gull?.o === o,
     id = [
       g.ph,
       ...R.map((_, o) => hot(o)),
-      ...R.map(r => (r.out ? 1 : 0) + '.' + (g.X.k === Mini.FISH ? r.score : 0)),
+      ...R.map(r => (r.out ? 1 : 0) + '.' + (Mini.tallied(g.X.k) ? r.score : 0)),
       ...g.pl.map(p => p.n + p.s + asleep(p)),
     ].join();
   if (id === pkey) return;
@@ -5336,7 +5921,7 @@ function partyChips() {
         n = document.createElement('span'),
         z = asleep(p),
         r = R[o],
-        fishy = live && g.X.k === Mini.FISH;
+        fishy = live && Mini.tallied(g.X.k);
       d.dataset.o = o;
       d.className =
         (p.id === pid ? 'me ' : '') +
@@ -5345,7 +5930,7 @@ function partyChips() {
         (live && hot(o) ? 'prey ' : '') +
         (z ? 'zz' : '');
       paintC(d, o);
-      b.textContent = fishy ? (r?.score ?? 0) : p.s;
+      b.textContent = fishy ? (g.X.k === Mini.PAINT ? Math.round((r?.score ?? 0) / 10) + '%' : (r?.score ?? 0)) : p.s;
       n.textContent = p.id === pid ? 'You' : z ? 'away' : p.n;
       d.append(b, n);
       d.setAttribute('aria-label', `${p.n}, ${p.s} points`);
@@ -5454,7 +6039,7 @@ function partying(t, sdt, dt) {
         q.style.setProperty('--p', s / Mini.MINIS[k].T);
         if (s <= 3) snd.tick();
       }
-    } else if (!$('clock').hidden) $('clock').hidden = true;
+    } else if (k < 8 && !$('clock').hidden) $('clock').hidden = true;
   } else if (!$('res').hidden) nextLabel();
   beastTick(t, sdt);
   if ($('set').hidden && $('pick').hidden) frame(t, dt);
@@ -5469,14 +6054,20 @@ function partyEnd() {
   const k = g.X.k,
     C = partyClock(),
     S = partyState(),
-    rows = partyRows().map(r => ({ o: r.o, out: r.out, score: r.score, bonus: r.bonus })),
+    rows = partyRows().map(r => ({ o: r.o, out: r.out, score: r.score, bonus: r.bonus, cap: S.cap === r.o })),
     won = S.won ?? -1;
-  if (k === Mini.TUG ? !(won >= 0 && C > S.wonAt + 3.4) : C < Mini.done(k, rows, C)) return;
+  if (Mini.teams(k) ? !(won >= 0 && C > S.wonAt + 3.4) : k === Mini.BEAR ? !partyDone() && C < Mini.MINIS[k].T : C < Mini.done(k, rows, C)) return;
   const res = Mini.rank(k, rows, won).map(r => [
       r.o,
       r.at,
       r.pts,
-      k === Mini.FISH || (k === Mini.STATUE && !r.out) ? r.score : Math.round(r.out * 1000),
+      r.cap
+        ? -rows.filter(q => q.out).length - 1
+        : k === Mini.HOCKEY
+          ? S.sc[0] * 10 + S.sc[1]
+          : Mini.tallied(k) || (k === Mini.STATUE && !r.out)
+            ? r.score
+            : Math.round(r.out * 1000),
       r.bonus || 0,
     ]),
     pl = m,
@@ -5497,21 +6088,27 @@ function partyRes() {
   const res = g.X.res || [],
     over = g.ph === 'over',
     k = g.X.k;
-  const say = ([, at, , v, b]) =>
+  const say = ([o, at, , v, b]) =>
     (b ? `${b} pose${b > 1 ? 's' : ''}, ` : '') +
-    (k === Mini.FISH
-      ? `${v} fish`
-      : k === Mini.STATUE
-        ? v > 1000
-          ? (v / 1000).toFixed(1) + ' s'
-          : `${Math.round(v / 10)}% there`
-        : k === Mini.TUG
-          ? at
-            ? 'eaten'
-            : 'pulled through'
-          : !v
-            ? 'survived'
-            : `${(v / 1000).toFixed(1)} s`);
+    (k === Mini.ZAM && v < 0
+      ? `drove, flattened ${-v - 1}`
+      : k === Mini.HOCKEY
+        ? `${TEAMN[Mini.side(o)]} team, ${Mini.side(o) ? v % 10 : (v / 10) | 0} goals`
+        : k === Mini.PAINT
+          ? `${(v / 10).toFixed(1)}%`
+          : k === Mini.FISH || k === Mini.BEAR
+            ? `${v} fish`
+            : k === Mini.STATUE
+              ? v > 1000
+                ? (v / 1000).toFixed(1) + ' s'
+                : `${Math.round(v / 10)}% there`
+              : k === Mini.TUG
+                ? at
+                  ? 'eaten'
+                  : 'pulled through'
+                : !v
+                  ? 'survived'
+                  : `${(v / 1000).toFixed(1)} s`);
   const show = () => {
     if (resKey !== id || !g?.X) return;
     partyStand(over ? [...res.map(x => x[0])].sort((a, b) => g.pl[b].s - g.pl[a].s) : res.map(x => x[0]), over);
@@ -5549,7 +6146,7 @@ function partyRes() {
     );
     const mp = res.find(x => x[0] === mine());
     if (mp) {
-      const x = earn(mp[2] + (k === Mini.FISH ? mp[3] >> 1 : 0));
+      const x = earn(mp[2] + (k === Mini.FISH || k === Mini.BEAR ? mp[3] >> 1 : 0));
       if (!over) note(x);
     }
     const later = (f, t) =>
@@ -5601,6 +6198,7 @@ function partyRes() {
     if (over) {
       const w = award();
       later(() => {
+        champ('the party');
         snd.win();
         if (w) note(w);
         tell('win', g.W, -1, id, true);
@@ -5697,6 +6295,7 @@ function arrivals(pl) {
         h: okHat(q.fit?.h),
         p: okScarf(q.fit?.p),
         x: okGear(q.fit?.x),
+        e: okFace(newLook(q.fit)?.e),
         c: spare(pl, q.fit?.c),
         f: q.fit?.f ? 1 : 0,
         w: g.tw?.[q.pid] || 0,
@@ -5741,7 +6340,7 @@ function cardTurn(el) {
   }
   if (el < 4.6 && (C.ev.kill ?? C.ev.maul) !== undefined && p.b) return; // let the attack play out
   if (p.b) {
-    if (el > (g.T === 1 ? 2.6 : 1.25 + ((g.T * 7) % 5) * 0.17)) go(think(C));
+    if (el > (g.T === 1 ? 2.6 : 1.25 + ((g.T * 7) % 5) * 0.17)) go(think(C, g.set.lvl));
     return;
   }
   if (p.id !== pid) {
@@ -5988,7 +6587,7 @@ function table2() {
       if (!C.dr) {
         snd.turn();
         try {
-          navigator.vibrate?.(30);
+          Shelf.buzz(30);
         } catch {}
       }
     }
@@ -6528,6 +7127,7 @@ function draw(t, dt) {
     $('clock').hidden = true;
   }
   room(t);
+  coach(t);
   if ($('set').hidden && $('pick').hidden) frame(t, dt); // no need to draw behind the full-screen settings
   fpsTick(t);
 }

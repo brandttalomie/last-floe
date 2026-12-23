@@ -1,4 +1,5 @@
 // Snowbrawl on screen: penguins, effects, controls and menus. The rules are in brawl-sim.js; this only shows them.
+import * as Shelf from './shelf.js';
 import * as T from 'three';
 import {
   renderer,
@@ -25,7 +26,7 @@ import {
   burst,
   phone,
 } from './world.js';
-import { MAPS, COLORS } from './config.js';
+import { MAPS, COLORS, newLook } from './config.js';
 import * as F from './brawl-valley.js';
 import { Penguin, wrapAng } from './penguin.js';
 import { gore, bones, feathers, beastTick, clearBeasts, readyBeasts } from './beasts.js';
@@ -152,7 +153,7 @@ const chgM = Q.M.basic('#ffffff'),
   coldM = Q.M.basic('#7be8ff');
 function penguin(i, look) {
   const team = solo() ? 1 : i % 2,
-    k = new Penguin(solo() ? colorOf(i) : team ? 5 : 1, { h: look.h, p: look.p, x: look.x, f: solo() && !look.f ? 0 : 1 }),
+    k = new Penguin(solo() ? colorOf(i) : team ? 5 : 1, { h: look.h, p: look.p, x: look.x, e: look.e, f: solo() && !look.f ? 0 : 1 }),
     v = { i, team, k, blob: blob(), ph: rnd() * 6, th: 9, rec: 0, x: 0, z: 0, px: 0, pz: 0, tum: 0, die: null, ice: 0, sw: 9, hop: 0 };
   k.fx = '';
   {
@@ -262,15 +263,20 @@ function fresh(v) {
   k.p.g.rotation.x = 0;
   v.ex = v.vic = null;
   v.blob.visible = true;
-  if (v.hat) v.hat.visible = true;
+  hatOn(v, true);
   v.hatT = 0;
   k.floating = false;
   k.y = 0;
   v.sqz = 0;
 }
+// a space helmet's glass comes and goes with it
+function hatOn(v, on) {
+  if (v.hat) v.hat.visible = on;
+  if (v.k.p.bowl) v.k.p.bowl.visible = on;
+}
 function flyHat(v, ux = 0, uz = 0) {
   if (!v.hat || !v.hat.visible) return;
-  v.hat.visible = false;
+  hatOn(v, false);
   v.hatT = 5;
   const o = track3(stand(v.hat.geo, v.hat.mat, { cast: true, mirror: true }));
   o.position.set(v.k.x, v.k.y + 1, v.k.z);
@@ -290,7 +296,7 @@ function flyHat(v, ux = 0, uz = 0) {
 }
 const charred = v =>
   v.k.p.all.forEach(m => {
-    m.mat = Q.M.char;
+    if (m !== v.k.p.bowl) m.mat = Q.M.char;
   });
 
 // ---- loose bits: bricks, ice, bones, brass, hats --------------------------------------
@@ -526,7 +532,7 @@ function banner(t, sub = '', c = '#fff', sec = 1.4) {
 const buzz = p => {
     if (!demo)
       try {
-        navigator.vibrate?.(p);
+        Shelf.buzz(p);
       } catch {}
   },
   jolt = (n, x, z) => {
@@ -1747,7 +1753,7 @@ function draw1(v, p, a, t, dt) {
     FL.z -= 0.9 * v.shk;
     FR.z += 0.9 * v.shk;
   }
-  if (v.hatT > 0 && (v.hatT -= dt) <= 0 && v.hat) v.hat.visible = true;
+  if (v.hatT > 0 && (v.hatT -= dt) <= 0) hatOn(v, true);
   if (p.flat > 0 || v.sqz > 0) {
     v.sqz = max(0, v.sqz - dt);
     const u = v.sqz > 0.25 ? 1 : v.sqz / 0.25,
@@ -2944,6 +2950,7 @@ function attract() {
   paintRoom();
 }
 const screen = id => {
+  Shelf.awake(id === 'hud' && !demo);
   for (const x of ['menu', 'hud', 'result', 'pause']) $(x).hidden = x !== id && !(x === 'hud' && id !== 'menu');
 };
 const crown = e => (solo() ? finish1(e) : finish2(e));
@@ -2993,7 +3000,28 @@ function finish1(e) {
   );
   won ? snd.win() : snd.lose();
 }
+// What the match was worth: fish, trophies and today's challenges, the same as every other game.
+let paid = '';
+function payUp() {
+  const id = match || String(s.seed) + s.t;
+  if (demo || paid === id) return $('rF').textContent;
+  paid = id;
+  const p = s.P[me],
+    w = solo() ? s.winner === me : (s.mode === 'freeze' ? (s.wins[0] === s.wins[1] ? -1 : +(s.wins[1] > s.wins[0])) : s.winner) === myT(),
+    n = (w ? 40 : solo() ? Math.max(8, 30 - 2 * (p.place || 12)) : 14) + Math.min(20, p.kills * 2),
+    news = Shelf.finish({ game: 'brawl', won: w, kos: p.kills, games: solo(), friends: !!room && G?.slots.filter(Boolean).length > 1, fish: n });
+  if (room && G) {
+    const T = JSON.parse(ss('lf-bw') || '{}');
+    s.P.forEach((q, i) => {
+      const id = G.slots[i];
+      if (id && (solo() ? s.winner === i : q.team === (s.mode === 'freeze' ? +(s.wins[1] > s.wins[0]) : s.winner))) T[id] = (T[id] || 0) + 1;
+    });
+    ss('lf-bw', JSON.stringify(T));
+  }
+  return [`+${n} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
+}
 function results() {
+  $('rF').textContent = payUp();
   $('rH').replaceChildren(
     ...(solo() ? ['Penguin', 'Knockouts', 'Place'] : ['Penguin', 'Knockouts', 'Rescues', 'Losses']).map(t =>
       Object.assign(document.createElement('th'), { textContent: t }),
@@ -3292,14 +3320,14 @@ $('bEnd').onclick = () => {
 $('bIsle').onclick = $('bIsle2').onclick = allHome;
 $('bAgain').onclick = play;
 $('bMenu').onclick = () => (!room ? attract() : G?.host === pid ? change({ ph: 'lobby' }) : leaveRoom());
-$('bPlay').onclick = play;
+$('bPlay').onclick = () => Shelf.askName(play);
 $('bNew').onclick = play;
 $('dash').addEventListener('click', () => {
   if (live()) I.dash = true;
 });
 const sound = m => {
   hush(m);
-  save('mute', m ? '1' : '0');
+  Shelf.set('lf-mute', m ? '1' : '0');
   for (const b of document.querySelectorAll('.snd')) {
     b.setAttribute('aria-checked', !m);
   }
@@ -3384,7 +3412,7 @@ const id8 = n => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[(rnd
       return null;
     }
   };
-const pid = ss('pi-brawl-pid') || id8(10);
+const pid = ss('lf-pid') || ss('pi-brawl-pid') || id8(10); // the same name tag as in the room you came from, so wins there count here
 ss('pi-brawl-pid', pid);
 const born = Date.now(),
   fastAt = {};
@@ -3403,8 +3431,8 @@ const fitNow = () => {
   },
   fit0 = () => {
     try {
-      const f = JSON.parse(ls('lf-fit') || 'null');
-      return f && f.h ? { h: String(f.h), p: String(f.p), x: String(f.x || 'none'), c: f.c, f: f.f ? 1 : 0 } : LOOKS[0];
+      const f = newLook(JSON.parse(ls('lf-fit') || 'null'));
+      return f && f.h ? { h: String(f.h), p: String(f.p), x: String(f.x || 'none'), e: String(f.e || 'none'), c: f.c, f: f.f ? 1 : 0 } : LOOKS[0];
     } catch {
       return LOOKS[0];
     }
@@ -3431,6 +3459,7 @@ function change(o) {
   follow();
   shout();
 }
+let auto = null; // coming from a Pen Island room: how many to wait for, and since when
 function hostStart() {
   if (!G || G.host !== pid) return;
   change({ ph: 'play', id: id8(6), map: pickMap(opt.map), set: { ...opt } });
@@ -3454,6 +3483,7 @@ const partyOn = () => !!room && !!(party || G?.party),
     }, ms);
   };
 function joinRoom(code, mk = false) {
+  if (!Shelf.named()) return Shelf.askName(() => joinRoom(code, mk));
   wake();
   room = code;
   made = mk;
@@ -3527,7 +3557,14 @@ function follow() {
     }
     looks = G.who.map(w =>
       w?.f && typeof w.f === 'object'
-        ? { h: String(w.f.h || 'none'), p: String(w.f.p || 'solid'), x: String(w.f.x || 'none'), c: w.f.c, f: w.f.f ? 1 : 0 }
+        ? {
+            h: String(w.f.h || 'none'),
+            p: String(w.f.p || 'solid'),
+            x: String(w.f.x || 'none'),
+            e: String(newLook(w.f).e || 'none'),
+            c: w.f.c,
+            f: w.f.f ? 1 : 0,
+          }
         : null,
     );
     if (match !== G.id) {
@@ -3627,6 +3664,13 @@ setInterval(() => {
     }
   }
   if (G?.host === pid) seat();
+  if (auto && G?.host === pid && G.ph === 'lobby') {
+    const here = G.slots.filter(Boolean).length;
+    if (here >= auto.n || Date.now() - auto.t > 20000) {
+      auto = null;
+      setTimeout(hostStart, 900);
+    }
+  }
   paintRoom();
 }, 350);
 function wireOut(now) {
@@ -3954,13 +3998,31 @@ async function boot() {
   last = performance.now() / 1000;
   tickBy(0.016, last);
   bar(1);
-  sound(save('mute') === '1');
+  sound(Shelf.get('lf-mute') === '1');
   requestAnimationFrame(loop);
   setTimeout(() => $('load').classList.add('go'), 60);
   setTimeout(() => $('load').remove(), 700);
   {
     const c = (location.hash.slice(1) || ss('pi-brawl-room') || '').toUpperCase();
-    const how = new URLSearchParams(location.search).get('room');
+    const Q = new URLSearchParams(location.search),
+      how = Q.get('room');
+    if (Q.has('m')) {
+      // set up in the room already, so it starts by itself once everyone is here
+      Object.assign(opt, {
+        mode: ['games', 'freeze', 'dm', 'fish'][+Q.get('m')] || 'games',
+        map: ['bay', 'rink', 'ship', 'random'][+Q.get('p')] || 'random',
+        uv: Q.get('u') === '1',
+        skill: clamp(+Q.get('s') || 0, 0, 2),
+      });
+      paintOpts();
+      if (how === 'host') auto = { n: +Q.get('n') || 1, t: Date.now() };
+      if (Q.get('go')) {
+        try {
+          history.replaceState(null, '', location.pathname);
+        } catch {}
+        setTimeout(() => Shelf.askName(play), 700);
+      }
+    }
     if (how) {
       party = how === 'host' ? 1 : 2;
       try {

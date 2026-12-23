@@ -219,7 +219,7 @@ function change() {
   }
   cur = want;
   bus = ac.createGain();
-  bus.gain.value = vol;
+  bus.gain.value = vol * level;
   bus.connect(ac.destination);
   n = 0;
   pace = 1;
@@ -227,7 +227,12 @@ function change() {
   clearInterval(timer);
   if (cur) timer = setInterval(pump, 80);
 }
+let level = 1; // the music slider
 export const tune = {
+  level(v) {
+    level = v;
+    if (bus) bus.gain.setTargetAtTime(vol * v, ac.currentTime, 0.05);
+  },
   // wake(context) once sound is allowed; song(name) picks what plays, null for silence
   wake(a) {
     ac = a;
@@ -250,7 +255,7 @@ export const tune = {
     if (!bus) return;
     const t = ac.currentTime;
     bus.gain.cancelScheduledValues(t);
-    bus.gain.setTargetAtTime(vol * 0.3, t, 0.03);
-    bus.gain.setTargetAtTime(vol, t + s, 0.25);
+    bus.gain.setTargetAtTime(vol * level * 0.3, t, 0.03);
+    bus.gain.setTargetAtTime(vol * level, t + s, 0.25);
   },
 };

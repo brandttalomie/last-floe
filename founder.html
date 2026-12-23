@@ -39,7 +39,7 @@ html{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}body{-we
 @media (prefers-reduced-motion:reduce){.reel.spin,.card.pod,.card.vault.full,.almost{animation:none}}
 
 @media (max-width:440px){#mini{gap:4px;padding:6px 8px}#mini .mi{font-size:13px;gap:3px;min-width:0}#mini .mi small{display:none}#mini .mi svg,#mini .mi canvas,#mini .mi .ic{transform:scale(.85)}#week{font-size:11px;white-space:nowrap}}
-</style>
+.tohome{margin-top:14px;min-height:46px;padding:0 18px;background:transparent;color:#fff;border:2px solid #ffffff66;border-radius:10px;font:700 16px Inter,system-ui,sans-serif;cursor:pointer}</style>
 </head>
 <body>
 
@@ -2446,7 +2446,7 @@ function showStart(){closeModal();if(!S||!S.demo)S=demoState();modalOpen=true;co
  <p class="tagline">Start in a snow cave. Hire penguins, then robo-penguins, then space penguins, ship the product, battle walrus investors and climb to a glacier HQ. Can you reach a billion?</p>
  <div class="acts">${sv?`<button class="btn y" data-a="cont">Continue ${esc(sv.name)} · wk ${sv.week} · ${fmtS(sv.val)}</button>`:''}<button class="btn ${sv?'w':'y'}" data-a="setup">New company</button>${Object.keys(hof().ends||{}).length?`<button class="btn w" data-a="endings">Endings ${Object.keys(hof().ends||{}).length}/${ENDS.length}</button>`:''}${hasCk()&&ckN()<3?`<button class="btn w" data-a="ipoload">IPO checkpoint · ${ckCost()} gems</button>`:''}</div>
  ${H.runs?`<div class="hof"><span>Best <b>${fmt(H.best)}</b></span><span>Runs <b>${H.runs}</b></span><span>IPOs <b>${H.ipos}</b></span>${H.lp?`<span>Legacy <b>+${Math.round((legacy()-1)*100)}%</b></span>`:''}</div>`:''}
- <div class="blink">PRESS START</div></div>`;render(true)}
+ <div class="blink">PRESS START</div>${(()=>{try{return PI.from}catch(e){return true}})()?`<button class="tohome" data-a="topen">Back to Pen Island</button>`:""}</div>`;render(true)}
 function showSetup(){const st=$('#start');const nm=$('#cname')?$('#cname').value:'Nova Labs';
  st.innerHTML=`<div class="sc"><div class="setup px"><h2>FOUND YOUR COMPANY</h2>${legacy()>1?`<p class="mute" style="margin:-6px 0 14px;font-size:15px">Founder legacy from past runs: <b>+${Math.round((legacy()-1)*100)}%</b> starting cash and revenue per user.</p>`:''}
  <div class="field"><div class="lbl">COMPANY NAME</div><input id="cname" maxlength="22" value="${esc(nm)}" autocomplete="off"></div>
@@ -3991,12 +3991,12 @@ const PG_ROLE={Engineer:'#6ad86a',Designer:'#ff86bf',Marketer:'#ffb13f',Sales:'#
 
 /* ================= PEN ISLAND LINK: shared nickname, outfit hat, wins ================= */
 const PI={get nick(){try{return(localStorage.getItem('lf-nick')||'').trim()}catch(e){return''}},get fit(){try{return JSON.parse(localStorage.getItem('lf-fit')||'{}')}catch(e){return{}}},
- get wins(){try{return+localStorage.getItem('lf-wins')||0}catch(e){return 0}},addWin(){try{localStorage.setItem('lf-wins',String(this.wins+1));return true}catch(e){return false}},
+ get wins(){try{return+localStorage.getItem('lf-wins')||0}catch(e){return 0}},addWin(){try{localStorage.setItem('lf-wins',String(this.wins+1));localStorage.setItem('lf-fish',String((+localStorage.getItem('lf-fish')||0)+100));const r=JSON.parse(localStorage.getItem('lf-record')||'{}'),e=r.founder||(r.founder={p:0,w:0});e.p++;e.w++;localStorage.setItem('lf-record',JSON.stringify(r));return true}catch(e){return false}},
  get from(){return /[?&]from=pen/.test(location.search)||/last-floe|pen-island/i.test(document.referrer)||(()=>{try{return!!localStorage.getItem('lf-nick')}catch(e){return false}})()}};
 const HATPX={beanie:["...tttttt...","t",'#ee5a5a'],santa:["...rrrrrw...","r",'#ee5a5a'],bow:["...rr..rr...","r",'#ff86bf'],party:[".....pp.....","p",'#b25cf0'],prop:["..pppppppp..","p",'#4a9ff0'],phones:["..h......h..","h",'#1c1930'],chef:["...wwwwww...","w",'#ffffff'],top:["...kkkkkk...","k",'#1c1930'],cowboy:["..cccccccc..","c",'#a0683c'],viking:["..h.hhhh.h..","h",'#c8ccd8'],pirate:["...kkkkkk...","k",'#1c1930'],crown:["...c.cc.c...","c",'#ffd23f'],wizard:[".....pp.....","p",'#4a3ab8'],shark:["..s.ssss.s..","s",'#8a93a8'],halo:["...yyyyyy...","y",'#fff2a0']};
 {const _ps=penguinSrc;penguinSrc=function(col,era,tier,shiny,gold,crown){const r=_ps.apply(this,arguments);if(crown){const h=HATPX[PI.fit.h];if(h){r[0]=r[0].slice();r[0][0]=h[0];r[1]=Object.assign({},r[1],{[h[1]]:h[2],w:r[1].w,y:r[1].y});if(h[1]==='w')r[1]=Object.assign({},r[1],{w:'#f4f6fb',W:'#ffffff'})}}return r}}
-/* every new ending unlocked also counts as a Pen Island win (outfits unlock there) */
-{const _e=end;end=function(kind){const H0=Object.keys(hof().ends||{}).length;const r=_e.apply(this,arguments);try{const H1=Object.keys(hof().ends||{}).length;if(H1>H0&&PI.addWin()){const mc=$('#mc .endbox');if(mc)mc.insertAdjacentHTML('beforeend',`<span class="mute" style="font-size:13px">+1 Pen Island win toward new outfits (${PI.wins} total).</span>`)}}catch(z){}return r}}
+/* every new ending unlocked pays Pen Island fish (outfits are bought there) */
+{const _e=end;end=function(kind){const H0=Object.keys(hof().ends||{}).length;const r=_e.apply(this,arguments);try{const H1=Object.keys(hof().ends||{}).length;if(H1>H0&&PI.addWin()){const mc=$('#mc .endbox');if(mc)mc.insertAdjacentHTML('beforeend',`<span class="mute" style="font-size:13px">+100 fish for Pen Island outfits. You have ${localStorage.getItem('lf-fish')}.</span>`)}}catch(z){}return r}}
 /* suggest names from the Pen Island nickname, and a way back */
 function piBack(){return PI.from?`<button class="choice" data-a="topen"><b>Back to Pen Island</b><span>Your company is saved.</span></button>`:''}
 {const _a=act;act=function(a,v){if(a==='topen'){try{save()}catch(e){}const r=(new URLSearchParams(location.search).get('room')||'').toUpperCase();location.href='./'+(/^[A-Z]{4}$/.test(r)?'#'+r:'');return}return _a.apply(this,arguments)}}

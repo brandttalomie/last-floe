@@ -117,6 +117,12 @@ async function creature(n, hide, uvk) {
     return G;
   };
 }
+let ownBear = null;
+export const loadBear = () =>
+  (ownBear ||= creature('bear', hides[0], UV[0]).catch(e => {
+    ownBear = null;
+    throw e;
+  }));
 export const loadBeasts = () => (models ||= Promise.all(FILES.map((n, i) => creature(n, hides[i], UV[i]).then(f => f()))));
 let whales = null;
 export const loadWhales = () =>

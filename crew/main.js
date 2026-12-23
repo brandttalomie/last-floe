@@ -1,10 +1,11 @@
+import * as Shelf from '../js/shelf.js';
 // Colony Crew: run Floe Station together. Each penguin works three stations; orders appear on one phone for a
 // control on another, and each season one penguin is Station Chief with missions only they can see.
 // One phone hosts: it keeps the game in g and shares it; the others send what they have set on their consoles.
 import * as T from 'three';
 import { net } from '../js/link.js';
 import { jobs } from '../js/assets.js';
-import { HATS, SCARVES, GEAR } from '../js/config.js';
+import { HATS, SCARVES, GEAR, FACES, newLook } from '../js/config.js';
 import { frame, view, cam, deck, setGraphics, prewarm, setWeather, setSeal, popSeal, hideSeal, confetti, blob } from '../js/world.js';
 import { Penguin, warmMats } from '../js/penguin.js';
 import { stalk, bite, beastTick, readyBeasts, word } from '../js/beasts.js';
@@ -62,9 +63,9 @@ const okIn = (L, v, d) => (L.some(x => x[0] === v) ? v : d);
 const fit = (() => {
   let f = {};
   try {
-    f = JSON.parse(ls('lf-fit')) || {};
+    f = newLook(JSON.parse(ls('lf-fit'))) || {};
   } catch {}
-  return { h: okIn(HATS, f.h, 'none'), p: okIn(SCARVES, f.p, 'solid'), x: okIn(GEAR, f.x, 'none') };
+  return { h: okIn(HATS, f.h, 'none'), p: okIn(SCARVES, f.p, 'solid'), x: okIn(GEAR, f.x, 'none'), e: okIn(FACES, f.e, 'none') };
 })();
 
 // ---------- the crew ----------
@@ -346,6 +347,7 @@ const entry = (id, n, f = {}) => ({
   h: okIn(HATS, f.h, 'none'),
   p: okIn(SCARVES, f.p, 'solid'),
   x: okIn(GEAR, f.x, 'none'),
+  e: okIn(FACES, newLook(f).e, 'none'),
 });
 function panels(q) {
   const P = {};
@@ -916,10 +918,10 @@ function syncPens() {
   for (let i = 0; i < 6; i++) {
     const p = pl[i],
       have = pens[i];
-    if (p && (!have || have.who !== p.id + p.h + p.p + p.x)) {
+    if (p && (!have || have.who !== p.id + p.h + p.p + p.x + p.e)) {
       have?.dispose();
-      const k = new Penguin(i, { h: p.h, p: p.p, x: p.x });
-      k.who = p.id + p.h + p.p + p.x;
+      const k = new Penguin(i, { h: p.h, p: p.p, x: p.x, e: p.e });
+      k.who = p.id + p.h + p.p + p.x + p.e;
       const [x, z] = spotOf(i, STAND);
       k.x = x;
       k.z = z;
@@ -1039,6 +1041,7 @@ function tags() {
 
 // ---------- screens ----------
 function show(id) {
+  Shelf.awake(!!g && g.ph === 'play');
   $$('.pane').forEach(s => (s.hidden = s.id !== id));
   $('#sheet').hidden = !id;
   $('#title').hidden = id !== 'home';
@@ -1137,6 +1140,7 @@ function qscr() {
   $('#qS').innerHTML =
     `<div><small>Valuation</small><b>${fmt(g.val)}</b></div><div><small>Ice sheet</small><b>${g.run}/10</b></div><div><small>Orders done</small><b>${g.ok}</b></div><div><small>Missed</small><b>${g.miss}</b></div>`;
 }
+let paidFor = '';
 function over() {
   const q = Math.max(0, g.q - 1),
     best = Math.max(q, +ls('cc-best') || 0);
@@ -1144,6 +1148,12 @@ function over() {
   $('#oP').textContent = q ? `Your crew ran Floe Station for ${q} season${q > 1 ? 's' : ''}.` : 'The station sank in its first season. Shout louder!';
   $('#oS').innerHTML =
     `<div><small>Valuation</small><b>${fmt(g.val)}</b></div><div><small>Seasons</small><b>${q}</b></div><div><small>Orders done</small><b>${g.ok}</b></div><div><small>Best ever</small><b>${best}</b></div>`;
+  if (paidFor !== g.ok + ':' + g.val && g.pl.length) {
+    paidFor = g.ok + ':' + g.val;
+    const n = 10 + q * 8 + Math.min(40, g.ok),
+      news = Shelf.finish({ game: 'crew', won: q > 0 && q >= best, friends: g.pl.length > 1, fish: n });
+    $('#oF').textContent = [`+${n} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
+  }
   $('#bAgain').hidden = !isHost();
   const nx = UPG.find(([id]) => !(g.up || []).includes(id));
   $('#oU').innerHTML =
@@ -1621,7 +1631,13 @@ function enterRoom(c) {
   $('#bStart').hidden = true;
   pub();
 }
-$('#bNew').onclick = () => host(Array.from({ length: 4 }, () => pick([...LET])).join(''));
+const named = f => () =>
+  Shelf.askName(() => {
+    const n = $('#nick');
+    if (n && !n.value) n.value = Shelf.get('lf-nick');
+    f();
+  });
+$('#bNew').onclick = named(() => host(Array.from({ length: 4 }, () => pick([...LET])).join('')));
 $('#bJoin').onclick = () => {
   const c = $('#inCode')
     .value.toUpperCase()
