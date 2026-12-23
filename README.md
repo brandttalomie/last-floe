@@ -15,5 +15,8 @@ A 3v3 snowball fight on its own page, `brawl.html`. Add a room code after `#` to
 - Picture, controls and rooms: `js/brawl.js`, with props in `js/brawl-kit.js` and sounds in `js/brawl-sound.js`
 - Build with `sh tools/build-brawl.sh N`. Tests: `tools/tests/brawl.mjs` and `tools/tests/brawl-net.mjs`
 
+## Penguin Party
+Eight mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Test: `tools/tests/minis.mjs`.
+
 ## Building
 The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh N` with a higher number, then publish.
