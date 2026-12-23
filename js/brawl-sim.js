@@ -3,6 +3,7 @@
 // the host's phone. A phone moves only those, and it alone decides what hits them, so dodging and catching never wait for the
 // network. s.out collects what the other phones need to hear, and hear() acts on what they say.
 // makeBrawl() starts a match, step() moves it on by one tick, and s.events says what just happened for the picture and sound.
+import { asked, join, split, whack, wolfAt } from './brawl-pack.js';
 import { VALLEY, GEAR, PED, reach, stock, wear, useful, drops, seen, games, pedestals, plan, FROST } from './brawl-games.js';
 export const TICK = 1 / 60,
   G = 15,
@@ -217,6 +218,8 @@ export function round(s) {
     cn: [0, 0],
     zam: null,
     out: [],
+    W: [],
+    packN: 0,
   });
   s.round++;
   if (s.mode !== 'freeze') s.score = [0, 0];
@@ -239,7 +242,8 @@ function spawn(s, p) {
   z *= q;
   if (s.mode === 'games') {
     [x, z] = p.ped = PED(p.i);
-    Object.assign(p, { cap: 1, boots: false, vest: false, early: false, hid: false, loud: 0, place: 0, outside: false });
+    p.team = p.i;
+    Object.assign(p, { askBy: -1, askT: 0, solo: 0, biteT: 0, cap: 1, boots: false, vest: false, early: false, hid: false, loud: 0, place: 0, outside: false });
   } else p.cap = TUNE.ammo;
   Object.assign(p, {
     x,
@@ -327,8 +331,8 @@ export function assist(s, p, ax, az, cone = 0.14, k = 0.5, v = TUNE.full.v) {
   let best = null,
     bs = cone;
   const a = Math.atan2(ax, az);
-  for (const q of s.P) {
-    if (!foe(p, q) || !alive(q) || !seen(p, q) || (q.frozen && !p.gun)) continue;
+  for (const q of s.W?.length ? [...s.P, ...s.W.filter(w => w.st !== 2)] : s.P) {
+    if (q.hp !== undefined && q.i !== undefined && (!foe(p, q) || !alive(q) || !seen(p, q) || (q.frozen && !p.gun))) continue;
     const [x, z] = lead(p, q, v, k),
       d = hyp(x, z);
     if (d > 13.5) continue;
@@ -348,6 +352,8 @@ export function autoAim(s, p) {
     q => foe(p, q) && seen(p, q) && (p.gun ? alive(q) : active(q)) && Math.abs(wrap(Math.atan2(q.x - p.x, q.z - p.z) - p.yaw)) < 1.3,
     9,
   );
+  const w = s.W?.length && wolfAt(s, p.x + Math.sin(p.yaw) * 2.2, p.z + Math.cos(p.yaw) * 2.2, 3);
+  if (w && (!q || hyp(w.x - p.x, w.z - p.z) < hyp(q.x - p.x, q.z - p.z))) return [w.x - p.x, w.z - p.z];
   return q ? [q.x - p.x, q.z - p.z] : [Math.sin(p.yaw) * 6, Math.cos(p.yaw) * 6];
 }
 export function sight(s, x, z, X, Z, y = 0.8) {
@@ -529,6 +535,10 @@ function shoot(s, p, ax, az, ux, uz) {
   else if (k === 'grenade') {
     lob(s, p, ax, az, { k: 'grenade', r: 0.16, v: 11 });
   } else if (k === 'flame') {
+    {
+      const w = s.W?.length && wolfAt(s, p.x + ux * 2, p.z + uz * 2, 1.9);
+      if (w) whack(s, w.id, 1.2, ux * 0.05, uz * 0.05);
+    }
     for (const q of s.P) {
       if (q === p || !alive(q)) continue;
       const dx = q.x - p.x,
@@ -554,6 +564,10 @@ function shoot(s, p, ax, az, ux, uz) {
   } else {
     const saw = k === 'saw';
     let any = false;
+    {
+      const w = s.W?.length && wolfAt(s, p.x + ux * W.melee * 0.6, p.z + uz * W.melee * 0.6, W.melee * 0.8);
+      if (w) whack(s, w.id, saw ? 2 : 40, ux, uz);
+    }
     if (!saw) {
       p.vx += ux * 6;
       p.vz += uz * 6;
@@ -622,13 +636,22 @@ function bullet(s, p, a, range, dmg, kick) {
       hit = q;
     }
   }
+  let beast = null;
+  for (const q of s.W || []) {
+    const u = (q.x - x0) * ux + (q.z - z0) * uz;
+    if (q.st === 2 || u < -0.3 || u > d || Math.abs((q.x - x0) * uz - (q.z - z0) * ux) > 0.55) continue;
+    d = Math.max(0, u - 0.3);
+    hit = null;
+    beast = q;
+  }
   const w = sight(s, x0, z0, x0 + ux * d, z0 + uz * d, 0.8);
   if (w) {
     d = w.d;
-    hit = null;
+    hit = beast = null;
     if (s.rnd() < 0.3) crumble(s, w.c, ux, uz);
   }
   say(s, { k: 'shot', x: r2(x0), z: r2(z0), X: r2(x0 + ux * d), Z: r2(z0 + uz * d), hit: hit ? hit.i : -1, wall: !!w });
+  if (beast) whack(s, beast.id, dmg, ux * 0.3, uz * 0.3);
   if (hit) hurt(s, hit, dmg, p, 'shot', ux * kick, uz * kick);
 }
 function crumble(s, c, ux = 0, uz = 0, n = 1) {
@@ -675,7 +698,7 @@ function warm(s, p, n, by) {
   p.thaw += n;
   if (by) p.thawBy = by.i;
 }
-function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
+export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
   if (!alive(p) || s.over) return;
   if (!p.mine) {
     const m = s.out.find(m => m[0] === 'h' && m[1] === p.i && m[3] === (by ? by.i : -1) && m[4] === how);
@@ -848,6 +871,7 @@ function ice1(s, i, b) {
 }
 function blast(s, x, z, by, R = 2.7) {
   s.events.push({ k: 'boom', x, z, R });
+  if (by?.mine) for (const w of s.W || []) if (hyp(w.x - x, w.z - z) < R + 0.4) whack(s, w.id, 60, (w.x - x) / R, (w.z - z) / R);
   for (const q of s.P) {
     if (!alive(q) || !q.mine) continue;
     const mate = q.team === by.team,
@@ -1514,6 +1538,19 @@ function balls(s, dt) {
         else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
         break;
       }
+    if (!gone && s.W?.length && b.y < 1.25) {
+      const w = wolfAt(s, b.x, b.z, 0.62 + b.r);
+      if (w && !(b.hitW === w.id)) {
+        b.hitW = w.id;
+        if (boomy) blast(s, b.x, b.z, by);
+        else {
+          const l = hyp(b.vx, b.vz) || 1;
+          if (by.mine) whack(s, w.id, big ? 60 : b.perfect ? 40 : 22, b.vx / l, b.vz / l);
+          s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
+        }
+        gone = !big || boomy;
+      }
+    }
     if (!gone)
       for (const p of s.P) {
         if (!alive(p) || p.team === b.team || p.y - 0.1 > b.y + b.r || b.y - b.r > p.y + (p.frozen ? 1.85 : 1.5)) continue;
@@ -1762,6 +1799,15 @@ export function hear(s, m) {
     case 'U':
       if (p && !p.mine) burst(s, ...m.slice(1));
       break;
+    case 'A':
+      if (p && s.P[m[2]]) asked(s, p, s.P[m[2]]);
+      break;
+    case 'T':
+      if (p && s.P[m[2]]) m[3] ? join(s, m[1], m[2]) : split(s, m[1], m[2]);
+      break;
+    case 'W':
+      if (s.host) whack(s, m[1], m[2], m[3], m[4]);
+      break;
     case 'G':
       s.cn[m[1]] = 9;
       break;
@@ -1819,8 +1865,13 @@ function think(s, p, dt) {
   const W = p.gun && WEAPONS[p.gun],
     mate = s.mode === 'freeze' && nearest(s, p, q => q.team === p.team && q.frozen && alive(q)),
     wild = s.mode === 'games',
-    foes = s.P.filter(q => foe(p, q) && alive(q) && (!wild || (seen(p, q) && hyp(q.x - p.x, q.z - p.z) < 13))),
+    foes = s.P.filter(q => foe(p, q) && alive(q) && !(b.truce > s.t && b.truceI === q.i) && (!wild || (seen(p, q) && hyp(q.x - p.x, q.z - p.z) < 13))),
     hot = foes.filter(q => !q.frozen);
+  let beast = null;
+  if (wild && s.W?.length) {
+    const w = wolfAt(s, p.x, p.z, 7);
+    if (w) beast = { x: w.x, z: w.z, vx: w.vx || 0, vz: w.vz || 0, st: w.st, d: hyp(w.x - p.x, w.z - p.z) || 1 };
+  }
   let T = b.target !== undefined && s.P[b.target];
   if (!T || !alive(T) || T.frozen || b.t <= 0 || (wild && !foes.includes(T))) {
     T = hot
@@ -1898,6 +1949,11 @@ function think(s, p, dt) {
       if (p.gun === 'saw' && d < 5 && p.dashC <= 0 && d > 2 && r() < 0.25) return { mx: dx, mz: dz, dash: true };
       if (!p.gun && d < 2.3 && p.dashC <= 0 && r() < [0.02, 0.06, 0.13][lv]) return { mx: dx, mz: dz, dash: true };
     }
+    if (beast && beast.d < 3.6 && p.chg <= 0) {
+      gx = (p.x - beast.x) / beast.d + (p.z - beast.z) * 0.12 * b.side;
+      gz = (p.z - beast.z) / beast.d - (p.x - beast.x) * 0.12 * b.side;
+      if (beast.st === 1 && beast.d < 2.4 && p.dashC <= 0 && r() < sk) return { mx: gz, mz: -gx, dash: true };
+    }
     const R = s.warn || rim(s, p.x, p.z),
       l0 = hyp(p.x, p.z);
     if (l0 > R - 1.7) {
@@ -1967,7 +2023,7 @@ function think(s, p, dt) {
   o.mx = b.sx;
   o.mz = b.sz;
   // Shooting. Snowballs are wound up in plain sight, so a rival who is watching has time to move.
-  const aimAt = T && active(T) ? T : p.gun ? nearest(s, p, q => foe(p, q) && alive(q), 6) : null,
+  const aimAt = beast && beast.d < 6 ? beast : T && active(T) ? T : p.gun ? nearest(s, p, q => foe(p, q) && alive(q), 6) : null,
     slop = [0.3, 0.17, 0.07][lv];
   if (!aimAt || b.st < 0.8) return o;
   const wait = [1.5, 0.85, 0.4][lv],

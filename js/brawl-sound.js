@@ -291,5 +291,27 @@ Object.assign(snd, {
   fishup: v => tone(300, 760, 0.12, 0.12 * v, 0, 'sine'),
   lead: ours => (ours ? [659, 880, 1047] : [523, 440, 349]).forEach((f, i) => tone(f, f, 0.16, 0.22, i * 0.13, 'square')),
   cold: () => [1568, 1319, 1047, 784].forEach((f, i) => tone(f, f * 0.98, 0.3, 0.14, i * 0.1, 'triangle')),
+  howl: v => {
+    for (const [f, at] of [
+      [310, 0],
+      [262, 0.5],
+      [392, 0.95],
+    ]) {
+      tone(f * 0.7, f * 1.35, 0.45, 0.16 * v, at, 'triangle');
+      tone(f * 1.35, f * 0.95, 1.1, 0.15 * v, at + 0.4, 'triangle');
+    }
+  },
+  growl: v => {
+    if (gap('gw', 200)) return;
+    for (let i = 0; i < 5; i++) tone(95 + R() * 25, 70, 0.09, 0.2 * v, i * 0.06, 'sawtooth');
+    noise(500, 1, 0.16, 0.5 * v, 'bandpass', 1400, 0.22);
+  },
+  yelp: v => tone(900, 420, 0.16, 0.2 * v, 0, 'triangle') || tone(1200, 500, 0.2, 0.18 * v, 0.17, 'triangle'),
+  offer: () => [659, 784, 659, 988].forEach((f, i) => tone(f, f, 0.09, 0.16, i * 0.08, 'triangle')),
+  pact: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.18, 0.15, i * 0.09, 'triangle')),
+  betray: () => {
+    [440, 415, 311, 233].forEach((f, i) => tone(f, f * 0.96, 0.3, 0.17, i * 0.16, 'sawtooth'));
+  },
+  chat: v => tone(520 + R() * 200, 760, 0.07, 0.12 * v, 0, 'triangle'),
   join: () => [523, 784].forEach((f, i) => tone(f, f, 0.12, 0.16, i * 0.09, 'triangle')),
 });

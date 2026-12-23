@@ -1,5 +1,6 @@
 // The Flipper Games: twelve penguins, one crashed cargo plane, one winner. The map, the loot, the closing blizzard, hiding,
 // and how bots go about surviving. brawl-sim.js calls in here; nothing in here draws anything.
+import { palOf, pacts, wolves } from './brawl-pack.js';
 import { WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy } from './brawl-sim.js';
 const hyp = Math.hypot,
   clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
@@ -328,6 +329,8 @@ export function games(s, dt) {
         s.X.push({ k: L[(s.rnd() * L.length) | 0], x, z, t: 0 });
       }
   }
+  pacts(s, dt, e);
+  wolves(s, dt, e);
   for (const p of s.P) {
     p.loud = Math.max(0, (p.loud || 0) - dt);
     if (p.chg > 0 || p.firing > 0 || p.burn > 0 || p.dash > 0) p.loud = Math.max(p.loud, 0.9);
@@ -401,6 +404,8 @@ export function plan(s, p, T) {
     if (r() < 0.8) return D ? { x: D[0], z: D[1], near: 0.4 } : { x: p.x + (p.x - T.x), z: p.z + (p.z - T.z), near: 0 };
   }
   if (T && (d < 3.4 || (armed && d < 9.5)) && !(L && !p.gun && L[1] < 1.5)) return null;
+  const pal = palOf(s, p);
+  if (pal && active(pal) && hyp(pal.x - p.x, pal.z - p.z) > 5 && inZ(pal.x, pal.z, 0.5) && !(L && L[1] < 4)) return { ...at(pal), near: 2.4 };
   if (L && (L[1] < 14 || !armed)) return { ...at(L[0]), near: 0 };
   if (T && armed) return null;
   if (hurt > 0.35 && !(b.rest > e)) {
