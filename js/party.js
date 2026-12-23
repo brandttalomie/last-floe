@@ -21,11 +21,13 @@ import {
   iceHole,
 } from './world.js';
 import { Penguin, wrapAng, snowball } from './penguin.js';
-import { word, gore, bones, feathers, loadWhales } from './beasts.js';
+import { word, gore, bones, feathers, loadWhales, loadBear } from './beasts.js';
 import { LOOKS, fetchPlaces, openPlace, closePlace, placeTick, placeInfo, placeStand } from './places.js';
 import { COLORS } from './config.js';
 import * as M from './minis.js';
 import * as P from './props.js';
+import './places2.js';
+import { moreGames } from './party2.js';
 const { HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY, INTRO } = M;
 const rn = () => Math.random() - 0.5,
   clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
@@ -33,7 +35,7 @@ const rn = () => Math.random() - 0.5,
     u = clamp(u);
     return u * u * (3 - 2 * u);
   },
-  ROAM = k => k === HERRING || k === WHALE || k === FISH;
+  ROAM = k => k === HERRING || k === WHALE || k === FISH || !!MORE[k]?.roam;
 let G = null,
   kind = 0,
   seed = 0,
@@ -52,7 +54,8 @@ let G = null,
   S = {},
   stage3 = null,
   eye = null,
-  tapN = 0;
+  tapN = 0,
+  cols = [];
 export const partyOn = () => !!G,
   partyPen = o => pens[o],
   partyKind = () => kind,
@@ -81,6 +84,36 @@ const drop = m => {
   });
 };
 
+// The games in party2.js, and the workbench they get.
+const E = {
+  add,
+  say: (...a) => say(...a),
+  drives,
+  hand,
+  alive,
+  say2,
+  go: (...a) => go(...a),
+  knocked: (r, at) => knocked(r, at),
+  win: s => win(s),
+  colour: o => cols[o],
+};
+for (const [n, f] of Object.entries({
+  G: () => G,
+  S: () => S,
+  Rs: () => Rs,
+  pens: () => pens,
+  me: () => me,
+  H: () => H,
+  R: () => R,
+  seed: () => seed,
+  clock: () => clock,
+  host: () => host,
+  inp: () => inp,
+}))
+  Object.defineProperty(E, n, { get: f });
+const MORE = moreGames(E);
+export const partyDone = () => !!MORE[kind]?.finished?.(); // a game that knows for itself when it's over
+
 // ---- Hot Herring keeps its fish in S.F: who has each one, and how many times it has changed hands ----
 const holds = o => S.F?.some(f => f.hold === o),
   holding = o => S.F?.find(f => f.hold === o);
@@ -105,6 +138,7 @@ export function openParty(k, sd, pl, mine, wears, hooks) {
   S = {};
   deck.add(openPlace(k, R, H, Penguin));
   view.dip = view.dv = 0;
+  cols = pl.map((p, o) => (COLORS[p.c] ? p.c : o));
   pens = pl.map((p, o) => {
     const q = new Penguin(o, wears(p));
     q.p.g.mirror = k === WHALE;
@@ -146,12 +180,13 @@ export function openParty(k, sd, pl, mine, wears, hooks) {
   });
   balls = [];
   showWarn(0);
-  OPEN[k]?.(n);
+  (OPEN[k] || (() => MORE[k].open(n)))(n);
   aim(0, 1);
   cam.fov = view.fovR;
 }
 export function closeParty() {
   if (!G) return;
+  MORE[kind]?.close?.();
   G.traverse(o => {
     if (o.geometry?.type === 'PlaneGeometry') o.geometry.dispose();
     if (o.isSkinnedMesh) o.skeleton.dispose();
@@ -180,6 +215,7 @@ export function closeParty() {
 // Where everybody stands at the start. In the games where nobody moves, each phone puts its own penguin front and centre.
 function home(o, n) {
   const i = (o - Math.max(0, me) + n) % n;
+  if (MORE[kind]?.home) return MORE[kind].home(o, n);
   if (ROAM(kind)) {
     const a = Math.PI / 2 + (o / n) * 6.2832;
     return [Math.cos(a) * R * 0.56, Math.sin(a) * R * 0.56, Math.atan2(-Math.cos(a), -Math.sin(a))];
@@ -237,7 +273,7 @@ export function partyPacket(key) {
     ++seq,
     L,
     evs,
-    host ? [Math.round(clock * 100), Math.round((S.p ?? 0) * 1000), S.won ?? -1, ...(S.F || []).flatMap(f => [f.hold, f.hop, f.booms])] : 0,
+    host ? [Math.round(clock * 100), Math.round((S.p ?? 0) * 1000), S.won ?? -1, ...(S.F || []).flatMap(f => [f.hold, f.hop, f.booms]), ...(MORE[kind]?.pack?.() || [])] : 0,
   ];
 }
 export function partyHear(from, d, key, boss) {
@@ -250,6 +286,7 @@ export function partyHear(from, d, key, boss) {
     H.sync(h[0] / 100 + 0.07 - clock);
     S.tp = h[1] / 1000;
     if (h[2] >= 0 && (S.won ?? -1) < 0) win(h[2]);
+    MORE[kind]?.unpack?.(h.slice(3));
     S.F?.forEach((f, i) => {
       const [o, hop, booms] = h.slice(3 + i * 3);
       if (!(hop >= f.hop)) return;
@@ -265,7 +302,7 @@ export function partyHear(from, d, key, boss) {
     Object.assign(r, { net: performance.now(), nx: q[1] / 100, nz: q[2] / 100, vx: q[3] / 100, vz: q[4] / 100, na: q[8] / 100 });
     if (q[5] & 1) r.stun = Math.max(r.stun, 0.2);
     if (q[5] & 2) r.dash = Math.max(r.dash, 0.15);
-    r.score = q[7];
+    if (!MORE[kind]?.ownScore) r.score = q[7];
     r.bonus = q[10];
     if (q[9] !== r.mv) {
       r.mv = q[9];
@@ -283,7 +320,7 @@ function happen(e) {
   const [, k, a, b, , x, y] = e,
     r = Rs[a],
     z = Rs[b];
-  if (!r) return;
+  if (!r || MORE[kind]?.happen?.(k, r, b, x, y)) return;
   if (k === 'pass' && z) {
     const f = S.F[y];
     if (f && x > f.hop) {
@@ -464,7 +501,8 @@ function knocked(r, at) {
       navigator.vibrate?.([80, 40, 120]);
     } catch {}
   }
-  if (kind === HERRING) {
+  if (MORE[kind]?.knock) MORE[kind].knock(r, k, g, mineOut);
+  else if (kind === HERRING) {
     r.fate = 'sky';
     snd().blast();
     say2('KABOOM!', r.x, 3, r.z, 3);
@@ -542,6 +580,7 @@ const DARK = ['#20242a', '#ff8a1f', '#5a5f66'].map(c => new T.Color(c)),
   YOLK = new T.Color('#ffc531');
 function fate(r, k, t, dt) {
   r.t += dt;
+  if (MORE[kind]?.fate) return MORE[kind].fate(r, k, t, dt);
   const u = r.t;
   if (r.fate === 'goal') {
     k.yaw += wrapAng(0 - k.yaw) * Math.min(1, dt * 6);
@@ -776,7 +815,11 @@ function step(r, ix, iz, dt, top) {
     iz /= l;
   }
   if (r.stun > 0) ix = iz = 0;
-  const oil = S.pats?.some(q => Math.hypot(r.x - q[0], r.z - q[1]) < q[2]);
+  const X = MORE[kind];
+  if (X?.frozen?.()) ix = iz = r.want = 0;
+  if (X?.step?.(r, ix, iz, dt)) return;
+  if (X?.quick) top *= X.quick(r);
+  const oil = X?.oil ? X.oil(r) : S.pats?.some(q => Math.hypot(r.x - q[0], r.z - q[1]) < q[2]);
   if (oil && !r.oil && r.o === me) H.pop('Slippery!');
   r.oil = oil;
   if (oil) top *= 1.25;
@@ -804,7 +847,7 @@ function step(r, ix, iz, dt, top) {
   r.x += r.vx * dt;
   r.z += r.vz * dt;
   for (const q of Rs) {
-    if (q === r || q.out) continue;
+    if (q === r || q.out || q.ride) continue;
     const dx = r.x - q.x,
       dz = r.z - q.z,
       d = Math.hypot(dx, dz) || 0.01;
@@ -821,6 +864,7 @@ function step(r, ix, iz, dt, top) {
       }
     }
   }
+  if (X?.bound) return X.bound(r);
   const d = Math.hypot(r.x, r.z),
     lim = R - 0.42;
   if (d > lim) {
@@ -948,6 +992,7 @@ const BRAIN = {
 // ---- out, but not finished: a seat at the side and a pile of snowballs --------------------------
 const LINE = (n, i) => i - (n - 1) / 2;
 const BENCH = {
+  [M.ZAM]: MORE[M.ZAM].bench,
   [HERRING]: (i, n) => {
     const a = -1.571 + LINE(n, i) * 0.3;
     return [Math.cos(a) * (M.MINIS[HERRING].R + 0.62), 0.57, Math.sin(a) * (M.MINIS[HERRING].R + 0.62)];
@@ -2001,6 +2046,7 @@ export function partyTap() {
   const r = Rs[me];
   if (!r || r.out || clock < 0 || stage3) return;
   if (ROAM(kind)) r.want = 1;
+  else if (MORE[kind]) return;
   else if (kind !== STATUE && kind !== EGG && kind !== COPY) tapped(r);
 }
 export function partyMove(m) {
@@ -2018,6 +2064,7 @@ export function partyReady() {
   preT = 1;
   fetchPlaces();
   loadWhales().catch(() => {});
+  loadBear().catch(() => {});
 }
 export function partyTick(t, dt, i, isHost) {
   if (!G) return;
@@ -2048,12 +2095,15 @@ export function partyTick(t, dt, i, isHost) {
         r.dash = Math.max(0, r.dash - h);
         r.cd = Math.max(0, r.cd - h);
         if (!drives(r.o) || r.out) continue;
-        const [x, z] = hand(r) ? [inp.x, inp.z] : BRAIN[kind](r);
+        const [x, z] = hand(r) ? (S.flip ? [-inp.x, -inp.z] : [inp.x, inp.z]) : MORE[kind] ? MORE[kind].brain(r) : BRAIN[kind](r);
         step(r, x, z, h, holds(r.o) ? 4.5 : 3.85);
       }
     }
   } else for (const r of Rs) r.stun = Math.max(0, r.stun - dt);
-  if (clock >= 0 || (kind === EGG && 0) || kind === TUG || kind === COPY) TICK[kind](t, clock >= 0 ? dt : 0);
+  if (MORE[kind]) {
+    MORE[kind].tick(t, clock >= 0 ? dt : 0);
+    MORE[kind].paint?.(t, dt);
+  } else if (clock >= 0 || kind === TUG || kind === COPY) TICK[kind](t, clock >= 0 ? dt : 0);
   else if (kind === EGG) for (const r of Rs) r.egg.position.set(r.x + r.a * 0.46, 0.38, r.z + 0.6);
   else if (kind === STATUE) {
     S.w.head.rotation.y = 0.12 * Math.sin(t);
@@ -2084,7 +2134,9 @@ function draw(r, t, dt) {
     }
     r.a += (r.na - r.a) * e;
   }
+  const X = MORE[kind];
   if (r.fate && r.fate !== 'goal' && r.t > 2.7 && BENCH[kind]) bench(r, k, t, dt);
+  else if (!r.fate && X?.draw?.(r, k, t, dt));
   else if (r.fate) fate(r, k, t, dt);
   else {
     const v = Math.hypot(r.vx, r.vz),
@@ -2094,6 +2146,7 @@ function draw(r, t, dt) {
     k.y = 0;
     if (!holds(r.o)) k.scared = 0;
     if (kind === BOUNCE) k.scared = r.a > 0.7 ? 1 : 0;
+    const riding = X?.pose?.(r, k);
     if (r.back) {
       const b = r.back;
       b.t += dt;
@@ -2124,11 +2177,12 @@ function draw(r, t, dt) {
       k.x += m[0];
       k.y += m[1];
     }
-    if (!still && v > 0.3 && !slide && !r.back) k.yaw += wrapAng(Math.atan2(r.vx, r.vz) - k.yaw) * Math.min(1, dt * 12);
+    if (!still && v > 0.3 && !slide && !r.back && !riding) k.yaw += wrapAng(Math.atan2(r.vx, r.vz) - k.yaw) * Math.min(1, dt * 12);
     if (kind === STATUE && !r.back) k.yaw = Math.PI;
     if (holds(r.o) && r.o !== me) k.feel('shock', 0.3);
-    k.pose(t, dt, slide ? r.vx : 0, slide ? r.vz : 0);
-    if (!slide && !r.back) waddle(k, t, v * (kind === STATUE ? 1.4 : 1));
+    k.pose(t, dt, slide && !riding ? r.vx : 0, slide && !riding ? r.vz : 0);
+    if (riding) X.sat?.(r, k, t);
+    else if (!slide && !r.back) waddle(k, t, v * (kind === STATUE ? 1.4 : 1));
     if (m) {
       k.p.tilt.rotation.z += m[3];
       k.p.g.rotation.y += m[2];
@@ -2183,6 +2237,7 @@ function draw(r, t, dt) {
   b.visible = !k.hidden && !k.floating && !high;
   b.position.x = k.x;
   b.position.z = k.z;
+  if (r.ride) b.visible = false;
   k.ring.visible = b.visible && !(r.fate && r.fate !== 'goal');
   b.position.y = r.sat ? k.y + 0.02 : 0.008;
   if (r.sat) b.visible = true;
@@ -2201,7 +2256,8 @@ function aim(dt, snap) {
   let p,
     l,
     fov = 50;
-  if (ROAM(kind)) {
+  if (MORE[kind]?.aim) ({ p, l, fov } = MORE[kind].aim());
+  else if (ROAM(kind)) {
     const w = tall ? (live ? 4 : 5) : 0,
       d = tall ? w / half : 13.5,
       k = tall && live ? clamp(1 - w / (R + 0.6)) : 0,
@@ -2262,6 +2318,7 @@ export function partyStand(order, over) {
   H.meter(null);
   H.pads(false);
   H.pose(0);
+  H.tidy();
   balls = [];
   showWarn(0);
   S.edge = null;
