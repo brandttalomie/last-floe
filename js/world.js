@@ -11,7 +11,7 @@ const SKY = {
   dusk: { sun: [.80, .30, -.35], c: '#ffb27a', i: 3.8, env: 1.0, lit: .64, amb: '#ddd9e4', water: '#0b2434', shelf: '#3a9fb0' },
   night: { sun: [-.4, .75, .6], c: '#a9c8ff', i: 1.5, env: 1.5, lit: .34, amb: '#93c0f4', water: '#0b3348', shelf: '#27b3a8' },
 };
-const TILE = 20;
+let TILE = 20; export const setTile = n => { TILE = n; };     // metres of ice one picture covers
 const canvas = document.getElementById('view');
 export const phone = matchMedia('(pointer:coarse)').matches;
 export const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); const R = renderer;
@@ -21,6 +21,7 @@ export const cam = new T.PerspectiveCamera(50, 1, .3, 900); scene.fog = new T.Fo
 const sun = new T.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 70 }); scene.add(sun, sun.target);
 
+export function sunReach(r) { const c = sun.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix(); }      // how far out from the middle shadows are drawn
 const iceC = tex('ice_c', 1), iceD = tex('ice_d'), iceN = tex('ice_n'), watN = tex('water_n');
 
 // ---- materials ------------------------------------------------------------
@@ -283,7 +284,7 @@ function bob(t, dt) {
  bumps.forEach(b => { b.pop = Math.max(0, b.pop - dt * 2.2); const s = 1 + .28 * Math.sin(b.pop * 14) * b.pop; b.scale.set(s, 2 - s, s); }); }
 
 // ---- particles --------------------------------------------------------------
-const NP = 620, pp = new Float32Array(NP * 3).fill(-99), pa = new Float32Array(NP * 2), pv = []; let pi = 0; for (let i = 0; i < NP; i++) pv.push([0, 0, 0, 0, 1]);
+const NP = 1200, pp = new Float32Array(NP * 3).fill(-99), pa = new Float32Array(NP * 2), pv = []; let pi = 0; for (let i = 0; i < NP; i++) pv.push([0, 0, 0, 0, 1]);
 const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pp, 3)); pg.setAttribute('k', new T.BufferAttribute(pa, 2)); const pc = new Float32Array(NP * 3).fill(1); pg.setAttribute('c', new T.BufferAttribute(pc, 3));
 const scale = { value: 600 };
 const pts = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { s: scale }, vertexShader: 'attribute vec2 k;attribute vec3 c;varying vec3 vc;varying float a;uniform float s;void main(){a=k.y;vc=c;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=k.x*s/-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float a;varying vec3 vc;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vc,a*smoothstep(.5,.08,d));}' }));
