@@ -65,13 +65,13 @@ export function step(s) {
       dx /= d; dz /= d;
       const w = 1 / p.m + 1 / q.m, o = Math.min(deep, .045) / w;                                   // eased apart, never snapped
       p.x -= dx * o / p.m; p.z -= dz * o / p.m; q.x += dx * o / q.m; q.z += dz * o / q.m;
-      const rv = (q.vx - p.vx) * dx + (q.vz - p.vz) * dz;
+      const rv = (q.vx - p.vx) * dx + (q.vz - p.vz) * dz, into = p.vx * dx + p.vz * dz + q.vx * dx + q.vz * dz;      // into: above 0 when p was the one doing the hitting
       if (rv < 0) {
         const J = -(1 + s.e) * rv / w;
         p.vx -= J * dx / p.m; p.vz -= J * dz / p.m; q.vx += J * dx / q.m; q.vz += J * dz / q.m;
         if (p.o !== q.o) { p.hit = q.o; q.hit = p.o; } 
         if (p.o !== q.o) { if (p.boom) blast(s, p); if (q.boom) blast(s, q); }
-        moving = true; s.events.push({ k: 'hit', a: p.i, b: q.i, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, f: -rv });
+        moving = true; s.events.push({ k: 'hit', a: p.i, b: q.i, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, f: -rv, hurt: into >= 0 ? q.i : p.i });
       }
     }
     for (const k of s.rocks) {

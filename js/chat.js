@@ -24,4 +24,5 @@ const seed = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul
 const before = {}; const pickOf = (L, key, s) => { let i = (s === undefined ? Math.random() * 1e9 : seed(s)) % L.length | 0; if (s === undefined && L.length > 1 && before[key] === i) i = (i + 1) % L.length; before[key] = i; return L[i]; };
 export const lineFor = (name, what, s) => pickOf(CAST[name]?.[what] || ANY[what] || ['…'], name + what, s);
 export const story = (what, a, b, s) => pickOf(TALK[what] || TALK.slip, what, s).replaceAll('{a}', a ?? '').replaceAll('{b}', b ?? '');
+export const roll = (s, n) => seed(s) % n;
 export const chance = (s, p) => seed(s) % 1000 / 1000 < p;

@@ -34,7 +34,18 @@ export const TEAMS = [{ n: 'Team Frost', c: '#6fd3ff' }, { n: 'Team Ember', c: '
 export const EMOTES = [['Happy', 0], ['Sad', 0], ['Funny', 0], ['Backflip', 3], ['Worm', 6], ['Moonwalk', 10]];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
-export const GAMES = ['Penguin Slide', 'Crazy Eights', 'Downhill Dash', 'Penguin Party'];
+export const GAMES = ['Penguin Slide', 'Crazy Eights', 'Downhill Dash', 'Penguin Party', 'Snowbrawl', 'Colony Crew'];
+// The game picker. of: players and how long. modes: a name, a line about it, and the settings it stands for. Snowbrawl and Colony Crew
+// have pages of their own, and the whole room moves there together.
+export const [BRAWL, CREW] = [4, 5], BRAWL_MODES = ['freeze', 'dm', 'fish', 'games'], BRAWL_MAPS = [['Glacier Bay', 'bay'], ['Hockey Night', 'rink'], ['Shipwreck', 'ship']];
+export const PICK = [
+  { of: '2 to 6, about 5 min', say: 'Launch your penguins and knock everybody else into the sea.', modes: [['Free for all', 'Everyone launches at once', { turns: 0, team: 0, give: 0, wx: 0, melt: 14 }], ['Teams', 'Two sides, last one standing', { turns: 0, team: 1, give: 0, wx: 0, melt: 14 }], ['Take turns', 'One launch at a time', { turns: 1, team: 0, give: 0, wx: 0, melt: 14 }], ['Mayhem', 'Powers from the start, wild weather, fast melt', { turns: 0, team: 0, pow: 1, give: 1, wx: 3, seal: 1, melt: 21 }]] },
+  { of: '2 to 6, about 8 min', say: 'Match the card, dump your hand, ruin somebody’s day.', modes: [['Quick', 'One round', { win: 1 }], ['Classic', 'First to 3', { win: 3 }], ['Long', 'First to 5', { win: 5 }]] },
+  { of: '2 to 6, about 2 min a race', say: 'Race down the mountain. Mind the trees, the bear and the train.', modes: [['One race', 'Winner takes all', { cup: 1, len: 1 }], ['Cup', 'Four races, most points', { cup: 4, len: 1 }], ['Long haul', 'Four long races', { cup: 4, len: 2 }]] },
+  { of: '2 to 6, about 1 min a game', say: 'Eight silly mini games, shuffled.', modes: [['Quick', '3 games', { pn: 3 }], ['Classic', '5 games', { pn: 5 }], ['The lot', '8 games', { pn: 8 }]] },
+  { of: '1 to 6, bots fill in', say: 'Snowball fights. With ultra violence on, not just snowballs.', modes: [['Deep Freeze', 'Freeze all three rivals', { bm: 0 }], ['Deathmatch', 'First team to 15', { bm: 1 }], ['Fish Grab', 'Hold ten fish', { bm: 2 }], ['The Flipper Games', '12 penguins, one winner', { bm: 3 }]] },
+  { of: '2 to 6, together', say: 'Run the station as a team. Shout, because your buttons are on their phone.', modes: [] },
+];
 export const GORE = ['Off', 'Rare', 'Some', 'Lots'], GORE_ODDS = [0, .14, .28, .55], GORE_CARDS = [0, 2, 4, 6];   // how often a slide is hunted; attack cards in the deck
 export const SPY = ['Everyone', 'Only you', 'Mixed'];
 // Outfits: need = matches won on this phone to unlock it.
@@ -44,8 +55,8 @@ export const GEAR = [['none', 'Nothing', 0], ['shades', 'Sunglasses', 2], ['pack
 
 // turns: 1 = one player at a time, 0 = everyone at once. pow: superpowers on or off.
 // pw: each power on or off. give: everyone starts a round holding one.
-export const DEFAULTS = { map: 0, maps: 0, size: 100, slip: 50, bnc: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 0, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 1, team: 0, gore: 0, spy: 0, mtn: 0, cup: 4, len: 1, minis: 255, pn: 5, game: 0 };
-export const LIMITS = { map: [0, MAPS.length - 1], maps: [0, (1 << MAPS.length) - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 3], spy: [0, 2], mtn: [0, 4], cup: [1, 8], len: [0, 2], minis: [1, 255], pn: [3, 8], game: [0, 3] };
+export const DEFAULTS = { map: 0, maps: 0, size: 100, slip: 50, bnc: 50, melt: 14, time: 20, win: 2, bots: 0, turns: 0, pow: 1, pw: [1, 1, 1, 1, 1, 1, 1, 1], give: 0, wx: 0, seal: 1, team: 0, gore: 0, spy: 0, mtn: 0, cup: 4, len: 1, minis: 255, pn: 5, bm: 0, bp: 0, game: 0 };
+export const LIMITS = { map: [0, MAPS.length - 1], maps: [0, (1 << MAPS.length) - 1], size: [80, 130], slip: [0, 100], bnc: [0, 100], melt: [0, 25], time: [5, 40], win: [1, 7], bots: [0, 5], turns: [0, 1], pow: [0, 1], give: [0, 1], wx: [0, 3], seal: [0, 1], team: [0, 1], gore: [0, 3], spy: [0, 2], mtn: [0, 4], cup: [1, 8], len: [0, 2], minis: [1, 255], pn: [3, 8], bm: [0, 3], bp: [0, 3], game: [0, 5] };
 
 export const RULES = {
   maxPlayers: 6,

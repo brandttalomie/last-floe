@@ -166,14 +166,14 @@ function make(ci, look) {
   m(k.body, k.skin, torso, big); m(k.feet, k.foot).scale.set(1.12, 1.3, 1.12); m(k.scarf, scarfMat(ci, look.p || 'solid'), torso, { mirror: true }).scale.set(1.12, 1, 1.12); m(k.head, k.skin, head, big); m(k.hg, k.gloss, head, { mirror: true });
   const eye = m(k.eye, k.gloss, head, { mirror: true }), happy = m(k.happy, k.gloss, head); eye.position.y = happy.position.y = EY - NECK * H; happy.visible = false;
   const fl = [m(k.fl[0], k.wing, torso, { cast: true }), m(k.fl[1], k.wing, torso, { cast: true })]; fl[0].position.set(-.335, .9, .0); fl[1].position.set(.335, .9, .0); fl.forEach(f => f.scale.set(1.1, .92, 1.1));
-  const hg = look.h && look.h !== 'none' ? (k.hats[look.h + ci] ||= hat(look.h, ci)) : null; let prop = null; if (hg) m(hg, ['beanie', 'santa'].includes(look.h) ? k.wool : k.cloth, head, big); const gg = look.x && look.x !== 'none' ? (k.gear[look.x + ci] ||= gear(look.x, ci)) : null; if (gg) m(gg, look.x === 'shades' ? k.gloss : look.x === 'cape' || look.x === 'wings' ? k.sheet : k.cloth, look.x === 'shades' ? head : torso, big); if (look.h === 'prop') { prop = m(k.prop[ci] ||= propeller(ci), k.cloth, head); prop.position.set(0, .515, .0); }
+  const hg = look.h && look.h !== 'none' ? (k.hats[look.h + ci] ||= hat(look.h, ci)) : null; let prop = null; let hatM = null; if (hg) hatM = m(hg, ['beanie', 'santa'].includes(look.h) ? k.wool : k.cloth, head, big); const gg = look.x && look.x !== 'none' ? (k.gear[look.x + ci] ||= gear(look.x, ci)) : null; if (gg) m(gg, look.x === 'shades' ? k.gloss : look.x === 'cape' || look.x === 'wings' ? k.sheet : k.cloth, look.x === 'shades' ? head : torso, big); if (look.h === 'prop') { prop = m(k.prop[ci] ||= propeller(ci), k.cloth, head); prop.position.set(0, .515, .0); }
   const ey = EY - NECK * H, brows = [-1, 1].map(s => { const q = new T.Group(), b = m(k.brow ||= brow(), k.gloss, q); q.rotation.y = s * EA; q.position.set(s * Math.sin(EA) * .2, ey + .068, .03 + Math.cos(EA) * .2); head.add(q); q.visible = false; q.b = b; return q; });
   const ko = m(k.ko ||= knockout(), k.gloss, head), mouth = m(k.wail ||= wail(), k.gloss, head); ko.position.y = ey; ko.visible = false; mouth.position.set(0, ey - .118, .208); mouth.visible = false;
   const tears = [0, 1, 2, 3].map(() => { const x = m(k.tear ||= new T.SphereGeometry(.02, 10, 8).scale(1, 1.35, 1), k.drop ||= new T.MeshStandardMaterial({ color: '#7fd0ff', roughness: .05, emissive: '#2a86c8', emissiveIntensity: .35 }), head); x.visible = false; return x; });
   const sk = [m(k.sb ||= skelBody(), k.boneM ||= new T.MeshStandardMaterial({ vertexColors: true, roughness: .55 }), torso, big), m(k.sh ||= skelHead(), k.boneM, head, big), ...fl.map(f => m(k.sa ||= skelArm(), k.boneM, f, { cast: true }))]; sk.forEach(x => { x.visible = false; });
   const ring = m(k.rings[ci], k.ring, tilt); ring.position.y = .34; ring.visible = false;
   const stars = new T.Group(); for (let i = 0; i < 4; i++) stars.add(stand(k.star, k.mstar)); stars.position.y = .62; head.add(stars); stars.visible = false;
-  return { g, tilt, head, torso, fl, all, eye, happy, ring, prop, stars, brows, ko, mouth, tears, sk };
+  return { g, tilt, head, torso, fl, all, eye, happy, ring, prop, stars, brows, ko, mouth, tears, sk, hat: hatM };
 }
 // ---- dances: 0 happy, 1 sad, 2 funny. d is seconds since it began. -------------------------------
 const st = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, arc = (a, b, x) => x > a && x < b ? Math.sin((x - a) / (b - a) * Math.PI) : 0;
@@ -199,7 +199,10 @@ function dance(m, d) {
 }
 export class Penguin {
   constructor(ci, look = {}) { this.p = make(ci, look); this.wear = { ci, ...look }; track3(this.p.g); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, lie: 0, seed: Math.random() * 99, spin: 0, hy: 0, look: null, cheer: 0, fx: '', big: 1, bigTo: 1, sq: 0, sv: 0, dizzy: 0, scared: 0, mood: 0, moodT: 0, face: 0, dk: 0, ringOn: false, floating: false }); }
-  effect(name) { if (this.fx === name) return; this.fx = name; const mat = name && kit()[name]; this.p.all.forEach((m, i) => { m.mat = mat && !(name === 'stone' && i === 2) && !(name === 'coal' && (i === 5 || i === 6 || m.base === K.gloss || m.base === K.drop)) ? mat : m.base; }); this.p.g.mirror = name !== 'ghost'; }
+  // Out for good, and not taking it well: see-through, with a halo, hanging about over the water.
+  haunt(on) { if (!on === !this.spook) return; this.spook = false; this.effect(''); if (!on) { if (this.p.halo) this.p.halo.visible = false; return; } this.bare(false); this.whole(); this.effect('ghost'); this.spook = true; const k = kit(); this.dizzy = 0; const h = this.p.halo ||= (() => { const x = stand(k.hats['halo' + this.wear.ci] ||= hat('halo', this.wear.ci), k.gloss, {}); this.p.head.add(x); return x; })(); h.visible = true; }
+  whole() { this.p.head.visible = true; if (this.p.hat) this.p.hat.visible = true; if (this.p.prop) this.p.prop.visible = true; }
+  effect(name) { if (this.fx === name || this.spook) return; this.fx = name; const mat = name && kit()[name]; this.p.all.forEach((m, i) => { m.mat = mat && !(name === 'stone' && i === 2) && !(name === 'coal' && (i === 5 || i === 6 || m.base === K.gloss || m.base === K.drop)) ? mat : m.base; }); this.p.g.mirror = name !== 'ghost'; }
   // How it feels: angry, sad, shock, smug, ko. Lasts a moment, then the face relaxes.
   feel(name, secs = 1.6) { this.mind = name; this.mindT = secs; }
   // Down to the bones. The hat, the scarf and the eyes stay on, which is the funny part.
@@ -223,10 +226,10 @@ export class Penguin {
       p.head.rotation.set(nod, this.hy * q + D.hy * k, cock - sway * .9 + D.hz * k); this.mindT = Math.max(0, (this.mindT || 0) - dt); const e = this.mindT > 0 ? this.mind : flail || this.scared ? 'shock' : k > .5 && this.moodT > 0 && this.mood === 1 ? 'sad' : '', ko = e === 'ko', F = FACE[e]; p.ko.visible = ko; p.eye.visible = !smile && !ko; p.happy.visible = smile && !ko; p.eye.scale.set(wide * (F?.e || 1), blink * wide * (F?.e || 1) * (F?.lid || 1), 1);
       p.brows.forEach((b, i) => { b.visible = !!F && !smile; if (F) { const s = i ? 1 : -1; b.b.rotation.z += (s * F.a - b.b.rotation.z) * Math.min(1, dt * 16); b.b.position.y += (F.y + (e === 'smug' && i ? .022 : 0) - b.b.position.y) * Math.min(1, dt * 16); } }); p.mouth.visible = !!F?.m && !this.bones; if (F?.m) p.mouth.scale.set(F.m, F.m * (1 + .22 * Math.sin(t * 27)), 1);
       p.tears.forEach((d, i) => { const on = e === 'sad' && !this.bones, u = (t * 1.5 + i * .5 + (i > 1 ? .25 : 0)) % 1, s = i % 2 ? 1 : -1; d.visible = on; if (on) d.position.set(s * (.128 + .07 * u), .19 - .02 + .05 * u - .3 * u * u, .17 + .09 * u); });
-      p.all[1].rotation.x = L * 1.25; p.all[2].scale.z = 1.12 - L * .45;                                         // feet trail behind, scarf tucks in
+      p.all[1].rotation.x = L * 1.25; p.all[1].position.y = L * .17; p.all[1].position.z = -L * .03; p.all[2].scale.z = 1.12 - L * .45;                                         // feet trail behind, scarf tucks in
       if (D.flip || this.roll) { const a = D.flip * k + (this.roll || 0), b = p.tilt.rotation.x; p.tilt.rotation.x += a; p.tilt.position.y += .62 * (Math.cos(b) - Math.cos(b + a)); p.tilt.position.z += .62 * (Math.sin(b) - Math.sin(b + a)); } if (D.z) { p.g.position.x += Math.sin(this.face) * D.z * k * (this.mood === 5 ? 0 : 1) + (this.mood === 5 ? Math.cos(this.face) * D.z * k : 0); p.g.position.z += Math.cos(this.face) * D.z * k * (this.mood === 5 ? 0 : 1) - (this.mood === 5 ? Math.sin(this.face) * D.z * k : 0); } p.all[1].rotation.y = (D.feet || 0) * k;
     const f = (.30 + .10 * Math.max(0, wad) * up + this.lie * (.55 + .12 * Math.sin(t * 9 + this.seed)) + (flail ? 1.2 + .8 * Math.sin(t * 34) : 0) + (this.floating ? .5 : 0)) * q, wave = this.floating && Math.sin(s * .5) > .3 ? (1.4 + .4 * Math.sin(t * 11)) * q : 0; p.fl[0].rotation.z = -f - D.fl * k; p.fl[1].rotation.z = f + wave + D.fr * k; p.fl[0].rotation.x = p.fl[1].rotation.x = this.lie * .35;
-      p.ring.visible = this.ringOn || this.floating; if (p.prop) p.prop.rotation.y = t * (6 + v * 5); p.stars.visible = this.dizzy > 0; if (this.dizzy) p.stars.children.forEach((x, n) => { const a = t * 5 + n * 1.571; x.position.set(Math.cos(a) * .24, .03 * Math.sin(t * 8 + n), Math.sin(a) * .24); x.rotation.y = t * 4 + n; });
+      p.ring.visible = (this.ringOn || this.floating) && !this.spook; if (p.prop) p.prop.rotation.y = t * (6 + v * 5); p.stars.visible = this.dizzy > 0; if (this.dizzy) p.stars.children.forEach((x, n) => { const a = t * 5 + n * 1.571; x.position.set(Math.cos(a) * .24, .03 * Math.sin(t * 8 + n), Math.sin(a) * .24); x.rotation.y = t * 4 + n; });
     }
   }
   // What the dance is throwing off right now, if anything.
@@ -234,5 +237,7 @@ export class Penguin {
   show(v) { this.hidden = !v; this.p.g.visible = v; }
   dispose() { drop3(this.p.g); }
 }
+// The body in two pieces, for when it has to be. [below, above]
+export const halves = () => (kit().cut ||= [skin(0, .36, 24, 34), skin(.36, NECK + .035, 26, 34)]);
 export const snowball = () => { const m = new T.Mesh(kit().ball, kit().mw); m.castShadow = true; return m; };
 export const warmMats = () => { const k = kit(); return [k.skin, k.wing, k.gloss, k.foot, k.cloth, k.wool, k.sheet, k.ring, k.ghost, k.stone, k.mstar, k.mw, scarfMat(0, 'solid')]; };

@@ -18,5 +18,11 @@ A 3v3 snowball fight on its own page, `brawl.html`. Add a room code after `#` to
 ## Penguin Party
 Eight mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Test: `tools/tests/minis.mjs`.
 
+## Ultra violence
+`js/deaths.js` holds the deaths every game shares (torn in half, blown up, icicle, orca, squid and so on). To add one, write it in `fateTick` and put its name in `FATES`. The match itself decides who gets which, so every phone and the replay agree.
+
+## Picking a game
+The room screen and its sheet are built from `PICK` in `js/config.js`: each game's modes are just named settings. Snowbrawl and Colony Crew are separate pages, and the whole room moves there and back with the same code.
+
 ## Building
 The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh N` with a higher number, then publish.

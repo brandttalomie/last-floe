@@ -4,6 +4,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { deck, scene, sparkle, puff, splash, view, alps, crateM, blob, unblob, burst } from './world.js';
 import { Penguin, wrapAng } from './penguin.js';
+import { cutUp } from './deaths.js';
 import { loadBeasts, gallop, gore, word, bones, feathers, feetOnly, goreMats } from './beasts.js';
 import * as K from './course.js';
 import * as L from './lands.js';
@@ -224,13 +225,15 @@ const eyeball = () => { if (!eyeG) { const g = new T.SphereGeometry(.13, 18, 14)
 function fling(m, s, x, up, vs, vx, va) { deck.add(m); debris.push({ m, s, x, a: up, vs, vx, va, r: [rn() * 16, rn() * 16], t: 0 }); if (debris.length > 40) deck.remove(debris.shift().m); }
 function stain(s, x, size) { const M = goreMats(), m = new T.Mesh(FLAT, M[1 + (Math.random() * 2 | 0)]), o = ground(s, x, .05); m.position.set(o.x, o.y, o.z); normalAt(s, x, N1); Q1.setFromUnitVectors(UP, N1); Q2.setFromAxisAngle(UP, Math.random() * 6.28); m.quaternion.copy(Q1).multiply(Q2); m.scale.setScalar(size); m.renderOrder = 1; deck.add(m); stains.push(m); if (stains.length > 26) deck.remove(stains.shift()); }
 function burstOpen(r, n = 34) { const p = { ...ground(r.s, r.x, .7) }; gore(p.x, p.y, p.z, n, .95); feathers(p.x, p.y, p.z, 12); stain(r.s, r.x, 3 + Math.random()); for (let i = 0; i < 4; i++) stain(r.s + rn() * 5, r.x + rn() * 5, .6 + Math.random() * .9); for (const d of [-1, 1]) fling(eyeball(), r.s, r.x + d * .15, 1, r.v * .5 + 3 + Math.random() * 5, d * (1 + Math.random() * 2.5), 5 + Math.random() * 3); if (r.o === me || Math.abs(r.s - (cam?.s ?? 0)) < 60) H.snd.chomp(); }
+// Round both sides of the tree at once: the halves carry on down the mountain without each other.
+function split(k, r, all) { const c = cutUp(k, all ? ['head', 'top', 'legs', 'fins'] : ['head', 'top', 'legs']), v = r.v * .5; fling(c.top, r.s, r.x - .4, .9, v + 5, -4 - Math.random() * 2, 5); fling(c.legs, r.s, r.x + .4, .5, v + 4, 4 + Math.random() * 2, 3.5); fling(c.head, r.s, r.x, 1.4, v + 9, rn() * 3, 9); c.fins?.forEach((G, i) => fling(G, r.s, r.x, 1, v + rn() * 8, i ? 6 : -6, 7)); }
 function wipe(k, r) {                                          // it starts
   k.gt = 0; k.g = r.gag || 0; k.red = 0; if (!r.gag) return; const lvl = H.gore(), red = Math.random() < [0, .45, .75, 1][lvl], near = r.o === me || Math.abs(r.s - (cam?.s ?? 0)) < 55, p = { ...ground(r.s, r.x, .7) }; k.red = red ? 1 : 0; if (near) H.tell(red && Math.random() < .5 ? 'gone' : WHY[r.gag], -1, r.o);
-  if (k.g === 1 && red) { k.gone = 1; burstOpen(r, 46); bones(p.x, p.y, p.z, 5, .8); word('SPLORCH!', p.x / .82, p.y + 3.5, p.z / .9, 1.56); } else if (k.g === 1) { word('BONK!', p.x / .82, p.y + 3.5, p.z / .9, 1.36); for (let i = 0; i < 24; i++) puff(p.x + rn(), p.y, p.z + rn(), rn() * 6, 2 + Math.random() * 4, rn() * 6, .26, .8); }
+  if (k.g === 1 && red) { k.gone = 1; split(k, r); burstOpen(r, 46); bones(p.x, p.y, p.z, 5, .8); word('SPLORCH!', p.x / .82, p.y + 3.5, p.z / .9, 1.56); } else if (k.g === 1) { word('BONK!', p.x / .82, p.y + 3.5, p.z / .9, 1.36); for (let i = 0; i < 24; i++) puff(p.x + rn(), p.y, p.z + rn(), rn() * 6, 2 + Math.random() * 4, rn() * 6, .26, .8); }
   if (k.g === 2) { if (red) burstOpen(r, 20); word(red ? 'SQUISH!' : 'FLAT!', p.x / .82, p.y + 3.5, p.z / .9, 1.36); }
   if (k.g === 3) { k.effect('coal'); word(red ? 'SIZZLE!' : 'HOT!', p.x / .82, p.y + 3.5, p.z / .9, 1.36); }
   if (k.g === 4) { iceM ||= [new T.BoxGeometry(1.35, 1.25, 1.9), new T.MeshStandardMaterial({ color: '#a9e2ff', transparent: true, opacity: .5, roughness: .06, normalMap: tex('ice_n'), depthWrite: false })]; k.cube = new T.Mesh(...iceM); deck.add(k.cube); word('BRRR!', p.x / .82, p.y + 3.5, p.z / .9, 1.36); }
-  if (k.g === 5) { word(red ? 'KER-SPLAT!' : 'CHOO CHOO!', p.x / .82, p.y + 3.5, p.z / .9, 1.70); if (red) { k.gone = 1; burstOpen(r, 60); bones(p.x, p.y, p.z, 6, 1); runners ||= feetOnly(); runners.visible = true; deck.add(runners); runners.k = k; } }
+  if (k.g === 5) { word(red ? 'KER-SPLAT!' : 'CHOO CHOO!', p.x / .82, p.y + 3.5, p.z / .9, 1.70); if (red) { k.gone = 1; split(k, r, 1); burstOpen(r, 60); bones(p.x, p.y, p.z, 6, 1); runners ||= feetOnly(); runners.visible = true; deck.add(runners); runners.k = k; } }
   if (k.g === 6 && red) { bones(p.x, p.y + 1.5, p.z, 5, .8); stain(r.s, r.x, 2); }
 }
 function mend(k, r) {                                          // and it is over: good as new, no questions asked

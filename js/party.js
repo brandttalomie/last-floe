@@ -4,6 +4,7 @@ import * as T from 'three';
 import { deck, view, cam, puff, blob, unblob, buildFloe, setSky, splash, burst, confetti, sparkle, spray, boom, iceHole } from './world.js';
 import { Penguin, wrapAng } from './penguin.js';
 import { word, gore, bones, feathers } from './beasts.js';
+import { gib, tearOff, ripHalf } from './deaths.js';
 import { COLORS } from './config.js';
 import * as M from './minis.js';
 import * as P from './props.js';
@@ -56,12 +57,12 @@ function win(s) { S.won = s; S.wonAt = clock; if (kind !== TUG) return; H.warn(m
 // ---- somebody is out ---------------------------------------------------------------------
 function knocked(r, at) {
   if (r.out) return; r.out = Math.max(.001, at); r.t = 0; const k = pens[r.o], g = H.gore(), mineOut = r.o === me; r.sx = r.x; r.sz = r.z; H.redraw(); if (mineOut && kind !== STATUE) { try { navigator.vibrate?.([80, 40, 120]); } catch {} }
-  if (kind === HERRING) { r.fate = 'sky'; snd().blast(); say2('KABOOM!', r.x, 3, r.z, 3); boom(r.x, r.z, 3, '#ffd23f'); view.shake = .3; view.dv -= 1; k.effect('coal'); H.tell('blast', -1, r.o); for (let i = 0; i < 50; i++) puff(r.x + rn(), .8 + rn(), r.z + rn(), rn() * 11, Math.random() * 7, rn() * 11, .3 + Math.random() * .3, .9, DARK[i % 3]); if (g) { gore(r.x, 1, r.z, 50, 1.2); bones(r.x, 1, r.z, 6); k.bare(true); } }
+  if (kind === HERRING) { r.fate = 'sky'; snd().blast(); say2('KABOOM!', r.x, 3, r.z, 3); boom(r.x, r.z, 3, '#ffd23f'); view.shake = .3; view.dv -= 1; k.effect('coal'); H.tell('blast', -1, r.o); for (let i = 0; i < 50; i++) puff(r.x + rn(), .8 + rn(), r.z + rn(), rn() * 11, Math.random() * 7, rn() * 11, .3 + Math.random() * .3, .9, DARK[i % 3]); if (g) { gib(k, 1.3); k.show(true); bones(r.x, 1, r.z, 3); k.bare(true); } }
   else if (kind === WHALE) { r.fate = 'sky'; snd().fall(.8); k.feel('shock', 4); if (g) { gore(r.x, 1, r.z, 26); bones(r.x, 1.4, r.z, 4); k.bare(true); } H.tell('burp', -1, r.o); }
   else if (kind === STATUE) { r.fate = 'goal'; snd().pick(); burst(r.x, 1.4, r.z, 30, 5); k.cheer = 1; if (mineOut) { H.count('You made it!'); snd().win(); } else H.feed(H.name(r.o) + ' reached the walrus'); }
   else if (kind === BOUNCE) { r.fate = 'topple'; snd().thud(8); k.feel('shock', 5); H.tell('topple', -1, r.o); for (const q of alive()) pens[q.o].bonk(3); }
   else if (kind === EGG) { r.fate = 'chase'; snd().rattle(); say2('CRACK!', r.x, 2.4, r.z, 2); r.egg && (r.egg.visible = false); r.bits = P.shells().map((m, i) => { add(m, r.x, .3, r.z + .3); m.v = [Math.cos(i * 1.6) * 1.6, 2.4 + i * .2, 1 + Math.sin(i * 1.6) * 1.6]; return m; }); r.chick = add(P.chick(), r.x, 0, r.z + .4); k.feel('shock', 6); H.tell('egg', -1, r.o); for (let i = 0; i < 14; i++) puff(r.x + rn() * .4, .2, r.z + .4, rn() * 3, 1.5 + Math.random() * 2, rn() * 3, .12, .6, YOLK); }
-  else if (kind === COPY) { r.fate = 'trip'; snd().clang(); say2(['OOPS!', 'SPLAT!', 'NOPE!'][r.o % 3], r.x, 2.3, r.z, 1.9); k.bonk(8); k.dizzy = 2.2; H.tell('trip', -1, r.o); if (g) { gore(r.x, .8, r.z, 24, .8); feathers(r.x, 1, r.z, 10); bones(r.x, 1, r.z, 4); k.bare(true); } }
+  else if (kind === COPY) { r.fate = 'trip'; snd().clang(); say2(['OOPS!', 'SPLAT!', 'NOPE!'][r.o % 3], r.x, 2.3, r.z, 1.9); k.bonk(8); k.dizzy = 2.2; H.tell('trip', -1, r.o); if (g) { gore(r.x, 1.2, r.z, 34, .9); feathers(r.x, 1, r.z, 10); tearOff(k, [rn() * 3, 2 + Math.random()], snd()); } }
 }
 const DARK = ['#20242a', '#ff8a1f', '#5a5f66'].map(c => new T.Color(c)), YOLK = new T.Color('#ffc531'), GAS = ['#9bd85a', '#c5ec7a', '#7fbf3f'].map(c => new T.Color(c));
 function fate(r, k, t, dt) {
@@ -214,7 +215,7 @@ function aim(dt, snap) {                                      // the camera
 }
 // ---- afterwards: everybody lines up, best in front --------------------------------------------
 const MARK = [[0, 1.9], [-1.45, .7], [1.45, .7], [-2.1, -1], [2.1, -1], [0, -1.3]];
-export function partyStand(order, over) { if (!G || stage3) return; stage3 = { order, over, t: 0, hop: {} }; [...G.children].forEach(c => { if (!pens.some(k => k.ring === c)) drop(c); }); if (S.boss) S.boss.show(false), S.boss.blob.visible = false; H.meter(null); H.pads(false); pens.forEach(k => { k.bare(false); k.effect(''); k.show(true); Object.assign(k, { floating: false, spin: 0, scared: 0, dizzy: 0, roll: 0, mindT: 0, cheer: 0, lie: 0 }); k.p.g.scale.setScalar(1); }); }
+export function partyStand(order, over) { if (!G || stage3) return; stage3 = { order, over, t: 0, hop: {} }; [...G.children].forEach(c => { if (!pens.some(k => k.ring === c)) drop(c); }); if (S.boss) S.boss.show(false), S.boss.blob.visible = false; H.meter(null); H.pads(false); pens.forEach(k => { k.bare(false); k.whole(); k.effect(''); k.show(true); Object.assign(k, { floating: false, spin: 0, scared: 0, dizzy: 0, roll: 0, mindT: 0, cheer: 0, lie: 0 }); k.p.g.scale.setScalar(1); }); }
 function podium(t, dt) {
   const s = stage3; s.t += dt; s.order.forEach((o, i) => { const k = pens[o]; if (!k) return; const [x, z] = MARK[i], up = 1 - clamp((s.t - .1 - i * .13) / .42); k.x = x; k.z = z; k.y = 3.4 * up * up; k.yaw = k.face = i === 1 ? .2 : i === 2 ? -.2 : 0; if (up <= 0 && !s.hop[i]) { s.hop[i] = 1; k.sv = -8; H.snd.thud(3); spray(x, z, 0, 0, 10); if (!i) { burst(x, 1.7, z, 40, 6); confetti(0, 0, s.over ? 150 : 50); H.snd.win(); } else k.feel(i === s.order.length - 1 ? 'sad' : i === 1 ? 'angry' : 'smug', 2); } k.cheer = !i && up <= 0 ? 1 : 0; if (i && up <= 0 && !(k.moodT > 0) && s.t > 1 + i * .4 && Math.random() < dt * .5) k.emote(i === s.order.length - 1 ? 1 : [2, 4, 3][i % 3], k.face); k.pose(t, dt); k.blob.visible = up < .4; k.blob.position.x = x; k.blob.position.z = z; k.ring.visible = false; });
   if (s.over && s.t < 12 && Math.random() < dt * 5) burst(rn() * 6, 3.5, rn() * 3, 9, 3); const tall = innerWidth < innerHeight, e = 1 - (1 - clamp(s.t / 1.3)) ** 3; view.mode = 'race'; view.fovR = tall ? 56 : 44; view.track = { p: [Math.sin(t * .3) * .8, 3.1 + (1 - e) * 2, (tall ? 11.4 : 9.4) + (1 - e) * 4], l: [tall ? 0 : 2.6, tall ? -1.9 : .8, 0], w: 1 };

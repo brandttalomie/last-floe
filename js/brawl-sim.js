@@ -184,12 +184,13 @@ function ice(s, dt) {                                        // sudden death: th
 }
 // Where the Zamboni is, worked out from the clock alone, so every phone agrees without a word.
 export function zamboni(s) { if (!MAPS[s.map].zamboni || s.wait > 0) return null; const e = LEN[s.mode] - s.clock - 8, n = Math.floor(e / 16), u = e - n * 16, lane = [0, 4.3, -4.3][((n % 3) + 3) % 3], dir = n % 2 ? -1 : 1; if (n >= 0 && u < 6.4) return { x: dir * (-14.4 + 28.8 * u / 6.4), z: lane, dir, n }; const m = n + 1; return u > 13.6 && m >= 0 ? { soon: 16 - u, z: [0, 4.3, -4.3][m % 3], dir: m % 2 ? -1 : 1, n: m } : null; }
+// The Zamboni flattens anybody, but it takes a rival's shove, or being frozen, to make it fatal.
 function hazards(s, dt) {
   for (const n of [0, 1]) if (s.cn[n] > 0) s.cn[n] -= dt; const C = MAPS[s.map].cannons; if (C) for (const p of s.P) p.cannon = !p.gun && active(p) ? C.findIndex(([x, z], n) => s.cn[n] <= 0 && hyp(x - p.x, z - p.z) < 1.45) : -1;
   const was = s.zam, Z = s.zam = zamboni(s); if (Z?.soon && !was) s.events.push({ k: 'horn', z: Z.z, dir: Z.dir }); if (!Z || Z.soon) return;
   for (const c of s.C) if (c.h && !c.solid && Math.abs(c.x - Z.x) < 1.2 && Math.abs(c.z - Z.z) < 1) crumble(s, c, Z.dir, 0, 9);
   s.B = s.B.filter(b => !(Math.abs(b.x - Z.x) < 1.3 && Math.abs(b.z - Z.z) < .8 && b.y < 1.7 && (s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z }), true)));
-  for (const p of s.P) { if (!p.mine || !alive(p) || p.y > 1.2 || Math.abs(p.x - Z.x) > 1.55 || Math.abs(p.z - Z.z) > 1.15 || p.zn === Z.n) continue; if (p.dash > 0 && !p.frozen && Math.sign(p.x - Z.x) !== Z.dir) continue; p.zn = Z.n; const by = s.P[p.lastBy], pusher = by && by.team !== p.team && (p.kb > 0 || p.frozen || p.stun > 0) ? by : null; if (p.frozen || s.uv) { kill(s, p, pusher, 'flat', Z.dir * 4, 0); continue; } p.flat = 1.3; p.chg = 0; p.dash = 0; p.vx = p.vz = 0; say(s, { k: 'flat', i: p.i, by: pusher ? pusher.i : -1 }); chill(s, p, pusher, 40); }
+  for (const p of s.P) { if (!p.mine || !alive(p) || p.y > 1.2 || Math.abs(p.x - Z.x) > 1.55 || Math.abs(p.z - Z.z) > 1.15 || p.zn === Z.n) continue; if (p.dash > 0 && !p.frozen && Math.sign(p.x - Z.x) !== Z.dir) continue; p.zn = Z.n; const by = s.P[p.lastBy], pusher = by && by.team !== p.team && (p.kb > 0 || p.frozen || p.stun > 0) ? by : null; if (p.frozen || s.uv && pusher) { kill(s, p, pusher, 'flat', Z.dir * 4, 0); continue; } p.flat = 1.3; p.chg = 0; p.dash = 0; p.vx = p.vz = 0; say(s, { k: 'flat', i: p.i, by: pusher ? pusher.i : -1 }); chill(s, p, pusher, 40); }
 }
 // Fish Grab: fish jump out of the middle. Carry them, and drop the lot when you are frozen. Ten at once starts the countdown.
 function fishing(s, dt) {
