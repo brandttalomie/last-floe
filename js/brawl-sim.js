@@ -3,6 +3,7 @@
 // the host's phone. A phone moves only those, and it alone decides what hits them, so dodging and catching never wait for the
 // network. s.out collects what the other phones need to hear, and hear() acts on what they say.
 // makeBrawl() starts a match, step() moves it on by one tick, and s.events says what just happened for the picture and sound.
+import { reach as outline } from './sim.js';
 import { asked, join, split, whack, wolfAt } from './brawl-pack.js';
 import { VALLEY, GEAR, PED, reach, stock, wear, useful, drops, seen, games, pedestals, plan, FROST } from './brawl-games.js';
 export const TICK = 1 / 60,
@@ -76,6 +77,8 @@ const both = L =>
 export const MAPS = {
   bay: {
     name: 'Glacier Bay',
+    shape: 'waist',
+    spouts: true,
     walls: [
       [-3, 7.1, 0.28, 3, 3],
       [3, 7.1, -0.28, 3, 3],
@@ -83,6 +86,7 @@ export const MAPS = {
       [-5.2, 4, 0.75, 3, 3],
       [5.6, 2.2, -0.5, 3, 2],
       [-2.7, 1.2, 1.2, 2, 2],
+      [-3.4, 10.4, 0.5, 2, 2],
     ],
     banks: [
       [0, 0, 1.25],
@@ -94,6 +98,7 @@ export const MAPS = {
   },
   rink: {
     name: 'Hockey Night',
+    shape: 'rink',
     boards: true,
     zamboni: true,
     walls: [
@@ -102,14 +107,16 @@ export const MAPS = {
       [5.3, 5.2, -0.55, 3, 3],
       [-2.6, 2.1, 0, 2, 3],
       [7.4, 1.6, 1.57, 2, 2],
+      [-6.6, 9.4, -0.7, 2, 2],
     ],
     banks: both([
-      [8.1, 4.4, 0.9],
-      [-3.4, 8.7, 0.8],
+      [7.4, 4.9, 0.9],
+      [-4.4, 10.4, 0.8],
     ]),
   },
   ship: {
     name: 'Shipwreck',
+    shape: 'claw',
     cannons: both([[-3.3, 7.6]]),
     walls: [
       [-3.3, 1, -0.3, 5, 4, 1],
@@ -136,7 +143,11 @@ const hyp = Math.hypot,
   wrap = d => ((((d + Math.PI) % 6.28318531) + 6.28318531) % 6.28318531) - Math.PI;
 
 // How far the ground goes from the middle, toward this spot. Round maps have an edge that shrinks; others have a shape of their own.
-export const rim = (s, x, z) => (MAPS[s.map].reach ? reach(x, z) : s.R),
+const round1 = (s, x, z) => {
+  const l = hyp(x, z) || 1;
+  return outline(MAPS[s.map].shape, x / l, z / l);
+};
+export const rim = (s, x, z) => (MAPS[s.map].reach ? reach(x, z) : s.R * round1(s, x, z)),
   onIce = (s, x, z) => hyp(x, z) < rim(s, x, z);
 export function makeBrawl(o = {}) {
   if (o.mode === 'games') o = { ...o, map: 'valley', players: 12 };
@@ -217,6 +228,7 @@ export function round(s) {
     hold: 0,
     cn: [0, 0],
     zam: null,
+    spout: null,
     out: [],
     W: [],
     packN: 0,
@@ -237,7 +249,7 @@ function spawn(s, p) {
     f = p.team ? -1 : 1;
   let x = f * [0, -2.6, 2.6][n],
     z = f * 8.6,
-    q = Math.min(1, (s.R - 1) / hyp(x, z));
+    q = Math.min(1, (rim(s, x, z) - 1) / hyp(x, z));
   x *= q;
   z *= q;
   if (s.mode === 'games') {
@@ -901,7 +913,7 @@ function crate(s, side) {
   if (s.uv && s.rnd() < 0.12) k = 'shield';
   for (let n = 0; n < 40; n++) {
     const a = s.rnd() * 6.283,
-      r = s.rnd() ** 0.6 * (s.R - 1.6),
+      r = s.rnd() ** 0.6 * (rim(s, Math.cos(a), Math.sin(a)) - 1.6),
       x = Math.round(Math.cos(a) * r * 10) / 10,
       z = side === undefined ? Math.round(Math.sin(a) * r * 10) / 10 : (side % 2 ? 1 : -1) * (1.2 + s.rnd() * 2.6);
     if (
@@ -909,7 +921,7 @@ function crate(s, side) {
       s.X.some(c => hyp(c.x - x, c.z - z) < 2.4) ||
       s.banks.some(([X, Z, q]) => hyp(X - x, Z - z) < q + 0.5) ||
       MAPS[s.map].cannons?.some(([X, Z]) => hyp(X - x, Z - z) < 1.6) ||
-      hyp(x, z) > s.R - 1.3
+      hyp(x, z) > rim(s, x, z) - 1.3
     )
       continue;
     s.X.push({ k, x, z, t: 0 });
@@ -1091,14 +1103,14 @@ function ice(s, dt) {
     s.sunk++;
     s.warn = 0;
     for (const c of s.C)
-      if (c.h && hyp(c.x, c.z) > s.R - 0.3) {
+      if (c.h && hyp(c.x, c.z) > rim(s, c.x, c.z) - 0.3) {
         c.h = 0;
         s.events.push({ k: 'sink', x: c.x, z: c.z });
       }
-    s.X = s.X.filter(c => hyp(c.x, c.z) < s.R - 0.5 || (s.events.push({ k: 'lost', x: c.x, z: c.z }), false));
+    s.X = s.X.filter(c => hyp(c.x, c.z) < rim(s, c.x, c.z) - 0.5 || (s.events.push({ k: 'lost', x: c.x, z: c.z }), false));
     s.events.push({ k: 'break', R: s.R });
     for (const p of s.P)
-      if (p.mine && alive(p) && hyp(p.x, p.z) > s.R) {
+      if (p.mine && alive(p) && hyp(p.x, p.z) > rim(s, p.x, p.z)) {
         p.kb = 1;
         p.lastBy = -1;
       }
@@ -1116,7 +1128,44 @@ export function zamboni(s) {
   const m = n + 1;
   return u > 13.6 && m >= 0 ? { soon: 16 - u, z: [0, 4.3, -4.3][m % 3], dir: m % 2 ? -1 : 1, n: m } : null;
 }
+// Glacier Bay's blowholes: the whale underneath breathes out, and up you go. Worked out from the clock alone, like the Zamboni.
+const HOLES = [
+  [5.2, 1.4],
+  [-5.2, -1.4],
+  [-1.6, 3],
+  [1.6, -3],
+  [0.4, 9.9],
+  [-0.4, -9.9],
+];
+export function spout(s) {
+  if (!MAPS[s.map].spouts || s.wait > 0) return null;
+  const e = LEN[s.mode] - s.clock - 7,
+    n = Math.floor(e / 9),
+    u = e - n * 9;
+  if (n < 0 || u > 3) return null;
+  const [x, z] = HOLES[(n * 5 + (n >> 2)) % 6];
+  return hyp(x, z) > rim(s, x, z) - 1 ? null : { x, z, n, soon: Math.max(0, 2.4 - u), on: u >= 2.4 };
+}
+function spouts(s) {
+  const was = s.spout,
+    S = (s.spout = spout(s));
+  if (S && !was) s.events.push({ k: 'rumble', x: S.x, z: S.z });
+  if (!S?.on || was?.on) return;
+  s.events.push({ k: 'spout', x: S.x, z: S.z });
+  for (const c of s.C) if (c.h && hyp(c.x - S.x, c.z - S.z) < 1.4) crumble(s, c, 0, 0, 9);
+  for (const p of s.P) {
+    if (!p.mine || !alive(p)) continue;
+    const dx = p.x - S.x,
+      dz = p.z - S.z,
+      d = hyp(dx, dz) || 0.01;
+    if (d > 1.75) continue;
+    knock(p, (dx / d) * 3.4, (dz / d) * 3.4, 10.5, 1.5);
+    say(s, { k: 'whoosh', i: p.i });
+    if (!p.frozen && !shielded(s, p)) s.uv ? hurt(s, p, 24, null, 'spout') : chillBy(s, p, 22);
+  }
+}
 function hazards(s, dt) {
+  spouts(s);
   for (const n of [0, 1]) if (s.cn[n] > 0) s.cn[n] -= dt;
   const C = MAPS[s.map].cannons;
   if (C) for (const p of s.P) p.cannon = !p.gun && active(p) ? C.findIndex(([x, z], n) => s.cn[n] <= 0 && hyp(x - p.x, z - p.z) < 1.45) : -1;
@@ -1154,7 +1203,7 @@ function fishing(s, dt) {
   }
   const f = (x, z) => {
     const r = hyp(x, z),
-      q = Math.min(1, (s.R - 1) / (r || 1));
+      q = Math.min(1, (rim(s, x, z) - 1) / (r || 1));
     s.fish.push({ id: ++s.id, x: r2(x * q), z: r2(z * q), t: 0 });
   };
   for (const o of s.fish) o.t += dt;
@@ -1636,7 +1685,7 @@ function balls(s, dt) {
 function edge(s, p) {
   if (!alive(p) || !p.mine) return;
   const r = hyp(p.x, p.z),
-    S = MAPS[s.map].reach,
+    S = MAPS[s.map].reach || ((x, z) => rim(s, x, z)),
     lim = rim(s, p.x, p.z) - 0.28;
   if (r <= lim) return;
   let ux = p.x / r,
@@ -1671,7 +1720,7 @@ function edge(s, p) {
     if (p.dash > 0) p.dash = Math.min(p.dash, 0.05);
     return;
   }
-  if (r > s.R + 0.12) {
+  if (r > lim + 0.4) {
     p.fell = true;
     p.vy = Math.max(p.vy, 2.6);
     p.vx += ux * 1.6;
@@ -1862,6 +1911,10 @@ function think(s, p, dt) {
     b.sz = 0;
     return { mx: 0, mz: p.z >= Zm.z ? 1 : -1 };
   }
+  if (s.spout && !s.spout.on && hyp(p.x - s.spout.x, p.z - s.spout.z) < 2.1 && r() < [0.4, 0.8, 1][lv]) {
+    b.sx = b.sz = 0;
+    return { mx: p.x - s.spout.x || 0.1, mz: p.z - s.spout.z };
+  }
   const W = p.gun && WEAPONS[p.gun],
     mate = s.mode === 'freeze' && nearest(s, p, q => q.team === p.team && q.frozen && alive(q)),
     wild = s.mode === 'games',
@@ -1954,7 +2007,7 @@ function think(s, p, dt) {
       gz = (p.z - beast.z) / beast.d - (p.x - beast.x) * 0.12 * b.side;
       if (beast.st === 1 && beast.d < 2.4 && p.dashC <= 0 && r() < sk) return { mx: gz, mz: -gx, dash: true };
     }
-    const R = s.warn || rim(s, p.x, p.z),
+    const R = rim(s, p.x, p.z) * (s.warn ? s.warn / s.R : 1),
       l0 = hyp(p.x, p.z);
     if (l0 > R - 1.7) {
       const f = (l0 - R + 1.7) * 1.8;

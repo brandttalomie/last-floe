@@ -54,8 +54,9 @@ const save = (k, v) => {
     }
   },
   calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape: 'circle', hole: 0, rocks: [], sky: 'day' });
-const MAP = MAPS.length - 1,
+const MAP0 = MAPS.length;
+for (const shape of ['waist', 'rink', 'claw']) MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape, hole: 0, rocks: [], sky: 'day' });
+const floeOf = () => MAP0 + max(0, ['bay', 'rink', 'ship'].indexOf(s.map)),
   SKIES = ['day', 'dusk', 'night'];
 const BOTS = [
     'Captain Cod',
@@ -463,6 +464,7 @@ const LINES = {
     freeze: ['{b} chilled {a}', '{b} put {a} on ice', '{a} is a {b} popsicle'],
   },
   SELF = {
+    spout: 'The whale sneezed {a} into orbit',
     wolf: 'The wolves got {a}',
     cold: 'The storm took {a}',
     flat: '{a} lost to the Zamboni',
@@ -764,6 +766,21 @@ function happen(e) {
       snd.lead(true);
       for (const x of [-1, 0, 1]) snowPop(x, 0.5, x, 20, 4);
       break;
+    case 'rumble':
+      snd.rumble(near(e.x, e.z));
+      break;
+    case 'spout':
+      snd.spout(near(e.x, e.z));
+      jolt(0.5, e.x, e.z);
+      splash(e.x, e.z);
+      for (let i = 0; i < 70; i++) puff(e.x + r2() * 1.3, 0.2 + rnd() * 1.4, e.z + r2() * 1.3, r2() * 3, 7 + rnd() * 8, r2() * 3, 0.3 + rnd() * 0.3, 1.1 + rnd() * 0.6);
+      if (!demo) pop(pick(['Thar she blows!', 'Whale sneeze!', 'Splooosh!']), e.x, 2.6, e.z, '#9fe8ff', 32);
+      break;
+    case 'whoosh':
+      v.tum = 0.001;
+      snd.squeal(L);
+      if (mine) buzz([70, 30, 110]);
+      break;
     case 'horn':
       snd.horn();
       banner('Zamboni!', 'Clear the lane', '#ffc51f', 1.3);
@@ -946,7 +963,7 @@ function happen(e) {
       break;
     case 'break':
       showWarn(0);
-      buildFloe(MAP, S.TUNE.R, e.R, true);
+      buildFloe(floeOf(), S.TUNE.R, e.R, true);
       setSky(skyNow());
       Q.shrink(e.R);
       setItems(s.X.map(c => [0, c.x, c.z]));
@@ -1272,7 +1289,7 @@ function dying(v, dt, t) {
     v.blob.visible = false;
   };
   if (k.hidden) return;
-  const on = () => solo() || hypot(d.x, d.z) < s.R - 0.1;
+  const on = () => solo() || hypot(d.x, d.z) < S.rim(s, d.x, d.z) - 0.1;
   if (d.how === 'sea') {
     const u = d.t;
     if (u > 2.4) return gone();
@@ -1977,7 +1994,8 @@ function camera(dt, t) {
     Z = d ? d.z : V[p.i].k.z;
   x = clamp(X, -7.6, 7.6) * 0.92;
   const f1 = flip();
-  z = f1 * clamp(Z * f1, -8.4, tall ? 6.2 : 7.6);
+  const long = s.map === 'ship' ? 1 : 1.24;
+  z = f1 * clamp(Z * f1, -8.4 * long, (tall ? 6.2 : 7.6) * long);
   if (solo()) {
     x = X;
     z = Z;
@@ -2313,7 +2331,7 @@ function open(o) {
   intro = -1;
   $('sky').className = $('toll').className = '';
   showWarn(0);
-  if (!solo()) buildFloe(MAP, s.R, s.R);
+  if (!solo()) buildFloe(floeOf(), s.R, s.R);
   setSky(skyNow());
   if (!solo()) view.sunAt = null;
   renderer.toneMappingExposure = skyNow() === 'night' ? 1.3 : 0.95;
@@ -3332,8 +3350,8 @@ async function warm() {
   setItems([[0, 1, 1]]);
   lane.visible = laneTip.visible = true;
   showWarn(8);
-  buildFloe(MAP, 11, 11);
-  buildFloe(MAP, 11, 9.4, true);
+  buildFloe(MAP0, 11, 11);
+  buildFloe(MAP0, 11, 9.4, true);
   renderer.shadowMap.needsUpdate = true;
   F.enter('day');
   {
@@ -3373,8 +3391,8 @@ async function boot() {
   };
   view.mode = 'race';
   view.fovR = 50;
-  sunReach(12.5);
-  setTile(23.5);
+  sunReach(14);
+  setTile(28);
   setGraphics('auto', phone ? 3 : 0);
   attract();
   let k = 0;

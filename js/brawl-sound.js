@@ -312,6 +312,15 @@ Object.assign(snd, {
   betray: () => {
     [440, 415, 311, 233].forEach((f, i) => tone(f, f * 0.96, 0.3, 0.17, i * 0.16, 'sawtooth'));
   },
+  rumble: v => {
+    noise(160, 0.8, 1.6, 0.8 * v, 'lowpass', 70);
+    for (let i = 0; i < 3; i++) tone(150 + i * 40, 420 - i * 60, 0.7, 0.1 * v, i * 0.35, 'sine');
+  },
+  spout: v => {
+    noise(500, 0.4, 0.9, 1 * v, 'bandpass', 3200);
+    noise(1600, 0.5, 1.2, 0.5 * v, 'highpass', 5000);
+    tone(90, 300, 0.5, 0.5 * v);
+  },
   chat: v => tone(520 + R() * 200, 760, 0.07, 0.12 * v, 0, 'triangle'),
   join: () => [523, 784].forEach((f, i) => tone(f, f, 0.12, 0.16, i * 0.09, 'triangle')),
 });
