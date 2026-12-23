@@ -29,7 +29,7 @@ import { MAPS, COLORS } from './config.js';
 import * as F from './brawl-valley.js';
 import { Penguin, wrapAng } from './penguin.js';
 import { gore, bones, feathers, beastTick, clearBeasts, readyBeasts } from './beasts.js';
-import { FATES, fateTick, canSnap, gib, ripHalf, tearOff } from './deaths.js';
+import { FATES, fateTick, canSnap, gib, ripHalf, tearOff, cutUp, loose } from './deaths.js';
 import { stand, track3, drop3 } from './batch.js';
 import { jobs } from './assets.js';
 import * as S from './brawl-sim.js';
@@ -259,6 +259,8 @@ function fresh(v) {
   k.p.head.position.set(0, 0.925, 0);
   k.whole();
   k.show(true);
+  k.p.g.rotation.x = 0;
+  v.ex = v.vic = null;
   v.blob.visible = true;
   if (v.hat) v.hat.visible = true;
   v.hatT = 0;
@@ -459,7 +461,17 @@ const LINES = {
     shatter: ['{b} made {a} into crushed ice', '{a} went to pieces. Blame {b}', '{b} dropped {a} on the rocks'],
     cold: ['{b} left {a} out in the storm'],
     flat: ['{b} fed {a} to the Zamboni', '{a} got resurfaced. Nice work, {b}', '{b} left {a} in the driver’s path'],
-    freeze: ['{b} chilled {a}', '{b} put {a} on ice', '{a} is a {b} popsicle'],
+    xkick: ['{b} kicked {a} off the map', '{a} met {b}’s left foot', '{b} finished {a} with a roundhouse'],
+    xpunch: ['{b} punched {a} into next week', '{b} sent {a}’s head to space'],
+    xball: ['{b} built a snowman out of {a}', '{a} is under that snowball. {b} did it'],
+    xshotgun: ['{b} gave {a} both barrels', '{b} finished {a} at point blank'],
+    xminigun: ['{b} turned {a} into snow cone', '{b} used every bullet on {a}'],
+    xbazooka: ['{b} put {a} in orbit', '{a} left on {b}’s rocket'],
+    xflame: ['{b} defrosted {a}. Thoroughly', '{b} cooked {a} from frozen'],
+    xsaw: ['{b} carved an ice sculpture of {a}', '{b} sawed {a} down to size'],
+    xkatana: ['{b} served {a} as sashimi', '{a} never saw {b} draw'],
+    xgrenade: ['{b} left {a} a parting gift', '{b} never looked back at {a}'],
+    freeze: ['{b} chilled {a}', '{b} put {a} on ice', '{a} is a popsicle now. Blame {b}'],
   },
   SELF = {
     cold: 'The storm took {a}',
@@ -478,7 +490,7 @@ function feed(kind, a, b) {
     d = document.createElement('div');
   d.textContent = up(
     (b < 0 ? SELF[kind] || '{a} is out' : pick(LINES[kind]))
-      .replace('{a}’s', n(a) + '’s')
+      .replace('{a}’s', a === me ? 'your' : n(a) + '’s')
       .replace('{a}', n(a))
       .replace('{b}’s', b === me ? 'your' : n(b) + '’s')
       .replace('{b}', n(b)),
@@ -701,6 +713,7 @@ function happen(e) {
       break;
     case 'arrive':
       fresh(v);
+      if (mine) endCut();
       break;
     case 'ready':
       if (mine) {
@@ -724,6 +737,9 @@ function happen(e) {
       jolt(0.12, e.x, e.z);
       if (e.a === me || e.b === me) pop('Blocked!', e.x, 1.8, e.z, '#fff', 26);
       break;
+    case 'exec':
+      executing(e, L);
+      break;
     case 'hit':
       v.k.bonk(4 + e.n * 0.16);
       v.pain = 0.12;
@@ -732,14 +748,22 @@ function happen(e) {
         v.fvx += (e.ux || 0) * q;
         v.fvz += (e.uz || 0) * q;
       }
-      if (e.perfect) flyHat(v, e.ux, e.uz);
+      if (e.perfect || e.head) flyHat(v, e.ux, e.uz);
       if (e.by === me && !demo) snd.tag(e.c ?? p.chill);
       snd.hurt(L);
       if (mine) {
         buzz(30);
         hurtFx('#bfeeff');
       }
-      if (e.by === me || mine) pop(e.perfect ? 'Smack!' : String(e.n), p.x, 1.8, p.z, e.perfect ? '#ffd83d' : '#fff', e.perfect ? 32 : 20);
+      if (e.by === me || mine)
+        pop(
+          e.head ? 'Headshot!' : e.perfect ? 'Smack!' : String(e.n),
+          p.x,
+          1.8,
+          p.z,
+          e.head || e.perfect ? '#ffd83d' : '#fff',
+          e.head || e.perfect ? 32 : 20,
+        );
       break;
     case 'freeze':
       v.ice = 0;
@@ -752,10 +776,11 @@ function happen(e) {
       v.shk = 0;
       if (mine) {
         buzz([60, 30, 60]);
-        if (!solo()) banner('Frozen!', s.mode === 'freeze' ? 'Tap fast to break out' : 'Back in a moment', '#9fe8ff', 2);
+        if (s.mode === 'freeze') banner('Frozen!', 'Tap fast to break out', '#9fe8ff', 2);
       } else pop('Frozen!', p.x, 2.2, p.z, '#9fe8ff', 30);
       scored(e, e.combo);
       taunt(e.by);
+      if (mine && s.mode !== 'freeze') filmMe(e, 'freeze');
       break;
     case 'burst':
       chunk(e.x, e.z, 12);
@@ -940,6 +965,7 @@ function happen(e) {
       break;
     case 'spawn':
       fresh(v);
+      if (mine) endCut();
       v.hop = 1;
       snowPop(p.x, 0.5, p.z, 24, 4);
       snd.boing(L);
@@ -1147,12 +1173,12 @@ function death(e, p, v, L, mine) {
   const k = v.k,
     y = p.y;
   v.ring.visible = v.bar.visible = v.arcT.visible = v.arcC.visible = false;
-  if (s.uv || e.how === 'sea' || e.how === 'flat' || (solo() && !was2(e))) feed(e.how, e.i, e.by);
+  if (s.uv || e.how === 'sea' || e.how === 'flat' || e.how[0] === 'x' || (solo() && !was2(e))) feed(e.how, e.i, e.by);
   scored(e, e.combo);
   if (e.by >= 0) taunt(e.by);
-  if (mine) {
-    buzz([90, 40, 140]);
-  }
+  if (mine) buzz([90, 40, 140]);
+  if (mine) filmMe(e, e.how);
+  if (e.how[0] === 'x') return executed(e, v, L);
   if (s.uv && gruesome(e, v, L)) return;
   if (e.how !== 'sea') flyHat(v, e.kx * 0.1, e.kz * 0.1);
   if (e.how === 'sea') {
@@ -1162,9 +1188,9 @@ function death(e, p, v, L, mine) {
   const l = hypot(e.kx, e.kz) || 1,
     ux = e.kx / l,
     uz = e.kz / l,
-    d = (v.die = { how: e.how, t: 0, x: e.x, y, z: e.z, vx: ux * 5, vz: uz * 5, vy: 5, yaw: p.yaw, hx: 0, hy: 0, hz: 0 });
+    d = (v.die = { how: e.how, how0: e.how, t: 0, x: e.x, y, z: e.z, vx: ux * 5, vz: uz * 5, vy: 5, yaw: p.yaw, hx: 0, hy: 0, hz: 0 });
   k.scared = 1;
-  if (e.how !== 'burn') {
+  if (e.how !== 'burn' && e.how !== 'cold') {
     feathers(e.x, 1, e.z, 14);
     if (s.uv) mark(e.x + ux * 0.5, e.z + uz * 0.5, 1.7 + rnd() * 0.8);
   }
@@ -1206,6 +1232,9 @@ function death(e, p, v, L, mine) {
     gore(e.x, 1.1, e.z, 34, 0.9);
     snd.slice(L);
     pop(pick(['Off the top!', 'Sliced!', 'Heads up!']), e.x, 2.3, e.z, '#ff6a5a', 32);
+  } else if (e.how === 'cold') {
+    d.vx = d.vz = d.vy = 0;
+    snd.squeal(L * 0.6);
   } else if (e.how === 'burn') {
     d.vy = 0;
     charred(v);
@@ -1353,6 +1382,160 @@ function dying(v, dt, t) {
     p.head.position.copy(loc.applyMatrix4(p.tilt.matrix.clone().invert()));
     p.head.rotation.set(d.t * 7 * min(1, max(0, d.hvy ? 1 : 0.0)), d.t * 2, 0);
     if (d.t > 3.4) gone();
+  } else if (d.how === 'cold') {
+    // the storm: shivers, sets solid, tips over, and breaks
+    const u = d.t,
+      once = (n, at) => !d[n] && u >= at && (d[n] = 1);
+    k.x = d.x;
+    k.z = d.z;
+    k.y = 0;
+    k.scared = 1;
+    k.pose(u < 0.75 ? t : 6 + v.i, u < 0.75 ? dt : 0.0001);
+    if (u < 0.75) {
+      p.g.position.x += r2() * 0.09;
+      p.g.position.z += r2() * 0.09;
+      p.fl[0].rotation.set(-0.9, 0.7, 0.1);
+      p.fl[1].rotation.set(-0.9, -0.7, -0.1);
+      if (rnd() < dt * 26) puff(d.x + r2() * 0.3, 1.25, d.z + r2() * 0.3, r2(), 0.8, r2(), 0.22, 0.6, ICY, -0.5);
+    }
+    if (once('set', 0.75)) {
+      snd.freeze(near(d.x, d.z));
+      snowPop(d.x, 0.9, d.z, 26, 3);
+    }
+    d.block = u >= 0.75;
+    if (u >= 0.75) v.block.scale.setScalar(1 + 0.25 * max(0, 1 - (u - 0.75) * 6));
+    const f = clamp((u - 1.25) / 0.6);
+    p.g.rotation.x = 1.5 * f * f;
+    if (once('end', 1.85)) {
+      p.g.rotation.x = 0;
+      gone();
+      chunk(d.x, d.z + 0.7, 24, 0.4, 1.2);
+      chunk(d.x, d.z + 0.2, 12, 0.3, 0.8);
+      if (s.uv) {
+        bones(d.x, 0.4, d.z + 0.6, 4, 0.8);
+        gore(d.x, 0.4, d.z + 0.6, 20, 0.7);
+        bit('drum', d.x, 0.5, d.z + 0.5, r2() * 3, 4, r2() * 3, 3.5);
+      }
+      feathers(d.x, 0.5, d.z + 0.6, 12);
+      snd.shatter(near(d.x, d.z));
+      jolt(0.35, d.x, d.z);
+      pop(pick(['Popsicle!', 'Brrr-oken!', 'Freezer burn!']), d.x, 1.9, d.z, '#9fe8ff', 34);
+      return;
+    }
+  } else if (d.how === 'rocket') {
+    // straight up, holding on to somebody else's rocket, and then the fireworks
+    d.vy += (17 - d.vy) * min(1, dt * 5);
+    d.y += d.vy * dt;
+    k.x = d.x + sin(d.t * 22) * 0.12;
+    k.z = d.z + cos(d.t * 19) * 0.12;
+    k.y = d.y;
+    k.yaw += dt * 12;
+    k.scared = 1;
+    k.pose(t, dt);
+    for (let i = 0; i < 3; i++)
+      puff(
+        d.x + r2() * 0.3,
+        d.y - 0.2 - rnd() * 0.5,
+        d.z + r2() * 0.3,
+        r2() * 2,
+        -5 - rnd() * 4,
+        r2() * 2,
+        0.35,
+        0.6,
+        i ? FIRE[(rnd() * 4) | 0] : SMOKE[2],
+        0,
+      );
+    if (d.t > 0.72) {
+      if (s.uv) gib(k, 1.3, { v: [0, 1, 0] });
+      gone();
+      for (let i = 0; i < 70; i++) {
+        const a = rnd() * 6.283,
+          b = r2() * PI,
+          q = 7 + rnd() * 5;
+        puff(
+          d.x,
+          d.y + 0.6,
+          d.z,
+          cos(a) * cos(b) * q,
+          sin(b) * q + 2,
+          sin(a) * cos(b) * q,
+          0.2 + rnd() * 0.2,
+          0.9,
+          [GOLD, FIRE[2], ICY, RED][i % 4],
+          4,
+        );
+      }
+      fireball(d.x, d.z, 0.8);
+      snd.boom(1);
+      feathers(d.x, d.y + 0.5, d.z, 26);
+      jolt(0.5, d.x, d.z);
+      d.top = d.y;
+      d.how = 'gone';
+      return;
+    }
+  } else if (d.how === 'launch') {
+    // nobody gets hurt without ultra violence. They just leave, quickly
+    d.vy -= 9 * dt;
+    d.x += d.vx * dt;
+    d.z += d.vz * dt;
+    d.y += d.vy * dt;
+    k.x = d.x;
+    k.z = d.z;
+    k.y = d.y;
+    k.scared = 1;
+    k.pose(t, dt);
+    p.tilt.rotation.x = d.t * 15;
+    p.tilt.position.y = 0.6 - 0.6 * cos(d.t * 15);
+    p.g.scale.setScalar(max(0.05, 1 - d.t * 0.75));
+    if (rnd() < dt * 40) puff(d.x, d.y + 0.6, d.z, 0, 0, 0, 0.25, 0.5, ICY, 0);
+    if (d.t > 1.2) {
+      gone();
+      for (let i = 0; i < 12; i++) puff(d.x, d.y + 0.5, d.z, r2() * 5, r2() * 5, r2() * 5, 0.16, 0.5, GOLD, 0);
+      snd.ding();
+      return;
+    }
+  } else if (d.how === 'ash') {
+    // stands there, black and smoking, and then thinks about what happened
+    k.x = d.x;
+    k.z = d.z;
+    k.y = 0;
+    k.scared = 0.4;
+    k.pose(3, 0.0001);
+    if (rnd() < dt * 40) puff(d.x + r2() * 0.5, 0.6 + rnd(), d.z + r2() * 0.5, r2() * 0.4, 1.3, r2() * 0.4, 0.3, 0.8, SMOKE[(rnd() * 3) | 0], -1);
+    const u = clamp((d.t - 0.6) / 0.35);
+    p.tilt.scale.set(1 + 0.3 * u, 1 - 0.9 * u, 1 + 0.3 * u);
+    if (d.t > 0.95) {
+      gone();
+      bones(d.x, 0.3, d.z, 6, 0.5);
+      for (let i = 0; i < 30; i++) puff(d.x, 0.2, d.z, r2() * 5, rnd() * 2, r2() * 5, 0.4, 0.8, SMOKE[i % 3], 0);
+      const b = bit('roast', d.x, 0.3, d.z, 0, 3.2, 0, 4.2);
+      b.flat = true;
+      b.rx = b.rz = 0;
+      b.low = 0.01;
+      b.o.rotation.set(0, 0, 0);
+      b.steam = true;
+      snd.ding();
+      pop(pick(['From frozen!', 'Extra crispy!', 'Dinner’s ready!']), d.x, 1.9, d.z, '#ffd83d', 30);
+      return;
+    }
+  } else if (d.how === 'stand') {
+    // the head has left. The rest has not been told
+    k.x = d.x;
+    k.z = d.z;
+    k.y = 0;
+    k.scared = d.t < 1 ? 1 : 0;
+    k.pose(t, dt);
+    const f = clamp((d.t - 1.35) / 0.4);
+    p.tilt.rotation.x = -1.5 * f * f + sin(d.t * 9) * 0.12 * (1 - f);
+    p.tilt.position.y = 0.35 * f;
+    if (s.uv && d.t < 1.7 && rnd() < dt * 70)
+      puff(d.x, 1.02 * (1 - f * 0.7), d.z, r2() * 1.4, 2.6 + rnd() * 2.6, r2() * 1.4, 0.13 + rnd() * 0.12, 0.7, RED, 10);
+    if (!d.thud && f >= 1) {
+      d.thud = 1;
+      snd.bowl(near(d.x, d.z) * 0.6);
+      if (s.uv) mark(d.x, d.z, 1.4);
+    }
+    if (d.t > 3.2) gone();
   } else if (d.how === 'burn') {
     // a last lap in flames, then dinner is served
     if (d.t < 1.25) {
@@ -1447,7 +1630,8 @@ function draw1(v, p, a, t, dt) {
   if (v.die) {
     dying(v, dt, t);
     v.tag.visible = false;
-    v.hand.visible = v.block.visible = v.waist.visible = v.lumps.visible = v.ball.visible = v.bubble.visible = v.swish.visible = false;
+    v.hand.visible = v.waist.visible = v.lumps.visible = v.ball.visible = v.bubble.visible = v.swish.visible = false;
+    v.block.visible = !!v.die?.block && !k.hidden;
     return;
   }
   v.ring.geo = v.i === me && !demo ? ringMe : ringG;
@@ -1489,7 +1673,7 @@ function draw1(v, p, a, t, dt) {
   const y0 = k.yaw;
   const foe = !p.frozen && s.P.find(q => q.team !== p.team && S.active(q) && hypot(q.x - p.x, q.z - p.z) < 7 && S.seen(p, q));
   k.look = foe ? [foe.x, foe.z] : null;
-  const party = s.over > 0 && s.winner === p.team && s.over < 3.8;
+  const party = s.over > 0 && s.winner === p.team && s.over < 3.8 && !cut;
   k.cheer = party ? 1 : 0;
   if (party) {
     k.face = 0;
@@ -1585,7 +1769,7 @@ function draw1(v, p, a, t, dt) {
   v.rec = max(0, v.rec - dt * 7);
   v.sw += dt;
   v.fl = (v.fl || 0) - dt;
-  const busy = !p.frozen && !up && !dashing && !party && !k.moodT && !(p.flat > 0);
+  const busy = !p.frozen && !up && !dashing && !party && !k.moodT && !(p.flat > 0) && !v.ex;
   v.rc = max(0, (v.rc || 0) - dt);
   v.fk = max(0, (v.fk || 0) - dt);
   v.hand.visible = !!gun && !p.frozen;
@@ -1651,6 +1835,13 @@ function draw1(v, p, a, t, dt) {
     }
   }
   for (const g in v.guns) v.guns[g].visible = g === gun;
+  if (v.ex) strike(v, k, P, x, z, t, dt);
+  else {
+    v.bx = (v.bx || 0) * Math.exp(-9 * dt);
+    v.bz = (v.bz || 0) * Math.exp(-9 * dt);
+  }
+  P.g.position.x += v.bx || 0;
+  P.g.position.z += v.bz || 0;
   v.spinB = (v.spinB || 0) * Math.exp(-2.5 * dt);
   v.barrels.rotation.z += v.spinB * dt;
   v.flash.visible = v.fl > 0;
@@ -1695,6 +1886,7 @@ function draw1(v, p, a, t, dt) {
     v.arcT.position.z = z;
     v.arcT.geometry.setDrawRange(0, Math.ceil(u * 72) * 6);
   } else v.arcT.visible = false;
+  if (v.vic) suffer(v, P, x, z, dt);
   v.blob.visible = p.y > -0.1;
   v.blob.position.x = x;
   v.blob.position.z = z;
@@ -1708,7 +1900,7 @@ function draw1(v, p, a, t, dt) {
     v.ring.scale.set(q, 1, q);
   } else v.ring.mat = teamM[v.team];
   v.arcC.visible &&= !p.fell;
-  const cold = !(s.uv && p.hp < S.TUNE.hp),
+  const cold = !(s.uv && 1 - p.hp / S.TUNE.hp >= p.chill / 100 && p.hp < S.TUNE.hp),
     h0 = cold ? p.chill / 100 : p.hp / S.TUNE.hp;
   v.bar.visible = !p.frozen && (cold ? p.chill > 2 : true);
   if (v.bar.visible) {
@@ -1731,6 +1923,468 @@ function draw1(v, p, a, t, dt) {
       o.position.x = sin(t * 4 + n * 0.7) * 0.03 * n;
     });
   }
+}
+// ---- finishing moves ----------------------------------------------------------------------
+// A frozen rival, somebody standing over them, and about a second to think about it. ex is on the one doing it and vic on the one
+// it is done to. The blow lands when the kill event comes in, and executed() takes it from there.
+const EX = S.TUNE.exec;
+function executing(e, L) {
+  const a = V[e.by],
+    v = V[e.i];
+  a.ex = { t: 0, how: e.how, i: e.i };
+  v.vic = { t: 0, how: e.how, by: e.by };
+  a.k.moodT = 0;
+  if (demo) return;
+  if (cut?.kind === 'final') Object.assign(cut, { blow: cut.t + EX, pair: true, by: e.by, i: e.i, a: null });
+  else if (e.i === me || e.by === me) {
+    startCut({ kind: 'exec', i: e.i, by: e.by, how: e.how, blow: EX, pair: true, until: EX + (e.i === me ? 2.2 : 0.8) });
+    if (e.i === me) buzz([20, 60, 20, 60, 20]);
+  } else pop('Finish him!', s.P[e.i].x, 2.4, s.P[e.i].z, '#ff4a3a', 28);
+}
+// the one doing it
+function strike(v, k, P, x, z, t, dt) {
+  const ex = v.ex,
+    p = s.P[v.i];
+  if (!(p.exec > 0)) {
+    if (ex.how === 'xkatana' || ex.how === 'xgrenade') k.yaw += PI; // turn back round, rather than snap
+    v.ex = null;
+    return;
+  }
+  ex.t += dt;
+  const T1 = ex.t,
+    u = T1 / EX,
+    fx = sin(p.yaw),
+    fz = cos(p.yaw),
+    L = near(x, z),
+    FL = P.fl[0].rotation,
+    FR = P.fl[1].rotation,
+    once = (n, at) => !ex[n] && u >= at && (ex[n] = 1),
+    part = (a, b) => ease(clamp((u - a) / (b - a))),
+    w = ex.how.slice(1),
+    H = Q.HOLD[w];
+  k.scared = 0;
+  FL.set(0, 0, -0.35);
+  FR.set(0, 0, 0.35);
+  if (H) {
+    v.hand.visible = true;
+    v.hand.position.set(...H);
+    v.hand.rotation.set(0, 0, 0);
+    v.kick.position.z = -v.rec * 0.28;
+    v.kick.rotation.set(-v.rec * 0.5, 0, 0);
+    FL.set(-1.25 - v.rec * 0.3, 0.3, -0.1);
+    FR.set(-1.25 - v.rec * 0.3, -0.3, 0.1);
+    P.tilt.rotation.x -= v.rec * 0.28;
+  }
+  if (w === 'kick') {
+    const a = part(0, 0.32),
+      b = clamp((u - 0.32) / 0.68);
+    P.tilt.rotation.x += -0.25 * a * (1 - b);
+    P.g.position.y += 0.75 * sin(min(1, b * 1.02) * PI * 0.8) * (u < 1.3 ? 1 : 0) - 0.06 * a * (1 - min(1, b * 4));
+    P.g.rotation.y += ease(b) * PI * 4;
+    const leg = clamp((u - 0.75) / 0.2) * (1 - clamp((u - 1.15) / 0.2));
+    P.tilt.rotation.x -= 0.75 * leg;
+    v.foot[1].position.z += 0.45 * leg;
+    v.foot[1].position.y += 0.35 * leg;
+    v.foot[1].rotation.x = -1.3 * leg;
+    FL.z = -1.2;
+    FR.z = 1.2;
+    if (once('sp', 0.34)) snd.dash(L);
+  } else if (w === 'punch') {
+    const a = part(0, 0.55) * (1 - part(0.8, 1)),
+      up = clamp((u - 0.86) / 0.6);
+    P.g.position.y -= 0.1 * a;
+    P.tilt.rotation.x += 0.4 * a;
+    P.g.rotation.y -= 0.8 * a;
+    if (a > 0.3) P.g.position.x += r2() * 0.03 * a;
+    FR.set(0.9 * a - 3 * part(0.82, 0.98), 0, 0.3);
+    P.g.position.y += 1.15 * sin(up * PI);
+    P.g.rotation.y += up * PI * 2;
+    if (once('ch', 0.3)) snd.ready();
+  } else if (w === 'ball') {
+    const g = part(0, 0.75),
+      over = part(0.8, 1);
+    FL.set(-2.9 + 1.7 * over, 0, -0.2);
+    FR.set(-2.9 + 1.7 * over, 0, 0.2);
+    P.tilt.rotation.x += -0.22 * g * (1 - over) + 0.4 * over * (1 - part(1.1, 1.4));
+    if (u < 1) {
+      v.ball.visible = true;
+      v.ball.scale.setScalar(0.15 + 0.62 * g);
+      v.ball.position.set(r2() * 0.03 * g, 1.6 + 0.6 * g - 0.7 * over * over, 1.2 * over);
+      if (rnd() < dt * 40) puff(x + r2() * 1.6, 2 + r2(), z + r2() * 1.6, 0, 0.4, 0, 0.12, 0.4);
+    }
+    if (once('gr', 0.05)) snd.boing(L);
+  } else if (w === 'shotgun') {
+    const hi = part(0.55, 0.8);
+    v.hand.rotation.x = 0.5 - 0.75 * hi;
+    v.hand.position.z += 0.05;
+    if (once('ck', 0.08)) snd.cock(L);
+    if (once('s1', 0.42)) {
+      gunfire({ w, i: v.i }, p, v, L);
+      const q = V[ex.i];
+      chunk(q.k.x, q.k.z, 8, 0.3, 0.9);
+      if (s.uv) gore(q.k.x, 0.4, q.k.z, 14, 0.7);
+      jolt(0.3, x, z);
+    }
+    if (once('c2', 0.66)) snd.cock(L);
+    if (once('s2', 0.99)) gunfire({ w, i: v.i }, p, v, L);
+  } else if (w === 'minigun' || w === 'flame' || w === 'saw') {
+    const go = u > 0.24 && u < 1;
+    if (w === 'saw') {
+      v.hand.position.y += 0.75 - 0.9 * part(0.2, 1);
+      v.hand.position.z += 0.12;
+      v.hand.rotation.set(0.15, 0, PI / 2 + (go ? r2() * 0.12 : 0));
+      P.g.position.x += go ? r2() * 0.03 : 0;
+      FL.x = FR.x = -1.9 + 0.9 * part(0.2, 1);
+    } else v.hand.rotation.x = w === 'minigun' ? 0.32 * sin(t * 7) : 0.1 + 0.15 * sin(t * 9);
+    if (u < 0.24) v.spinB = 26 * u * 4;
+    if (go && (ex.n = (ex.n || 0) - dt) <= 0) {
+      ex.n = w === 'minigun' ? 0.05 : 0.03;
+      gunfire({ w, i: v.i, any: w === 'saw' }, p, v, L);
+    }
+  } else if (w === 'bazooka') {
+    FR.set(-2, 0, 0.3);
+    FL.set(-1.7, 0.4, 0.2);
+    v.hand.position.z += 0.16 * part(0.1, 0.35) - 0.3 * v.rec;
+    v.hand.rotation.x = -0.9 * part(0.45, 0.85);
+    P.tilt.rotation.x -= 0.25 * part(0.45, 0.85);
+    if (once('ck', 0.12)) snd.shove(L);
+    if (once('s1', 0.98)) gunfire({ w, i: v.i }, p, v, L);
+  } else if (w === 'katana') {
+    for (const [n, at] of [
+      ['c1', 0.28],
+      ['c2', 0.44],
+      ['c3', 0.6],
+    ])
+      if (once(n, at)) {
+        v.sw = 0;
+        snd.katana(L);
+        const q = V[ex.i];
+        chunk(q.k.x, q.k.z, 3, 0.4 + at, 0.7);
+      }
+    const c = clamp(v.sw / 0.2);
+    if (u < 0.27) {
+      // hand on the hilt
+      v.hand.position.set(-0.32, 0.55, 0.12);
+      v.hand.rotation.set(0.5, -2.4, 0);
+      P.tilt.rotation.x += 0.3 * part(0, 0.2);
+    } else if (u < 0.76) {
+      v.hand.rotation.set(0, 1.5 - 3 * ease(c), 1.4);
+      P.g.rotation.y += 0.7 - 1.4 * c;
+    } else {
+      // and away, without looking
+      const q = part(0.76, 0.9);
+      P.g.rotation.y += PI * q;
+      v.hand.position.set(0.36, 0.5, -0.1);
+      v.hand.rotation.set(1.3, 0, 0);
+      FL.set(0, 0, -0.25);
+      FR.set(0.3, 0, 0.3);
+      if (once('in', 0.95)) snd.tink(L);
+    }
+  } else if (w === 'grenade') {
+    if (u < 0.3) {
+      v.hand.position.set(0.1, 0.8 - 0.4 * part(0, 0.3), 0.35 + 0.45 * part(0, 0.3));
+      FR.set(-1.4, 0, 0.1);
+      P.tilt.rotation.x += 0.35 * part(0, 0.3);
+    } else {
+      v.hand.visible = false;
+      if (once('dr', 0.3)) snd.tink(L);
+      const q = part(0.3, 0.45),
+        far = 0.95 * clamp((u - 0.42) / 0.75);
+      P.g.rotation.y += PI * q;
+      v.bx = -fx * far;
+      v.bz = -fz * far;
+      P.g.position.y += abs(sin(t * 11)) * 0.07;
+      P.tilt.rotation.z += sin(t * 11) * 0.16;
+      FL.set(0.2 * sin(t * 11), 0, -0.3);
+      FR.set(-0.2 * sin(t * 11), 0, 0.3);
+    }
+  }
+}
+// and the one it is done to, still in the ice
+function suffer(v, P, x, z, dt) {
+  const q = v.vic;
+  if (!s.P[v.i].frozen) {
+    v.vic = null;
+    return;
+  }
+  q.t += dt;
+  const u = q.t / EX,
+    w = q.how.slice(1),
+    on = u > 0.24 && u < 1;
+  let j = 0.008;
+  if (w === 'minigun' && on) {
+    j = 0.05;
+    v.block.scale.set(1 - 0.25 * u, 1 - 0.1 * u, 1 - 0.25 * u);
+    if (rnd() < dt * 26) chunk(x, z, 1, 0.4 + rnd(), 1);
+    if (s.uv && rnd() < dt * 20) gore(x, 0.4 + rnd() * 0.9, z, 2, 0.7);
+  }
+  if (w === 'saw' && on) {
+    j = 0.06;
+    const y = 1.6 - u;
+    for (let i = 0; i < 2; i++) puff(x, y, z, r2() * 7, 1 + rnd() * 4, r2() * 7, 0.1, 0.4, s.uv && u > 0.4 ? RED : ICY, 9);
+  }
+  if (w === 'flame' && on) {
+    const m = 1 - 0.85 * clamp((u - 0.24) / 0.5);
+    v.block.scale.set(m, m, m);
+    v.block.position.y = (Q.ICE.H / 2) * m - 0.03;
+    if (m < 0.3) {
+      v.block.visible = false;
+      j = 0.07;
+      P.fl[0].rotation.z = -1.3 + r2();
+      P.fl[1].rotation.z = 1.3 + r2();
+      flames(x, z, dt, 1.6);
+    }
+    if (rnd() < dt * 40) puff(x + r2(), 0.4 + rnd(), z + r2(), r2(), 2, r2(), 0.4, 0.7, ICY, -1);
+  }
+  P.g.position.x += r2() * j;
+  P.g.position.z += r2() * j;
+}
+const SAID = {
+  xkick: ['Hi-yah!', 'Foot delivery!', 'Booted!'],
+  xpunch: ['Uppercut!', 'Heads up!', 'Lights out!'],
+  xball: ['Snowed under!', 'Do you wanna?', 'Avalanche!'],
+  xshotgun: ['Both barrels!', 'Point blank!'],
+  xminigun: ['Snow cone!', 'Shaved ice!'],
+  xbazooka: ['Liftoff!', 'To the moon!'],
+  xflame: ['Defrosted!'],
+  xsaw: ['Ice sculpture!', 'Timber!'],
+  xkatana: ['Sashimi!', 'Already dead.'],
+  xgrenade: ['Return to sender!', 'Cool birds don’t look!'],
+};
+function executed(e, v, L) {
+  const k = v.k,
+    w = e.how.slice(1),
+    l = hypot(e.kx, e.kz) || 1,
+    ux = e.kx / l,
+    uz = e.kz / l,
+    S1 = loud(L),
+    d = o => {
+      v.die = { how: 'gone', t: 0, x: e.x, y: 0, z: e.z, vx: 0, vy: 0, vz: 0, yaw: k.yaw, how0: e.how, ...o };
+    },
+    still = { v: [0, 0, 0], r: [0, 0, 0], still: 1, low: 0.2, spurt: 2, top: 0.35, life: 4.2 },
+    say = SAID[e.how] || ['Finished!'];
+  v.vic = null;
+  v.block.position.y = Q.ICE.H / 2 - 0.03;
+  k.x = e.x;
+  k.z = e.z;
+  k.y = 0;
+  k.scared = 1;
+  k.pose(6, 0.0001);
+  if (w !== 'flame') {
+    chunk(e.x, e.z, 22, 0.8, 1.25);
+    snd.shatter(L);
+  }
+  jolt(0.55, e.x, e.z);
+  cut ? banner(pick(say), '', '#ff6a5a', 1.5) : pop(pick(say), e.x, 2.5, e.z, '#ff6a5a', 36);
+  if (w === 'ball') {
+    snowPop(e.x, 0.8, e.z, 60, 7);
+    snd.squish(L);
+    snd.bowl(L);
+    if (s.uv) gore(e.x, 0.3, e.z, 34, 1.1);
+    return d({ how: 'flat' });
+  }
+  if (w === 'bazooka') return d({ how: 'rocket', vy: 3, y: 0.2 });
+  if (w === 'grenade') {
+    fireball(e.x, e.z, 1.7);
+    boom(e.x, e.z, 1.8);
+    mark(e.x, e.z, 2, Q.scorchM, 9);
+    snd.boom(L);
+  }
+  if (!s.uv) {
+    // everybody stays in one piece without ultra violence
+    snd.bowl(L);
+    snd.boing(L);
+    feathers(e.x, 1, e.z, 14);
+    return d({ how: 'launch', vx: ux * 7, vz: uz * 7, vy: 11, y: 0.2 });
+  }
+  feathers(e.x, 0.9, e.z, 16);
+  if (w === 'punch') {
+    const c = cutUp(k, ['head']);
+    k.p.head.visible = false;
+    loose(c.head, { v: [ux * 0.7, 15, uz * 0.7], low: 0.24, spurt: 1.2, life: 6, r: [-15, 2, 3], land: () => snd.bowl(L * 0.6) });
+    gore(e.x, 1.1, e.z, 40, 1);
+    snd.bowl(L);
+    snd.slice(L);
+    return d({ how: 'stand' });
+  }
+  if (w === 'flame') {
+    charred(v);
+    snd.squeal(L);
+    return d({ how: 'ash' });
+  }
+  if (w === 'kick') {
+    const c = cutUp(k, ['top', 'legs']);
+    loose(c.top, { v: [ux * 7.5, 4.2, uz * 7.5], low: 0.3, spurt: 1.6, r: [10, 3, 4], land: () => snd.bowl(L * 0.5) });
+    loose(c.legs, still);
+    gore(e.x, 0.6, e.z, 46, 1.1);
+    snd.bowl(L);
+    snd.slice(L);
+  } else if (w === 'shotgun') {
+    const c = cutUp(k, ['head', 'top', 'legs', 'fins']);
+    loose(c.legs, still);
+    loose(c.head, { v: [ux * 5, 8, uz * 5], low: 0.24, spurt: 1 });
+    loose(c.top, { v: [ux * 9, 3, uz * 9], low: 0.28, spurt: 1.2, r: [12, 4, 6] });
+    c.fins.forEach((G, i) => loose(G, { v: [ux * 4 + (i ? 3 : -3) * uz, 5, uz * 4 - (i ? 3 : -3) * ux], low: 0.06 }));
+    gore(e.x + ux * 0.4, 0.9, e.z + uz * 0.4, 60, 1.4);
+    bones(e.x, 0.9, e.z, 3, 1);
+  } else if (w === 'saw') {
+    ripHalf(k, [-uz * 3.2, ux * 3.2], S1);
+    gore(e.x, 0.9, e.z, 60, 1.2);
+    bones(e.x, 0.8, e.z, 3, 0.9);
+  } else if (w === 'katana') {
+    // for a moment nothing happens. Then all of it does
+    const c = cutUp(k, ['head', 'top', 'legs', 'fins']);
+    loose(c.legs, still);
+    loose(c.top, { v: [-uz * 1.5, 1.4, ux * 1.5], low: 0.28, spurt: 1.8, r: [0.6, 0, 1.6] });
+    loose(c.head, { v: [uz * 1.6, 3.4, -ux * 1.6], low: 0.24, spurt: 1.4, r: [1, 2, -3], land: () => snd.bowl(L * 0.4) });
+    c.fins.forEach((G, i) => loose(G, { v: [(i ? 2 : -2) * uz, 2.4, (i ? -2 : 2) * ux], low: 0.06, r: [2, 5, 2] }));
+    gore(e.x, 0.8, e.z, 40, 0.8);
+    snd.slice(L);
+  } else if (w === 'grenade') {
+    charred(v);
+    gib(k, 1.45);
+  } else gib(k, 0.95, { v: [ux * 2, 0, uz * 2] });
+  k.show(false);
+  for (let i = 0; i < 4; i++) mark(e.x + r2() * 2 + ux, e.z + r2() * 2 + uz, 0.6 + rnd());
+  d();
+}
+// ---- the finish camera -----------------------------------------------------------------------
+// When you go, you get a good look at it: a close-up in slow motion, and a card that says who and how. It all fits in the wait
+// before you are back, and only the picture slows down, so nobody else ever waits for it.
+let cut = null;
+const CREDIT = {
+  freeze: ['Frozen solid', 'Snowballs'],
+  shot: ['Shot down', ''],
+  blast: ['Blown up', ''],
+  slice: ['Sliced', ''],
+  burn: ['Roasted', 'Flamethrower'],
+  sea: ['Overboard', 'The cold, cold sea'],
+  flat: ['Flattened', 'Zamboni'],
+  shatter: ['Shattered', ''],
+  cold: ['Lost in the storm', 'Stay inside the ring'],
+  xkick: ['Finished', 'Roundhouse kick'],
+  xpunch: ['Finished', 'Uppercut'],
+  xball: ['Finished', 'One big snowball'],
+  xshotgun: ['Finished', 'Shotgun, point blank'],
+  xminigun: ['Finished', 'Every last bullet'],
+  xbazooka: ['Finished', 'Rocket ride'],
+  xflame: ['Finished', 'Slow roast'],
+  xsaw: ['Finished', 'Ice sculpting'],
+  xkatana: ['Finished', 'Three quick cuts'],
+  xgrenade: ['Finished', 'A parting gift'],
+};
+function filmMe(e, how) {
+  if (demo) return;
+  const by = e.by >= 0 && e.by !== me ? e.by : -1;
+  if (cut && (cut.kind === 'exec' || cut.kind === 'final') && cut.i === me) {
+    cut.how = how;
+    return card(how, by);
+  }
+  if (s.fin) return;
+  startCut({ kind: how === 'freeze' ? 'freeze' : 'kill', i: me, by, how, until: how === 'freeze' ? 3.8 : s.mode === 'freeze' ? 3 : 2.7 });
+  card(how, by);
+}
+function card(how, by) {
+  const [a, b] = CREDIT[how] || CREDIT.shot,
+    gun = by >= 0 && s.P[by].gun && S.WEAPONS[s.P[by].gun]?.name,
+    left =
+      by >= 0 && S.alive(s.P[by]) ? Math.round(100 * (s.uv ? min(s.P[by].hp / S.TUNE.hp, 1 - s.P[by].chill / 100) : 1 - s.P[by].chill / 100)) : 0;
+  $('dcF').innerHTML = by >= 0 ? FACE(tint(by)) : '';
+  $('dcF').hidden = by < 0;
+  $('dcT').textContent = a + (by >= 0 ? ' by' : '');
+  $('dcN').textContent = by >= 0 ? NAMES[by] : how === 'cold' ? 'The storm wins' : 'Nobody to blame but you';
+  $('dcN').style.color = by >= 0 ? (solo() ? tint(by) : TC[by % 2]) : '#fff';
+  $('dcH').textContent = [b || gun || '', left > 0 && left < 100 ? `${left}% health left` : ''].filter(Boolean).join(', ');
+  $('dcard').hidden = false;
+  $('dcard').className = '';
+  void $('dcard').offsetWidth;
+  $('dcard').className = 'go';
+}
+function startCut(o) {
+  if (demo) return;
+  cut = { t: 0, a: null, ...o };
+  if (o.i !== me || o.kind === 'final') $('dcard').hidden = true;
+  document.body.classList.add('cut');
+}
+function endCut() {
+  if (!cut) return;
+  cut = null;
+  $('dcard').hidden = true;
+  document.body.classList.remove('cut');
+  const p = s.P[focusOn()];
+  C.x = solo() ? p.x : clamp(p.x, -7.6, 7.6) * 0.92;
+  C.z = p.z;
+  C.h = 8;
+  C.b = 6;
+}
+// How fast the picture runs: slow while it lands
+function cutTick(dt) {
+  cut.t += dt;
+  if (cut.t > cut.until) {
+    endCut();
+    return 1;
+  }
+  if (calm) return 1;
+  if (cut.blow !== undefined) return cut.t > cut.blow && cut.t < cut.blow + 0.95 ? 0.36 : 1;
+  return cut.kind === 'freeze' ? 1 : cut.t < 0.85 ? 0.42 : 1;
+}
+function cutCam(dt) {
+  const v = V[cut.i],
+    b = cut.pair && V[cut.by],
+    d = v.die,
+    f = d?.how === 'fate' || d?.how === 'sea',
+    tall = innerWidth < innerHeight;
+  let X = d ? d.x : v.k.x,
+    Z = d ? d.z : v.k.z,
+    Y = d ? max(0, min(d.how === 'launch' || d.how0 !== 'xbazooka' ? 2.6 : 99, d.top ?? d.y ?? 0)) : 0;
+  if (b) {
+    X += (b.k.x - X) * 0.5;
+    Z += (b.k.z - Z) * 0.5;
+  }
+  let D = (tall ? 4.6 : 4.9) + (f ? 1.7 : 0) + (b && tall ? 1.2 : 0);
+  if (cut.a === null) {
+    // side on to the two of them, from wherever nothing is in the way
+    const q = cut.by >= 0 && V[cut.by],
+      a0 = q && cut.kind !== 'freeze' ? atan2(q.k.z - Z, q.k.x - X) + PI / 2 : PI / 2 - v.k.yaw + 0.35; // or face to face, if it is just the one
+    let best = 1e9;
+    for (let i = 0; i < 12; i++) {
+      const a = a0 + (i * PI) / 6,
+        off = cut.kind === 'freeze' || !q ? min(i, 12 - i) : min(i % 6, 6 - (i % 6)),
+        x1 = X + cos(a) * D,
+        z1 = Z + sin(a) * D,
+        block = (x, z, r) => {
+          const u = clamp(((x - X) * (x1 - X) + (z - Z) * (z1 - Z)) / (D * D), 0, 1.1);
+          return u > 0.12 && hypot(X + (x1 - X) * u - x, Z + (z1 - Z) * u - z) < r + u * 0.5;
+        };
+      let c = off * 0.5 - sin(a) * flip() * 0.4;
+      for (const o of s.C) if (o.h * 0.375 > 0.3 && block(o.x, o.z, 0.9)) c += o.h;
+      for (const [x, z, r] of s.T) if (block(x, z, r + 0.5)) c += 6;
+      for (const p of s.P) if (p.i !== cut.i && p.i !== cut.by && S.alive(p) && block(p.x, p.z, 0.7)) c += 2;
+      if (c < best) {
+        best = c;
+        cut.a = a;
+      }
+    }
+    Object.assign(cut, { x: X, y: Y, z: Z });
+  }
+  const e = 1 - Math.exp(-7 * dt);
+  cut.x += (X - cut.x) * e;
+  cut.y += (Y - cut.y) * e;
+  cut.z += (Z - cut.z) * e;
+  shake *= Math.exp(-7 * dt);
+  const q = cut.blow !== undefined ? clamp(cut.t / cut.blow) : clamp(cut.t * 1.4);
+  D *= 1.1 - 0.2 * ease(q);
+  const a = cut.a + (calm ? 0 : (cut.t - 0.6) * 0.07),
+    j = shake * 0.25,
+    n = performance.now() / 1000;
+  view.track = {
+    p: [cut.x + cos(a) * D + sin(n * 38) * j, 1.25 + cut.y * 0.35 + sin(n * 33) * j, cut.z + sin(a) * D],
+    l: [cut.x, (tall ? 0.55 : 0.7) + cut.y * 0.95, cut.z],
+    w: 1,
+  };
+  if (window.brawl?.spy) view.track = window.brawl.spy;
+  view.fovR = tall ? 50 : 40;
+  return true;
 }
 // ---- things in the air -----------------------------------------------------------------
 function flying(a, dt) {
@@ -1920,6 +2574,7 @@ function camera(dt, t) {
     C.x = C.z = 0;
     return;
   }
+  if (cut && cutCam(dt)) return;
   if (solo() && s.wait > 5) {
     // meet everyone, one at a time
     const n = clamp(((14.6 - s.wait) / 0.8) | 0, 0, 11),
@@ -1954,7 +2609,7 @@ function camera(dt, t) {
     x = X;
     z = Z;
   }
-  const win = s.over > 0 && s.over < 3.9;
+  const win = s.over > 0 && s.over < 3.9 && !cut;
   h = tall ? 13 : 10.6;
   b = tall ? 8.4 : 9;
   const la = I.aim && p.i === me ? I.aim : [0, 0],
@@ -1999,6 +2654,7 @@ const TIPS = [
   ['Slide just before a snowball hits to dodge it.', 'dodge', () => true],
   ['Stand still and tap Catch as a snowball arrives. Then throw it back.', 'catch', e => e.i === me],
   ['Slide into a frozen rival to shove them.', 'shove', e => e.by === me],
+  ['Walk up to a frozen rival and tap Finish.', 'exec', e => e.by === me],
 ];
 let tip = +(save('tip') || 0),
   tipT = 0;
@@ -2061,8 +2717,10 @@ function hud() {
       p.out,
       focus,
       solo() && stormSay(),
+      !!cut,
     ].join();
   arrows();
+  $('fin').hidden = !!cut || !S.finishable(s, p);
   $('dash').style.setProperty('--u', clamp(1 - p.dashC / S.TUNE.dashCool));
   $('mash').style.setProperty('--u', clamp(p.thaw));
   if (k === hudK) return;
@@ -2117,7 +2775,7 @@ function hud() {
   $('mash').hidden = !(p.frozen && s.mode === 'freeze' && !s.over);
   $('mash').textContent = s.cold ? 'Wait for a teammate!' : 'Tap to wiggle free!';
   $('pad').style.opacity = p.frozen || p.out ? 0.25 : 1;
-  $('spec').hidden = !((p.out || (p.dead && s.mode === 'freeze')) && !s.over);
+  $('spec').hidden = !((p.out || (p.dead && s.mode === 'freeze')) && !s.over && !cut);
   $('bNew').hidden = !(solo() && p.out && !s.over && !room);
   $('spec').textContent = solo()
     ? `Watching ${NAMES[focusOn()]}. Tap for someone else`
@@ -2240,6 +2898,7 @@ function open(o) {
     v.k.yaw = s.P[i].yaw;
   });
   acc = 0;
+  endCut();
   focus = null;
   hudK = '';
   slow = 0;
@@ -2287,6 +2946,19 @@ function attract() {
 const screen = id => {
   for (const x of ['menu', 'hud', 'result', 'pause']) $(x).hidden = x !== id && !(x === 'hud' && id !== 'menu');
 };
+const crown = e => (solo() ? finish1(e) : finish2(e));
+function finish(e) {
+  const f = s.fin;
+  if (demo || !f || !V[f.v]) return crown(e);
+  // everybody watches the last one go
+  startCut({ kind: 'final', i: f.v, by: f.by, how: s.P[f.v].frozen ? 'freeze' : V[f.v].die?.how0 || 'shot', until: f.icy ? 3.4 : 1.9 });
+  if (f.icy) {
+    banner('Finish him!', '', '#ff4a3a', 0.9);
+    snd.warn();
+  }
+  const o = s;
+  setTimeout(() => s === o && s.over && crown(e), f.icy ? 3300 : 1800);
+}
 function finish2(e) {
   slow = max(slow, 0.55);
   if (e.w >= 0)
@@ -2304,8 +2976,7 @@ function finish2(e) {
   );
   won ? snd.win() : snd.lose();
 }
-function finish(e) {
-  if (!solo()) return finish2(e);
+function finish1(e) {
   slow = max(slow, 0.55);
   const w = s.P[e.w];
   if (!w) return;
@@ -2354,7 +3025,10 @@ function results() {
   if (w === myT()) save('wins', +(save('wins') || 0) + 1);
   $('rT').textContent = w < 0 ? 'It’s a draw' : w === myT() ? 'You win!' : TEAM[w] + ' win';
   const best = [...s.P].sort((a, b) => b.kills + b.saves - a.kills - a.saves)[0];
-  $('rS').textContent = `${best.i === me ? 'You were' : NAMES[best.i] + ' was'} the best bird on the ice`;
+  const cruel = [...s.P].sort((a, b) => b.fins - a.fins)[0];
+  $('rS').textContent =
+    `${best.i === me ? 'You were' : NAMES[best.i] + ' was'} the best bird on the ice.` +
+    (cruel.fins ? ` Most ruthless: ${cruel.i === me ? 'you' : NAMES[cruel.i]}, with ${cruel.fins} finished off.` : '');
   $('rB').replaceChildren(
     ...[...s.P]
       .sort((a, b) => a.team - b.team || b.kills - a.kills)
@@ -2398,6 +3072,7 @@ $('hud').addEventListener(
       hudK = '';
       return;
     }
+    if (cut && cut.t > 0.8 && cut.kind !== 'final' && !S.active(p) && !p.frozen) return endCut();
     if (p.frozen) {
       S.mash(s, p);
       if (e.pointerType !== 'mouse') return;
@@ -2535,6 +3210,7 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'Escape' || e.code === 'KeyP') pause(true);
   if (e.code === 'KeyF') I.hold = true;
+  if (e.code === 'KeyX' || e.code === 'Enter') I.finish = true;
   if (e.code === 'KeyQ' || e.code === 'KeyE') {
     I.cancel = true;
     I.block = I.hold;
@@ -2546,6 +3222,10 @@ addEventListener('keyup', e => {
     I.hold = false;
     I.tap = 1;
   }
+});
+$('fin').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (live()) I.finish = true;
 });
 addEventListener('blur', () => {
   for (const k in keys) delete keys[k];
@@ -2562,11 +3242,12 @@ function input() {
       mz: kz * f1 || I.mz,
       dash: I.dash,
       cancel: I.cancel,
+      finish: I.finish,
       charge: I.hold && !I.block && !p.gun,
       aim: I.aim && (I.hold || I.exact) ? I.aim : null,
     };
   if (I.dash && I.hold && p.chg > 0) I.block = true;
-  I.dash = I.cancel = false;
+  I.dash = I.cancel = I.finish = false;
   if ((I.hold && auto) || I.tap) {
     if (p.cool <= 0 || W?.fuel) {
       o.fire = I.shot || (I.aim ? aimNow(p) : S.autoAim(s, p));
@@ -3116,8 +3797,10 @@ export function tickBy(dt, t) {
         break;
       }
     }
-    const d = dt * k,
+    const slo = cut ? cutTick(dt) : 1,
+      d = dt * k * slo,
       a = acc / S.TICK;
+    pace = slo;
     V.forEach((v, i) => {
       if (hypot(v.px - s.P[i].x, v.pz - s.P[i].z) > 2) {
         v.px = s.P[i].x;
@@ -3158,9 +3841,10 @@ export function tickBy(dt, t) {
   drawPops(dt);
   camera(dt, t);
   moveTags();
-  frame(t, paused && !room ? 0 : dt * (slow > 0 && !calm && !sync ? 0.4 : 1));
+  frame(t, paused && !room ? 0 : dt * pace * (slow > 0 && !calm && !sync ? 0.4 : 1));
 }
 let last = 0,
+  pace = 1,
   chartT = 0,
   stormT = 0;
 function loop(n) {
@@ -3303,6 +3987,8 @@ window.brawl = {
   tickBy,
   open,
   happen,
+  S,
+  finish: i => S.finish(s, s.P[i]),
   get G() {
     return G;
   },

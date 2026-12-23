@@ -191,7 +191,7 @@ export const PICK = [
     say: 'Snowball fights. With ultra violence on, not just snowballs.',
     modes: [
       ['Deep Freeze', 'Freeze all three rivals', { bm: 0 }],
-      ['Deathmatch', 'First team to 15', { bm: 1 }],
+      ['Deathmatch', 'First team to 25', { bm: 1 }],
       ['Fish Grab', 'Hold ten fish', { bm: 2 }],
       ['The Flipper Games', '12 penguins, one winner', { bm: 3 }],
     ],

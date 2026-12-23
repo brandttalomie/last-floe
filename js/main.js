@@ -3689,7 +3689,13 @@ function lobby() {
   }
   const few = g.pl.length < 2 && g.set.game < BRAWL;
   $('bStart').disabled = few || !pick;
-  $('bStart').textContent = !pick ? `Waiting for ${bossName()}` : few ? 'Waiting for players' : g.set.game >= BRAWL ? 'Go to ' + GAMES[g.set.game] : 'Start';
+  $('bStart').textContent = !pick
+    ? `Waiting for ${bossName()}`
+    : few
+      ? 'Waiting for players'
+      : g.set.game >= BRAWL
+        ? 'Go to ' + GAMES[g.set.game]
+        : 'Start';
   raise();
 }
 // The camera looks lower the taller the buttons are, so the penguins and their names stay in the gap above them.

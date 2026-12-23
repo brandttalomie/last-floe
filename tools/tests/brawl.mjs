@@ -61,7 +61,7 @@ const hold = (s, i, t, aim) => {
     f = hits(1),
     p = hits(0.6);
   console.log('throws to freeze: quick', q, 'full', f, 'perfect', p);
-  ok(p === 3 && f === 5 && q === 8, 'charging pays off');
+  ok(p === 2 && f === 3 && q === 5, 'charging pays off');
 }
 const incoming = (s, b, I) => {
   const E = [];
@@ -351,6 +351,51 @@ const play = (o, N = 14) => {
 };
 if (!process.argv.includes('quick'))
   for (const map in MAPS) if (!MAPS[map].only) for (const mode of ['freeze', 'dm', 'fish']) for (const uv of [false, true]) play({ map, mode, uv });
+// Finishing somebody off: only when frozen and close, nothing else can touch either of them, and the last one of a match is staged
+{
+  const setup = o => {
+    const [s, a, b] = duel({ mode: 'dm', ...o });
+    b.z = 2.6;
+    b.safe = 0;
+    return [s, a, b];
+  };
+  let [s, a, b] = setup();
+  run(s, 0.1, { 0: { mx: 0, mz: 0, finish: true } });
+  ok(!(a.exec > 0), 'cannot finish somebody who is still up');
+  Object.assign(b, { chill: 100, frozen: true, paid: true, ice: 26 });
+  const E = run(s, 0.1, { 0: { mx: 0, mz: 0, finish: true } });
+  ok(a.exec > 0 && b.doom > 0 && E.some(e => e.k === 'exec'), 'finish starts');
+  s.B.push({ id: 1, by: 3, team: 1, k: 'snow', x: a.x, z: a.z - 1, y: 1, vx: 0, vz: 15, vy: 0, g: 6, r: 0.2, t: 0, chill: 55 });
+  const F = run(s, 1.4, {});
+  ok(
+    a.chill === 0 && b.dead && F.some(e => e.k === 'kill' && e.how[0] === 'x' && e.by === 0) && a.fins === 1,
+    'finish lands, and the one doing it is safe',
+  );
+  ok(s.score[0] === 0, 'a finish after the freeze already scored does not score twice');
+  run(s, 2.6, {});
+  ok(!b.dead, 'back soon after');
+  [s, a, b] = setup({ uv: true });
+  a.gun = 'katana';
+  Object.assign(b, { chill: 100, frozen: true, ice: 26 });
+  ok(
+    run(s, 1.5, { 0: { mx: 0, mz: 0, finish: true } }).some(e => e.how === 'xkatana' && e.k === 'kill'),
+    'the weapon decides how',
+  );
+  [s, a, b] = setup();
+  s.score = [TUNE.target - 1, 0];
+  b.chill = 99;
+  s.B.push({ id: 2, by: 0, team: 0, k: 'snow', x: 0, z: 3.8, y: 1, vx: 0, vz: -19, vy: 0, g: 6, r: 0.2, t: 0, chill: 36 });
+  const L = run(s, 3, {});
+  ok(L.some(e => e.k === 'over') && s.fin?.v === 1 && L.some(e => e.k === 'kill' && e.i === 1), 'the last one of the match is finished off');
+}
+// Cold and health add up in ultra violence, and a hard throw dead center counts for more
+{
+  const [s, a, b] = duel({ mode: 'dm', uv: true });
+  b.safe = 0;
+  s.B.push({ id: 1, by: 0, team: 0, k: 'snow', x: 0, z: 0, y: 1, vx: 0, vz: -19, vy: 0, g: 6, r: 0.2, t: 0, chill: 36 });
+  const E = run(s, 0.2, {});
+  ok(E.some(e => e.k === 'hit' && e.head) && b.hp < TUNE.hp && b.chill > 40, 'headshot, and it hurts');
+}
 // The Flipper Games: whole matches between bots, with and without ultra violence
 {
   const S = await import('../../js/brawl-sim.js'),
