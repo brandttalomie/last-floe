@@ -364,7 +364,7 @@ if (!process.argv.includes('quick'))
         first = 0,
         out = 0,
         early = 0;
-      while (!g.done && t < 330 * 60) {
+      while (!g.done && t < 420 * 60) {
         S.step(g, {});
         t++;
         for (const e of g.events.splice(0)) if (e.k === 'gone' && !first) first = g.t;

@@ -253,6 +253,7 @@ export const DEFAULTS = {
   free: 0,
   lvl: 1, // bots: easy, normal, hard
   bm: 0, // Snowbrawl's mode and map
+  bpr: 0, // the Flipper Games: alone or in pairs
   bmap: 3,
 };
 export const LIMITS = {
@@ -282,6 +283,7 @@ export const LIMITS = {
   free: [0, 1],
   lvl: [0, 2],
   bm: [0, 3],
+  bpr: [0, 1],
   bmap: [0, 3],
 };
 
@@ -316,3 +318,33 @@ export const bounce = s => 0.4 + (s.bnc ?? 50) * 0.006; // how much speed a bump
 
 // Sunglasses were gear until faces got a slot of their own. An outfit saved or sent before that is put right here.
 export const newLook = f => (f && f.x === 'shades' ? { ...f, x: 'none', e: f.e && f.e !== 'none' ? f.e : 'shades' } : f);
+
+// Snowbrawl's modes, as explained on its menu and in the lobby. The order matters: a room sends the number.
+export const BRAWLS = [
+  {
+    id: 'games',
+    n: 'The Flipper Games',
+    line: 'Twelve penguins, one life each. Grab gear, hide, hunt, and outrun the storm. Last one standing wins.',
+    pairs: 'Six pairs, and you win together. Gear up, hide and outrun the storm. Thaw your partner out once if they fall.',
+    facts: ['Up to 6 friends', 'About 5 min', 'One life'],
+    factsP: ['Up to 6 friends', 'About 5 min', 'One rescue each'],
+  },
+  {
+    id: 'freeze',
+    n: 'Deep Freeze',
+    line: 'Three against three. Freeze all three rivals to take the round. Stand by a frozen teammate to thaw them.',
+    facts: ['3 against 3', 'About 4 min', 'First to 3 rounds'],
+  },
+  {
+    id: 'dm',
+    n: 'Deathmatch',
+    line: 'Three against three. Every knockout scores a point, and everyone comes right back.',
+    facts: ['3 against 3', 'Up to 4 min', 'First to 15'],
+  },
+  {
+    id: 'fish',
+    n: 'Fish Grab',
+    line: 'Grab fish from the middle. Hold ten between you for twelve seconds. Get frozen and you drop the lot.',
+    facts: ['3 against 3', 'Up to 3 min', 'Hold 10 fish'],
+  },
+];

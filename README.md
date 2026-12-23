@@ -12,11 +12,13 @@ The room has a host (`g.boss`): they pick games, change settings, start, end a g
 Phones exchange game moves through free public message relays, so don't put anything private in your name.
 
 ## Snowbrawl
-Snowball battles on their own page, `brawl.html`, picked in a room like the other games (the whole room moves there and back together): 3v3 modes, and The Flipper Games for twelve (`js/brawl-games.js`, map in `js/brawl-valley.js`). Add a room code after `#` to join friends.
+Snowball battles on their own page, `brawl.html`, picked in a room like the other games (the whole room moves there and back together): 3v3 modes, and The Flipper Games for twelve (`js/brawl-games.js`), alone or in pairs. Add a room code after `#` to join friends.
 - Rules, maps and bots: `js/brawl-sim.js`
 - Playing together: `js/brawl-net.js` (each phone runs its own penguin, the host runs the bots)
 - Picture, controls and rooms: `js/brawl.js`, with props in `js/brawl-kit.js` and sounds in `js/brawl-sound.js`
 - Build with `sh tools/build-brawl.sh N`. Tests: `tools/tests/brawl.mjs` and `tools/tests/brawl-net.mjs`
+
+The Flipper Games, in more detail: the ground, buildings, hiding places, loot and bots' route-finding are in `js/brawl-maps.js` (add a map there), the storm, hiding, searching and bots in `js/brawl-games.js`, and the look of buildings and hiding places in `js/brawl-camp.js`. Test: `tools/tests/flipper.mjs`. Mode descriptions, for both menus: `BRAWLS` in `js/config.js`; their pictures are `tex/mode0.webp` to `mode3.webp`.
 
 ## Penguin Party
 Eight mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.

@@ -1,10 +1,21 @@
-// The Flipper Games: twelve penguins, one crashed cargo plane, one winner. The map, the loot, the closing blizzard, hiding,
-// and how bots go about surviving. brawl-sim.js calls in here; nothing in here draws anything.
+// The Flipper Games: twelve penguins, one crashed cargo plane, one winner. The loot, the closing blizzard, hiding and searching,
+// and how bots go about surviving. brawl-sim.js calls in here; nothing in here draws anything. The ground itself is in brawl-maps.js.
 import { WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy } from './brawl-sim.js';
+import { VALLEY, dice, inside, route, PEDR } from './brawl-maps.js';
+export { VALLEY, PEDR };
+export const PED = VALLEY.ped,
+  reach = VALLEY.reach;
 const hyp = Math.hypot,
-  clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
-  r1 = v => Math.round(v * 10) / 10;
-export const GEAR = { pouch: { name: 'Snow pouch' }, boots: { name: 'Quick boots' }, vest: { name: 'Puffer vest' }, cocoa: { name: 'Hot cocoa' } };
+  r1 = v => Math.round(v * 10) / 10,
+  DRIFTS = VALLEY.drifts,
+  HIDES = VALLEY.hides;
+export const GEAR = {
+  pouch: { name: 'Snow pouch' },
+  boots: { name: 'Quick boots' },
+  vest: { name: 'Puffer vest' },
+  cocoa: { name: 'Hot cocoa' },
+  cloak: { name: 'Snow cloak' },
+};
 // The same weapons without ultra violence: they fire snow.
 export const FROST = {
   shotgun: 'Slush shotgun',
@@ -14,15 +25,22 @@ export const FROST = {
   saw: 'Ice saw',
   katana: 'Icicle sword',
   grenade: 'Snow bombs',
+  crossbow: 'Icicle crossbow',
+  mackerel: 'Frozen mackerel',
 };
 export const TIER = {
   pouch: 0,
   cocoa: 0,
   boots: 0,
   rapid: 0,
+  mackerel: 0,
+  scout: 0,
   grenade: 1,
   shotgun: 1,
   katana: 1,
+  crossbow: 1,
+  cloak: 1,
+  goggles: 1,
   vest: 1,
   triple: 1,
   shield: 1,
@@ -33,214 +51,56 @@ export const TIER = {
   flame: 2,
 };
 const POOL = [
-  ['pouch', 'pouch', 'pouch', 'cocoa', 'boots', 'boots', 'rapid', 'grenade'],
-  ['shotgun', 'shotgun', 'katana', 'grenade', 'vest', 'vest', 'triple', 'shield', 'pouch'],
+  ['pouch', 'pouch', 'pouch', 'cocoa', 'cocoa', 'boots', 'boots', 'rapid', 'grenade', 'mackerel', 'mackerel', 'scout'],
+  ['shotgun', 'shotgun', 'katana', 'grenade', 'vest', 'vest', 'crossbow', 'crossbow', 'cloak', 'cloak', 'goggles', 'triple', 'shield'],
   ['bazooka', 'minigun', 'flame', 'giant', 'minigun'],
 ];
-export const KINDS = [...Object.keys(WEAPONS_()), ...Object.keys(TIER).filter(k => !WEAPONS_()[k])];
-function WEAPONS_() {
-  return { shotgun: 1, minigun: 1, bazooka: 1, flame: 1, saw: 1, katana: 1, grenade: 1 };
-}
-
-// ---- Crash Valley ----------------------------------------------------------------------------------
-// An hourglass: a wide forest at each end and a narrow waist where the plane came down. The outline is seen from the middle.
-const OUT = [
-  [10.5, 0],
-  [11.5, 5],
-  [14, 10],
-  [17.5, 15],
-  [17, 22],
-  [11, 28],
-  [2, 27],
-  [-8, 28],
-  [-16, 24],
-  [-18.5, 17],
-  [-15, 11],
-  [-11, 6],
-  [-10, 0],
-  [-11.5, -6.5],
-  [-16.5, -13],
-  [-17.5, -20],
-  [-13, -27],
-  [-4, -30.5],
-  [6, -30],
-  [14, -26],
-  [18, -19],
-  [16, -12],
-  [11.5, -6],
-];
-const NR = 256,
-  RT = (() => {
-    const a = [];
-    for (let i = 0; i < NR; i++) {
-      const t = (i / NR) * 6.28318531,
-        dx = Math.cos(t),
-        dz = Math.sin(t);
-      let r = 0;
-      OUT.forEach(([x, z], j) => {
-        const [X, Z] = OUT[(j + 1) % OUT.length],
-          ex = X - x,
-          ez = Z - z,
-          q = dx * ez - dz * ex;
-        if (Math.abs(q) < 1e-9) return;
-        const u = (x * ez - z * ex) / q,
-          v = (x * dz - z * dx) / q;
-        if (u > 0 && v >= 0 && v <= 1) r = Math.max(r, u);
-      });
-      a.push(r);
-    }
-    for (let k = 0; k < 5; k++) {
-      const b = a.slice();
-      for (let i = 0; i < NR; i++) a[i] = (b[(i + NR - 1) % NR] + 2 * b[i] + b[(i + 1) % NR]) / 4;
-    }
-    return a;
-  })();
-export function reach(x, z) {
-  const t = ((Math.atan2(z, x) / 6.28318531 + 1) % 1) * NR,
-    i = Math.floor(t),
-    f = t - i;
-  return RT[i % NR] * (1 - f) + RT[(i + 1) % NR] * f;
-}
-const PLANE = [
-  [-3.5, -1.75, 1.25],
-  [-2.3, -1.15, 1.35],
-  [2.9, 1.45, 1.25],
-  [4.2, 2.1, 1],
-]; // the nose and the tail, with the cargo spilled between them
-const WING = [0, 1, 2, 3, 4, 5].map(i => [6.2 + i * 0.95, 13.4 + i * 0.42, 0.5]),
-  ENGINE = [[-6.6, -11.6, 0.95]],
-  POND = [-5, 19.5, 3.4];
-export const DRIFTS = [
-  [8.4, -7.2, 1.5],
-  [-8.6, 6.6, 1.5],
-  [12.6, -14.6, 1.7],
-  [-12.4, -15.4, 1.6],
-  [1.4, -14.2, 1.6],
-  [-5.2, -21.4, 1.8],
-  [7.6, -23.6, 1.7],
-  [-12.8, 14.4, 1.6],
-  [2.2, 13, 1.5],
-  [12.4, 20.2, 1.7],
-  [-12.6, 21.6, 1.7],
-  [4.4, 23, 1.7],
-  [-1, -26.8, 1.5],
-];
-const LOOT = {
-  2: [
-    [0.2, 0.1],
-    [-0.5, 1.5],
-    [0.8, -1.4],
-  ],
-  1: [
-    [-1.6, 2.9],
-    [1.9, -2.9],
-    [3.2, -1],
-    [-3, 0.7],
-    [0.4, 3.7],
-    [-0.6, -3.6],
-  ],
-  0: [
-    [4.9, -1.9],
-    [-4.9, 1.4],
-    [3.3, 4.2],
-    [-3.9, 3.6],
-    [3.9, -3.9],
-    [-2.6, -4.6],
-  ],
-};
-const FAR = [
-  [7.4, -11.6, 0],
-  [-13.6, -11.6, 0],
-  [-1.8, -18.4, 1],
-  [13.6, -20.4, 1],
-  [-9.8, -25, 1],
-  [3.6, -27.4, 0],
-  [6.2, -17.2, 0],
-  [-14.6, -19.4, 0],
-  [9.6, 10.4, 0],
-  [-10.8, 10.4, 0],
-  [-1, 16, 0],
-  [8.4, 18.6, 1],
-  [15, 17, 0],
-  [-15.2, 18.4, 1],
-  [-8.4, 25.4, 0],
-  [10.4, 25, 0],
-  [-1.4, 24.4, 1],
-  [-5.6, -14.4, 0],
-];
-export const wreck = { PLANE, WING, ENGINE, POND };
-const WALLS = [
-  [4.4, 10.3, 0.3, 3, 2],
-  [-3.4, 10.9, -0.4, 3, 3],
-];
-// The forest: scattered the same way on every phone.
-export const TREES = (() => {
-  let q = 77;
-  const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647,
-    L = [],
-    far = (x, z, A, d) => A.every(([X, Z, r = 0]) => hyp(X - x, Z - z) > d + (r > 1.4 ? r : 0));
-  for (let n = 0; n < 6000 && L.length < 84; n++) {
-    const x = (rnd() - 0.5) * 38,
-      z = (rnd() - 0.5) * 62;
-    if (Math.abs(z) < 9.5 || hyp(x, z) > reach(x, z) - 0.9) continue;
-    if (
-      !far(x, z, DRIFTS, 0.7) ||
-      !far(x, z, FAR, 1.1) ||
-      !far(x, z, WING, 1.5) ||
-      !far(x, z, ENGINE, 2) ||
-      !far(
-        x,
-        z,
-        WALLS.flatMap(([X, Z]) => [
-          [X, Z],
-          [-X, -Z],
-        ]),
-        2,
-      ) ||
-      hyp(x - POND[0], z - POND[1]) < POND[2] + 0.6 ||
-      !far(
-        x,
-        z,
-        L.map(t => [t[0], t[1]]),
-        2.35,
-      )
-    )
-      continue;
-    L.push([Math.round(x * 100) / 100, Math.round(z * 100) / 100, 0.42, 0.85 + rnd() * 0.35]);
-  }
-  return L;
-})();
-export const VALLEY = {
-  name: 'Crash Valley',
-  boards: true,
-  only: 'games',
-  reach,
-  solid: [...PLANE, ...WING, ...ENGINE, ...TREES],
-  drifts: DRIFTS,
-  walls: WALLS,
-  banks: [],
-};
-export const PEDR = 7.1,
-  PED = i => {
-    const a = ((i + 0.5) / 12) * 6.28318531;
-    return [Math.cos(a) * PEDR, Math.sin(a) * PEDR];
-  };
+const GUNK = ['shotgun', 'minigun', 'bazooka', 'flame', 'saw', 'katana', 'grenade', 'crossbow', 'mackerel'];
+export const KINDS = [...GUNK, ...Object.keys(TIER).filter(k => !GUNK.includes(k))];
 
 // ---- the closing blizzard --------------------------------------------------------------------------
-// Worked out from the clock alone, so every phone draws the same storm. [starts, ends, radius it closes to, cold per second]
-const STORM = [
-    [45, 72, 20, 5],
-    [102, 124, 12, 7],
-    [150, 168, 6.5, 10],
-    [192, 206, 2.8, 14],
-    [222, 236, 0, 22],
+// Worked out from the clock and the match's own number, so every phone draws the same storm. Each ring closes toward a random
+// spot inside the last one, so the end can be anywhere. [starts, ends, radius it closes to, cold per second]
+const WIDE = VALLEY.wide,
+  STORM = [
+    [75, 112, 42, 4],
+    [150, 180, 26, 6],
+    [215, 240, 14, 9],
+    [272, 290, 6, 13],
+    [318, 334, 0, 20],
   ],
-  WIDE = 36;
-export const FEAST = 128,
+  paths = new Map();
+function path(seed) {
+  let P = paths.get(seed);
+  if (P) return P;
+  const r = dice(1 + Math.floor(seed * 1e6));
+  for (let i = 0; i < 5; i++) r();
+  P = [[0, 0]];
+  let R = WIDE;
+  for (const [i, [, , q]] of STORM.entries()) {
+    const [X, Z] = P[i];
+    let at = [X * 0.8, Z * 0.8];
+    for (let n = 0; n < 200; n++) {
+      const a = r() * 6.283,
+        d = Math.sqrt(r()) * (R - q) * 0.96,
+        x = X + Math.cos(a) * d,
+        z = Z + Math.sin(a) * d;
+      if (hyp(x, z) > reach(x, z) - 5 || (!i && hyp(x, z) < 16) || (i > 2 && inside(VALLEY, x, z) >= 0)) continue;
+      at = [x, z];
+      break;
+    }
+    P.push(at);
+    R = q;
+  }
+  if (paths.size > 40) paths.clear();
+  paths.set(seed, P);
+  return P;
+}
+export const FEAST = 188,
+  DROPS = [118, 252],
   elapsed = s => (s.wait > 0 ? 0 : LEN.games - s.clock);
 export function zone(s, e = elapsed(s)) {
-  const a = (s.seed || 0) * 6.283,
-    D = 2 + (((s.seed || 0) * 7.31) % 1) * 3.2;
+  const P = path(s.seed || 0);
   let r = WIDE,
     n = -1,
     moving = false,
@@ -251,34 +111,39 @@ export function zone(s, e = elapsed(s)) {
       n = i;
       continue;
     }
+    let k = 0;
     if (e >= t0) {
-      r += ((R - r) * (e - t0)) / (t1 - t0);
+      k = (e - t0) / (t1 - t0);
+      r += (R - r) * k;
       n = i;
       moving = true;
     } else next = t0 - e;
-    const at = q => [Math.cos(a) * D * (1 - q / WIDE), Math.sin(a) * D * (1 - q / WIDE)],
-      [x, z] = at(r),
-      [X, Z] = at(R);
-    return { x, z, r, n, moving, next, to: { x: X, z: Z, r: R }, cold: STORM[Math.max(0, n)][3] };
+    const [x, z] = P[i],
+      [X, Z] = P[i + 1];
+    return { x: x + (X - x) * k, z: z + (Z - z) * k, r, n, moving, next, to: { x: X, z: Z, r: R }, cold: STORM[Math.max(0, n)][3] };
   }
-  return { x: Math.cos(a) * D, z: Math.sin(a) * D, r: 0, n: STORM.length - 1, moving: false, next: null, to: { x: 0, z: 0, r: 0 }, cold: 26 };
+  const [x, z] = P[STORM.length];
+  return { x, z, r: 0, n: STORM.length - 1, moving: false, next: null, to: { x, z, r: 0 }, cold: 26 };
 }
 // ---- loot and gear ------------------------------------------------------------------------------------
+// Every phone lays out the same loot from the match's number. s.L is that first list; c.n is an item's place in it.
 export function stock(s) {
-  const put = (x, z, t) => {
+  const r = dice(17 + Math.floor((s.seed || 0) * 1e6) + s.round * 31);
+  for (let i = 0; i < 4; i++) r();
+  s.L = VALLEY.loot.map(([x, z, t], n) => {
     const L = POOL[t];
-    let k = L[(s.rnd() * L.length) | 0];
-    if (s.uv && k === 'katana' && s.rnd() < 0.5) k = 'saw';
-    s.X.push({ k, x, z, t: 1 });
-  };
-  for (const t of [2, 1, 0]) for (const [x, z] of LOOT[t]) put(x, z, t);
-  for (const [x, z, t] of FAR) put(x, z, t);
+    let k = L[(r() * L.length) | 0];
+    if (s.uv && k === 'katana' && r() < 0.5) k = 'saw';
+    return { k, x, z, t: 1, n };
+  });
+  s.X = s.L.slice();
 }
 export function useful(s, p, k) {
   if (k === 'cocoa') return p.chill > 25 || p.hp < TUNE.hp * 0.8;
   if (k === 'pouch') return p.cap < 3;
   if (k === 'boots') return !p.boots;
   if (k === 'vest') return !p.vest;
+  if (k === 'cloak') return !p.cloak;
   if (WEAPONS[k]) return !p.gun || TIER[k] > TIER[p.gun] || (k === p.gun && p.gunN < WEAPONS[k].n * 0.6);
   return !p.pows.some(o => o.k === k);
 }
@@ -300,7 +165,90 @@ export function drops(s, p, gun) {
   if (s.rnd() < 0.45) at('cocoa', a + 2);
 }
 // ---- hiding -----------------------------------------------------------------------------------------
-export const seen = (p, q) => !q.hid || hyp(q.x - p.x, q.z - p.z) < 2.3;
+// Ways to hide: stand in a drift, hold still in a snow cloak, burrow anywhere there is snow (p.dug), climb into something (p.nest),
+// or go indoors. Each gives itself away somehow: a lump on the move and puffs of breath, a rattle, wet footprints.
+export const seen = (p, q) => {
+  if (p === q || p.team === q.team) return true;
+  const d = hyp(q.x - p.x, q.z - p.z);
+  if (d < 16 && p.pows?.some(o => o.k === 'goggles')) return true;
+  if (q.nest >= 0) return false;
+  if (q.dug) return d < 1.5;
+  if (q.house >= 0 && q.house !== p.house && d > 3.2) return false;
+  return !q.hid || d < 2.3;
+};
+export const AIR = 14; // how long a penguin can stay under the snow
+export const nook = p => {
+    let b = -1,
+      m = 1.45;
+    HIDES.forEach(([x, z, , h], i) => {
+      const d = hyp(x - p.x, z - p.z);
+      if (d < m && (h < 0 || h === p.house)) {
+        m = d;
+        b = i;
+      }
+    });
+    return b;
+  },
+  diggable = p => !(p.house >= 0) && !VALLEY.nodig(p.x, p.z) && p.y <= 0.01;
+// Out into the open. Coming out by choice gives a moment in which the first hit is much stronger.
+export function emerge(s, p, own = true) {
+  if (!(p.nest >= 0) && !p.dug) return;
+  if (p.nest >= 0) {
+    const [x, z, , h] = HIDES[p.nest],
+      H = VALLEY.houses[h];
+    let a = p.aim ? Math.atan2(p.aim[0], p.aim[1]) : p.yaw;
+    if (H) a = Math.atan2(H.x - x, H.z - z);
+    p.x = x + Math.sin(a) * 0.98;
+    p.z = z + Math.cos(a) * 0.98;
+  }
+  p.nest = -1;
+  p.dug = false;
+  p.loud = Math.max(p.loud || 0, 0.9);
+  if (own) p.amb = 1.3;
+  say(s, { k: 'emerge', i: p.i, x: r1(p.x), z: r1(p.z), own });
+}
+// Found, hit or stepped on: out they come, and dizzy with it.
+export function flush(s, p) {
+  if (!(p.nest >= 0) && !p.dug) return;
+  emerge(s, p, false);
+  p.stun = Math.max(p.stun, 0.55);
+  p.stunSafe = Math.max(p.stunSafe, 1.6);
+}
+// The Hide button. By something you can climb into, it looks inside first, which takes a moment.
+export function hide(s, p) {
+  if (!active(p) || s.wait > 0 || s.over || p.stun > 0 || p.look > 0) return;
+  if (p.nest >= 0 || p.dug) return emerge(s, p);
+  const n = nook(p);
+  if (n >= 0) {
+    p.look = 0.5;
+    p.lookAt = n;
+    p.chg = 0;
+    say(s, { k: 'look', i: p.i, n });
+  } else if (diggable(p) && (p.air ?? AIR) > 2) {
+    p.dug = true;
+    p.chg = 0;
+    say(s, { k: 'dig', i: p.i, x: r1(p.x), z: r1(p.z) });
+  }
+}
+function peekIn(s, p) {
+  const n = p.lookAt,
+    [x, z] = HIDES[n];
+  if (hyp(x - p.x, z - p.z) > 1.9) return;
+  const q = s.P.find(q => q !== p && alive(q) && q.nest === n);
+  if (!q) {
+    p.nest = n;
+    p.vx = p.vz = 0;
+    p.x = x;
+    p.z = z;
+    p.hidAt = s.t;
+    s.events.push({ k: 'climb', i: p.i, n });
+    return;
+  }
+  if (q.team === p.team) return;
+  say(s, { k: 'found', i: p.i, by: q.i, x, z });
+  if (q.mine) flush(s, q);
+  else tell(s, ['P', q.i]);
+}
 // Runs every tick, once the countdown is over.
 export function games(s, dt) {
   const e = elapsed(s),
@@ -314,28 +262,84 @@ export function games(s, dt) {
   }
   if (s.blow && !Z.moving) s.events.push({ k: 'calm' });
   s.blow = Z.moving;
-  if (e > FEAST - 18 && !s.feast) {
+  if (e > FEAST - 20 && !s.feast) {
     s.feast = 1;
+    const at = zone(s, FEAST).to;
+    s.feastAt = [r1(at.x), r1(at.z)];
     s.events.push({ k: 'feastsoon' });
   }
   if (e > FEAST && s.feast === 1) {
     s.feast = 2;
     s.events.push({ k: 'feast' });
     if (s.host)
-      for (const [x, z] of LOOT[2]) {
-        const L = [...POOL[2], 'giant'];
-        s.X = s.X.filter(c => hyp(c.x - x, c.z - z) > 0.6);
-        s.X.push({ k: L[(s.rnd() * L.length) | 0], x, z, t: 0 });
+      for (let i = 0; i < 5; i++) {
+        const L = i < 3 ? [...POOL[2], 'giant'] : ['vest', 'cocoa', 'shield'];
+        parcel(s, L[(s.rnd() * L.length) | 0], s.feastAt[0] + Math.cos(i * 1.257) * 1.7, s.feastAt[1] + Math.sin(i * 1.257) * 1.7);
       }
   }
+  // crates on parachutes, for everyone to see and fight over
+  if (s.host && s.drops < DROPS.length && e > DROPS[s.drops]) {
+    s.drops++;
+    for (let n = 0; n < 60; n++) {
+      const a = s.rnd() * 6.283,
+        q = Math.sqrt(s.rnd()) * Math.max(3, Z.to.r - 3),
+        x = r1(Z.to.x + Math.cos(a) * q),
+        z = r1(Z.to.z + Math.sin(a) * q);
+      if (hyp(x, z) > reach(x, z) - 3 || inside(VALLEY, x, z) >= 0 || s.T.some(([X, Y, r]) => hyp(X - x, Y - z) < r + 0.7)) continue;
+      parcel(s, POOL[2][(s.rnd() * POOL[2].length) | 0], x, z);
+      parcel(s, POOL[1][(s.rnd() * POOL[1].length) | 0], x + 1.3, z);
+      say(s, { k: 'drop', x, z });
+      break;
+    }
+  }
   for (const p of s.P) {
-    p.loud = Math.max(0, (p.loud || 0) - dt);
-    if (p.chg > 0 || p.firing > 0 || p.burn > 0 || p.dash > 0) p.loud = Math.max(p.loud, 0.9);
-    p.hid = !(p.loud > 0) && active(p) && p.y < 0.5 && DRIFTS.some(([x, z, r]) => hyp(x - p.x, z - p.z) < r * 0.82);
-    p.outside = active(p) && hyp(p.x - Z.x, p.z - Z.z) > Z.r;
-    if (p.outside && p.mine && !s.over) chillBy(s, p, Z.cold * dt);
+    for (const k of ['loud', 'amb']) p[k] = Math.max(0, (p[k] || 0) - dt);
+    const up = active(p),
+      tucked = p.nest >= 0 || p.dug;
+    if ((p.chg > 0 && !tucked) || p.firing > 0 || p.burn > 0 || p.dash > 0) p.loud = Math.max(p.loud, 0.9);
+    p.still = hyp(p.vx, p.vz) < 0.7 ? (p.still || 0) + dt : 0;
+    p.house = alive(p) ? inside(VALLEY, p.x, p.z) : -1;
+    p.hid = !(p.loud > 0) && up && p.y < 0.5 && ((p.cloak && p.still > 0.9) || DRIFTS.some(([x, z, r]) => hyp(x - p.x, z - p.z) < r * 0.82));
+    p.outside = up && hyp(p.x - Z.x, p.z - Z.z) > Z.r;
+    if (!p.mine) continue;
+    if (p.outside && !s.over) chillBy(s, p, Z.cold * dt);
+    if (p.look > 0 && (p.look -= dt) <= 0 && up && !(p.stun > 0)) peekIn(s, p);
+    p.air = Math.min(AIR, Math.max(0, (p.air ?? AIR) + (p.dug ? -dt : dt * 1.6)));
+    if (p.dug && (p.air <= 0 || !diggable(p))) {
+      emerge(s, p, false);
+      if (p.air <= 0) {
+        s.events.push({ k: 'gasp', i: p.i });
+        chillBy(s, p, 14);
+      }
+    }
+    // whoever is inside something bumps about when a rival walks past
+    if (p.nest >= 0 && (p.rat = (p.rat || 0) - dt) <= 0 && s.P.some(q => active(q) && q.team !== p.team && hyp(q.x - p.x, q.z - p.z) < 3.4)) {
+      p.rat = 2.2 + s.rnd() * 1.6;
+      say(s, { k: 'rattle', n: p.nest, i: 0 });
+      noise(s, p.nest);
+    }
   }
 }
+// Sharp-eared bots come and look when something rattles.
+export function noise(s, n) {
+  const [x, z, , h] = HIDES[n],
+    e = elapsed(s);
+  for (const q of s.P)
+    if (
+      q.bot &&
+      q.mine &&
+      active(q) &&
+      !(q.nest >= 0) &&
+      !q.dug &&
+      hyp(q.x - x, q.z - z) < 4 &&
+      (h < 0 || q.house === h) &&
+      s.rnd() < [0.12, 0.3, 0.55][s.skill]
+    ) {
+      q.brain.go = { x, z, near: 1.2, hide: 1 };
+      q.brain.goT = q.brain.sure = e + 4;
+    }
+}
+const parcel = (s, k, x, z) => s.X.push({ k, x: r1(x), z: r1(z), t: -3.4 });
 // ---- the countdown ----------------------------------------------------------------------------------
 // Everybody stands on a pedestal. Step off before zero and it throws you sky-high: you land late, dizzy and half frozen.
 export function pedestals(s, p, m) {
@@ -362,71 +366,146 @@ export function pedestals(s, p, m) {
   return m && { mx: m.mx * 0.22, mz: m.mz * 0.22 };
 }
 // ---- where a bot goes ---------------------------------------------------------------------------------
-// Gives { x, z, near } to walk to, or null to stand and fight T.
-export function plan(s, p, T) {
+// Bots know only what a player could see: seen() decides who, and lumps, rattles and noise decide where to look.
+const boldness = (s, p) => [0.95, 0.3, 0.6, 0.15, 0.8, 0.45][(p.i * 5 + s.round) % 6],
+  inZone = (s, Z, x, z, k = 1) => hyp(x - Z.x, z - Z.z) < Z.r - k,
+  ahead = s => {
+    const Z = s.zone || zone(s);
+    return (Z.next !== null && Z.next < 14) || Z.moving ? Z.to : Z;
+  },
+  tier = k => TIER[k] ?? 0;
+// By way of a door or a corner, if there is a building in between.
+function via(p, go) {
+  const n = route(VALLEY, p.x, p.z, go.x, go.z);
+  return n ? { x: n.x, z: n.z, near: 0 } : go;
+}
+// A bot that is hidden: stay, strike or leave. Gives a move, or null if it is not hiding.
+export function lurk(s, p) {
+  if (!(p.nest >= 0) && !p.dug) return null;
   const b = p.brain,
     e = elapsed(s),
-    Z = s.zone || zone(s),
+    N = ahead(s),
+    T = s.P.filter(q => q.team !== p.team && active(q) && seen(p, q)).sort((a, c) => hyp(a.x - p.x, a.z - p.z) - hyp(c.x - p.x, c.z - p.z))[0],
+    d = T ? hyp(T.x - p.x, T.z - p.z) : 99,
+    o = { mx: 0, mz: 0 };
+  b.lurk ??= e + 8 + s.rnd() * 16;
+  if (p.outside || !inZone(s, N, p.x, p.z, 0.5) || e > b.lurk || (p.dug && p.air < 1.2 && d > 5)) {
+    b.lurk = undefined;
+    b.rest = e + 22;
+    b.go = null;
+    return { ...o, hide: true };
+  }
+  if (d < 3 && s.rnd() < 0.013) {
+    b.lurk = undefined;
+    b.rest = e + 12;
+    return { ...o, fire: [T.x - p.x, T.z - p.z] };
+  }
+  return o;
+}
+// Gives { x, z, near } to walk to, or null to stand and fight T. hide: press Hide on arrival.
+export function plan(s, p, T) {
+  const go = scheme(s, p, T);
+  return go && via(p, go);
+}
+function scheme(s, p, T) {
+  const b = p.brain,
+    e = elapsed(s),
     r = s.rnd,
-    bold = [0.95, 0.3, 0.6, 0.15, 0.8, 0.45][(p.i * 5 + s.round) % 6],
-    N = (Z.next !== null && Z.next < 9) || Z.moving ? Z.to : Z,
+    bold = boldness(s, p),
+    N = ahead(s),
     dz = hyp(p.x - N.x, p.z - N.z),
     hurt = s.uv ? 1 - p.hp / TUNE.hp : p.chill / 100,
     d = T ? hyp(T.x - p.x, T.z - p.z) : 99,
-    armed = p.gun || p.cap > 1;
-  if (dz > Math.max(1, N.r - 1)) {
-    const q = Math.max(0, N.r * 0.55) / (dz || 1);
+    armed = p.gun || p.cap > 1,
+    mate = s.pairs && s.P.find(q => q !== p && q.team === p.team && alive(q));
+  if (mate?.down && !(d < 3 && bold > 0.5)) return { x: mate.x, z: mate.z, near: 1.2 };
+  if (dz > Math.max(1, N.r - 1.5)) {
+    const q = Math.max(0, N.r * 0.6) / (dz || 1);
     return { x: N.x + (p.x - N.x) * q, z: N.z + (p.z - N.z) * q, near: 0.6 };
   }
+  if (b.sure > e && b.go?.hide && d > 3) return b.go;
+  if (mate && active(mate) && (!mate.bot || mate.i < p.i) && d > 6 && hyp(mate.x - p.x, mate.z - p.z) > (mate.bot ? 9 : 6))
+    return { x: mate.x, z: mate.z, near: 2.6 };
   if (
     T &&
     d > 3 &&
     ((bold < 0.5 && e < 60) ||
       (e < 6 && !p.gun) ||
-      s.P.some(q => q !== p && q !== T && q.bot && q.brain.target === T.i && active(q) && hyp(q.x - T.x, q.z - T.z) < 7))
+      s.P.some(q => q.team !== p.team && q !== T && q.bot && q.brain.target === T.i && active(q) && hyp(q.x - T.x, q.z - T.z) < 7))
   )
     T = null; // shy birds keep out of it early on, and nobody piles in on somebody else's fight
-  const inZ = (x, z, k = 1) => hyp(x - N.x, z - N.z) < N.r - k,
-    L = s.X.filter(c => c.t > -1 && useful(s, p, c.k) && inZ(c.x, c.z, 0.3))
-      .map(c => [
-        c,
-        hyp(c.x - p.x, c.z - p.z) - TIER[c.k] * 5 * bold - (c.k === 'cocoa' ? hurt * 12 : 0) + (e < 20 && hyp(c.x, c.z) < 5 ? (1 - bold) * 9 : 0),
-      ])
-      .sort((a, c) => a[1] - c[1])[0];
+  const inZ = (x, z, k = 1) => inZone(s, N, x, z, k);
+  let L = null,
+    lb = 99;
+  for (const c of s.X) {
+    if (c.t <= -1) continue;
+    const q = hyp(c.x - p.x, c.z - p.z);
+    if (q > 30 || !useful(s, p, c.k) || !inZ(c.x, c.z, 0.3)) continue;
+    const v = q - tier(c.k) * 5 * bold - (c.k === 'cocoa' ? hurt * 12 : 0) + (e < 20 && hyp(c.x, c.z) < 6 ? (1 - bold) * 11 : 0);
+    if (v < lb) {
+      lb = v;
+      L = c;
+    }
+  }
   if (T && hurt > 0.5 + bold * 0.2 && d < 8 && N.r > 7) {
-    if (L && L[0].k === 'cocoa' && L[1] < 0) return { ...at(L[0]), near: 0 };
-    const D = DRIFTS.filter(([x, z]) => inZ(x, z) && hyp(x - T.x, z - T.z) > 4).sort(
-      (a, c) => hyp(a[0] - p.x, a[1] - p.z) - hyp(c[0] - p.x, c[1] - p.z),
-    )[0];
-    if (r() < 0.8) return D ? { x: D[0], z: D[1], near: 0.4 } : { x: p.x + (p.x - T.x), z: p.z + (p.z - T.z), near: 0 };
+    if (L?.k === 'cocoa' && lb < 0) return { x: L.x, z: L.z, near: 0 };
+    if (r() < 0.8) return { x: p.x + (p.x - T.x), z: p.z + (p.z - T.z), near: 0 };
   }
-  if (T && (d < 3.4 || (armed && d < 9.5)) && !(L && !p.gun && L[1] < 1.5)) return null;
-  if (L && (L[1] < 14 || !armed)) return { ...at(L[0]), near: 0 };
+  if (T && (d < 3.4 || (armed && d < 10)) && !(L && !p.gun && lb < 1.5)) return null;
+  if (L && (lb < 16 || !armed)) return { x: L.x, z: L.z, near: 0 };
   if (T && armed) return null;
-  if (hurt > 0.35 && !(b.rest > e)) {
-    const D = DRIFTS.filter(([x, z]) => inZ(x, z)).sort((a, c) => hyp(a[0] - p.x, a[1] - p.z) - hyp(c[0] - p.x, c[1] - p.z))[0];
-    if (D) {
-      b.go = { x: D[0], z: D[1], near: 0.5 };
-      b.goT = e + 9;
-      b.rest = e + 26;
+  // a lump on the move, or the noise of a fight, is worth a look
+  if (!(b.nosy > e)) {
+    b.nosy = e + 2 + r() * 3;
+    const q = s.P.find(
+      q =>
+        q.team !== p.team &&
+        active(q) &&
+        inZ(q.x, q.z) &&
+        ((q.dug && !(q.still > 0) && hyp(q.x - p.x, q.z - p.z) < 8) ||
+          (q.loud > 0.3 && !(q.nest >= 0) && hyp(q.x - p.x, q.z - p.z) < 24 && r() < bold)),
+    );
+    if (q && armed) {
+      b.go = { x: q.x, z: q.z, near: 0.5 };
+      b.goT = e + 6;
     }
   }
-  if (!b.go || b.goT < e || !inZ(b.go.x, b.go.z, 0.4) || (!b.go.stay && hyp(b.go.x - p.x, b.go.z - p.z) < 1.2 && r() < 0.3)) {
-    const camp = bold < 0.35 && r() < 0.5 && DRIFTS.filter(([x, z]) => inZ(x, z));
-    if (camp && camp.length) {
-      const D = camp[(r() * camp.length) | 0];
-      b.go = { x: D[0], z: D[1], near: 0.4, stay: 1 };
-      b.goT = e + 14;
-    } else {
-      const a = r() * 6.283,
-        q = Math.sqrt(r()) * Math.max(0.5, Math.min(N.r - 1, 24)),
-        x = N.x + Math.cos(a) * q,
-        z = N.z + Math.sin(a) * q,
-        k = Math.min(1, (reach(x, z) - 2) / (hyp(x, z) || 1));
-      b.go = { x: x * k, z: z * k, near: 0.6 };
-      b.goT = e + 9;
+  // hurt or shy: find somewhere to lie low for a while
+  if (!(b.rest > e) && e > 25 && N.r > 5 && (hurt > 0.35 || r() < 0.02 * (1 - bold))) {
+    let best = null,
+      m = 26;
+    HIDES.forEach(([x, z]) => {
+      const q = hyp(x - p.x, z - p.z);
+      if (q < m && inZ(x, z, 2) && !(b.been === x)) {
+        m = q;
+        best = { x, z, near: 1.2, hide: 1 };
+      }
+    });
+    if (r() < 0.4 && diggable(p)) best = { x: p.x, z: p.z, near: 1, hide: 1 };
+    b.rest = e + 30;
+    if (best) {
+      b.been = best.x;
+      b.go = best;
+      b.goT = e + 12;
     }
+  } else if (!(b.poke > e) && bold > 0.4) {
+    // now and then, look inside whatever they are walking past
+    b.poke = e + 7 + r() * 9;
+    const n = nook({ x: p.x + Math.sin(p.yaw) * 1.5, z: p.z + Math.cos(p.yaw) * 1.5, house: p.house });
+    if (n >= 0 && r() < 0.3) {
+      b.go = { x: HIDES[n][0], z: HIDES[n][1], near: 1.2, hide: 1 };
+      b.goT = e + 4;
+    }
+  }
+  if (!b.go || b.goT < e || !inZ(b.go.x, b.go.z, 0.4) || (!b.go.hide && hyp(b.go.x - p.x, b.go.z - p.z) < 1.4)) {
+    const a = r() * 6.283,
+      q = Math.sqrt(r()) * Math.max(0.5, Math.min(N.r - 1, 26)),
+      near = N.r > 40,
+      x = (near ? p.x : N.x) + Math.cos(a) * q,
+      z = (near ? p.z : N.z) + Math.sin(a) * q,
+      k = Math.min(1, (reach(x, z) - 2) / (hyp(x, z) || 1));
+    b.go = { x: x * k, z: z * k, near: 0.8 };
+    b.goT = e + 11;
   }
   return b.go;
 }
-const at = c => ({ x: c.x, z: c.z });
