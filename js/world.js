@@ -129,7 +129,7 @@ export function buildFloe(mapIx, R0, r, breaking) {
     while (a < end - .05) { let b = Math.min(end, a + .32 + Math.random() * .4); if (end - b < .2) b = end; const g = strip(map.shape, r, old, a, b, map.hole, false), m = (a + b) / 2; scene.add(g); chunks.push({ g, t: -Math.random() * .25, dx: Math.cos(m), dz: Math.sin(m), s: .5 + Math.random() * .7, rx: Math.random() - .5, rz: Math.random() - .5, px: Math.cos(m) * r, pz: Math.sin(m) * r }); a = b; }
   }
   wu.R.value = r; wu.hole.value = map.hole; wu.sq.value = { circle: 0, square: 1, trefoil: 2 }[map.shape];
-  setSky(map.sky);
+  if (!hidden) setSky(map.sky);
 }
 const warnMat = new T.MeshBasicMaterial({ color: '#ff5a36', transparent: true, opacity: .75, depthWrite: false, toneMapped: false });
 export function showWarn(r) {
