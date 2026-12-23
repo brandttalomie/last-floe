@@ -2,63 +2,452 @@
 // anvils, boots and one very nervous herring. Built from painted shapes, one or two draws each.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-const paint = (g, c) => { if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); const p = g.attributes.position, a = new Float32Array(p.count * 3), q = new T.Color(); if (typeof c !== 'function') q.set(c); for (let i = 0; i < p.count; i++) { if (typeof c === 'function') c(q, p.getX(i), p.getY(i), p.getZ(i)); q.toArray(a, i * 3); } g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; };
-const ball = (c, x, y, z, a, b = a, d = a, rx = 0, rz = 0, n = 26) => paint(new T.SphereGeometry(1, n, n * .75 | 0).scale(a, b, d).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
+const paint = (g, c) => {
+  if (g.index) g = g.toNonIndexed();
+  g.deleteAttribute('uv');
+  const p = g.attributes.position,
+    a = new Float32Array(p.count * 3),
+    q = new T.Color();
+  if (typeof c !== 'function') q.set(c);
+  for (let i = 0; i < p.count; i++) {
+    if (typeof c === 'function') c(q, p.getX(i), p.getY(i), p.getZ(i));
+    q.toArray(a, i * 3);
+  }
+  g.setAttribute('color', new T.BufferAttribute(a, 3));
+  return g;
+};
+const ball = (c, x, y, z, a, b = a, d = a, rx = 0, rz = 0, n = 26) =>
+  paint(new T.SphereGeometry(1, n, (n * 0.75) | 0).scale(a, b, d).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
 const cone = (c, x, y, z, r, h, rx = 0, rz = 0, n = 10) => paint(new T.ConeGeometry(r, h, n).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
-const tube = (c, x, y, z, r1, r2, h, rx = 0, rz = 0, n = 20) => paint(new T.CylinderGeometry(r1, r2, h, n).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
-const wet = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .38, clearcoat: .55, clearcoatRoughness: .3 }), dry = new T.MeshStandardMaterial({ vertexColors: true, roughness: .8 }), iron = new T.MeshStandardMaterial({ vertexColors: true, roughness: .4, metalness: .3 }), gold = new T.MeshStandardMaterial({ vertexColors: true, roughness: .25, metalness: .35, emissive: '#c26a00', emissiveIntensity: .35 }), hotM = new T.MeshStandardMaterial({ vertexColors: true, roughness: .3, emissive: '#ff2408', emissiveIntensity: 0 });
+const tube = (c, x, y, z, r1, r2, h, rx = 0, rz = 0, n = 20) =>
+  paint(new T.CylinderGeometry(r1, r2, h, n).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
+const wet = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.55, clearcoatRoughness: 0.3 }),
+  dry = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
+  iron = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 }),
+  gold = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.35, emissive: '#c26a00', emissiveIntensity: 0.35 }),
+  hotM = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: '#ff2408', emissiveIntensity: 0 });
 export const propMats = () => [wet, dry, iron, gold, hotM];
-const G = {}; const geo = (id, f) => G[id] ||= mergeGeometries(f());
-const mesh = (id, f, m = wet) => { const x = new T.Mesh(geo(id, f), m); x.castShadow = true; return x; };
+const G = {};
+const geo = (id, f) => (G[id] ||= mergeGeometries(f()));
+const mesh = (id, f, m = wet) => {
+  const x = new T.Mesh(geo(id, f), m);
+  x.castShadow = true;
+  return x;
+};
 const mix = (q, a, b, k) => q.set(a).lerp(new T.Color(b), Math.min(1, Math.max(0, k)));
 
 const fishy = (top, low, fin) => () => {
-  const b = new T.SphereGeometry(.42, 26, 18).scale(.52, .72, 1.25), p = b.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), k = z < 0 ? 1 + z * .95 : 1; p.setX(i, p.getX(i) * k); p.setY(i, p.getY(i) * k); } b.computeVertexNormals();
-  const tail = s => { const q = new T.Shape(); q.moveTo(0, 0); q.quadraticCurveTo(.12, .3, .36, .36); q.quadraticCurveTo(.24, 0, .36, -.36); q.quadraticCurveTo(.12, -.3, 0, 0); return new T.ExtrudeGeometry(q, { depth: .03, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 2 }).translate(0, 0, -.015).scale(s, s, 1).rotateY(Math.PI / 2); };
-  return [paint(b, (q, x, y, z) => { mix(q, top, low, .5 - y * 2.4 + .14 * Math.sin(z * 26) * Math.sin(y * 26)); }), paint(tail(1).translate(0, 0, -.4), fin), paint(tail(.5).rotateX(-1.2).translate(0, .25, .08), fin), ...[-1, 1].flatMap(d => [ball('#ffffff', d * .17, .09, .33, .075, .08, .06), ball('#0d1418', d * .215, .1, .355, .038, .044, .035)]), ball('#5b1a16', 0, -.07, .5, .07, .035, .04)];
+  const b = new T.SphereGeometry(0.42, 26, 18).scale(0.52, 0.72, 1.25),
+    p = b.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i),
+      k = z < 0 ? 1 + z * 0.95 : 1;
+    p.setX(i, p.getX(i) * k);
+    p.setY(i, p.getY(i) * k);
+  }
+  b.computeVertexNormals();
+  const tail = s => {
+    const q = new T.Shape();
+    q.moveTo(0, 0);
+    q.quadraticCurveTo(0.12, 0.3, 0.36, 0.36);
+    q.quadraticCurveTo(0.24, 0, 0.36, -0.36);
+    q.quadraticCurveTo(0.12, -0.3, 0, 0);
+    return new T.ExtrudeGeometry(q, { depth: 0.03, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2 })
+      .translate(0, 0, -0.015)
+      .scale(s, s, 1)
+      .rotateY(Math.PI / 2);
+  };
+  return [
+    paint(b, (q, x, y, z) => {
+      mix(q, top, low, 0.5 - y * 2.4 + 0.14 * Math.sin(z * 26) * Math.sin(y * 26));
+    }),
+    paint(tail(1).translate(0, 0, -0.4), fin),
+    paint(tail(0.5).rotateX(-1.2).translate(0, 0.25, 0.08), fin),
+    ...[-1, 1].flatMap(d => [ball('#ffffff', d * 0.17, 0.09, 0.33, 0.075, 0.08, 0.06), ball('#0d1418', d * 0.215, 0.1, 0.355, 0.038, 0.044, 0.035)]),
+    ball('#5b1a16', 0, -0.07, 0.5, 0.07, 0.035, 0.04),
+  ];
 };
-export const herring = (k = 0) => k ? mesh('gold', fishy('#ffd23a', '#ff9a12', '#ffb51f'), gold) : mesh('fish', fishy('#3f78bd', '#eaf3f8', '#2f5f9d'));
-export function hotHerring() {                                // a herring with a fuse for a tail
-  const g = new T.Group(), b = mesh('hot', fishy('#e23a22', '#ffb24a', '#a81e12'), hotM); g.add(b); const fz = mesh('fuse', () => [tube('#d9c39a', 0, .42, -.05, .028, .028, .34, -.35), ball('#8a7a58', 0, .27, 0, .07, .04, .07)], dry); g.add(fz); g.glow = v => { hotM.emissiveIntensity = v; }; return g;
+export const herring = (k = 0) =>
+  k ? mesh('gold', fishy('#ffd23a', '#ff9a12', '#ffb51f'), gold) : mesh('fish', fishy('#3f78bd', '#eaf3f8', '#2f5f9d'));
+export function hotHerring() {
+  // a herring with a fuse for a tail
+  const g = new T.Group(),
+    b = mesh('hot', fishy('#e23a22', '#ffb24a', '#a81e12'), hotM);
+  g.add(b);
+  const fz = mesh('fuse', () => [tube('#d9c39a', 0, 0.42, -0.05, 0.028, 0.028, 0.34, -0.35), ball('#8a7a58', 0, 0.27, 0, 0.07, 0.04, 0.07)], dry);
+  g.add(fz);
+  g.glow = v => {
+    hotM.emissiveIntensity = v;
+  };
+  return g;
 }
-export const anvil = () => mesh('anvil', () => [paint(new T.BoxGeometry(.62, .2, .4).translate(0, .1, 0), '#66717d'), paint(new T.CylinderGeometry(.13, .24, .26, 4).rotateY(Math.PI / 4).scale(1.2, 1, .9).translate(0, .32, 0), '#6f7b88'), paint(new T.BoxGeometry(.86, .26, .4).translate(.02, .58, 0), '#8b97a4'), cone('#8b97a4', -.62, .6, 0, .15, .5, 0, Math.PI / 2, 14)], iron);
-export const boot = () => mesh('boot', () => { const S = new T.Shape(); S.moveTo(-.2, .06); S.lineTo(-.2, .86); S.lineTo(.16, .86); S.lineTo(.17, .46); S.quadraticCurveTo(.26, .36, .44, .34); S.quadraticCurveTo(.6, .28, .56, .06); S.closePath(); return [paint(new T.ExtrudeGeometry(S, { depth: .2, bevelEnabled: true, bevelSize: .07, bevelThickness: .07, bevelSegments: 4 }).translate(0, 0, -.1), (q, x, y) => q.set(y > .78 ? '#caa06a' : Math.abs(y - .5) < .03 ? '#3a2214' : '#7a4a2a')), paint(new T.BoxGeometry(.9, .1, .36).translate(.17, 0, 0), '#1f1510')]; }, dry);
-export const egg = () => mesh('egg', () => { const g = new T.SphereGeometry(.27, 30, 22), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setY(i, y * 1.24); const k = 1 - .16 * Math.max(0, y / .27); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals(); return [paint(g, (q, x, y, z) => { mix(q, '#ffdf9c', '#b9773a', Math.sin(x * 39 + 2) * Math.sin(y * 33) * Math.sin(z * 36 + 1) > .42 ? 1 : 0); })]; });
-export const shells = () => [0, 1, 2, 3].map(i => mesh('shell' + i, () => [paint(new T.SphereGeometry(.26, 8, 4, i * 1.57, 1.4, .5, 1.3), '#ffdf9c')], dry));
-export function chick() {                                     // small, furious, and faster than it looks
-  const g = new T.Group(), b = mesh('chick', () => [ball((q, x, y) => mix(q, '#b8c3cc', '#eef3f6', y * 2.4 - .3 + .2 * Math.sin(x * 60)), 0, .3, 0, .27, .29, .26), ball('#1a2027', 0, .62, .01, .2, .19, .19), ...[-1, 1].flatMap(s => [ball('#f4f7f8', s * .085, .62, .1, .105, .11, .1), ball('#0d1115', s * .085, .64, .19, .032, .042, .022), paint(new T.CapsuleGeometry(.014, .08, 3, 8).rotateZ(Math.PI / 2 - s * .55).translate(s * .085, .72, .175), '#0d1115'), ball('#8f9ba5', s * .27, .3, 0, .05, .15, .09, 0, s * .35)]), cone('#f2a13a', 0, .57, .24, .045, .11, Math.PI / 2)], dry); g.b = b; g.add(b); g.f = [-1, 1].map(s => { const f = mesh('chf', () => [ball('#f2a13a', 0, .03, .05, .07, .035, .12)], dry); f.position.x = s * .11; g.add(f); return f; }); return g;
+export const anvil = () =>
+  mesh(
+    'anvil',
+    () => [
+      paint(new T.BoxGeometry(0.62, 0.2, 0.4).translate(0, 0.1, 0), '#66717d'),
+      paint(
+        new T.CylinderGeometry(0.13, 0.24, 0.26, 4)
+          .rotateY(Math.PI / 4)
+          .scale(1.2, 1, 0.9)
+          .translate(0, 0.32, 0),
+        '#6f7b88',
+      ),
+      paint(new T.BoxGeometry(0.86, 0.26, 0.4).translate(0.02, 0.58, 0), '#8b97a4'),
+      cone('#8b97a4', -0.62, 0.6, 0, 0.15, 0.5, 0, Math.PI / 2, 14),
+    ],
+    iron,
+  );
+export const boot = () =>
+  mesh(
+    'boot',
+    () => {
+      const S = new T.Shape();
+      S.moveTo(-0.2, 0.06);
+      S.lineTo(-0.2, 0.86);
+      S.lineTo(0.16, 0.86);
+      S.lineTo(0.17, 0.46);
+      S.quadraticCurveTo(0.26, 0.36, 0.44, 0.34);
+      S.quadraticCurveTo(0.6, 0.28, 0.56, 0.06);
+      S.closePath();
+      return [
+        paint(
+          new T.ExtrudeGeometry(S, { depth: 0.2, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.07, bevelSegments: 4 }).translate(0, 0, -0.1),
+          (q, x, y) => q.set(y > 0.78 ? '#caa06a' : Math.abs(y - 0.5) < 0.03 ? '#3a2214' : '#7a4a2a'),
+        ),
+        paint(new T.BoxGeometry(0.9, 0.1, 0.36).translate(0.17, 0, 0), '#1f1510'),
+      ];
+    },
+    dry,
+  );
+export const egg = () =>
+  mesh('egg', () => {
+    const g = new T.SphereGeometry(0.27, 30, 22),
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      p.setY(i, y * 1.24);
+      const k = 1 - 0.16 * Math.max(0, y / 0.27);
+      p.setX(i, p.getX(i) * k);
+      p.setZ(i, p.getZ(i) * k);
+    }
+    g.computeVertexNormals();
+    return [
+      paint(g, (q, x, y, z) => {
+        mix(q, '#ffdf9c', '#b9773a', Math.sin(x * 39 + 2) * Math.sin(y * 33) * Math.sin(z * 36 + 1) > 0.42 ? 1 : 0);
+      }),
+    ];
+  });
+export const shells = () =>
+  [0, 1, 2, 3].map(i => mesh('shell' + i, () => [paint(new T.SphereGeometry(0.26, 8, 4, i * 1.57, 1.4, 0.5, 1.3), '#ffdf9c')], dry));
+export function chick() {
+  // small, furious, and faster than it looks
+  const g = new T.Group(),
+    b = mesh(
+      'chick',
+      () => [
+        ball((q, x, y) => mix(q, '#b8c3cc', '#eef3f6', y * 2.4 - 0.3 + 0.2 * Math.sin(x * 60)), 0, 0.3, 0, 0.27, 0.29, 0.26),
+        ball('#1a2027', 0, 0.62, 0.01, 0.2, 0.19, 0.19),
+        ...[-1, 1].flatMap(s => [
+          ball('#f4f7f8', s * 0.085, 0.62, 0.1, 0.105, 0.11, 0.1),
+          ball('#0d1115', s * 0.085, 0.64, 0.19, 0.032, 0.042, 0.022),
+          paint(new T.CapsuleGeometry(0.014, 0.08, 3, 8).rotateZ(Math.PI / 2 - s * 0.55).translate(s * 0.085, 0.72, 0.175), '#0d1115'),
+          ball('#8f9ba5', s * 0.27, 0.3, 0, 0.05, 0.15, 0.09, 0, s * 0.35),
+        ]),
+        cone('#f2a13a', 0, 0.57, 0.24, 0.045, 0.11, Math.PI / 2),
+      ],
+      dry,
+    );
+  g.b = b;
+  g.add(b);
+  g.f = [-1, 1].map(s => {
+    const f = mesh('chf', () => [ball('#f2a13a', 0, 0.03, 0.05, 0.07, 0.035, 0.12)], dry);
+    f.position.x = s * 0.11;
+    g.add(f);
+    return f;
+  });
+  return g;
 }
 // ---- the walrus ----------------------------------------------------------------------
 export function walrus(guard) {
-  const g = new T.Group(), hide = (q, x, y, z) => { mix(q, '#8a5a45', '#c08f74', .35 + .28 * Math.sin(y * 9 + x * 2) * Math.sin(x * 7 + z * 5) + z * .16); }, W = '#fff7e4';
-  const body = mesh('wbody', () => [ball(hide, 0, 1.15, 0, 1.35, 1.5, 1.15), ball(hide, 0, .5, -.35, 1.5, .62, 1.5), ball(hide, 0, .28, -1.75, .6, .22, .8), ...[-1, 1].flatMap(s => [ball('#75483a', s * .55, .16, -2.3, .5, .1, .38, 0, 0), ball('#7d4e3e', s * 1.28, .55, .7, .28, .16, .75, .5, s * .25)]), ...[0, 1, 2].map(i => paint(new T.TorusGeometry(1.02 - i * .1, .07, 8, 40).rotateX(Math.PI / 2 + .12).scale(1.05, 1, .95).translate(0, 1.72 + i * .22, .08), '#9c6b55'))]); g.add(body);
-  const head = new T.Group(), hm = mesh('whead', () => [ball(hide, 0, 0, 0, .82, .78, .76), ...[-1, 1].flatMap(s => [ball((q, x, y) => mix(q, '#d8ab90', '#e8c4aa', y + .6), s * .27, -.2, .62, .38, .32, .36), ball('#ffffff', s * .33, .27, .58, .16, .17, .12), ball('#15100d', s * .3, .27, .685, .075, .09, .045), paint(new T.CapsuleGeometry(.045, .26, 4, 10).rotateZ(Math.PI / 2 + s * .32).translate(s * .33, .47, .64), '#4a2a1e'), cone(W, s * .23, -.92, .96, .115, 1.25, Math.PI - .12, s * -.06, 16), ...Array.from({ length: 7 }, (_, i) => ball('#6b4030', s * (.2 + (i % 3) * .13), -.14 - (i / 3 | 0) * .1, .93 - (i % 3) * .07, .018))]), ball('#3a2019', 0, .03, .93, .15, .1, .09)]);
-  head.add(hm); head.position.set(0, 2.62, .25); g.add(head); g.head = head;
-  const jaw = mesh('wjaw', () => [ball('#5a1f1f', 0, 0, 0, .24, .16, .22), ball('#e0707a', 0, -.05, .05, .15, .07, .16)]); jaw.position.set(0, -.48, .55); head.add(jaw); g.jaw = jaw;
-  g.arm = new T.Group(); g.arm.position.set(1.15, 1.35, .35); g.arm.add(mesh('warm', () => [ball(hide, .55, 0, 0, .75, .24, .34), ball('#75483a', 1.2, 0, .05, .42, .14, .42)])); g.add(g.arm);
-  if (guard) { const N = '#1f3a63'; head.add(mesh('wcap', () => [tube(N, 0, .72, -.02, .66, .72, .3, .02, 0, 32), ball(N, 0, .9, -.05, .86, .2, .82), tube('#d9a441', 0, .62, 0, .735, .735, .07, .02, 0, 32), ball('#11161d', 0, .6, .62, .5, .05, .34), ball('#ffd76a', 0, .84, .7, .13, .13, .05)])); g.add(mesh('wtie', () => [ball('#1f3a63', 0, 1.92, 1.02, .2, .12, .1), ball('#1f3a63', 0, 1.5, 1.2, .17, .42, .07), ball('#ffd76a', -.62, 1.72, .98, .15, .17, .05)])); const f = mesh('wtorch', () => [tube('#2a2f36', 0, 0, .1, .13, .13, .7, Math.PI / 2), tube('#3a4049', 0, 0, .56, .24, .15, .26, Math.PI / 2), tube('#fff6cf', 0, 0, .7, .2, .2, .03, Math.PI / 2)]); f.position.set(-1.35, 1.25, 1.15); g.add(f); }
+  const g = new T.Group(),
+    hide = (q, x, y, z) => {
+      mix(q, '#8a5a45', '#c08f74', 0.35 + 0.28 * Math.sin(y * 9 + x * 2) * Math.sin(x * 7 + z * 5) + z * 0.16);
+    },
+    W = '#fff7e4';
+  const body = mesh('wbody', () => [
+    ball(hide, 0, 1.15, 0, 1.35, 1.5, 1.15),
+    ball(hide, 0, 0.5, -0.35, 1.5, 0.62, 1.5),
+    ball(hide, 0, 0.28, -1.75, 0.6, 0.22, 0.8),
+    ...[-1, 1].flatMap(s => [
+      ball('#75483a', s * 0.55, 0.16, -2.3, 0.5, 0.1, 0.38, 0, 0),
+      ball('#7d4e3e', s * 1.28, 0.55, 0.7, 0.28, 0.16, 0.75, 0.5, s * 0.25),
+    ]),
+    ...[0, 1, 2].map(i =>
+      paint(
+        new T.TorusGeometry(1.02 - i * 0.1, 0.07, 8, 40)
+          .rotateX(Math.PI / 2 + 0.12)
+          .scale(1.05, 1, 0.95)
+          .translate(0, 1.72 + i * 0.22, 0.08),
+        '#9c6b55',
+      ),
+    ),
+  ]);
+  g.add(body);
+  const head = new T.Group(),
+    hm = mesh('whead', () => [
+      ball(hide, 0, 0, 0, 0.82, 0.78, 0.76),
+      ...[-1, 1].flatMap(s => [
+        ball((q, x, y) => mix(q, '#d8ab90', '#e8c4aa', y + 0.6), s * 0.27, -0.2, 0.62, 0.38, 0.32, 0.36),
+        ball('#ffffff', s * 0.33, 0.27, 0.58, 0.16, 0.17, 0.12),
+        ball('#15100d', s * 0.3, 0.27, 0.685, 0.075, 0.09, 0.045),
+        paint(new T.CapsuleGeometry(0.045, 0.26, 4, 10).rotateZ(Math.PI / 2 + s * 0.32).translate(s * 0.33, 0.47, 0.64), '#4a2a1e'),
+        cone(W, s * 0.23, -0.92, 0.96, 0.115, 1.25, Math.PI - 0.12, s * -0.06, 16),
+        ...Array.from({ length: 7 }, (_, i) =>
+          ball('#6b4030', s * (0.2 + (i % 3) * 0.13), -0.14 - ((i / 3) | 0) * 0.1, 0.93 - (i % 3) * 0.07, 0.018),
+        ),
+      ]),
+      ball('#3a2019', 0, 0.03, 0.93, 0.15, 0.1, 0.09),
+    ]);
+  head.add(hm);
+  head.position.set(0, 2.62, 0.25);
+  g.add(head);
+  g.head = head;
+  const jaw = mesh('wjaw', () => [ball('#5a1f1f', 0, 0, 0, 0.24, 0.16, 0.22), ball('#e0707a', 0, -0.05, 0.05, 0.15, 0.07, 0.16)]);
+  jaw.position.set(0, -0.48, 0.55);
+  head.add(jaw);
+  g.jaw = jaw;
+  g.arm = new T.Group();
+  g.arm.position.set(1.15, 1.35, 0.35);
+  g.arm.add(mesh('warm', () => [ball(hide, 0.55, 0, 0, 0.75, 0.24, 0.34), ball('#75483a', 1.2, 0, 0.05, 0.42, 0.14, 0.42)]));
+  g.add(g.arm);
+  if (guard) {
+    const N = '#1f3a63';
+    head.add(
+      mesh('wcap', () => [
+        tube(N, 0, 0.72, -0.02, 0.66, 0.72, 0.3, 0.02, 0, 32),
+        ball(N, 0, 0.9, -0.05, 0.86, 0.2, 0.82),
+        tube('#d9a441', 0, 0.62, 0, 0.735, 0.735, 0.07, 0.02, 0, 32),
+        ball('#11161d', 0, 0.6, 0.62, 0.5, 0.05, 0.34),
+        ball('#ffd76a', 0, 0.84, 0.7, 0.13, 0.13, 0.05),
+      ]),
+    );
+    g.add(
+      mesh('wtie', () => [
+        ball('#1f3a63', 0, 1.92, 1.02, 0.2, 0.12, 0.1),
+        ball('#1f3a63', 0, 1.5, 1.2, 0.17, 0.42, 0.07),
+        ball('#ffd76a', -0.62, 1.72, 0.98, 0.15, 0.17, 0.05),
+      ]),
+    );
+    const f = mesh('wtorch', () => [
+      tube('#2a2f36', 0, 0, 0.1, 0.13, 0.13, 0.7, Math.PI / 2),
+      tube('#3a4049', 0, 0, 0.56, 0.24, 0.15, 0.26, Math.PI / 2),
+      tube('#fff6cf', 0, 0, 0.7, 0.2, 0.2, 0.03, Math.PI / 2),
+    ]);
+    f.position.set(-1.35, 1.25, 1.15);
+    g.add(f);
+  }
   return g;
 }
 // ---- the shark: jaws, mostly ------------------------------------------------------------
 export function shark() {
-  const g = new T.Group(), skin = (q, x, y, z) => mix(q, '#5d7384', '#8fa5b4', .5 + .3 * y + .1 * Math.sin(z * 9)), teeth = (n, y, dir) => Array.from({ length: n }, (_, i) => { const a = Math.PI * (.04 + .92 * i / (n - 1)); return cone('#ffffff', Math.cos(a) * .82, y, Math.sin(a) * 1.02, .1, .32, dir > 0 ? 0 : Math.PI, 0, 4); });
-  const up = new T.Group(), a = mesh('sh1', () => [paint(new T.SphereGeometry(1, 34, 18, 0, 6.2832, 0, 1.5708).scale(1, .82, 1.32), skin), paint(new T.CircleGeometry(.95, 34).scale(1, 1.25, 1).rotateX(Math.PI / 2).translate(0, .01, 0), '#8a1f2d'), ...teeth(11, -.13, -1), ...[-1, 1].flatMap(s => [ball('#ffffff', s * .62, .5, .62, .16, .17, .12), ball('#0b1115', s * .67, .5, .72, .075, .1, .05), paint(new T.CapsuleGeometry(.05, .26, 4, 8).rotateZ(Math.PI / 2 - s * .5).translate(s * .62, .7, .68), '#40525f'), ball('#22303a', s * .16, .5, 1.12, .04)])]);
-  const low = mesh('sh2', () => [paint(new T.SphereGeometry(1, 34, 18, 0, 6.2832, 1.5708, 1.5708).scale(.98, 1.1, 1.26), '#e8eef1'), paint(new T.CircleGeometry(.94, 34).scale(1, 1.2, 1).rotateX(-Math.PI / 2).translate(0, -.01, 0), '#b03243'), ball('#e8808e', 0, .03, .25, .42, .12, .6), ...teeth(11, .13, 1)]); a.position.z = .9; up.position.z = -.9; up.add(a); g.add(low, up); g.open = v => { up.rotation.x = -v; }; return g;
+  const g = new T.Group(),
+    skin = (q, x, y, z) => mix(q, '#5d7384', '#8fa5b4', 0.5 + 0.3 * y + 0.1 * Math.sin(z * 9)),
+    teeth = (n, y, dir) =>
+      Array.from({ length: n }, (_, i) => {
+        const a = Math.PI * (0.04 + (0.92 * i) / (n - 1));
+        return cone('#ffffff', Math.cos(a) * 0.82, y, Math.sin(a) * 1.02, 0.1, 0.32, dir > 0 ? 0 : Math.PI, 0, 4);
+      });
+  const up = new T.Group(),
+    a = mesh('sh1', () => [
+      paint(new T.SphereGeometry(1, 34, 18, 0, 6.2832, 0, 1.5708).scale(1, 0.82, 1.32), skin),
+      paint(
+        new T.CircleGeometry(0.95, 34)
+          .scale(1, 1.25, 1)
+          .rotateX(Math.PI / 2)
+          .translate(0, 0.01, 0),
+        '#8a1f2d',
+      ),
+      ...teeth(11, -0.13, -1),
+      ...[-1, 1].flatMap(s => [
+        ball('#ffffff', s * 0.62, 0.5, 0.62, 0.16, 0.17, 0.12),
+        ball('#0b1115', s * 0.67, 0.5, 0.72, 0.075, 0.1, 0.05),
+        paint(new T.CapsuleGeometry(0.05, 0.26, 4, 8).rotateZ(Math.PI / 2 - s * 0.5).translate(s * 0.62, 0.7, 0.68), '#40525f'),
+        ball('#22303a', s * 0.16, 0.5, 1.12, 0.04),
+      ]),
+    ]);
+  const low = mesh('sh2', () => [
+    paint(new T.SphereGeometry(1, 34, 18, 0, 6.2832, 1.5708, 1.5708).scale(0.98, 1.1, 1.26), '#e8eef1'),
+    paint(
+      new T.CircleGeometry(0.94, 34)
+        .scale(1, 1.2, 1)
+        .rotateX(-Math.PI / 2)
+        .translate(0, -0.01, 0),
+      '#b03243',
+    ),
+    ball('#e8808e', 0, 0.03, 0.25, 0.42, 0.12, 0.6),
+    ...teeth(11, 0.13, 1),
+  ]);
+  a.position.z = 0.9;
+  up.position.z = -0.9;
+  up.add(a);
+  g.add(low, up);
+  g.open = v => {
+    up.rotation.x = -v;
+  };
+  return g;
 }
 // ---- marks on the ice ------------------------------------------------------------------
 const deco = (o = {}) => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: T.DoubleSide, ...o });
-export const disc = (c, op) => { const m = new T.Mesh(G.disc ||= new T.CircleGeometry(1, 56).rotateX(-Math.PI / 2), deco({ color: c, opacity: op })); m.renderOrder = 2; m.position.y = .016; return m; };
-export const hoop = (c, w = .07, op = 1) => { const m = new T.Mesh(new T.RingGeometry(1 - w, 1, 64).rotateX(-Math.PI / 2), deco({ color: c, opacity: op })); m.renderOrder = 3; m.position.y = .02; m.own = 1; return m; };
-export function allBut(R, x, z, r, c, op) { const s = new T.Shape(); s.absarc(0, 0, R, 0, 6.2832); const h = new T.Path(); h.absarc(x, -z, r, 0, 6.2832, true); s.holes.push(h); const m = new T.Mesh(new T.ShapeGeometry(s, 48).rotateX(-Math.PI / 2), deco({ color: c, opacity: op })); m.renderOrder = 2; m.position.y = .016; m.own = 1; return m; }
-export function strip(w, d, c, op = 1) { const m = new T.Mesh(new T.PlaneGeometry(w, d).rotateX(-Math.PI / 2), typeof c === 'string' ? deco({ color: c, opacity: op }) : deco({ map: c })); m.position.y = .016; m.renderOrder = 1; m.own = 1; return m; }
-export function checks() { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const x = c.getContext('2d'); for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#14202a' : '#ffffff'; x.fillRect(i * 16, j * 16, 16, 16); } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return t; }
-export function rope(L) { const c = new T.CatmullRomCurve3([new T.Vector3(0, 0, -L / 2), new T.Vector3(0, 0, 0), new T.Vector3(0, 0, L / 2)]), g = paint(new T.TubeGeometry(c, 60, .055, 8), (q, x, y, z) => { mix(q, '#c9973f', '#8f6424', Math.sin(z * 34 + Math.atan2(y, x)) > .25 ? 1 : 0); }), m = new T.Mesh(g, dry), f = new T.Mesh(paint(new T.BoxGeometry(.5, .02, .3).translate(.28, 0, 0), '#e8302a'), dry); m.castShadow = true; m.add(f); m.own = 1; return m; }
-
-export const butter = k => { const g = new T.Group(), m = disc('#ffd54a', .78); m.scale.setScalar(k); m.position.y = .012; const b = new T.Mesh(geo('butter', () => [paint(new T.BoxGeometry(.5, .2, .34, 2, 2, 2).translate(0, .1, 0), (q, x, y) => mix(q, '#ffd23a', '#fff1a8', y * 5))]), wet); b.castShadow = true; b.rotation.y = k * 9; g.add(m, b); g.pat = b; return g; };
-export const net = () => { const m = mesh('net', () => [paint(new T.TorusGeometry(.72, .05, 8, 30).rotateX(Math.PI / 2), '#e8413c'), tube('#a87b48', 0, -.55, .5, .045, .045, 1.3, .5), ...Array.from({ length: 12 }, (_, i) => { const a = i / 12 * 6.283; return paint(new T.CylinderGeometry(.013, .013, .62, 4).translate(0, .3, 0).rotateX(.95).translate(0, 0, -.7).rotateY(a), '#f4efe2'); }), ...[.5, .28].map((r, i) => paint(new T.TorusGeometry(r, .013, 4, 24).rotateX(Math.PI / 2).translate(0, .14 + i * .14, 0), '#f4efe2'))], dry); return m; };
-const wingM = new T.MeshStandardMaterial({ vertexColors: true, roughness: .7, side: T.DoubleSide });
-export function gull() {
-  const g = new T.Group(), b = mesh('gull', () => [ball((q, x, y) => mix(q, '#ffffff', '#dfe6ea', -y * 3), 0, 0, 0, .3, .28, .62), ball('#ffffff', 0, .2, .56, .23, .22, .24), cone('#ffb52b', 0, .16, .9, .075, .42, Math.PI / 2), ball('#e8413c', 0, .1, .98, .035), ...[-1, 1].flatMap(s => [ball('#ffffff', s * .13, .26, .7, .07, .075, .06), ball('#0d1114', s * .155, .26, .745, .034, .04, .03), paint(new T.CapsuleGeometry(.018, .1, 3, 8).rotateZ(Math.PI / 2 - s * .6).translate(s * .13, .36, .72), '#3a434b'), tube('#ffb52b', s * .12, -.34, -.1, .025, .025, .3)]), paint(new T.ConeGeometry(.26, .5, 3).rotateX(-Math.PI / 2).scale(1.2, .3, 1).translate(0, .02, -.75), '#e6ecef')]); g.add(b);
-  g.w = [-1, 1].map(s => { const w = mesh('gwing' + s, () => { const S = new T.Shape(); S.moveTo(0, .3); S.quadraticCurveTo(.7, .5, 1.75, -.1); S.quadraticCurveTo(.9, -.12, 0, -.32); return [paint(new T.ExtrudeGeometry(S, { depth: .05, bevelEnabled: true, bevelSize: .03, bevelThickness: .02, bevelSegments: 2 }).rotateX(Math.PI / 2).scale(s, 1, 1), (q, x) => mix(q, '#b9c5ce', '#22282e', Math.abs(x) * 2.4 - 3.1))]; }, wingM); w.position.set(s * .2, .1, .05); g.add(w); return w; }); return g;
+export const disc = (c, op) => {
+  const m = new T.Mesh((G.disc ||= new T.CircleGeometry(1, 56).rotateX(-Math.PI / 2)), deco({ color: c, opacity: op }));
+  m.renderOrder = 2;
+  m.position.y = 0.016;
+  return m;
+};
+export const hoop = (c, w = 0.07, op = 1) => {
+  const m = new T.Mesh(new T.RingGeometry(1 - w, 1, 64).rotateX(-Math.PI / 2), deco({ color: c, opacity: op }));
+  m.renderOrder = 3;
+  m.position.y = 0.02;
+  m.own = 1;
+  return m;
+};
+export function allBut(R, x, z, r, c, op) {
+  const s = new T.Shape();
+  s.absarc(0, 0, R, 0, 6.2832);
+  const h = new T.Path();
+  h.absarc(x, -z, r, 0, 6.2832, true);
+  s.holes.push(h);
+  const m = new T.Mesh(new T.ShapeGeometry(s, 48).rotateX(-Math.PI / 2), deco({ color: c, opacity: op }));
+  m.renderOrder = 2;
+  m.position.y = 0.016;
+  m.own = 1;
+  return m;
 }
-export const seat = () => { const g = new T.CylinderGeometry(.62, .48, .34, 9, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .1 * Math.sin(i * 7.1); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals(); const m = new T.Mesh(G.seat ||= paint(g, (q, x, y) => mix(q, '#5fb4c6', '#f7fcff', y * 4 + .4)), dry); m.castShadow = m.receiveShadow = true; return m; };
+export function strip(w, d, c, op = 1) {
+  const m = new T.Mesh(new T.PlaneGeometry(w, d).rotateX(-Math.PI / 2), typeof c === 'string' ? deco({ color: c, opacity: op }) : deco({ map: c }));
+  m.position.y = 0.016;
+  m.renderOrder = 1;
+  m.own = 1;
+  return m;
+}
+export function checks() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 32;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 16; i++)
+    for (let j = 0; j < 2; j++) {
+      x.fillStyle = (i + j) % 2 ? '#14202a' : '#ffffff';
+      x.fillRect(i * 16, j * 16, 16, 16);
+    }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  t.magFilter = T.NearestFilter;
+  return t;
+}
+export function rope(L) {
+  const c = new T.CatmullRomCurve3([new T.Vector3(0, 0, -L / 2), new T.Vector3(0, 0, 0), new T.Vector3(0, 0, L / 2)]),
+    g = paint(new T.TubeGeometry(c, 60, 0.055, 8), (q, x, y, z) => {
+      mix(q, '#c9973f', '#8f6424', Math.sin(z * 34 + Math.atan2(y, x)) > 0.25 ? 1 : 0);
+    }),
+    m = new T.Mesh(g, dry),
+    f = new T.Mesh(paint(new T.BoxGeometry(0.5, 0.02, 0.3).translate(0.28, 0, 0), '#e8302a'), dry);
+  m.castShadow = true;
+  m.add(f);
+  m.own = 1;
+  return m;
+}
+
+export const butter = k => {
+  const g = new T.Group(),
+    m = disc('#ffd54a', 0.78);
+  m.scale.setScalar(k);
+  m.position.y = 0.012;
+  const b = new T.Mesh(
+    geo('butter', () => [paint(new T.BoxGeometry(0.5, 0.2, 0.34, 2, 2, 2).translate(0, 0.1, 0), (q, x, y) => mix(q, '#ffd23a', '#fff1a8', y * 5))]),
+    wet,
+  );
+  b.castShadow = true;
+  b.rotation.y = k * 9;
+  g.add(m, b);
+  g.pat = b;
+  return g;
+};
+export const net = () => {
+  const m = mesh(
+    'net',
+    () => [
+      paint(new T.TorusGeometry(0.72, 0.05, 8, 30).rotateX(Math.PI / 2), '#e8413c'),
+      tube('#a87b48', 0, -0.55, 0.5, 0.045, 0.045, 1.3, 0.5),
+      ...Array.from({ length: 12 }, (_, i) => {
+        const a = (i / 12) * 6.283;
+        return paint(new T.CylinderGeometry(0.013, 0.013, 0.62, 4).translate(0, 0.3, 0).rotateX(0.95).translate(0, 0, -0.7).rotateY(a), '#f4efe2');
+      }),
+      ...[0.5, 0.28].map((r, i) => paint(new T.TorusGeometry(r, 0.013, 4, 24).rotateX(Math.PI / 2).translate(0, 0.14 + i * 0.14, 0), '#f4efe2')),
+    ],
+    dry,
+  );
+  return m;
+};
+const wingM = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: T.DoubleSide });
+export function gull() {
+  const g = new T.Group(),
+    b = mesh('gull', () => [
+      ball((q, x, y) => mix(q, '#ffffff', '#dfe6ea', -y * 3), 0, 0, 0, 0.3, 0.28, 0.62),
+      ball('#ffffff', 0, 0.2, 0.56, 0.23, 0.22, 0.24),
+      cone('#ffb52b', 0, 0.16, 0.9, 0.075, 0.42, Math.PI / 2),
+      ball('#e8413c', 0, 0.1, 0.98, 0.035),
+      ...[-1, 1].flatMap(s => [
+        ball('#ffffff', s * 0.13, 0.26, 0.7, 0.07, 0.075, 0.06),
+        ball('#0d1114', s * 0.155, 0.26, 0.745, 0.034, 0.04, 0.03),
+        paint(new T.CapsuleGeometry(0.018, 0.1, 3, 8).rotateZ(Math.PI / 2 - s * 0.6).translate(s * 0.13, 0.36, 0.72), '#3a434b'),
+        tube('#ffb52b', s * 0.12, -0.34, -0.1, 0.025, 0.025, 0.3),
+      ]),
+      paint(
+        new T.ConeGeometry(0.26, 0.5, 3)
+          .rotateX(-Math.PI / 2)
+          .scale(1.2, 0.3, 1)
+          .translate(0, 0.02, -0.75),
+        '#e6ecef',
+      ),
+    ]);
+  g.add(b);
+  g.w = [-1, 1].map(s => {
+    const w = mesh(
+      'gwing' + s,
+      () => {
+        const S = new T.Shape();
+        S.moveTo(0, 0.3);
+        S.quadraticCurveTo(0.7, 0.5, 1.75, -0.1);
+        S.quadraticCurveTo(0.9, -0.12, 0, -0.32);
+        return [
+          paint(
+            new T.ExtrudeGeometry(S, { depth: 0.05, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.02, bevelSegments: 2 })
+              .rotateX(Math.PI / 2)
+              .scale(s, 1, 1),
+            (q, x) => mix(q, '#b9c5ce', '#22282e', Math.abs(x) * 2.4 - 3.1),
+          ),
+        ];
+      },
+      wingM,
+    );
+    w.position.set(s * 0.2, 0.1, 0.05);
+    g.add(w);
+    return w;
+  });
+  return g;
+}
+export const seat = () => {
+  const g = new T.CylinderGeometry(0.62, 0.48, 0.34, 9, 1),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const k = 1 + 0.1 * Math.sin(i * 7.1);
+    p.setX(i, p.getX(i) * k);
+    p.setZ(i, p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  const m = new T.Mesh((G.seat ||= paint(g, (q, x, y) => mix(q, '#5fb4c6', '#f7fcff', y * 4 + 0.4))), dry);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+};
