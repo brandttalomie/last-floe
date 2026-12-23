@@ -22,6 +22,8 @@ import {
   HATS,
   SCARVES,
   GEAR,
+  FACES,
+  newLook,
   BEASTS,
   GAMES,
   GORE,
@@ -182,15 +184,16 @@ let g = null,
   lastG = null,
   rep = null,
   em = null;
-let fit = { h: 'beanie', p: 'solid', x: 'none' };
+let fit = { h: 'beanie', p: 'solid', x: 'none', e: 'none' };
 try {
-  Object.assign(fit, JSON.parse(keep(localStorage, 'lf-fit') || '{}'));
+  Object.assign(fit, newLook(JSON.parse(keep(localStorage, 'lf-fit') || '{}')));
 } catch {}
 const myWins = () => +(keep(localStorage, 'lf-wins') || 0),
   okHat = h => (HATS.some(x => x[0] === h) ? h : 'none'),
   okScarf = p => (SCARVES.some(x => x[0] === p) ? p : 'solid'),
   okGear = x => (GEAR.some(q => q[0] === x) ? x : 'none'),
-  wears = p => ({ h: p.h, p: p.p, x: p.x, c: p.c, f: p.f ? 1 : 0 });
+  okFace = e => (FACES.some(q => q[0] === e) ? e : 'none'),
+  wears = p => ({ h: p.h, p: p.p, x: p.x, e: p.e, c: p.c, f: p.f ? 1 : 0 });
 // Everyone in a room has a color of their own. c is an entry in COLORS, f is 1 for plain black feathers.
 const okC = c => Number.isInteger(c) && c >= 0 && c < COLORS.length,
   tint = o => {
@@ -240,11 +243,17 @@ if (!keep(localStorage, 'lf-own')) {
     ['h', HATS, 2],
     ['p', SCARVES, 2],
     ['x', GEAR, 2],
+    ['e', FACES, 2],
     ['d', EMOTES, 1],
   ])
     for (const x of L) if (x[at] > 0 && x[at] <= w) own.add(idOf(k, x[0]));
   keep(localStorage, 'lf-own', JSON.stringify([...own]));
 } // whatever was won before is kept
+if (own.has('x:shades')) {
+  own.delete('x:shades');
+  own.add('e:shades');
+  keep(localStorage, 'lf-own', JSON.stringify([...own]));
+} // sunglasses moved from gear to faces
 // Admin: the password (kept only as a fingerprint, since this code is public) opens every outfit and dance on this phone.
 // Nothing is bought or spent, so locking again puts things back as they were.
 const ADMIN = '4af0fe013362de539044d9409d97ca8081e7310c3edad991622d9694d213195e';
@@ -548,7 +557,7 @@ const say = t => {
 };
 function roster() {
   const ps = [
-    { id: pid, n: nick(), t: born, h: fit.h, p: fit.p, x: fit.x, c: fit.c, f: fit.f ? 1 : 0 },
+    { id: pid, n: nick(), t: born, h: fit.h, p: fit.p, x: fit.x, e: fit.e, c: fit.c, f: fit.f ? 1 : 0 },
     ...(solo
       ? []
       : away()
@@ -560,6 +569,7 @@ function roster() {
             h: okHat(p.fit?.h),
             p: okScarf(p.fit?.p),
             x: okGear(p.fit?.x),
+            e: okFace(newLook(p.fit)?.e),
             c: p.fit?.c,
             f: p.fit?.f ? 1 : 0,
           }))),
@@ -573,12 +583,13 @@ function roster() {
     all = [...old, ...ps.filter(p => !old.includes(p)).sort((a, b) => a.t - b.t)].slice(0, RULES.maxPlayers);
   const bots = ['Pebble', 'Biscuit', 'Admiral', 'Squid', 'Waffles'].slice(0, Math.min(g.set.bots, RULES.maxPlayers - all.length));
   return dyed([
-    ...all.map(p => ({ id: p.id, n: p.n, h: p.h, p: p.p, x: p.x, c: p.c, f: p.f, s: 0, k: 0, w: g.tw?.[p.id] || 0 })),
+    ...all.map(p => ({ id: p.id, n: p.n, h: p.h, p: p.p, x: p.x, e: p.e, c: p.c, f: p.f, s: 0, k: 0, w: g.tw?.[p.id] || 0 })),
     ...bots.map((n, i) => ({
       id: 'bot' + i,
       n,
       h: ['santa', 'prop', 'top', 'wizard', 'viking'][i],
-      x: ['none', 'shades', 'none', 'none', 'cape'][i],
+      x: ['none', 'none', 'none', 'none', 'cape'][i],
+      e: ['none', 'shades', 'none', 'none', 'none'][i],
       p: ['stripe', 'dots', 'solid', 'check', 'stripe'][i],
       b: 1,
       s: 0,
@@ -1064,6 +1075,7 @@ function welcome(m) {
         h: okHat(q.fit?.h),
         p: okScarf(q.fit?.p),
         x: okGear(q.fit?.x),
+        e: okFace(newLook(q.fit)?.e),
         c: spare(pl, q.fit?.c),
         f: q.fit?.f ? 1 : 0,
         w: g.tw?.[q.pid] || 0,
@@ -3059,7 +3071,7 @@ function wardrobe() {
           wardrobe();
           const k = demos[meDemo()];
           k?.bonk(4);
-          k?.emote(key === 'x' && v !== 'none' && v !== 'shades' ? 2 : 0, 0);
+          k?.emote(key === 'x' && v !== 'none' ? 2 : 0, 0);
           snd.box();
         };
         return b;
@@ -3095,6 +3107,7 @@ function wardrobe() {
   }
   fill('hats', HATS, 'h');
   fill('scarves', SCARVES, 'p');
+  fill('faces', FACES, 'e');
   fill('gears', GEAR, 'x');
   $('fitN').textContent = 'Earn fish by playing any game. Winning pays best.';
   purse();
@@ -3529,7 +3542,7 @@ function redemo() {
         : i
           ? { h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i], p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i], c: i === fit.c ? 0 : i }
           : { ...fit, c: okC(fit.c) ? fit.c : 0 },
-      k = p ? [p.h, p.p, p.x, p.c, p.f].join() : 'x';
+      k = p ? [p.h, p.p, p.x, p.e, p.c, p.f].join() : 'x';
     if (d.look0 !== k && p) {
       const n = new Penguin(d.ci, wears(p));
       Object.assign(n, {
@@ -3759,6 +3772,7 @@ function setAdmin(on) {
     free(HATS, 'h');
     free(SCARVES, 'p');
     free(GEAR, 'x');
+    free(FACES, 'e');
     keep(localStorage, 'lf-fit', JSON.stringify(fit));
     me();
     redemo();
@@ -3894,6 +3908,39 @@ const snd = {
       ].forEach(([a, f]) => tone(f, f, 0.2, 0.16, 0.15 + a, 'sawtooth'));
       tone(500, 1700, 0.45, 0.1, 2.35);
       [659, 831, 988].forEach(f => tone(f, f, 0.6, 0.08, 2.85, 'triangle'));
+    } else if (i === 6) {
+      // hee hee hee, thump, and more giggling from the floor
+      for (let n = 0; n < 6; n++) tone(620 - n * 22, 440 - n * 14, 0.11, 0.13, 0.15 + n * 0.17, 'triangle');
+      tone(150, 55, 0.2, 0.32, 1.5);
+      for (let n = 0; n < 8; n++) tone(700 - (n % 4) * 45, 500 - (n % 4) * 30, 0.1, 0.11, 1.72 + n * 0.15, 'triangle');
+    } else if (i === 7) {
+      noise(900, 0.5, 0.35, 0.14, 'lowpass', 300);
+      [1047, 1319, 1568, 1319, 1175, 1568, 2093].forEach((f, n) => tone(f, f, 0.5, 0.06, 0.65 + n * 0.29, 'sine'));
+      [784, 1047, 1319].forEach(f => tone(f, f, 0.5, 0.08, 2.85, 'triangle'));
+    } else if (i === 8) {
+      [220, 330, 262, 392, 294, 440, 330, 494].forEach((f, n) => {
+        tone(f, f, 0.12, 0.12, n * 0.32, 'square');
+        tone(90, 60, 0.07, 0.25, n * 0.32);
+      });
+      tone(420, 45, 0.75, 0.13, 2.6, 'sawtooth');
+    } else if (i === 9) {
+      tone(700, 520, 0.3, 0.12, 0.05, 'sawtooth');
+      tone(560, 130, 0.85, 0.11, 0.35, 'triangle');
+      tone(130, 45, 0.24, 0.36, 1.47);
+      tone(260, 200, 0.12, 0.12, 2);
+      [523, 784].forEach((f, n) => tone(f, f, 0.16, 0.1, 3.05 + n * 0.12, 'triangle'));
+    } else if (i === 10) {
+      tone(200, 520, 0.35, 0.12, 0.2);
+      for (let n = 0; n < 15; n++) tone(n % 3 ? 330 : 494, n % 3 ? 392 : 660, 0.09, 0.1, 0.55 + n * 0.145, 'square');
+      tone(170, 60, 0.14, 0.3, 3.05);
+      [784, 988, 1319].forEach(f => tone(f, f, 0.4, 0.08, 3.1, 'triangle'));
+    } else if (i === 11) {
+      tone(60, 150, 0.75, 0.22, 0, 'sawtooth');
+      tone(300, 2200, 0.55, 0.13, 0.78);
+      tone(1900, 220, 0.5, 0.1, 1.25);
+      tone(120, 40, 0.25, 0.4, 1.75);
+      for (let n = 0; n < 5; n++) tone(260 + (n % 2) * 70, 230, 0.08, 0.1, 1.95 + n * 0.16, 'square');
+      tone(300, 1250, 0.12, 0.2, 2.82);
     } else {
       for (let n = 0; n < 12; n++) tone(n % 2 ? 330 : 220, n % 2 ? 495 : 262, 0.09, 0.09, 0.1 + n * 0.11, 'square');
       tone(300, 1900, 1, 0.1, 1.5);
@@ -5284,6 +5331,7 @@ function arrivals(pl) {
         h: okHat(q.fit?.h),
         p: okScarf(q.fit?.p),
         x: okGear(q.fit?.x),
+        e: okFace(newLook(q.fit)?.e),
         c: spare(pl, q.fit?.c),
         f: q.fit?.f ? 1 : 0,
         w: g.tw?.[q.pid] || 0,

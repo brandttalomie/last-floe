@@ -6,6 +6,7 @@ The room has a host (`g.boss`): they pick games, change settings, start, end a g
 
 - Maps, player colors and rules: `js/config.js`
 - Physics: `js/sim.js`
+- Penguins, their outfits and dances: `js/penguin.js` and `js/newgear.js`. Items, names and prices (need x 20 fish): `HATS`, `FACES`, `SCARVES`, `GEAR` and `EMOTES` in `js/config.js`
 - Phone-to-phone connections: `js/link.js` (uses MQTT.js, MIT license)
 
 Phones exchange game moves through free public message relays, so don't put anything private in your name.
