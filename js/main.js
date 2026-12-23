@@ -33,7 +33,7 @@ import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
 import { net, web, load } from './link.js';
 import * as Shelf from './shelf.js';
 import qrcode from 'qrcode-generator';
-import { jobs, url } from './assets.js';
+import { jobs, url, PICS } from './assets.js';
 import {
   renderer,
   scene,
@@ -2339,7 +2339,8 @@ function trays() {
         m = document.createElement('img'),
         n = document.createElement('span'),
         lock = !has('d', name, need);
-      m.src = `tex/dance${i}.webp?v=${__V__}`;
+      m.loading = 'lazy';
+      m.src = `tex/dance${i}.webp?v=${PICS}`;
       m.alt = '';
       n.textContent = lock ? (asked === idOf('d', name) ? 'Buy it?' : price(need) + ' fish') : name;
       b.append(m, n);
@@ -2379,7 +2380,7 @@ purse();
 trays();
 for (const id of ['emo', 'emoL']) {
   const m = document.createElement('img');
-  m.src = `tex/dance0.webp?v=${__V__}`;
+  m.src = `tex/dance0.webp?v=${PICS}`;
   m.alt = '';
   $(id).append(m);
   $(id).onclick = () => {
@@ -3005,7 +3006,7 @@ for (const id of ['mtns', 'mtns2', 'mtns3'])
     ...[{ name: 'Surprise' }, ...LANDS].map((m, i) => {
       const b = document.createElement('button'),
         s = document.createElement('span');
-      if (i) b.style.backgroundImage = `linear-gradient(transparent 35%,rgba(3,18,28,.8)),url(tex/land${i - 1}.webp?v=${__V__})`;
+      if (i) b.style.backgroundImage = `linear-gradient(transparent 35%,rgba(3,18,28,.8)),url(tex/land${i - 1}.webp?v=${PICS})`;
       else b.className = 'any';
       s.textContent = m.name;
       b.append(s);
@@ -3020,7 +3021,7 @@ $('omaps').append(
   ...MAPS.map((m, i) => {
     const b = document.createElement('button'),
       s = document.createElement('span');
-    b.style.backgroundImage = `linear-gradient(transparent 35%,rgba(3,18,28,.8)),url(tex/${m.sky}_t.jpg?v=${__V__})`;
+    b.style.backgroundImage = `linear-gradient(transparent 35%,rgba(3,18,28,.8)),url(tex/${m.sky}_t.jpg?v=${PICS})`;
     s.textContent = m.name;
     b.append(s);
     b.onclick = () => {
@@ -3033,7 +3034,7 @@ $('omaps').append(
 $('maps').append(
   ...MAPS.map((m, i) => {
     const b = document.createElement('button');
-    b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=${__V__})`;
+    b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=${PICS})`;
     b.append(m.name);
     const s = document.createElement('span');
     s.textContent = m.blurb;
@@ -3072,14 +3073,14 @@ $('games').append(
     b.className = 'seg';
     b.innerHTML =
       i === 4
-        ? `<i><img src="tex/brawl.webp?v=${__V__}" alt=""></i>`
+        ? `<i><img src="tex/brawl.webp?v=${PICS}" alt=""></i>`
         : i === 3
-          ? `<i><img src="tex/mini${Mini.WHALE}.webp?v=${__V__}" alt="" class="mi"></i>`
+          ? `<i><img src="tex/mini${Mini.WHALE}.webp?v=${PICS}" alt="" class="mi"></i>`
           : i === 2
             ? '<i><svg viewBox="0 0 64 48" height="44"><path d="M2 46 26 6l9 13 5-7 22 34z" fill="#8fb9cf"/><path d="M26 6l9 13-5 5-5-5-6 6-2-4zM40 12l7 11-5 2-4-4-3-2z" fill="#fff"/><path d="M10 46c14-3 12-11 24-12s8-6 14-8" fill="none" stroke="#e8413c" stroke-width="3.500" stroke-linecap="round"/></svg></i>'
             : i
               ? `<i>${[0, 1, 3].map(s => `<em>${suitSVG(s)}</em>`).join('')}</i>`
-              : `<i><img src="tex/dance4.webp?v=${__V__}" alt=""></i>`;
+              : `<i><img src="tex/dance4.webp?v=${PICS}" alt=""></i>`;
     b.append(n);
     b.onclick = () => {
       snd.pick();
@@ -5129,7 +5130,7 @@ $('mpick').append(
   ...[{ name: 'Shuffle' }, ...Mini.MINIS].map((m, i) => {
     const b = document.createElement('button'),
       s = document.createElement('span');
-    if (i) b.style.backgroundImage = `linear-gradient(transparent 40%,rgba(3,18,28,.85)),url(tex/mini${i - 1}.webp?v=${__V__})`;
+    if (i) b.style.backgroundImage = `linear-gradient(transparent 40%,rgba(3,18,28,.85)),url(tex/mini${i - 1}.webp?v=${PICS})`;
     else b.className = 'any';
     s.textContent = m.name;
     b.append(s);
@@ -5148,7 +5149,8 @@ $('minis').append(
       im = document.createElement('img');
     b.className = 'tg';
     b.setAttribute('role', 'switch');
-    im.src = `tex/mini${i}.webp?v=${__V__}`;
+    im.loading = 'lazy';
+    im.src = `tex/mini${i}.webp?v=${PICS}`;
     im.alt = '';
     t.textContent = m.name;
     n.textContent = m.rule;
@@ -5365,7 +5367,7 @@ function partyUp() {
       $('cardR').textContent = m.rule;
       $('cardH').textContent = g.X.k === Mini.EGG && !tiltLive() ? 'Hold the left or right side of the screen to tip it back to the middle.' : m.how;
       if (roleS) $('cardH').textContent = roleS;
-      $('cardI').src = `tex/mini${g.X.k}.webp?v=${__V__}`;
+      $('cardI').src = `tex/mini${g.X.k}.webp?v=${PICS}`;
       snd.box();
       speak(m.name, true);
       if (mine() < 0) feed('You’ll join the next game.');

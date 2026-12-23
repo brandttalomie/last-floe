@@ -1,4 +1,5 @@
 // The card table: an ice block in the middle of the floe, the two piles, the backs of everyone's hands and cards in flight.
+import { PICS } from './assets.js';
 import * as T from 'three';
 import { deck, puff, view } from './world.js';
 import { SUITS, RANKS, suit, rank, ACE, TWO, EIGHT, QUEEN, beast, kindOf, four } from './cards.js';
@@ -31,7 +32,7 @@ for (const [r, n] of [
   ['b2', 'beast2'],
 ]) {
   const m = new Image();
-  m.src = `tex/${n}.webp?v=${__V__}`;
+  m.src = `tex/${n}.webp?v=${PICS}`;
   pics[r] = m;
 }
 export const picsReady = Promise.all(Object.values(pics).map(m => m.decode().catch(() => {})));
