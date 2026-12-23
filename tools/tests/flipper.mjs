@@ -231,7 +231,7 @@ for (const [uv, pairs, skill] of [
     '   ',
     JSON.stringify(
       Object.fromEntries(
-        ['dig', 'climb', 'found', 'rattle', 'ambush', 'gasp', 'take', 'drop', 'freeze', 'kill', 'burst'].map(k => [
+        ['dig', 'climb', 'found', 'rattle', 'ambush', 'gasp', 'take', 'drop', 'freeze', 'kill', 'burst', 'bite', 'yelp', 'pact', 'split', 'wolves'].map(k => [
           k,
           +((n[k] || 0) / GAMES).toFixed(1),
         ]),

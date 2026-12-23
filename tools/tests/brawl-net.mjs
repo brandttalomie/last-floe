@@ -98,7 +98,7 @@ function party({ phones, map, mode, uv, lag, loss, secs = 60, leave, pairs }) {
     t.s.P.forEach((p, i) => {
       const o = T.find(q => q.s.P[i].mine)?.s.P[i];
       if (o && (o.frozen !== p.frozen || o.dead !== p.dead || o.gun !== p.gun)) mism++;
-      if (mode === 'games' && p.place !== H.P[i].place) {
+      if (mode === 'games' && (p.place !== H.P[i].place || p.team !== H.P[i].team)) {
         mism++;
       }
     });

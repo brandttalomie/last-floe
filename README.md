@@ -21,7 +21,7 @@ Snowball battles on their own page, `brawl.html`, picked in a room like the othe
 The Flipper Games, in more detail: the ground, buildings, hiding places, loot and bots' route-finding are in `js/brawl-maps.js` (add a map there), the storm, hiding, searching and bots in `js/brawl-games.js`, and the look of buildings and hiding places in `js/brawl-camp.js`. Test: `tools/tests/flipper.mjs`. Mode descriptions, for both menus: `BRAWLS` in `js/config.js`; their pictures are `tex/mode0.webp` to `mode3.webp`.
 
 ## Penguin Party
-Eight mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
+Twelve mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
 
 ## Building
 The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh N` with a higher number, then publish.
@@ -32,6 +32,16 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
     for t in brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
-    for p in host name full brawl games; do node tools/tests/rooms.mjs $p; done
+    for p in host name chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
+
+## Pictures
+Pictures have their own number, `PICS` in `js/assets.js`, shared by every page. New code does not change it, so nobody downloads the pictures again for every update. Raise it only when a picture that already exists has changed. Phones load the half-size `_s` copies of the four biggest ones (`tex/ice_*_s.webp`, `tex/skin_n_s.webp`): remake those too if the originals change.
+
+## Snowbrawl extras
+`js/brawl-pack.js` has the rules for teaming up and the wolves in the Flipper Games (teaming up is for solo matches; Pairs has fixed partners), `js/brawl-wolf.js` draws the wolves. Map outlines (`waist`, `rink`, `claw`) are in `reach()` in `js/sim.js` and, for the shoreline, in the water shader in `js/world.js`.
+
+## The room
+Up to twelve people: `g.pl` holds the six seats, `g.bench` the rest, next in line first, and `g.line` is the order of the queue (`seats()` in `js/main.js`). After a game `wrap()` hands out game night points, moves on whose turn it is to pick, and swaps in whoever waited. The host's rules are the settings in `ROOM`; only the host's phone may change them.
+`js/hangout.js` is the ice between games: walking, dancing in step, shoving, snowballs, the ball and the fire. `js/talk.js` is typed chat: scrambled separately for every person in the room, with the length limit, link blocking and word filter.

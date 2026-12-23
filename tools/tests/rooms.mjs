@@ -90,7 +90,8 @@ async function phone(name, c = 6, w = 390, h = 664) {
       g.evaluate(
         (who, label) => {
           const li = [...document.querySelectorAll('#pplL li')].find(l => l.innerText.includes(who));
-          [...li.querySelectorAll('button')].find(b => b.textContent === label).click();
+          [...li.querySelectorAll('button')].find(b => b.textContent === 'Options')?.click();
+          [...document.querySelectorAll('#pplL button')].find(b => b.textContent === label).click();
           document.querySelector('#pplL .sure')?.click();
         },
         who,
@@ -191,7 +192,88 @@ if (run('host')) {
   await C.tap('bInvite');
   await wait(7000);
   ok('nobody new gets into a locked room', await B.see(people(1)), await B.says('pplL'));
+  await B.tap('tLock');
+  await wait(800);
+  await B.see("[...document.querySelectorAll('#goneL button')].find(b=>/Brandt/.test(b.textContent)).click()");
+  await wait(1500);
+  await A.open('#' + code);
+  await A.tap('bInvite');
+  await B.on(people(2));
+  ok('the host can let a removed player back in', true);
   await close([A, B, C]);
+}
+if (run('chat')) {
+  const { all } = await room('Brandt', 'Tyler', 'Mia');
+  const [A, B, C] = all;
+  const type = (p, t) => p.g.evaluate(t => { const s = document.getElementById('say'); s.value = t; s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); }, t),
+    list = p => p.see('__lf.chat.map(m=>m.n+": "+m.t).join("|")');
+  const wire = [];
+  relay.on('publish', m => m.topic.endsWith('/f') && wire.push(m.payload.toString()));
+  await wait(2500);
+  await type(B, 'waddle over here www.example.com');
+  await wait(2500);
+  ok('typed chat reaches everyone, without links', (await list(A)) === 'Tyler: waddle over here [link]' && (await list(C)) === (await list(A)), await list(A));
+  ok('and is scrambled on the wire', wire.some(w => w.includes('"ch"')) && !wire.some(w => w.includes('waddle')));
+  await C.see("__lf.hush(__lf.g.pl.find(p=>p.n==='Tyler').id)");
+  await type(B, 'can you hear me');
+  await wait(2500);
+  ok('a muted player goes quiet for whoever muted them', /hear me/.test(await list(A)) && !/hear me/.test(await list(C)));
+  await A.see("document.querySelector('#rul [data-k=chat]').children[0].click()");
+  await wait(1500);
+  ok('the host can switch chat off for everyone', (await B.see("document.getElementById('say').hidden&&document.getElementById('bChat').hidden")));
+  await A.see("document.querySelector('#rul [data-k=chat]').children[2].click()");
+  await B.see('__lf.walk(0,0.4)');
+  await wait(3500);
+  const spot = p => p.see("(h=>[h.x,h.z])(__lf.where(__lf.g.pl.find(p=>p.n==='Tyler').id))"),
+    [b, a] = [await spot(B), await spot(A)];
+  ok('walking shows up on the other phones', Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5 && Math.hypot(b[0], b[1] - 0.4) < 0.9, JSON.stringify([a, b]));
+  await C.see("__lf.tune");
+  await A.row('Mia', 'Make co-host').catch(e => ok('co-host button', false, e.message));
+  await wait(1200);
+  await C.see("document.querySelectorAll('#games button')[2].click()");
+  await wait(1500);
+  ok('a co-host can pick the game', (await A.see('__lf.g.set.game')) === 2);
+  await B.see("document.querySelector('#pplL .me, #pplL li')");
+  await B.row('Tyler', 'Sit out');
+  await wait(1500);
+  ok('somebody can sit out', (await A.see("__lf.g.pl.length===2&&__lf.g.bench[0].n==='Tyler'")));
+  await B.tap('bStart');
+  await A.on('__lf.g.pl.length===3');
+  ok('and join in again', true);
+  await A.see("document.querySelector('#rul [data-k=pick]').children[1].click()");
+  await wait(1000);
+  for (const p of [B, C]) await p.see("document.querySelectorAll('#games button')[1].click()");
+  await wait(1500);
+  await A.tap('bStart');
+  await B.on('__lf.g.ph===\'card\'');
+  ok('with votes on, the most wanted game is played', true);
+  await A.tap('bMenu');
+  await A.tap('bEnd');
+  await A.tap('bEnd');
+  await B.on(LOBBY);
+  await A.see("document.querySelector('#rul [data-k=pick]').children[0].click();document.querySelector('#rul [data-k=go]').children[2].click()");
+  await wait(5000);
+  for (const p of [B, C]) await p.tap('bStart');
+  await A.on(PLAYING);
+  ok('it can start by itself once everyone is ready', true);
+  await close(all);
+}
+if (run('night')) {
+  const { all } = await room('Brandt', 'Tyler');
+  const [A, B] = all;
+  await A.see("[0,1].forEach(i=>document.querySelectorAll('#niteA button')[i].click());document.getElementById('niteGo').click()");
+  await B.on('__lf.g.nite');
+  for (let n = 0; n < 2; n++) {
+    await A.tap('bStart');
+    await A.on(PLAYING);
+    await wait(2000);
+    await A.see("__lf.g.ph='over';__lf.g.W=1;document.getElementById('bRoom').click()");
+    await B.on(LOBBY);
+    if (!n) ok('the night moves on to the next game', await A.see('__lf.g.set.game===1&&__lf.g.nite.i===1'));
+    await wait(2500);
+  }
+  ok('and crowns a winner', await B.see("__lf.g.crown?.n[0]==='Tyler'&&!__lf.g.nite"), await B.see('JSON.stringify(__lf.g.crown)'));
+  await close(all);
 }
 if (run('name')) {
   const A = await phone('');
@@ -211,7 +293,7 @@ if (run('full')) {
   await G.tap('bInvite');
   await G.on(LOBBY);
   await wait(2000);
-  ok('a seventh phone watches a full room', /Watching/.test(await G.says('bStart')), await G.says('bStart'));
+  ok('a seventh phone waits in line', /next in line/.test(await G.says('bStart')), await G.says('bStart'));
   ok('six different colors', await all[0].see('new Set(__lf.g.pl.map(p=>p.c)).size===6'));
   await G.shot('watch');
   await all[0].tap('bStart');
@@ -219,6 +301,10 @@ if (run('full')) {
   ok('and sees the game', true);
   await wait(4000);
   await G.shot('watch2');
+  await all[0].see("__lf.g.ph='over';__lf.g.W=1;document.getElementById('bRoom').click()");
+  await all[0].on(LOBBY);
+  await wait(3000);
+  ok('after the game the one who waited swaps in', await all[0].see("__lf.g.pl.some(p=>p.n==='Gus')&&__lf.g.pl.length===6&&__lf.g.bench.length===1"), await all[0].see('JSON.stringify([__lf.g.pl.map(p=>p.n),__lf.g.bench])'));
   await all[3].tap('bLeave').catch(() => {});
   await close([...all, G]);
 }

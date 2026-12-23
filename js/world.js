@@ -188,7 +188,7 @@ waterMat.onBeforeCompile = s => {
     .replace(
       '#include <map_fragment>',
       `float r = length(vW); vec2 d = vW / max(r, .001);
-      float e = uSq > 1.5 ? .98 + .13 * (4.*d.y*d.y*d.y - 3.*d.y) : uSq > .5 ? min(.88 / max(abs(d.x), abs(d.y)), 1.12) : 1.;
+      float e = uSq > 4.5 ? 1.02 + .06 * ((d.y*d.y-d.x*d.x)*(d.y*d.y-d.x*d.x) - 4.*d.x*d.x*d.y*d.y) + .32 * (d.y*d.y-d.x*d.x)*d.x*d.y + .05 * (d.y*d.y-d.x*d.x) : uSq > 3.5 ? 1. / sqrt(sqrt(d.x*d.x*d.x*d.x / .4096 + d.y*d.y*d.y*d.y / 2.0736)) : uSq > 2.5 ? 1. + .2 * (d.y*d.y-d.x*d.x) : uSq > 1.5 ? .98 + .13 * (4.*d.y*d.y*d.y - 3.*d.y) : uSq > .5 ? min(.88 / max(abs(d.x), abs(d.y)), 1.12) : 1.;
       float q = max(r - uR * e, uHole > .01 ? uHole - r : -1.); if (q < -.22) discard;
       diffuseColor.rgb = mix(diffuseColor.rgb, uShelf, exp(-max(q, 0.) * 2.3) * .46 + exp(-max(q, 0.) * .5) * .05);
       vec2 fo = texture2D(normalMap, vW * .55 + uT * vec2(.02, -.014)).xy + texture2D(normalMap, vW * 1.3 - uT * vec2(.03, .02)).xy; float lap = .5 + .5 * sin(uT * .9 + d.x * 3. + d.y * 5.);
@@ -384,7 +384,7 @@ export function buildFloe(mapIx, R0, r, breaking) {
   }
   wu.R.value = r;
   wu.hole.value = map.hole;
-  wu.sq.value = { circle: 0, square: 1, trefoil: 2 }[map.shape];
+  wu.sq.value = { circle: 0, square: 1, trefoil: 2, waist: 3, rink: 4, claw: 5 }[map.shape];
   if (!hidden) setSky(map.sky);
 }
 const warnMat = new T.MeshBasicMaterial({ color: '#ff5a36', transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false });
@@ -1538,7 +1538,7 @@ export function frame(t, dt) {
           : view.mode === 'cards'
             ? { p: asp < 1 ? 0.92 : 0.8, fov: asp < 1 ? 46 : 38 }
             : home
-              ? { p: 0.315, fov: asp < 1 ? 56 : 42 }
+              ? { p: lobby ? 0.47 : 0.315, fov: asp < 1 ? 56 : 42 }
               : view.mode === 'aim'
                 ? { p: 0.92, fov: asp < 1 ? 50 : 38 }
                 : { p: asp < 1 ? 0.5 : 0.42, fov: asp < 1 ? 58 : 42 };
@@ -1560,7 +1560,7 @@ export function frame(t, dt) {
           ? 4.6
           : home
             ? lobby
-              ? Math.max(5.7 / (2 * tv * asp) + 4.1, asp < 1 ? 12 : 14)
+              ? Math.max(8.6 / (2 * tv * asp) + 1.5, asp < 1 ? 12 : 14)
               : Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2
             : Math.max(
                 (hw * W) / (W - pd.r) / (tv * asp),
@@ -1589,8 +1589,8 @@ export function frame(t, dt) {
           : 0) -
       c.ty) *
     e;
-  c.tx += ((close && view.focus ? view.focus[0] : 0) - c.tx) * e;
-  c.tz += ((close && view.focus ? view.focus[1] : 0) - c.tz) * e;
+  c.tx += ((close && view.focus ? view.focus[0] : lobby && view.follow ? view.follow[0] : 0) - c.tx) * e;
+  c.tz += ((close && view.focus ? view.focus[1] : lobby && view.follow ? view.follow[1] : 0) - c.tz) * e;
   view.shake *= Math.exp(-dt * 7);
   cam.fov = c.fov;
   if (view.mode === 'race') {

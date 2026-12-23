@@ -34,6 +34,8 @@ import { stand, track3, drop3 } from './batch.js';
 import { jobs } from './assets.js';
 import * as S from './brawl-sim.js';
 import * as Q from './brawl-kit.js';
+import * as P2 from './brawl-pack.js';
+import { wolfTick, clearWolves, sample as wolfSample } from './brawl-wolf.js';
 import { snd, music, wake, hush, audio } from './brawl-sound.js';
 import { net } from './link.js';
 import { makeSync, assign } from './brawl-net.js';
@@ -52,8 +54,9 @@ const save = (k, v) => {
     }
   },
   calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape: 'circle', hole: 0, rocks: [], sky: 'day' });
-const MAP = MAPS.length - 1,
+const MAP0 = MAPS.length;
+for (const shape of ['waist', 'rink', 'claw']) MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape, hole: 0, rocks: [], sky: 'day' });
+const floeOf = () => MAP0 + max(0, ['bay', 'rink', 'ship'].indexOf(s.map)),
   SKIES = ['day', 'dusk', 'night'];
 const BOTS = [
     'Captain Cod',
@@ -474,6 +477,8 @@ const LINES = {
     freeze: ['{b} chilled {a}', '{b} put {a} on ice', '{a} is a {b} popsicle'],
   },
   SELF = {
+    spout: 'The whale sneezed {a} into orbit',
+    wolf: 'The wolves got {a}',
     cold: 'The storm took {a}',
     flat: '{a} lost to the Zamboni',
     freeze: '{a} froze solid',
@@ -502,6 +507,43 @@ function feed(kind, a, b) {
   $('feed').append(d);
   while ($('feed').children.length > 3) $('feed').firstChild.remove();
   setTimeout(() => d.remove(), 3400);
+}
+// Something everybody should know, in the same place as the knockouts.
+function news(t) {
+  const d = document.createElement('div');
+  d.textContent = t;
+  d.style.borderColor = '#8dffa0';
+  $('feed').append(d);
+  while ($('feed').children.length > 3) $('feed').firstChild.remove();
+  setTimeout(() => d.remove(), 3400);
+}
+// Speech bubbles, and the short things there is time to say in a fight.
+const QUICK = ['Help!', 'Over here!', 'Nice shot!', 'Behind you!', 'Truce?', 'Ha ha!', 'Run!', 'Sorry!'];
+let says = [],
+  quiet = false;
+function bubble(i, t, sec) {
+  if (demo || !V[i]) return;
+  says = says.filter(q => q.i !== i || (q.d.remove(), false));
+  const d = document.createElement('b');
+  d.className = 'say';
+  d.textContent = t;
+  $('tags').append(d);
+  says.push({ i, d, t: sec });
+}
+function drawSays(dt) {
+  says = says.filter(q => {
+    const v = V[q.i],
+      p = s.P[q.i];
+    q.t -= dt;
+    if (demo || q.t < 0 || !v || !S.alive(p) || v.k.hidden) {
+      q.d.remove();
+      return false;
+    }
+    const [x, y] = shown(v.k.x, v.k.y + 3.1, v.k.z),
+      w = q.d.offsetWidth / 2 + 10;
+    q.d.style.transform = `translate(${clamp(x, w, innerWidth - w)}px,${clamp(y, 150, innerHeight - 220)}px) translate(-50%,-100%)`;
+    return true;
+  });
 }
 let intro = -1,
   banT = 0;
@@ -665,6 +707,72 @@ function happen(e) {
     case 'calm':
       fallenSky();
       break;
+    case 'offer': {
+      if (demo) break;
+      if (e.to === me) {
+        snd.offer();
+        buzz([30, 40, 30]);
+        bubble(e.i, 'Team up?', 6);
+      } else if (e.i === me) bubble(me, 'Team up?', 2);
+      break;
+    }
+    case 'refuse':
+      if (e.to === me && !demo) bubble(e.i, pick(['No chance!', 'I work alone.', 'Nope!']), 2);
+      break;
+    case 'pact':
+      if (demo) break;
+      if (e.i === me || e.j === me) {
+        snd.pact();
+        const o = e.i === me ? e.j : e.i;
+        banner('Allies!', `You and ${NAMES[o]} can’t hurt each other`, '#8dffa0', 2.2);
+        bubble(o, 'Deal!', 2);
+        labels();
+      } else news(`${NAMES[e.i]} and ${NAMES[e.j]} teamed up`);
+      break;
+    case 'split': {
+      if (demo) break;
+      const o = e.i === me ? e.j : e.i;
+      if (e.end) {
+        if (e.i === me || e.j === me) {
+          snd.warn();
+          banner('It’s over, partner', 'Only one of you can win', '#ff8a4c', 2.2);
+        }
+      } else if (e.j === me) {
+        snd.betray();
+        buzz([80, 40, 80]);
+        banner('Betrayed!', `${NAMES[e.i]} turned on you`, '#ff6a5a', 2.2);
+      } else if (e.i === me) banner('Every bird for itself', `${NAMES[o]} is fair game`, '#ff8a4c', 1.6);
+      else news(`${NAMES[e.i]} turned on ${NAMES[e.j]}!`);
+      labels();
+      break;
+    }
+    case 'wolves':
+      if (demo) break;
+      snd.howl(1);
+      jolt(0.12, e.x, e.z);
+      setTimeout(() => !s.over && solo() && banner('Wolves!', 'Two snowballs scare one off', '#ffd83d', 2.2), 500);
+      break;
+    case 'bite':
+      snd.growl(L);
+      snd.squeal(L);
+      snowPop(p.x, 0.7, p.z, 12, 4);
+      feathers(p.x, 0.9, p.z, 6);
+      if (mine) {
+        buzz([60, 30, 60]);
+        jolt(0.35, p.x, p.z);
+      }
+      break;
+    case 'yelp':
+      snd.yelp(near(e.x, e.z));
+      snowPop(e.x, 0.6, e.z, 12, 3.5);
+      if (e.off) pop(pick(['Shoo!', 'Bad dog!', 'Go home!']), e.x, 1.7, e.z, '#ffd83d', 28);
+      break;
+    case 'chat':
+      if (QUICK[e.n] && !quiet) {
+        bubble(e.i, QUICK[e.n], 2.6);
+        snd.chat(L);
+      }
+      break;
     case 'feastsoon':
       banner('A feast is coming', 'Golden loot lands in 20 seconds. See the map', '#ffd83d', 2.6);
       snd.horn();
@@ -727,6 +835,21 @@ function happen(e) {
       break;
     case 'ambush':
       if (mine) pop('Ambush!', p.x, 2.2, p.z, '#ffd83d', 32);
+      break;
+    case 'rumble':
+      snd.rumble(near(e.x, e.z));
+      break;
+    case 'spout':
+      snd.spout(near(e.x, e.z));
+      jolt(0.5, e.x, e.z);
+      splash(e.x, e.z);
+      for (let i = 0; i < 70; i++) puff(e.x + r2() * 1.3, 0.2 + rnd() * 1.4, e.z + r2() * 1.3, r2() * 3, 7 + rnd() * 8, r2() * 3, 0.3 + rnd() * 0.3, 1.1 + rnd() * 0.6);
+      if (!demo) pop(pick(['Thar she blows!', 'Whale sneeze!', 'Splooosh!']), e.x, 2.6, e.z, '#9fe8ff', 32);
+      break;
+    case 'whoosh':
+      v.tum = 0.001;
+      snd.squeal(L);
+      if (mine) buzz([70, 30, 110]);
       break;
     case 'horn':
       snd.horn();
@@ -915,7 +1038,7 @@ function happen(e) {
       break;
     case 'break':
       showWarn(0);
-      buildFloe(MAP, S.TUNE.R, e.R, true);
+      buildFloe(floeOf(), S.TUNE.R, e.R, true);
       setSky(skyNow());
       Q.shrink(e.R);
       setItems(s.X.map(c => [0, c.x, c.z]));
@@ -1272,7 +1395,7 @@ function dying(v, dt, t) {
     v.blob.visible = false;
   };
   if (k.hidden) return;
-  const on = () => solo() || hypot(d.x, d.z) < s.R - 0.1;
+  const on = () => solo() || hypot(d.x, d.z) < S.rim(s, d.x, d.z) - 0.1;
   if (d.how === 'sea') {
     const u = d.t;
     if (u > 2.4) return gone();
@@ -1743,7 +1866,7 @@ function draw1(v, p, a, t, dt) {
     v.ring.mat = meM;
     const q = 1.05 + 0.05 * sin(t * 5);
     v.ring.scale.set(q, 1, q);
-  } else v.ring.mat = !demo && v.i === mateOf(me) ? mateM : teamM[v.team];
+  } else v.ring.mat = !demo && solo() && v.i !== me && p.team === s.P[me].team ? mateM : teamM[v.team];
   v.arcC.visible &&= !p.fell;
   const cold = !(s.uv && p.hp < S.TUNE.hp),
     h0 = cold ? p.chill / 100 : p.hp / S.TUNE.hp;
@@ -1993,7 +2116,8 @@ function camera(dt, t) {
     Z = d ? d.z : V[p.i].k.z;
   x = clamp(X, -7.6, 7.6) * 0.92;
   const f1 = flip();
-  z = f1 * clamp(Z * f1, -8.4, tall ? 6.2 : 7.6);
+  const long = s.map === 'ship' ? 1 : 1.24;
+  z = f1 * clamp(Z * f1, -8.4 * long, (tall ? 6.2 : 7.6) * long);
   if (solo()) {
     x = X;
     z = Z;
@@ -2219,6 +2343,64 @@ function hud() {
       ? 'You’re out. Cheer on your team!'
       : 'Back in ' + Math.max(1, Math.ceil(p.deadT));
 }
+// Teaming up: one button that says whatever makes sense right now.
+let allyK = '',
+  allyAt = 0,
+  sure = 0;
+function allyNow() {
+  const p = s.P[me];
+  if (!solo() || s.pairs || s.wait > 0 || s.over || !S.active(p) || p.nest >= 0 || p.dug) return null;
+  const pal = P2.palOf(s, p);
+  if (pal) return S.active(pal) ? { k: 'part', q: pal, t: sure > performance.now() ? 'Really? Tap again' : `Turn on ${NAMES[pal.i]}` } : null;
+  if (p.askT > 0 && P2.canAsk(s, s.P[p.askBy], p, 12)) return { k: 'yes', q: s.P[p.askBy], t: `Team up with ${NAMES[p.askBy]}` };
+  const q = s.P.filter(q => P2.canAsk(s, p, q) && S.seen(p, q)).sort((a, b) => hypot(a.x - p.x, a.z - p.z) - hypot(b.x - p.x, b.z - p.z))[0];
+  return q ? (q.askT > 0 && q.askBy === me ? { k: 'wait', q, t: `Asked ${NAMES[q.i]}…` } : { k: 'ask', q, t: `Team up with ${NAMES[q.i]}?` }) : null;
+}
+function allyBtn() {
+  const n = performance.now();
+  if (n < allyAt) return;
+  allyAt = n + 180;
+  const a = allyNow(),
+    k = a ? a.k + a.q.i + a.t : '';
+  if (k === allyK) return;
+  allyK = k;
+  $('ally').hidden = !a;
+  if (!a) return;
+  $('ally').textContent = a.t;
+  $('ally').className = 'ui ' + a.k;
+  $('ally').disabled = a.k === 'wait';
+}
+$('ally').onclick = () => {
+  const a = allyNow(),
+    p = s.P[me];
+  if (!a) return;
+  if (a.k === 'yes') P2.accept(s, p);
+  else if (a.k === 'ask') P2.propose(s, p, a.q);
+  else if (a.k === 'part') {
+    if (sure > performance.now()) {
+      sure = 0;
+      P2.part(s, me);
+    } else sure = performance.now() + 2500;
+  }
+  snd.click();
+  allyAt = 0;
+};
+$('talk').replaceChildren(
+  ...QUICK.map((t, n) => {
+    const b = document.createElement('button');
+    b.textContent = t;
+    b.className = 'ui';
+    b.onclick = () => {
+      $('talk').hidden = true;
+      if (demo || !S.alive(s.P[me])) return;
+      S.say(s, { k: 'chat', i: me, n });
+    };
+    return b;
+  }),
+);
+$('bTalk').onclick = () => {
+  $('talk').hidden = !$('talk').hidden;
+};
 const stormSay = () => {
   const Z = s.zone;
   if (s.wait > 0) return 'Ready';
@@ -2345,10 +2527,13 @@ function open(o) {
   }
   down = [];
   two = false;
+  clearWolves();
+  says.forEach(q => q.d.remove());
+  says = [];
   intro = -1;
   $('sky').className = $('toll').className = '';
   showWarn(0);
-  if (!solo()) buildFloe(MAP, s.R, s.R);
+  if (!solo()) buildFloe(floeOf(), s.R, s.R);
   setSky(skyNow());
   if (!solo()) view.sunAt = null;
   renderer.toneMappingExposure = skyNow() === 'night' ? 1.3 : 0.95;
@@ -2531,6 +2716,7 @@ $('hud').addEventListener(
   'pointerdown',
   e => {
     if (e.target.closest('.ui')) return;
+    $('talk').hidden = true;
     wake();
     if (!live()) return;
     e.preventDefault();
@@ -3249,7 +3435,7 @@ function labels() {
   TAGS.forEach((d, i) => {
     const w = room && G?.who[i];
     d.textContent = i === me ? '' : w ? w.n : solo() ? NAMES[i] : '';
-    d.style.color = i === mateOf(me) ? '#7dffa6' : solo() ? (w ? '#ffe28a' : '#fff') : TC[i % 2];
+    d.style.color = solo() ? (me >= 0 && s.P[i] && i !== me && s.P[i].team === s.P[me]?.team ? '#7dffa6' : w ? '#ffe28a' : '#fff') : TC[i % 2];
   });
 }
 function moveTags() {
@@ -3263,7 +3449,7 @@ function moveTags() {
         !demo &&
         !(
           solo() &&
-          (s.wait > 5 || v.gone || p.dug || p.nest >= 0 || (p.house >= 0 && p.house !== s.P[me].house) || hypot(p.x - C.x, p.z - C.z) > 9)
+          (s.wait > 5 || v.gone || p.dug || p.nest >= 0 || (p.house >= 0 && p.house !== s.P[me].house) || (hypot(p.x - C.x, p.z - C.z) > 9 && p.team !== s.P[me].team))
         ) &&
         S.alive(p) &&
         !v.k.hidden &&
@@ -3285,8 +3471,8 @@ const mapDots = () => {
   if (s.feastAt && s.feast) L.push([...s.feastAt, '#ffc51f']);
   if (dropAt && s.t - dropAt[2] < 40 && s.t >= dropAt[2]) L.push([dropAt[0], dropAt[1], '#ff7a2f']);
   if (has(p, 'scout')) for (const q of s.P) if (q.team !== p.team && S.active(q) && !(q.nest >= 0)) L.push([q.x, q.z, '#f0382c']);
-  const m = s.P[mateOf(me)];
-  if (m && S.alive(m)) L.push([m.x, m.z, '#25b35b']);
+  for (const w of s.W || []) if (w.st !== 2) L.push([w.x, w.z, '#e0301e']);
+  for (const m of s.P) if (m !== p && m.team === p.team && S.alive(m)) L.push([m.x, m.z, '#25b35b']);
   return L;
 };
 // ---- the loop ---------------------------------------------------------------------------------
@@ -3336,6 +3522,7 @@ export function tickBy(dt, t) {
     Q.liven(t, d, s);
     if (solo()) {
       F.tick(s, t, d, s.P[focusOn()], demo);
+      wolfTick(s, t, d);
       if (!demo && t > chartT) {
         chartT = t + 0.12;
         F.chart($('map'), s, S.active(s.P[me]) ? s.P[me] : s.P[focusOn()], mapDots());
@@ -3353,6 +3540,7 @@ export function tickBy(dt, t) {
       aimMarks(s.P[me]);
       hud();
       coach(dt);
+      allyBtn();
     }
     bits.forEach(b => {
       if (b.steam && rnd() < d * 9) puff(b.o.position.x, 0.7, b.o.position.z, r2() * 0.4, 1, r2() * 0.4, 0.25, 0.8, undefined, -1);
@@ -3363,6 +3551,7 @@ export function tickBy(dt, t) {
   if (sync) wireOut(performance.now());
   drawPops(dt);
   camera(dt, t);
+  drawSays(dt);
   moveTags();
   frame(t, paused && !room ? 0 : dt * (slow > 0 && !calm && !sync ? 0.4 : 1));
 }
@@ -3395,6 +3584,7 @@ async function warm() {
   add(barG, barM, { order: 7 });
   add(Q.fishG, Q.M.prop);
   add(Q.ballG, Q.M.iron);
+  const wolf1 = wolfSample();
   G1.add(Q.iceBlock(), Q.iceWaist(), Q.lumps());
   track3(G1);
   const X = [chgM, hotM, lateM, thawM].map(m => {
@@ -3420,8 +3610,8 @@ async function warm() {
   setItems([[0, 1, 1]]);
   lane.visible = laneTip.visible = true;
   showWarn(8);
-  buildFloe(MAP, 11, 11);
-  buildFloe(MAP, 11, 9.4, true);
+  buildFloe(MAP0, 11, 11);
+  buildFloe(MAP0, 11, 9.4, true);
   renderer.shadowMap.needsUpdate = true;
   F.enter('day');
   {
@@ -3449,6 +3639,7 @@ async function warm() {
   await renderer.compileAsync?.(scene, cam).catch(() => {});
   frame(2, 4);
   drop3(G1);
+  drop3(wolf1);
   lane.visible = laneTip.visible = false;
   X.forEach(o => deck.remove(o));
   [a, b].forEach(k => k.dispose());
@@ -3460,8 +3651,8 @@ async function boot() {
   };
   view.mode = 'race';
   view.fovR = 50;
-  sunReach(12.5);
-  setTile(23.5);
+  sunReach(14);
+  setTile(28);
   setGraphics('auto', phone ? 3 : 0);
   attract();
   let k = 0;
@@ -3484,6 +3675,10 @@ async function boot() {
     const c = (location.hash.slice(1) || ss('pi-brawl-room') || '').toUpperCase();
     const Q = new URLSearchParams(location.search),
       how = Q.get('room');
+    if (Q.get('c') === '0') {
+      quiet = true;
+      $('bTalk').hidden = true;
+    } // the room has chat switched off
     if (Q.has('m')) {
       // set up in the room already, so it starts by itself once everyone is here
       Object.assign(opt, {

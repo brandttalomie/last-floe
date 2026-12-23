@@ -5,8 +5,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { deck, snowM } from './world.js';
 import { stand } from './batch.js';
 import { tex } from './assets.js';
+import { reach as outline } from './sim.js';
 const N = tex('ice_n'),
-  PI = Math.PI,
+  { PI, sin, cos } = Math,
   C = c => new T.Color(c);
 export const paint = (g, c) => {
   if (g.index) g = g.toNonIndexed();
@@ -438,7 +439,7 @@ export function buildWalls(C, BANKS, map = 'bay') {
           p.setY(i, p.getY(i) * (1 - 0.12 * u));
         }
         g.computeVertexNormals();
-        const zz = Math.sign(z) * 9.7;
+        const zz = Math.sign(z) * (map === 'bay' ? 11.6 : 10.4);
         put(mergeGeometries([up('#8b7259', 0.055, 2.7, 0, 1.35, 0), orb('#ffc51f', 0.09, 0, 2.75, 0)]), M.prop, x, zz);
         const f = put(
           g,
@@ -458,7 +459,8 @@ export function loseBrick(c, h) {
   bricks.instanceMatrix.needsUpdate = true;
 }
 export function shrink(R) {
-  scenery = scenery.filter(o => Math.hypot(o.x, o.z) < R - 0.3 || (deck.remove(o.m), false));
+  const shape = theme && { bay: 'waist', rink: 'rink', ship: 'claw' }[theme.map];
+  scenery = scenery.filter(o => Math.hypot(o.x, o.z) < R * outline(shape, o.x / (Math.hypot(o.x, o.z) || 1), o.z / (Math.hypot(o.x, o.z) || 1)) - 0.3 || (deck.remove(o.m), false));
 }
 export function flutter(t) {
   for (const o of scenery)
@@ -517,6 +519,40 @@ export const fishG = mergeGeometries([
 let theme = null,
   crowdT = { value: 0 };
 export const props = { zam: null, stripes: null, cannons: [] };
+// Rings and walls that follow a map's own outline instead of a circle. o: metres outside the edge.
+const outlineAt = (shape, a, o) => (11 * outline(shape, cos(a), sin(a)) || 11) + o,
+  sheet = (shape, o0, o1, y0, y1, n = 120) => {
+    const P = [],
+      U = [],
+      I = [];
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * PI * 2;
+      for (const [o, y] of [
+        [o0, y0],
+        [o1, y1],
+      ]) {
+        const r = o === null ? 0 : outlineAt(shape, a, o);
+        P.push(cos(a) * r, y, sin(a) * r);
+        U.push((cos(a) * r) / 28 + 0.5, (-sin(a) * r) / 28 + 0.5);
+      }
+      if (i < n) {
+        const b = i * 2;
+        I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    return g;
+  },
+  flat = (shape, o0, o1, y, m) => {
+    const o = new T.Mesh(sheet(shape, o0, o1, y, y), m);
+    m.side = T.DoubleSide;
+    o.receiveShadow = true;
+    return o;
+  };
 const ground = (r0, r1, y, m) => {
     const o = new T.Mesh(new T.RingGeometry(r0, r1, 72).rotateX(-PI / 2), m);
     o.position.y = y;
@@ -539,7 +575,7 @@ function rinkIce() {
   const c = document.createElement('canvas');
   c.width = c.height = 1024;
   const x = c.getContext('2d'),
-    u = 1024 / 22.7;
+    u = 1024 / 28;
   x.fillStyle = '#dfeef4';
   x.fillRect(0, 0, 1024, 1024);
   for (let i = 0; i < 260; i++) {
@@ -565,8 +601,8 @@ function rinkIce() {
   bar(0, 0.34, '#d8321e');
   bar(3.4, 0.34, '#1f6fc4');
   bar(-3.4, 0.34, '#1f6fc4');
-  bar(8.9, 0.1, '#d8321e');
-  bar(-8.9, 0.1, '#d8321e');
+  bar(11.1, 0.1, '#d8321e');
+  bar(-11.1, 0.1, '#d8321e');
   x.strokeStyle = '#1f6fc4';
   x.lineWidth = 0.14 * u;
   x.beginPath();
@@ -574,7 +610,7 @@ function rinkIce() {
   x.stroke();
   x.strokeStyle = '#d8321e';
   for (const a of [-5.4, 5.4])
-    for (const b of [-6.3, 6.3]) {
+    for (const b of [-7.6, 7.6]) {
       x.beginPath();
       x.arc(a * u, b * u, 1.6 * u, 0, 7);
       x.stroke();
@@ -629,9 +665,147 @@ export const zamG = mergeGeometries([
   box('#d8321e', 0.4, 0.04, 0.3, 0, 2.08, -0.28),
   up('#ffb52b', 0.09, 0.16, 0.5, 1.7, 0.9),
 ]);
+// The scoreboard over the far end shows the real score.
+function board(g) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const t = new T.CanvasTexture(c),
+    m = new T.MeshBasicMaterial({ map: t, toneMapped: false });
+  t.colorSpace = T.SRGBColorSpace;
+  for (const f of [1, -1]) {
+    const s = new T.Mesh(new T.PlaneGeometry(6.4, 3.2), m);
+    s.position.set(0, 6.6, -f * 17.2);
+    s.rotation.set(0.22 * f, f > 0 ? 0 : PI, 0, 'YXZ');
+    s.rotation.x = 0.22;
+    const b = new T.Mesh(
+      mergeGeometries([box('#10222e', 6.9, 3.7, 0.3, 0, 0, -0.18), box('#ffc51f', 7, 0.16, 0.34, 0, 1.86, -0.16), up('#23333f', 0.14, 6, -2.4, -4, -0.3), up('#23333f', 0.14, 6, 2.4, -4, -0.3)]),
+      M.prop,
+    );
+    s.add(b);
+    g.add(s);
+  }
+  props.board = { x: c.getContext('2d'), t, k: '' };
+}
+function score(s) {
+  const B = props.board,
+    n = s.mode === 'freeze' ? s.wins : s.score,
+    sec = Math.max(0, Math.ceil(s.clock)),
+    k = n.join() + sec;
+  if (B.k === k) return;
+  B.k = k;
+  const x = B.x;
+  x.fillStyle = '#081721';
+  x.fillRect(0, 0, 512, 256);
+  x.textAlign = 'center';
+  x.font = '40px Bagel, sans-serif';
+  x.fillStyle = '#6fd3ff';
+  x.fillText('FROST', 116, 62);
+  x.fillStyle = '#ff9a5c';
+  x.fillText('EMBER', 396, 62);
+  x.font = '132px Bagel, sans-serif';
+  x.fillStyle = '#fff';
+  x.fillText(n[0], 116, 196);
+  x.fillText(n[1], 396, 196);
+  x.font = '46px Bagel, sans-serif';
+  x.fillStyle = '#ffc51f';
+  x.fillText(((sec / 60) | 0) + ':' + String(sec % 60).padStart(2, '0'), 256, 150);
+  B.t.needsUpdate = true;
+}
+// Glacier Bay: a lighthouse on a berg, a fishing boat riding the swell, an igloo village, and the whale who lives underneath.
+const bergG = (w, h, d, sd) => {
+  const g = new T.IcosahedronGeometry(1, 3).toNonIndexed(),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i),
+      k = 1 + 0.2 * sin(Math.round(x * 3) * 2.1 + sd) * cos(Math.round(z * 3) * 1.7 + sd) + 0.1 * sin(Math.round(y * 4) * 3 + sd);
+    p.setXYZ(i, x * w * k, Math.max(-0.7, y * h * k * (y > 0 ? 1 : 0.4)), z * d * k);
+  }
+  g.computeVertexNormals();
+  return paint(g, '#e3f1f7');
+};
+const bare = g => {
+  g = g.index ? g.toNonIndexed() : g;
+  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
+  return g;
+};
+const all = L => mergeGeometries(L.map(bare));
+function bay(g) {
+  const add = (geo, x, y, z, ry = 0) => {
+    const o = new T.Mesh(geo, bergM);
+    o.position.set(x, y, z);
+    o.rotation.y = ry;
+    g.add(o);
+    return o;
+  };
+  // the lighthouse
+  add(
+    all([
+      bergG(4.6, 2.2, 4, 1),
+      ...[0, 1, 2, 3, 4].map(i => up(i % 2 ? '#fdfdf9' : '#d8321e', 1.02 - i * 0.12, 1.3, 0, 2.4 + i * 1.3, 0, 0.9 - i * 0.12)),
+      up('#23333f', 0.75, 0.16, 0, 8.75, 0),
+      up('#ffe9a8', 0.42, 0.8, 0, 9.2, 0),
+      paint(new T.ConeGeometry(0.72, 0.7, 18).translate(0, 9.95, 0), '#d8321e'),
+      box('#5c3d23', 0.5, 0.95, 0.12, 0, 2.3, 0.98),
+    ]),
+    -17,
+    -0.4,
+    -11,
+  );
+  props.beam = new T.Mesh(
+    new T.ConeGeometry(2.6, 17, 24, 1, true).rotateZ(PI / 2).translate(8.6, 0, 0),
+    new T.MeshBasicMaterial({ color: '#fff1b8', transparent: true, opacity: 0.13, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }),
+  );
+  props.beam.position.set(-17, 8.8, -11);
+  g.add(props.beam);
+  // the fishing boat
+  props.boat = add(
+    all([
+      paint(new T.CapsuleGeometry(1.15, 3.2, 6, 18).rotateX(PI / 2).scale(1, 0.72, 1), '#1f78b4'),
+      box('#fdfdf9', 2.42, 0.2, 4.6, 0, 0.62, 0),
+      box('#8a623d', 1.9, 0.14, 4.2, 0, 0.72, 0),
+      box('#fdfdf9', 1.3, 1.2, 1.3, 0, 1.3, -0.7),
+      box('#d8321e', 1.5, 0.16, 1.5, 0, 1.96, -0.7),
+      box('#23333f', 1.34, 0.4, 0.9, 0, 1.45, -0.7),
+      up('#6d4a2c', 0.06, 3.2, 0, 2.2, 0.9),
+      paint(new T.CylinderGeometry(0.035, 0.035, 2.2, 6).rotateX(0.9).translate(0, 3.1, 1.7), '#6d4a2c'),
+      orb('#ff8a1f', 0.22, 0.95, 0.95, 1.3),
+      orb('#ff8a1f', 0.22, -0.95, 0.95, 0.9),
+    ]),
+    15.5,
+    0.1,
+    -3,
+    0.5,
+  );
+  // igloos, with somebody home
+  const igloo = (x, z, s, y) => [
+    paint(new T.SphereGeometry(s, 18, 9, 0, PI * 2, 0, PI / 2).translate(x, y, z), '#f4f9fc'),
+    paint(new T.CylinderGeometry(s * 0.42, s * 0.42, s * 0.9, 14, 1, false, 0, PI * 2).rotateX(PI / 2).translate(x, y + s * 0.1, z + s), '#e3eef4'),
+    paint(new T.CylinderGeometry(s * 0.3, s * 0.3, 0.06, 14).rotateX(PI / 2).translate(x, y + s * 0.1, z + s * 1.46), '#ffb85a'),
+  ];
+  add(all([bergG(6, 1.5, 3.6, 4), ...igloo(-2, 0.4, 1.15, 1), ...igloo(1.2, -0.4, 1.5, 1.05), ...igloo(3.4, 0.9, 0.9, 0.75), up('#6d4a2c', 0.05, 2.4, -3.6, 2, 0.6), box('#ffc51f', 0.9, 0.5, 0.04, -3.15, 2.9, 0.6)]), 6, -0.35, -20, -0.15);
+  add(bergG(3, 3.6, 2.6, 7), 18, -0.4, 10);
+  add(bergG(2.2, 1.7, 2.4, 9), -15.5, -0.4, 8);
+  add(bergG(3.4, 2.4, 2.4, 12), -9, -0.4, 19);
+  // the blowhole's warning, and the whale's back just under the ice
+  props.hole = new T.Group();
+  const ring = new T.Mesh(new T.RingGeometry(1.52, 1.75, 48).rotateX(-PI / 2), M.basic('#ff7a3c')),
+    dark = new T.Mesh(new T.CircleGeometry(1.52, 40).rotateX(-PI / 2), M.basic('#0a4a66'));
+  dark.position.y = 0.014;
+  ring.position.y = 0.02;
+  dark.renderOrder = ring.renderOrder = 2;
+  props.hole.add(dark, ring);
+  props.hole.dark = dark;
+  props.hole.ring = ring;
+  props.hole.visible = false;
+  g.add(props.hole);
+}
+const bergM = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
 function rink(g) {
   const floor = new T.Mesh(
-    new T.CircleGeometry(11.35, 80).rotateX(-PI / 2),
+    sheet('rink', null, 0.35, 0, 0),
     new T.MeshStandardMaterial({
       map: rinkIce(),
       roughness: 0.28,
@@ -650,14 +824,14 @@ function rink(g) {
         ['#fdfdf9', 0.78, 0.47],
         ['#ffc51f', 0.16, 0.08],
         ['#d8321e', 0.1, 0.91],
-      ].map(([c, h, y]) => paint(new T.CylinderGeometry(11.36, 11.36, h, 80, 1, true).translate(0, y, 0), c)),
+      ].map(([c, h, y]) => paint(sheet('rink', 0.36, 0.36, y - h / 2, y + h / 2), c)),
     ),
     new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.5 }),
   );
   boards.receiveShadow = true;
   g.add(boards);
   const glass = new T.Mesh(
-    new T.CylinderGeometry(11.36, 11.36, 1, 80, 1, true),
+    sheet('rink', 0.36, 0.36, -0.5, 0.5),
     new T.MeshBasicMaterial({ color: '#d9f3ff', transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false }),
   );
   glass.position.y = 1.46;
@@ -665,17 +839,16 @@ function rink(g) {
   g.add(glass);
   const seat = ['#16384c', '#1c475f'].map(c => new T.MeshStandardMaterial({ color: c, roughness: 0.9, side: T.DoubleSide }));
   for (let i = 0; i < 6; i++) {
-    const r = 12 + i * 1.25;
-    g.add(ground(r, r + 1.26, 0.35 + i * 0.5, seat[i % 2]));
-    const w = new T.Mesh(new T.CylinderGeometry(r, r, 0.52, 72, 1, true), seat[(i + 1) % 2]);
-    w.position.y = 0.1 + i * 0.5;
-    g.add(w);
+    const r = 1 + i * 1.25;
+    g.add(flat('rink', r, r + 1.26, 0.35 + i * 0.5, seat[i % 2]));
+    g.add(new T.Mesh(sheet('rink', r, r, i * 0.5 - 0.16, 0.36 + i * 0.5), seat[(i + 1) % 2]));
   }
   g.add(
-    ground(11.3, 12.1, 0.02, new T.MeshStandardMaterial({ color: '#0f2b3a', roughness: 0.9 })),
-    ground(19.4, 90, 2.4, new T.MeshBasicMaterial({ color: '#071a25' })),
+    flat('rink', 0.3, 1.1, 0.02, new T.MeshStandardMaterial({ color: '#0f2b3a', roughness: 0.9 })),
+    flat('rink', 8.4, 80, 2.4, new T.MeshBasicMaterial({ color: '#071a25' })),
   );
-  const n = 210,
+  board(g);
+  const n = 260,
     m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   m.onBeforeCompile = q => {
     q.uniforms.uC = crowdT;
@@ -691,7 +864,7 @@ function rink(g) {
   for (let i = 0; i < n; i++) {
     const row = i % 6,
       a = (i * 2.39996) % 6.2832,
-      r = 12.65 + row * 1.25;
+      r = outlineAt('rink', a, 1.65 + row * 1.25);
     O.position.set(Math.cos(a) * r, 0.35 + row * 0.5, Math.sin(a) * r);
     O.rotation.set(0, Math.atan2(-Math.cos(a), -Math.sin(a)), 0);
     O.scale.setScalar(0.95 + ((i * 7) % 5) * 0.05);
@@ -713,7 +886,7 @@ function rink(g) {
       ]),
       M.prop,
     );
-    net.position.set(0, 0, f * 9.6);
+    net.position.set(0, 0, f * 11.8);
     net.castShadow = true;
     g.add(net);
   }
@@ -801,6 +974,43 @@ export const gunG = mergeGeometries([
   ]);
 const hullM = new T.MeshStandardMaterial({ vertexColors: true, color: new T.Color(2.3, 2.1, 1.9), roughness: 0.85 });
 function ship(g) {
+  // what else went down with her: rocks, barrels, crates and a rowboat nobody reached
+  const junk = [],
+    ring = (a, r) => [cos(a) * r, sin(a) * r];
+  for (let i = 0; i < 9; i++) {
+    const [x, z] = ring(i * 0.7 + 0.3, 14.5 + ((i * 5) % 4) * 1.6),
+      s = 0.9 + ((i * 7) % 5) * 0.35;
+    junk.push(paint(new T.DodecahedronGeometry(s, 1).scale(1, 1.5 + (i % 3) * 0.5, 0.8).rotateY(i).translate(x, 0.1, z), i % 2 ? '#2d3a46' : '#3b4a57'));
+  }
+  g.add(new T.Mesh(all(junk), bergM));
+  props.drift = [];
+  for (let i = 0; i < 7; i++) {
+    const [x, z] = ring(i * 0.9 + 0.8, 12.9 + (i % 3) * 0.9),
+      o = new T.Mesh(
+        i % 3 === 2
+          ? all([box('#8a623d', 0.8, 0.8, 0.8, 0, 0, 0), box('#5c3d23', 0.86, 0.12, 0.86, 0, 0.3, 0), box('#5c3d23', 0.86, 0.12, 0.86, 0, -0.3, 0)])
+          : all([up('#7d5634', 0.36, 0.95, 0, 0, 0), up('#2b3138', 0.385, 0.09, 0, 0.28, 0), up('#2b3138', 0.385, 0.09, 0, -0.28, 0)]).rotateZ(1.3),
+        bergM,
+      );
+    o.position.set(x, -0.1, z);
+    o.rotation.y = i * 2;
+    g.add(o);
+    props.drift.push(o);
+  }
+  const row = new T.Mesh(
+    all([
+      paint(new T.CapsuleGeometry(0.62, 1.9, 5, 14).rotateX(PI / 2).scale(1, 0.6, 1), '#8a623d'),
+      box('#3a2413', 0.95, 0.1, 2.3, 0, 0.33, 0),
+      box('#c49a6c', 1.1, 0.08, 0.3, 0, 0.42, 0.5),
+      box('#c49a6c', 1.1, 0.08, 0.3, 0, 0.42, -0.5),
+      paint(new T.CylinderGeometry(0.04, 0.04, 2.6, 6).rotateX(1.2).translate(0.5, 0.6, 0), '#e6d8b8'),
+    ]),
+    bergM,
+  );
+  row.position.set(13.6, 0, 7.5);
+  row.rotation.y = 0.7;
+  g.add(row);
+  props.drift.push(row);
   for (const [f, x, z, a] of [
     [1, -3.3, 1, -0.3],
     [0, 3.3, -1, -0.3],
@@ -894,10 +1104,11 @@ function dress(map) {
       if (o.geometry && !KEEP.has(o.geometry)) o.geometry.dispose();
     });
   }
-  props.zam = props.stripes = null;
+  props.zam = props.stripes = props.board = props.beam = props.boat = props.hole = props.drift = null;
   props.cannons = [];
   theme = new T.Group();
   theme.map = map;
+  if (map === 'bay') bay(theme);
   if (map === 'rink') rink(theme);
   if (map === 'ship') ship(theme);
   deck.add(theme);
@@ -905,6 +1116,29 @@ function dress(map) {
 export function liven(t, dt, s) {
   // everything on the map that moves by itself
   crowdT.value = t;
+  if (props.board) score(s);
+  if (props.beam) props.beam.rotation.y = t * 0.55;
+  if (props.boat) {
+    props.boat.position.y = 0.1 + 0.16 * sin(t * 1.1);
+    props.boat.rotation.z = 0.05 * sin(t * 0.9);
+    props.boat.rotation.x = 0.035 * sin(t * 1.3);
+  }
+  props.drift?.forEach((o, i) => {
+    o.position.y = -0.1 + 0.12 * sin(t * 1.2 + i * 1.9);
+    o.rotation.x = 0.12 * sin(t * 0.9 + i);
+  });
+  if (props.hole) {
+    const S = s.spout,
+      h = props.hole;
+    h.visible = !!S;
+    if (S) {
+      const u = S.on ? 1 : 1 - S.soon / 2.4;
+      h.position.set(S.x, 0, S.z);
+      h.dark.scale.setScalar(0.2 + 0.8 * u);
+      h.dark.material.opacity = 0.35 + 0.4 * u;
+      h.ring.material.opacity = 0.5 + 0.5 * Math.abs(sin(t * (5 + u * 9)));
+    }
+  }
   const Z = s.zam;
   if (props.zam) {
     const on = Z && !Z.soon;

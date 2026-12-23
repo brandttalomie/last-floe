@@ -1,5 +1,6 @@
 // The Flipper Games: twelve penguins, one crashed cargo plane, one winner. The loot, the closing blizzard, hiding and searching,
 // and how bots go about surviving. brawl-sim.js calls in here; nothing in here draws anything. The ground itself is in brawl-maps.js.
+import { palOf, pacts, wolves } from './brawl-pack.js';
 import { WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy } from './brawl-sim.js';
 import { VALLEY, dice, inside, route, PEDR } from './brawl-maps.js';
 export { VALLEY, PEDR };
@@ -292,6 +293,8 @@ export function games(s, dt) {
       break;
     }
   }
+  if (!s.pairs) pacts(s, dt, e);
+  wolves(s, dt, e);
   for (const p of s.P) {
     for (const k of ['loud', 'amb']) p[k] = Math.max(0, (p[k] || 0) - dt);
     const up = active(p),
@@ -452,6 +455,8 @@ function scheme(s, p, T) {
     if (r() < 0.8) return { x: p.x + (p.x - T.x), z: p.z + (p.z - T.z), near: 0 };
   }
   if (T && (d < 3.4 || (armed && d < 10)) && !(L && !p.gun && lb < 1.5)) return null;
+  const pal = !s.pairs && palOf(s, p);
+  if (pal && active(pal) && hyp(pal.x - p.x, pal.z - p.z) > 5 && inZ(pal.x, pal.z, 0.5) && !(L && lb < 4)) return { x: pal.x, z: pal.z, near: 2.4 };
   if (L && (lb < 16 || !armed)) return { x: L.x, z: L.z, near: 0 };
   if (T && armed) return null;
   // a lump on the move, or the noise of a fight, is worth a look

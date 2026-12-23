@@ -251,6 +251,12 @@ export const DEFAULTS = {
   pn: 5,
   game: 0,
   free: 0,
+  // the room's own rules, which only the host can change
+  chat: 2, // 0 off, 1 quick phrases only, 2 typing too
+  swear: 0, // 1: the filter is off
+  pick: 0, // next game: 0 the host picks, 1 most votes, 2 everybody takes a turn
+  go: 0, // start: 0 any time, 1 once everyone is ready, 2 by itself once everyone is ready
+  rot: 1, // whoever is waiting swaps in after every game
   lvl: 1, // bots: easy, normal, hard
   bm: 0, // Snowbrawl's mode and map
   bpr: 0, // the Flipper Games: alone or in pairs
@@ -281,6 +287,11 @@ export const LIMITS = {
   pn: [3, 12],
   game: [0, 4],
   free: [0, 1],
+  chat: [0, 2],
+  swear: [0, 1],
+  pick: [0, 2],
+  go: [0, 2],
+  rot: [0, 1],
   lvl: [0, 2],
   bm: [0, 3],
   bpr: [0, 1],
