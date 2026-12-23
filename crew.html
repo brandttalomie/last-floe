@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b2b3c">
 <title>Colony Crew · Pen Island</title>
+<meta property="og:title" content="Colony Crew: Pen Island"><meta property="og:description" content="Co-op for friends: shout at each other to keep the colony alive."><meta property="og:type" content="website"><meta property="og:url" content="https://brandttalomie.github.io/last-floe/crew.html"><meta property="og:image" content="https://brandttalomie.github.io/last-floe/icon/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <style>
 @font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2");font-display:block}
 @font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900;font-display:swap}
@@ -138,7 +139,7 @@ input{width:100%;height:56px;border-radius:10px;border:3px solid var(--ink);back
     <h2 id="qT">Season done!</h2><p id="qP" style="margin:0;font-weight:700"></p><div class="stat" id="qS"></div>
   </section>
   <section class="pane" id="over" hidden>
-    <h2 id="oT">The station sank</h2><p id="oP" style="margin:0;font-weight:700"></p><div class="stat" id="oS"></div>
+    <h2 id="oT">The station sank</h2><p id="oP" style="margin:0;font-weight:700"></p><div class="stat" id="oS"></div><p id="oF" style="margin:0;font-weight:750;white-space:pre-line"></p>
     <button class="big y" id="bAgain">Play again</button><button class="big" id="bHome">Crew menu</button>
   </section>
 </div>
@@ -150,5 +151,5 @@ input{width:100%;height:56px;border-radius:10px;border:3px solid var(--ink);back
 <div id="load"><h1>Colony<br>Crew</h1><div><i></i></div><span class="muted" style="color:#bcd3dc">Building Floe Station…</span></div>
 
 <script>{ const r = new URLSearchParams(location.search).get('relay'); if (r && /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(r)) window.__relays = [r]; }</script>
-<script type="module" src="crew.js?v=2"></script>
+<script type="module" src="crew.js?v=6"></script>
 </body></html>

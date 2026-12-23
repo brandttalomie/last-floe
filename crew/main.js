@@ -1,3 +1,4 @@
+import * as Shelf from '../js/shelf.js';
 // Colony Crew: run Floe Station together. Each penguin works three stations; orders appear on one phone for a
 // control on another, and each season one penguin is Station Chief with missions only they can see.
 // One phone hosts: it keeps the game in g and shares it; the others send what they have set on their consoles.
@@ -805,6 +806,7 @@ function tags() {
 
 // ---------- screens ----------
 function show(id) {
+  Shelf.awake(!!g && g.ph === 'play');
   $$('.pane').forEach(s => (s.hidden = s.id !== id));
   $('#sheet').hidden = !id;
   $('#title').hidden = id !== 'home';
@@ -898,6 +900,7 @@ function qscr() {
   $('#qS').innerHTML =
     `<div><small>Valuation</small><b>${fmt(g.val)}</b></div><div><small>Ice sheet</small><b>${g.run}/10</b></div><div><small>Orders done</small><b>${g.ok}</b></div><div><small>Missed</small><b>${g.miss}</b></div>`;
 }
+let paidFor = '';
 function over() {
   const q = Math.max(0, g.q - 1),
     best = Math.max(q, +ls('cc-best') || 0);
@@ -905,6 +908,12 @@ function over() {
   $('#oP').textContent = q ? `Your crew ran Floe Station for ${q} season${q > 1 ? 's' : ''}.` : 'The station sank in its first season. Shout louder!';
   $('#oS').innerHTML =
     `<div><small>Valuation</small><b>${fmt(g.val)}</b></div><div><small>Seasons</small><b>${q}</b></div><div><small>Orders done</small><b>${g.ok}</b></div><div><small>Best ever</small><b>${best}</b></div>`;
+  if (paidFor !== g.ok + ':' + g.val && g.pl.length) {
+    paidFor = g.ok + ':' + g.val;
+    const n = 10 + q * 8 + Math.min(40, g.ok),
+      news = Shelf.finish({ game: 'crew', won: q > 0 && q >= best, friends: g.pl.length > 1, fish: n });
+    $('#oF').textContent = [`+${n} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
+  }
   $('#bAgain').hidden = !isHost();
 }
 let flT;
@@ -1149,14 +1158,20 @@ function enterRoom(c) {
   $('#bStart').hidden = true;
   pub();
 }
-$('#bNew').onclick = () => {
+const named = f => () =>
+  Shelf.askName(() => {
+    const n = $('#nick');
+    if (n && !n.value) n.value = Shelf.get('lf-nick');
+    f();
+  });
+$('#bNew').onclick = named(() => {
   const c = Array.from({ length: 4 }, () => pick([...LET])).join('');
   enterRoom(c);
   newGame();
   g.pl = [entry(pid, nick(), fit)];
   pub();
   onState();
-};
+});
 $('#bJoin').onclick = () => {
   const c = $('#inCode')
     .value.toUpperCase()

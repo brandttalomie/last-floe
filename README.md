@@ -23,3 +23,13 @@ Eight mini games in one room game. Rules and schedules: `js/minis.js`. The games
 
 ## Building
 The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh N` with a higher number, then publish.
+
+## Shared between the games
+`js/shelf.js` keeps what follows a player from game to game on their phone: name, fish, wins, trophies, daily challenges, volumes, vibration, keeping the screen awake, and the "new version" notice. Founder Mode is one stand-alone file and writes the same entries itself.
+
+## Before publishing
+    export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
+    for t in brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
+    for p in host name full brawl games; do node tools/tests/rooms.mjs $p; done
+The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
+If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.

@@ -135,12 +135,13 @@ export const EMOTES = [
   ['Backflip', 3],
   ['Worm', 6],
   ['Moonwalk', 10],
+  ['Headspin', 14],
+  ['Swimmer', 18],
   // new dances go at the end: phones tell each other the number, not the name
   ['Belly laugh', 2],
   ['Snow angel', 4],
   ['Robot', 8],
   ['Play dead', 12],
-  ['Headspin', 16],
   ['Blast off', 22],
 ];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
@@ -165,6 +166,7 @@ export const HATS = [
   ['top', 'Top hat', 5],
   ['frog', 'Frog beanie', 5],
   ['pan', 'Sunny side up', 6],
+  ['duck', 'Rubber duck', 6],
   ['cowboy', 'Cowboy hat', 7],
   ['viking', 'Viking', 8],
   ['freeze', 'Brain freeze', 8],
@@ -172,12 +174,15 @@ export const HATS = [
   ['pirate', 'Pirate', 10],
   ['igloo', 'Igloo', 11],
   ['crown', 'Crown', 12],
+  ['cake', 'Birthday cake', 13],
   ['wizard', 'Wizard', 14],
   ['octo', 'Octopus', 15],
+  ['cactus', 'Cactus', 16],
   ['shark', 'Shark bite', 18],
   ['knight', 'Knight', 19],
   ['halo', 'Halo', 22],
   ['space', 'Space helmet', 26],
+  ['ufo', 'Tiny saucer', 30],
 ];
 export const SCARVES = [
   ['solid', 'Classic scarf', 0],
@@ -207,11 +212,13 @@ export const GEAR = [
   ['surf', 'Surfboard', 6],
   ['cape', 'Cape', 7],
   ['balloons', 'Balloons', 9],
+  ['tube', 'Pool ring', 9],
   ['shell', 'Turtle shell', 11],
   ['guitar', 'Electric guitar', 12],
   ['key', 'Wind-up key', 14],
   ['jet', 'Jetpack', 16],
   ['sushi', 'Salmon nigiri', 18],
+  ['fish', 'Giant fish', 20],
   ['wings', 'Wings', 25],
   ['chick', 'Baby on board', 28],
 ];
@@ -244,6 +251,9 @@ export const DEFAULTS = {
   pn: 5,
   game: 0,
   free: 0,
+  lvl: 1, // bots: easy, normal, hard
+  bm: 0, // Snowbrawl's mode and map
+  bmap: 3,
 };
 export const LIMITS = {
   map: [0, MAPS.length - 1],
@@ -270,6 +280,9 @@ export const LIMITS = {
   pn: [3, 12],
   game: [0, 4],
   free: [0, 1],
+  lvl: [0, 2],
+  bm: [0, 3],
+  bmap: [0, 3],
 };
 
 export const RULES = {

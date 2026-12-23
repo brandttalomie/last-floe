@@ -1,3 +1,4 @@
+import { get, vol } from './shelf.js';
 // Snowbrawl's sounds and music, all made on the spot: no sound files to load.
 let ac = null,
   nb = null,
@@ -13,10 +14,10 @@ export function wake() {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       const c = ac.createDynamicsCompressor();
       out = ac.createGain();
-      out.gain.value = 0.8;
+      out.gain.value = 0.8 * vol('sfx');
       out.connect(c).connect(ac.destination);
       mus = ac.createGain();
-      mus.gain.value = 0.32;
+      mus.gain.value = get('lf-music') === '0' ? 0 : 0.32 * vol('music');
       mus.connect(out);
       nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
       const d = nb.getChannelData(0);
@@ -27,7 +28,7 @@ export function wake() {
 }
 export function hush(m) {
   audio.mute = m;
-  if (out) out.gain.value = m ? 0 : 0.8;
+  if (out) out.gain.value = m ? 0 : 0.8 * vol('sfx');
 }
 const on = () => ac && nb && !audio.mute && ac.state === 'running';
 function noise(f, q, len, vol, type = 'bandpass', f2, at = 0, to = out) {

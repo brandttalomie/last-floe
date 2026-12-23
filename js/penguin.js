@@ -548,6 +548,62 @@ function hat(id, ci) {
     add(new T.TorusGeometry(0.17, 0.024, 14, 48).rotateX(Math.PI / 2).rotateZ(0.1), '#ffd96b', 0, 0.56);
     add(new T.TorusGeometry(0.17, 0.012, 8, 48).rotateX(Math.PI / 2).rotateZ(0.1), light, 0, 0.572);
   }
+  if (id === 'duck') {
+    const y = '#ffd02e';
+    add(new T.SphereGeometry(0.125, 26, 18).scale(1, 0.78, 1.2), y, 0, 0.4, 0.02);
+    const tail = new T.ConeGeometry(0.05, 0.11, 14).rotateX(-0.9);
+    add(tail, y, 0, 0.46, -0.13);
+    add(new T.SphereGeometry(0.083, 24, 18), y, 0, 0.545, 0.1);
+    add(new T.SphereGeometry(0.034, 16, 10).scale(1.15, 0.45, 1.3), '#ff7a1c', 0, 0.532, 0.19);
+    for (const s of [-1, 1]) {
+      add(new T.SphereGeometry(0.0145, 10, 8), '#0a0a0c', s * 0.04, 0.568, 0.166);
+      add(new T.SphereGeometry(0.055, 16, 12).scale(0.35, 0.7, 1.15), '#f2b90f', s * 0.118, 0.415, 0.0);
+    }
+    add(tor(0.128, 0.02), M, 0, 0.345, 0.02);
+  }
+  if (id === 'cake') {
+    add(new T.CylinderGeometry(0.175, 0.175, 0.13, 40, 6), (c, x, y) => c.copy(y > 0.335 && y < 0.36 ? W : M), 0, 0.345);
+    add(new T.CylinderGeometry(0.18, 0.18, 0.02, 40), W, 0, 0.415);
+    add(new T.CylinderGeometry(0.112, 0.112, 0.095, 34, 4), mix('#ffffff', 0.55), 0, 0.47);
+    for (let n = 0; n < 10; n++) add(new T.SphereGeometry(0.02, 12, 8), W, Math.cos(n * 0.628) * 0.17, 0.405 - (n % 2) * 0.022, 0.03 + Math.sin(n * 0.628) * 0.17);
+    for (let n = 0; n < 5; n++) {
+      const x = Math.cos(n * 1.257) * 0.07,
+        z = 0.03 + Math.sin(n * 1.257) * 0.07;
+      add(new T.CylinderGeometry(0.009, 0.009, 0.085, 8), n % 2 ? '#58c7ff' : '#ff6fa5', x, 0.56, z);
+      add(new T.SphereGeometry(0.015, 10, 8).scale(0.8, 1.5, 0.8), '#ffc53a', x, 0.62, z);
+    }
+  }
+  if (id === 'cactus') {
+    const rib = (g, r) => {
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const a = Math.atan2(p.getZ(i), p.getX(i)),
+            k = 1 + 0.1 * Math.cos(a * 9);
+          p.setX(i, p.getX(i) * k);
+          p.setZ(i, p.getZ(i) * k);
+        }
+        g.computeVertexNormals();
+        return g;
+      },
+      leaf = '#2f8f4a';
+    add(new T.CylinderGeometry(0.15, 0.115, 0.12, 30), M, 0, 0.345);
+    add(tor(0.15, 0.018), light, 0, 0.405);
+    add(rib(new T.CapsuleGeometry(0.075, 0.2, 8, 36)), leaf, 0, 0.53);
+    for (const s of [-1, 1]) {
+      add(new T.CapsuleGeometry(0.032, 0.07, 6, 16).rotateZ(1.571), leaf, s * 0.1, 0.5 + s * 0.035);
+      add(new T.CapsuleGeometry(0.034, 0.08, 6, 16), leaf, s * 0.145, 0.555 + s * 0.035);
+    }
+    for (let n = 0; n < 5; n++) add(new T.SphereGeometry(0.024, 10, 8), '#ff7ab8', Math.cos(n * 1.257) * 0.027, 0.71, 0.03 + Math.sin(n * 1.257) * 0.027);
+    add(new T.SphereGeometry(0.018, 10, 8), '#ffd83d', 0, 0.722);
+  }
+  if (id === 'ufo') {
+    add(new T.SphereGeometry(0.21, 40, 16).scale(1, 0.24, 1), '#aab4bd', 0, 0.56);
+    add(new T.SphereGeometry(0.1, 28, 18).scale(1, 0.95, 1), light, 0, 0.6);
+    add(new T.CylinderGeometry(0.075, 0.12, 0.04, 30), M, 0, 0.51);
+    for (let n = 0; n < 8; n++) add(new T.SphereGeometry(0.021, 12, 8), n % 2 ? '#fff27a' : M, Math.cos(n * 0.785) * 0.188, 0.562, 0.03 + Math.sin(n * 0.785) * 0.188);
+    add(new T.CylinderGeometry(0.006, 0.006, 0.09, 6), '#5d666e', 0, 0.72);
+    add(new T.SphereGeometry(0.018, 12, 8), '#ff4d4d', 0, 0.77);
+  }
   if (!parts.length) return null; // something from a newer version of the game
   const g = weld(parts);
   if (id !== 'phones') {
@@ -670,6 +726,23 @@ function gear(id, ci) {
     }
     add(new RoundedBoxGeometry(0.14, 0.26, 0.12, 3, 0.03), '#3a3f47', 0, 0.62, -0.42);
     add(new T.SphereGeometry(0.03, 12, 10), '#ffd23f', 0, 0.68, -0.485);
+  }
+  if (id === 'tube') {
+    add(new T.TorusGeometry(0.47, 0.105, 18, 60).rotateX(Math.PI / 2), (c, x, y, z) => c.copy(Math.floor(((Math.atan2(z, x) / Math.PI + 1) * 4) % 8) % 2 ? W : M), 0, 0.42, 0);
+  }
+  if (id === 'fish') {
+    // nearly as big as its owner, slung over the back
+    const lay = g => g.rotateZ(0.95).translate(0, 0.62, -0.4),
+      scale = mix('#9fc3d6', 0.35),
+      body = new T.SphereGeometry(1, 34, 22).scale(0.15, 0.4, 0.1),
+      pale = W;
+    add(lay(body), (c, x, y, z) => c.copy(scale).lerp(pale, Math.sin(x * 60) * Math.sin(y * 60) > 0.35 ? 0.35 : 0));
+    for (const s of [-1, 1]) add(lay(new T.ConeGeometry(0.085, 0.2, 16).scale(1, 1, 0.3).rotateZ(Math.PI + s * 0.5).translate(s * 0.06, -0.46, 0)), deep);
+    add(lay(new T.ConeGeometry(0.07, 0.2, 14).scale(1, 1, 0.25).rotateZ(-1.2).translate(0.16, 0.02, 0)), deep);
+    for (const s of [-1, 1]) {
+      add(lay(new T.SphereGeometry(0.032, 14, 10).translate(-0.045, 0.25, s * 0.075)), W);
+      add(lay(new T.SphereGeometry(0.018, 10, 8).translate(-0.045, 0.25, s * 0.099)), '#0a0a0c');
+    }
   }
   if (id === 'wings') {
     for (const s of [-1, 1])
@@ -1191,6 +1264,36 @@ function dance(m, d) {
     o.y = 0.28 * arc(2.35, 2.85, d);
     o.feet = 0.5 * step * g;
   } else if (m === 6) {
+    // tips onto its head, spins like a top with its feet kicking, then pops back up
+    const up = st(0.25, 0.6, d) * (1 - st(2.55, 2.95, d)),
+      fast = st(0.5, 1.3, d) + st(1.0, 2.6, d) * 3;
+    o.flip = Math.PI * up;
+    o.y = 0.3 * arc(0.2, 0.62, d) + 0.35 * arc(2.5, 3, d) + 0.02 * up * Math.abs(Math.sin(d * 16));
+    o.yaw = 6.28318 * fast;
+    o.sq = -0.2 * arc(0.05, 0.3, d) - 0.25 * arc(2.92, 3.2, d);
+    o.fl = o.fr = 0.4 + 1.1 * up + 2 * st(2.95, 3.1, d);
+    o.feet = 0.7 * Math.sin(d * 13) * up;
+    o.eye = 1.3;
+    o.smile = d > 2.95;
+  } else if (m === 7) {
+    // the front crawl, a dive under, and a wave from the water
+    const swim = st(0.1, 0.35, d) * (1 - st(2.5, 2.7, d)),
+      w = d * 7.5,
+      dive = arc(1.35, 2.35, d),
+      wave = st(2.65, 2.85, d);
+    o.pitch = 0.42 * swim;
+    o.yaw = 1.1 * Math.sin(d * 1.6) * swim;
+    o.roll = 0.2 * Math.sin(w) * swim;
+    o.fl = 0.4 + 1.35 * swim * (1 + Math.sin(w)) + 0.1;
+    o.fr = 0.4 + 1.35 * swim * (1 - Math.sin(w)) + 2.1 * wave + 0.35 * wave * Math.sin(d * 22);
+    o.sq = -0.62 * dive;
+    o.x = 0.16 * Math.sin(w * 0.5) * swim;
+    o.hy = 0.55 * Math.sin(w * 0.5) * swim;
+    o.hx = -0.2 * swim;
+    o.y = 0.05 * Math.abs(Math.sin(w)) * swim + 0.22 * arc(2.4, 2.75, d);
+    o.eye = dive > 0.5 ? 0.5 : 1.1;
+    o.smile = wave > 0.5;
+  } else if (m === 8) {
     // belly laugh: points at somebody, shakes, goes over backwards and kicks
     const down = st(1.25, 1.55, d) * (1 - st(2.95, 3.25, d)),
       ha = Math.sin(d * 27),
@@ -1208,7 +1311,7 @@ function dance(m, d) {
     o.roll = 0.2 * Math.sin(d * 7) * down;
     o.feet = 0.5 * Math.sin(d * 19) * down;
     o.smile = true;
-  } else if (m === 7) {
+  } else if (m === 9) {
     // snow angel: tips over backwards, sweeps wide, hops up to admire it
     const down = st(0.3, 0.62, d) * (1 - st(2.7, 2.95, d)),
       w = Math.sin((d - 0.7) * 6.2);
@@ -1221,7 +1324,7 @@ function dance(m, d) {
     o.hz = 0.1 * w * down;
     o.smile = d > 0.7;
     o.hx = -0.15 * st(2.8, 3, d);
-  } else if (m === 8) {
+  } else if (m === 10) {
     // robot: every joint snaps to the beat, then the power runs out
     const B = 0.32,
       P = [
@@ -1249,7 +1352,7 @@ function dance(m, d) {
     o.hx = 0.62 * off;
     o.pitch = 0.24 * off;
     o.eye = off > 0.5 ? 0.12 : 1.1;
-  } else if (m === 9) {
+  } else if (m === 11) {
     // plays dead: clutches its chest, staggers, topples, one last kick, peeks
     const fall = st(1.15, 1.5, d) * (1 - st(3.05, 3.3, d)),
       st2 = st(0, 0.15, d) * (1 - st(1.05, 1.2, d)),
@@ -1266,19 +1369,7 @@ function dance(m, d) {
     o.face = d < 1.2 ? 'shock' : d > 1.4 && !peek && d < 3.05 ? 'ko' : '';
     o.hy = peek ? 0.5 * Math.sin((d - 2.55) * 12) : 0;
     o.smile = d > 3.1;
-  } else if (m === 10) {
-    // headspin: tips onto its head, whirls with flippers out, pops back up
-    const up = st(0.2, 0.6, d) * (1 - st(2.75, 3.05, d));
-    o.flip = 3.14159 * (st(0.2, 0.6, d) + st(2.75, 3.05, d));
-    o.y = 0.3 * up + 0.3 * arc(2.75, 3.1, d);
-    o.yaw = 6.28318 * 5 * st(0.5, 2.9, d);
-    o.roll = 0.07 * Math.sin(d * 12) * up;
-    o.fl = o.fr = 0.3 + 1.35 * up + 1.9 * st(3, 3.15, d);
-    o.sq = -0.2 * arc(0.05, 0.3, d) - 0.2 * arc(3.02, 3.25, d);
-    o.feet = 0.25 * Math.sin(d * 10) * up;
-    o.eye = 1.3;
-    o.smile = d > 3.05;
-  } else if (m === 11) {
+  } else if (m === 12) {
     // blast off: shakes, launches out of sight, comes down beak first and gets stuck
     const load = st(0, 0.5, d) * (1 - st(0.75, 0.82, d)),
       goes = d > 0.75 && d < 1.75,
@@ -1555,15 +1646,19 @@ export class Penguin {
             ? d > 0.3 && d < 3
               ? 2
               : -1
-            : m === 9
-              ? -1
-              : m === 6
+            : m === 7
+              ? d > 0.3 && d < 2.4
+                ? 2
+                : -1
+              : m === 8
                 ? d > 0.3 && d < 2.9
                   ? 2
                   : -1
-                : d > 2.9
-                  ? 0
-                  : -1;
+                : m === 11
+                  ? -1
+                  : d > 2.8
+                    ? 0
+                    : -1;
   }
   show(v) {
     this.hidden = !v;
