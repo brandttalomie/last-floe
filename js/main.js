@@ -141,11 +141,13 @@ import {
   partyMove,
   partyStand,
   partyReady,
+  partyDone,
   partyThrow,
   partyReload,
   partyPose,
 } from './party.js';
 import { placeMats } from './places.js';
+import { TEAMN } from './party2.js';
 import { propMats } from './props.js';
 import { tune as music } from './music.js';
 import { QUICK, lineFor, story, chance } from './chat.js';
@@ -384,6 +386,7 @@ function open(bots) {
   let old = {};
   try {
     old = JSON.parse(keep(localStorage, 'lf-set5') || 'null') || { ...JSON.parse(keep(localStorage, 'lf-set4') || '{}'), turns: 0, seal: 1 };
+  if (Mini.OLD_ALL.includes(old.minis)) old.minis = Mini.ALL;
   } catch {}
   const set = clean({ ...DEFAULTS, ...old, bots });
   joinAt = 0;
@@ -3234,7 +3237,7 @@ function lobby() {
   if (g.set.game === 3)
     $('sum').textContent = [
       `${g.set.pn} games`,
-      (n => (n === 8 ? 'shuffled' : n === 1 ? 'one kind' : `from ${n} kinds`))(Mini.MINIS.filter((_, i) => (g.set.minis >> i) & 1).length),
+      (n => (n === Mini.MINIS.length ? 'shuffled' : n === 1 ? 'one kind' : `from ${n} kinds`))(Mini.MINIS.filter((_, i) => (g.set.minis >> i) & 1).length),
       g.set.gore ? 'ultra violence' : '',
     ]
       .filter(Boolean)
@@ -4777,7 +4780,7 @@ $('minis').append(
   }),
 );
 $('pns').append(
-  ...[3, 5, 8].map(n => {
+  ...[3, 5, 8, 12].map(n => {
     const b = document.createElement('button');
     b.className = 'seg';
     b.textContent = n;
@@ -4798,6 +4801,9 @@ const partyRound = (rd, n) => {
   return { ...cardRound(rd, n), C: null, ph: 'party', X: { seed: 1 + ((Math.random() * 1e9) | 0), k: L[rd - 1] ?? 0, L }, nx: undefined };
 };
 let poseN = 0,
+  roleS = '',
+  scoreUI = '',
+  haulUI = '',
   partyAt = 0,
   pkey = '',
   padsUI = '',
@@ -4847,6 +4853,46 @@ const PH = Object.create(
       b.hidden = !n;
       b.className = n === 2 ? 'hot' : '';
       b.textContent = n === 2 ? 'Wait…' : 'Pose!';
+    },
+    role: s => {
+      $('cardH').textContent = roleS = s;
+    },
+    timer: (s, T0) => {
+      const q = $('clock');
+      if (s === lastSec) return;
+      lastSec = s;
+      q.hidden = false;
+      q.textContent = s;
+      q.className = s <= 5 ? 'low' : '';
+      q.style.setProperty('--p', s / T0);
+      if (s <= 3 && s) snd.tick();
+    },
+    score: (sc, side, left) => {
+      const id = [...sc, side, left].join();
+      if (id === scoreUI) return;
+      scoreUI = id;
+      const b = $('tscore'),
+        [l, m, r] = b.children;
+      b.hidden = false;
+      l.textContent = sc[0];
+      r.textContent = sc[1];
+      m.textContent = left;
+      b.dataset.me = side;
+    },
+    haul: (n, st) => {
+      const b = $('haul'),
+        id = [n, st].join();
+      if (id === haulUI) return;
+      haulUI = id;
+      b.hidden = n === null || !st;
+      b.dataset.st = st;
+      b.firstChild.textContent = st === 3 ? 0 : n;
+      b.lastChild.textContent = ['', 'fish. Let go to keep them!', 'fish kept', 'Lost them all'][st];
+    },
+    snore: () => snd.snore?.(),
+    tidy: () => {
+      $('tscore').hidden = $('haul').hidden = true;
+      scoreUI = haulUI = '';
     },
     out: () => {
       $('hint').textContent = 'You’re out! Tap a penguin to throw a snowball at it.';
@@ -4920,6 +4966,9 @@ function partyUp() {
     pkey = padsUI = '';
     const m = Mini.MINIS[g.X.k],
       live = g.ph === 'party';
+    roleS = '';
+    lastSec = -1;
+    PH.tidy();
     openParty(g.X.k, g.X.seed, g.pl, mine(), wears, PH);
     if (g.set.gore) readyBeasts();
     $('race').hidden = !live;
@@ -4933,6 +4982,7 @@ function partyUp() {
       $('cardT').textContent = m.name;
       $('cardR').textContent = m.rule;
       $('cardH').textContent = g.X.k === Mini.EGG && !tiltLive() ? 'Hold the left or right side of the screen to tip it back to the middle.' : m.how;
+      if (roleS) $('cardH').textContent = roleS;
       $('cardI').src = `tex/mini${g.X.k}.webp?v=${__V__}`;
       snd.box();
       speak(m.name, true);
@@ -4952,11 +5002,11 @@ function partyChips() {
   const S = partyState(),
     R = partyRows(),
     live = g.ph === 'party',
-    hot = o => !!S.F?.some(f => f.hold === o) || S.gull?.o === o,
+    hot = o => (S.cap === o && live) || !!S.F?.some(f => f.hold === o) || S.gull?.o === o,
     id = [
       g.ph,
       ...R.map((_, o) => hot(o)),
-      ...R.map(r => (r.out ? 1 : 0) + '.' + (g.X.k === Mini.FISH ? r.score : 0)),
+      ...R.map(r => (r.out ? 1 : 0) + '.' + (Mini.tallied(g.X.k) ? r.score : 0)),
       ...g.pl.map(p => p.n + p.s + asleep(p)),
     ].join();
   if (id === pkey) return;
@@ -4970,7 +5020,7 @@ function partyChips() {
         n = document.createElement('span'),
         z = asleep(p),
         r = R[o],
-        fishy = live && g.X.k === Mini.FISH;
+        fishy = live && Mini.tallied(g.X.k);
       d.dataset.o = o;
       d.className =
         (p.id === pid ? 'me ' : '') +
@@ -4979,7 +5029,7 @@ function partyChips() {
         (live && hot(o) ? 'prey ' : '') +
         (z ? 'zz' : '');
       paintC(d, o);
-      b.textContent = fishy ? (r?.score ?? 0) : p.s;
+      b.textContent = fishy ? (g.X.k === Mini.PAINT ? Math.round((r?.score ?? 0) / 10) + '%' : (r?.score ?? 0)) : p.s;
       n.textContent = p.id === pid ? 'You' : z ? 'away' : p.n;
       d.append(b, n);
       d.setAttribute('aria-label', `${p.n}, ${p.s} points`);
@@ -5088,7 +5138,7 @@ function partying(t, sdt, dt) {
         q.style.setProperty('--p', s / Mini.MINIS[k].T);
         if (s <= 3) snd.tick();
       }
-    } else if (!$('clock').hidden) $('clock').hidden = true;
+    } else if (k < 8 && !$('clock').hidden) $('clock').hidden = true;
   } else if (!$('res').hidden) nextLabel();
   beastTick(t, sdt);
   if ($('set').hidden) frame(t, dt);
@@ -5103,14 +5153,14 @@ function partyEnd() {
   const k = g.X.k,
     C = partyClock(),
     S = partyState(),
-    rows = partyRows().map(r => ({ o: r.o, out: r.out, score: r.score, bonus: r.bonus })),
+    rows = partyRows().map(r => ({ o: r.o, out: r.out, score: r.score, bonus: r.bonus, cap: S.cap === r.o })),
     won = S.won ?? -1;
-  if (k === Mini.TUG ? !(won >= 0 && C > S.wonAt + 3.4) : C < Mini.done(k, rows, C)) return;
+  if (Mini.teams(k) ? !(won >= 0 && C > S.wonAt + 3.4) : k === Mini.BEAR ? !partyDone() && C < Mini.MINIS[k].T : C < Mini.done(k, rows, C)) return;
   const res = Mini.rank(k, rows, won).map(r => [
       r.o,
       r.at,
       r.pts,
-      k === Mini.FISH || (k === Mini.STATUE && !r.out) ? r.score : Math.round(r.out * 1000),
+      r.cap ? -rows.filter(q => q.out).length - 1 : k === Mini.HOCKEY ? S.sc[0] * 10 + S.sc[1] : Mini.tallied(k) || (k === Mini.STATUE && !r.out) ? r.score : Math.round(r.out * 1000),
       r.bonus || 0,
     ]),
     pl = m,
@@ -5131,9 +5181,15 @@ function partyRes() {
   const res = g.X.res || [],
     over = g.ph === 'over',
     k = g.X.k;
-  const say = ([, at, , v, b]) =>
+  const say = ([o, at, , v, b]) =>
     (b ? `${b} pose${b > 1 ? 's' : ''}, ` : '') +
-    (k === Mini.FISH
+    (k === Mini.ZAM && v < 0
+      ? `drove, flattened ${-v - 1}`
+      : k === Mini.HOCKEY
+        ? `${TEAMN[Mini.side(o)]} team, ${Mini.side(o) ? v % 10 : (v / 10) | 0} goals`
+        : k === Mini.PAINT
+          ? `${(v / 10).toFixed(1)}%`
+          : k === Mini.FISH || k === Mini.BEAR
       ? `${v} fish`
       : k === Mini.STATUE
         ? v > 1000
@@ -5183,7 +5239,7 @@ function partyRes() {
     );
     const mp = res.find(x => x[0] === mine());
     if (mp) {
-      const x = earn(mp[2] + (k === Mini.FISH ? mp[3] >> 1 : 0));
+      const x = earn(mp[2] + (k === Mini.FISH || k === Mini.BEAR ? mp[3] >> 1 : 0));
       if (!over) note(x);
     }
     const later = (f, t) =>

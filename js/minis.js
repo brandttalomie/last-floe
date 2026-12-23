@@ -1,6 +1,6 @@
 // Penguin Party's mini games: the rules only. No pictures and no network here, so the tests can play them.
 // Everything that comes at the players (waves, beats, falling fish) is worked out from one number, so every phone sees the same.
-export const [HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY] = [0, 1, 2, 3, 4, 5, 6, 7];
+export const [HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY, ZAM, HOCKEY, BEAR, PAINT] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const ROAM = 'Drag anywhere to run. Tap to belly bump.';
 export const MINIS = [
   { name: 'Hot Herring', rule: 'Touch somebody to pass the ticking fish before it blows.', how: ROAM, T: 75, R: 4.9, map: 0 },
@@ -46,7 +46,27 @@ export const MINIS = [
     R: 5,
     map: 0,
   },
+  {
+    name: 'Zamboni!',
+    rule: 'One penguin drives the ice machine. Everybody else, don’t get flattened.',
+    how: 'Drag to steer or run. Tap to belly bump, or for turbo if you’re driving.',
+    T: 36,
+    R: 7,
+    map: 0,
+  },
+  { name: 'Fish Hockey', rule: 'Two teams. Knock the frozen fish into the other net. First to 3.', how: 'Drag to skate. Tap to belly bump the fish hard.', T: 60, R: 7, map: 0 },
+  {
+    name: 'Don’t Wake the Bear',
+    rule: 'Grab as many fish as you dare. If he wakes while you’re grabbing, you lose them.',
+    how: 'Hold to grab. Let go to sneak away and keep them.',
+    T: 80,
+    R: 6,
+    map: 0,
+  },
+  { name: 'Paint Panic', rule: 'Cover the most floor in your color.', how: 'Drag to run. Tap to belly bump. Paint cans make a huge splash.', T: 36, R: 5.2, map: 0 },
 ];
+// Games a phone that saved "shuffle everything" before there were this many should still count as everything.
+export const OLD_ALL = [255];
 export const ALL = (1 << MINIS.length) - 1,
   INTRO = 6.2,
   POINTS = [10, 8, 6, 5, 4, 3];
@@ -277,17 +297,137 @@ export function dances(seed) {
   return L;
 }
 
+// ---- the rink, for Zamboni! and Fish Hockey: a rounded box. Gives how far outside a point is, and which way is out ----
+export const RW = 4.5,
+  RD = 6.4,
+  RC = 2.2,
+  MOUTH = 1.3; // half the width of a goal
+export function rink(x, z) {
+  const qx = Math.abs(x) - (RW - RC),
+    qz = Math.abs(z) - (RD - RC),
+    sx = x < 0 ? -1 : 1,
+    sz = z < 0 ? -1 : 1;
+  if (qx > 0 && qz > 0) {
+    const l = Math.hypot(qx, qz) || 1;
+    return [l - RC, (qx / l) * sx, (qz / l) * sz];
+  }
+  return qx > qz ? [qx - RC, sx, 0] : [qz - RC, 0, sz];
+}
+export const captain = (seed, n) => (rng(seed + 5)() * n) | 0; // who drives
+export const zamTop = t => 3.1 + Math.min(1.9, t * 0.06);
+export const GOALS = 3,
+  SUDDEN = 16; // level at the end: this many more seconds, next goal wins
+// Moves the frozen fish on. Gives 0, or 1 or 2: into the net that side 0 or side 1 is guarding.
+export function slidePuck(k, dt) {
+  const f = Math.exp(-dt * 0.42);
+  k.vx *= f;
+  k.vz *= f;
+  const v = Math.hypot(k.vx, k.vz);
+  if (v > 13) {
+    k.vx *= 13 / v;
+    k.vz *= 13 / v;
+  }
+  k.x += k.vx * dt;
+  k.z += k.vz * dt;
+  if (Math.abs(k.z) > RD - 0.5 && Math.abs(k.x) < MOUTH - 0.12) return Math.abs(k.z) > RD + 0.3 ? (k.z > 0 ? 1 : 2) : 0;
+  const [d, nx, nz] = rink(k.x, k.z),
+    over = d + 0.4;
+  if (over > 0) {
+    k.x -= nx * over;
+    k.z -= nz * over;
+    const n = k.vx * nx + k.vz * nz;
+    if (n > 0) {
+      k.vx -= nx * n * 1.78;
+      k.vz -= nz * n * 1.78;
+    }
+  }
+  return 0;
+}
+// ---- Don't Wake the Bear: each round starts at a, he may stir at each of stirs, and he wakes at wake -----------------
+export const DOZE = 0.7,
+  ROAR = 2.9;
+export function naps(seed) {
+  const r = rng(seed + 3),
+    L = [];
+  let a = 0.6;
+  for (let i = 0; i < 5; i++) {
+    const w = 2 + (r() ** 1.25) * 7.2,
+      stirs = [];
+    let s = 1.1 + r() * 2;
+    while (s < w - 1.2) {
+      stirs.push(a + DOZE + s);
+      s += 1.6 + r() * 2.4;
+    }
+    if (r() < 0.6) stirs.push(a + DOZE + w - 0.75); // more often than not, he stirs just before he wakes
+    const wake = a + DOZE + w;
+    L.push({ a, open: a + DOZE, wake, stirs, end: wake + ROAR });
+    a = wake + ROAR;
+  }
+  return L;
+}
+export const loot = h => (h < 0.35 ? 0 : Math.floor((h - 0.35) / 0.5 + 0.07 * h * h) + 1); // fish in the flippers after h seconds of grabbing
+// ---- Paint Panic: the floor as a grid. who holds 0 for bare, or a player's number plus one ----------------------------
+export const PN = 144;
+export function dab(who, R, x, z, rad, id, seen) {
+  const c = (PN / 2) * (1 + 0),
+    k = PN / (2 * R),
+    X = x * k + c,
+    Z = z * k + c,
+    q = rad * k,
+    lim = ((R - 0.12) * k) ** 2;
+  let n = 0;
+  for (let j = Math.max(0, Math.ceil(Z - q)); j <= Math.min(PN - 1, Z + q); j++)
+    for (let i = Math.max(0, Math.ceil(X - q)); i <= Math.min(PN - 1, X + q); i++) {
+      if ((i - X) ** 2 + (j - Z) ** 2 > q * q || (i - c + 0.5) ** 2 + (j - c + 0.5) ** 2 > lim) continue;
+      const w = j * PN + i;
+      if (who[w] === id) continue;
+      who[w] = id;
+      n++;
+      seen?.(w);
+    }
+  return n;
+}
+export function shares(who, n, R) {
+  const c = new Array(n).fill(0),
+    all = Math.PI * ((R - 0.12) * (PN / (2 * R))) ** 2;
+  for (const w of who) if (w) c[w - 1]++;
+  return c.map(x => Math.round((x / all) * 1000));
+}
+export function cans(seed, R) {
+  const r = rng(seed + 8);
+  return [5, 11.5, 18, 24, 29.5].map(t => {
+    const a = r() * 6.283,
+      d = Math.sqrt(r()) * (R - 1.2);
+    return { t: t + r() * 1.5, x: Math.cos(a) * d, z: Math.sin(a) * d };
+  });
+}
+
 // ---- who came where ----------------------------------------------------------------
 // Each row: { o, out, score }. out is when they were knocked out (or, in Statue!, when they got there); 0 means never.
 const same = (a, b) => Math.abs(a - b) < 0.07;
+export const tallied = k => k === FISH || k === BEAR || k === PAINT, // games won on a count
+  teams = k => k === TUG || k === HOCKEY;
+// One against everybody. The driver is paid by the share flattened; the runners for lasting. cap says who drove.
+function rankZam(rows) {
+  const run = rows.filter(r => !r.cap),
+    out = run.filter(r => r.out).length;
+  const L = rows.map(r => {
+    const later = run.filter(q => q.out && r.out && q.out < r.out - 0.05).length;
+    return { ...r, pts: r.cap ? (out === run.length ? 10 : 2 + Math.round((6 * out) / run.length)) : r.out ? Math.min(6, 3 + later) : 9 };
+  });
+  L.sort((a, b) => b.pts - a.pts || a.o - b.o);
+  L.forEach((r, i) => (r.at = i && L[i - 1].pts === r.pts ? L[i - 1].at : i));
+  return L;
+}
 export function rank(kind, rows, won = -1) {
+  if (kind === ZAM) return rankZam(rows);
   const key =
     kind === STATUE
       ? r => (r.out ? 1e4 - r.out : r.score / 1e3)
-      : kind === FISH
+      : tallied(kind)
         ? r => r.score
-        : kind === TUG
-          ? r => (won < 0 ? 0 : side(r.o) === won ? 1 : 0)
+        : teams(kind)
+          ? r => (won < 0 || won > 1 ? 0 : side(r.o) === won ? 1 : 0)
           : r => r.out || 1e4;
   const L = rows.map(r => ({ ...r, key: key(r) })).sort((a, b) => b.key - a.key || a.o - b.o);
   L.forEach((r, i) => {
@@ -299,8 +439,13 @@ export function rank(kind, rows, won = -1) {
 // Has it been decided? Gives the moment to stop, or 0 to carry on.
 export function done(kind, rows, t, won = -1) {
   const T = MINIS[kind].T;
-  if (kind === FISH) return T + 0.9;
-  if (kind === TUG) return won >= 0 ? -1 : T;
+  if (kind === FISH || kind === PAINT) return T + 0.9;
+  if (kind === BEAR) return T; // the caller stops after the last round
+  if (teams(kind)) return won >= 0 ? -1 : T;
+  if (kind === ZAM) {
+    const run = rows.filter(r => !r.cap);
+    return run.every(r => r.out) ? Math.max(0, ...run.map(r => r.out)) + 2.6 : T + 1.4;
+  }
   if (kind === STATUE) {
     const f = rows.filter(r => r.out).map(r => r.out);
     return f.length === rows.length ? Math.max(...f) + 1.6 : f.length ? Math.min(T, Math.min(...f) + 7) : T;
