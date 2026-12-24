@@ -23,6 +23,8 @@ Snowball battles on their own page, `brawl.html`, picked in a room like the othe
 The Flipper Games, in more detail: the ground, buildings, hiding places, loot and bots' route-finding are in `js/brawl-maps.js` (add a map there), the storm, hiding, searching and bots in `js/brawl-games.js`, and the look of buildings and hiding places in `js/brawl-camp.js`. Second chances, tracks, the bounty, the surprise of each match and what you can do once you are out are in `js/brawl-extra.js`; goals, ranks and awards in `js/brawl-prize.js`. Test: `tools/tests/flipper.mjs`; how fair it is: `tools/tests/balance.mjs`. Mode descriptions, for both menus: `BRAWLS` in `js/config.js`; their pictures are `tex/mode0.webp` to `mode3.webp`.
 
 ## Penguin Party
+The board (`g.set.bd`): `js/trip.js` is the rules (everybody rolls at once, the host's phone turns that into a script with `play()`, every phone acts it out from `beats()`), `js/board.js` draws it, `js/places5.js` is the island, and `boardUp()`/`boardHost()` in `js/main.js` run it. Fish are `g.pl[].s`; eggs, items and places are in `g.B`. Test: `tools/tests/trip.mjs`.
+
 Twenty mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`, `js/party2.js`, `js/party3.js`, `js/party4.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
 
 ## Ultra violence
@@ -32,7 +34,7 @@ Twenty mini games in one room game. Rules and schedules: `js/minis.js`. The game
 The room screen and its sheet are built from `PICK` in `js/config.js`: each game's modes are just named settings. Whoever is in charge picks; for everyone else the same cards are votes, shown as colored dots and on the room screen. Snowbrawl and Colony Crew are separate pages, and the whole room moves there and back with the same code.
 
 ## Building
-The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh N` with a higher number, then publish.
+The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh`, then publish. (Likewise `build-brawl.sh` and `build-crew.sh`.) Each build numbers itself by the minute it was made, so two people publishing at once never share a number.
 
 ## Shared between the games
 `js/shelf.js` keeps what follows a player from game to game on their phone: name, fish, wins, trophies, daily challenges, volumes, vibration, keeping the screen awake, and the "new version" notice. Founder Mode is one stand-alone file and writes the same entries itself.
@@ -40,7 +42,7 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
     for t in brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
-    for p in host name rules eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
+    for p in host name rules manners eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
 

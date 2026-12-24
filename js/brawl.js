@@ -3,6 +3,7 @@ import * as Comic from './comic.js';
 import { taste, setTaste, keepClean } from './taste.js';
 import { lineFor } from './chat.js';
 import * as Shelf from './shelf.js';
+import { onBack } from './back.js';
 import * as X2 from './brawl-extra.js';
 import * as Prize from './brawl-prize.js';
 import { chute as chute3 } from './brawl-camp.js';
@@ -4304,6 +4305,17 @@ $('bPause').onclick = () => {
   pause(true);
 };
 $('bResume').onclick = () => pause(false);
+// Back pauses a match first; pressed again it carries on. Leaving is a button on the pause card.
+onBack(() => {
+  if (!$('talk').hidden) return ($('talk').hidden = true);
+  if (!$('pause').hidden) {
+    pause(false);
+    return true;
+  }
+  if (!live()) return false;
+  pause(true);
+  return true;
+});
 $('bQuit').onclick = () => (room ? leaveRoom() : attract());
 const allHome = () => {
   paused = false;
