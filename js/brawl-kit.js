@@ -226,6 +226,16 @@ export const GUNS = {
     ...[-1, 1].map(s => orb('#101317', 0.017, s * 0.083, 0.03, 0.87)),
     box('#bfeeff', 0.12, 0.03, 0.3, 0, 0.15, 0.5),
   ]),
+  harpoon: mergeGeometries([
+    cyl('#2f6f8f', 0.075, 0.62, 0, 0, 0.02),
+    cyl('#1d4a63', 0.09, 0.08, 0, 0, 0.32),
+    box('#8a4b22', 0.09, 0.2, 0.1, 0, -0.12, -0.16, -0.25),
+    box('#8a4b22', 0.09, 0.14, 0.24, 0, -0.03, -0.36),
+    paint(new T.TorusGeometry(0.12, 0.045, 8, 20).rotateY(PI / 2).translate(0, -0.12, 0.12), '#f0c25a'),
+    cyl('#dfe9ee', 0.024, 0.6, 0, 0.02, 0.58),
+    paint(new T.ConeGeometry(0.07, 0.22, 8).rotateX(PI / 2).translate(0, 0.02, 0.95), '#dfe9ee'),
+    ...[-1, 1].map(s => paint(new T.BoxGeometry(0.03, 0.03, 0.18).rotateY(s * 0.6).translate(s * 0.07, 0.02, 0.82), '#dfe9ee')),
+  ]),
   katana: mergeGeometries([
     blade,
     cyl('#ffc51f', 0.1, 0.035, 0, 0, 0.17),
@@ -247,10 +257,17 @@ export const HOLD = {
   saw: [0.1, 0.58, 0.52],
   katana: [0.3, 0.66, 0.4],
   crossbow: [0.12, 0.7, 0.4],
+  harpoon: [0.12, 0.7, 0.4],
   mackerel: [0.3, 0.66, 0.42],
   grenade: [0.36, 0.85, 0.3],
 };
-export const MUZZLE = { shotgun: 0.95, minigun: 0.98, bazooka: 1.1, flame: 0.9, crossbow: 0.8 };
+export const MUZZLE = { shotgun: 0.95, minigun: 0.98, bazooka: 1.1, flame: 0.9, crossbow: 0.8, harpoon: 1 };
+// Common, rare and golden: the same weapon, in other metal.
+export const RARM = [
+  M.steel,
+  new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.4, color: '#a9d4ff', emissive: '#0f4f9c', emissiveIntensity: 0.55 }),
+  new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.5, color: '#ffd45c', emissive: '#a86800', emissiveIntensity: 0.6 }),
+];
 export const rocketG = mergeGeometries([
   cyl('#e8413c', 0.115, 0.34, 0, 0, 0),
   cyl('#f7f3e6', 0.11, 0.24, 0, 0, 0.28, 0.01),

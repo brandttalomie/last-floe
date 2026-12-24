@@ -48,6 +48,7 @@ for (const mode of ['games', 'dm']) {
   await g.evaluate(m => {
     document.querySelector(`[data-v=${m}]`).click();
     brawl.look.mine = 0;
+    brawl.opt.land = 'valley'; // straight to a map, without the vote
     brawl.play();
     brawl.s.wait = 0.01;
   }, mode);

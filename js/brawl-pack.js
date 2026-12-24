@@ -4,7 +4,8 @@
 import { twistOf, TWIST } from './brawl-extra.js';
 import { active, tell, say, hurt } from './brawl-sim.js';
 import { reach } from './brawl-games.js';
-import { VALLEY, inside, route } from './brawl-maps.js';
+import { stomp, fangs, shoo, packed, YID } from './brawl-yeti.js';
+import { LAND, inside, route } from './brawl-maps.js';
 const hyp = Math.hypot,
   r1 = v => Math.round(v * 10) / 10;
 // ---- teaming up ---------------------------------------------------------------------------------
@@ -140,7 +141,7 @@ export function wolves(s, dt, e) {
         x = near.x + Math.cos(a) * Math.min(17, Z.r);
         z = near.z + Math.sin(a) * Math.min(17, Z.r);
         f = Math.min(1, (reach(x, z) - 1) / (hyp(x, z) || 1));
-        if (f === 1 && hyp(x - Z.x, z - Z.z) < Z.r && [0, 1.5].every(q => inside(VALLEY, x + q, z + q) < 0)) break;
+        if (f === 1 && hyp(x - Z.x, z - Z.z) < Z.r && [0, 1.5].every(q => inside(LAND, x + q, z + q) < 0)) break;
       }
       for (let i = 0; i < (big ? 6 : 3 + n); i++)
         s.W.push({
@@ -156,13 +157,18 @@ export function wolves(s, dt, e) {
         });
       if (!big) say(s, { k: 'wolves', x: r1(x * f), z: r1(z * f) });
     }
-    for (const w of s.W) roam(s, w, dt);
+    for (const w of s.W) {
+      if (w.big) stomp(s, w, dt);
+      else roam(s, w, dt);
+      fence(s, w, w.big ? 1 : 0);
+    }
     s.W = s.W.filter(w => !w.gone);
   }
   for (const p of s.P) {
     if (p.biteT > 0) p.biteT -= dt;
     if (!p.mine || !active(p) || p.biteT > 0 || p.dash > 0 || p.y > 0.6 || tucked(p) || s.over) continue;
-    const w = s.W.find(w => w.st < 2 && hyp(w.x - p.x, w.z - p.z) < 0.95);
+    if (fangs(s, p)) continue;
+    const w = s.W.find(w => !w.big && w.st < 2 && hyp(w.x - p.x, w.z - p.z) < 0.95);
     if (!w) continue;
     p.biteT = 1.5;
     p.lastBy = -1;
@@ -191,7 +197,7 @@ function roam(s, w, dt) {
         .map(p => [p, hyp(p.x - w.x, p.z - w.z) + 3 * s.W.filter(o => o !== w && o.go === p.i).length - (p.i === w.go ? 1.5 : 0)])
         .sort((a, b) => a[1] - b[1])[0];
       w.go = T ? T[0].i : -1;
-      w.via = T && T[1] > 1.5 ? route(VALLEY, w.x, w.z, T[0].x, T[0].z) : null; // round the corner, or in through the door
+      w.via = T && T[1] > 1.5 ? route(LAND, w.x, w.z, T[0].x, T[0].z) : null; // round the corner, or in through the door
     }
     const p = s.P[w.go];
     if (p && active(p) && !tucked(p)) {
@@ -221,6 +227,9 @@ function roam(s, w, dt) {
   w.vz = (w.vz || 0) + (Math.cos(w.yaw) * v - (w.vz || 0)) * f;
   w.x += w.vx * dt;
   w.z += w.vz * dt;
+}
+// Keeps an animal out of trees, walls and its friends, and on the map. big: 1 for the Yeti.
+export function fence(s, w, big = 0) {
   const off = (x, z, r) => {
     const dx = w.x - x,
       dz = w.z - z,
@@ -229,9 +238,9 @@ function roam(s, w, dt) {
     w.x = x + (dx / d) * r - (dz / d) * 0.05;
     w.z = z + (dz / d) * r + (dx / d) * 0.05;
   };
-  for (const [x, z, r] of s.T) off(x, z, r + 0.42);
+  for (const [x, z, r] of s.T) off(x, z, r + 0.42 + big * 0.35);
   for (const c of s.C) if (c.h) off(c.x, c.z, 0.72);
-  for (const o of s.W) if (o !== w) off(o.x, o.z, 0.85);
+  for (const o of s.W) if (o !== w) off(o.x, o.z, 0.85 + big * 0.5);
   for (const b of s.wall) {
     const X = w.x - b.x,
       Z = w.z - b.z;
@@ -243,10 +252,10 @@ function roam(s, w, dt) {
       du = u - Math.max(-b.hu, Math.min(b.hu, u)),
       dv = v - Math.max(-b.hw, Math.min(b.hw, v)),
       d = hyp(du, dv);
-    if (d >= 0.4) continue;
+    if (d >= 0.4 + big * 0.35) continue;
     const nu = d > 1e-5 ? du / d : 0,
       nv = d > 1e-5 ? dv / d : v < 0 ? -1 : 1,
-      m = d > 1e-5 ? 0.4 - d : 0.4 + b.hw - Math.abs(v);
+      m = d > 1e-5 ? 0.4 + big * 0.35 - d : 0.4 + b.hw - Math.abs(v);
     w.x += (nu * co + nv * si) * m;
     w.z += (-nu * si + nv * co) * m;
   }
@@ -261,10 +270,12 @@ function roam(s, w, dt) {
 }
 // Somebody hit one. Two good snowballs see it off.
 export function whack(s, id, n, ux = 0, uz = 0) {
+  if (id >= 1000) return shoo(s, id - 1000, n);
   const w = s.W?.find(w => w.id === id);
   if (!w || w.st === 2) return;
   if (!s.host) return tell(s, ['W', id, Math.round(n), r1(ux), r1(uz)]);
   w.hp = (w.hp ?? 40) - n;
+  if (w.big) return n > 8 && say(s, { k: 'grunt', x: r1(w.x), z: r1(w.z), hp: Math.max(0, Math.round(w.hp)) });
   w.vx = (w.vx || 0) + ux * 7;
   w.vz = (w.vz || 0) + uz * 7;
   if (w.st === 1) w.st = 3;
@@ -274,13 +285,16 @@ export function whack(s, id, n, ux = 0, uz = 0) {
     say(s, { k: 'yelp', x: r1(w.x), z: r1(w.z), off: w.hp <= 0 });
   }
 }
-export const wolfAt = (s, x, z, r) => s.W?.find(w => w.st !== 2 && hyp(w.x - x, w.z - z) < r);
+export const beasts = s => (s.anyWolf ? [...(s.W || []), ...packed(s)] : s.W || []);
+export const wolfAt = (s, x, z, r) =>
+  s.W?.length || s.anyWolf ? beasts(s).find(w => w.st !== 2 && hyp(w.x - x, w.z - z) < r + (w.big ? 0.65 : 0)) : undefined;
 export const pack = s => s.W?.map(w => [w.id, Math.round(w.x * 100), Math.round(w.z * 100), Math.round(w.yaw * 100), w.st]);
 export function unpack(s, L) {
   s.W = (Array.isArray(L) ? L : [])
     .filter(a => Array.isArray(a) && a.every(Number.isFinite))
     .map(([id, x, z, yaw, st]) => {
       const w = s.W?.find(w => w.id === id) || { id, x: x / 100, z: z / 100, yaw: yaw / 100, vx: 0, vz: 0 };
+      if (id >= YID) w.big = 1;
       return Object.assign(w, { tx: x / 100, tz: z / 100, tyaw: yaw / 100, st });
     });
 }

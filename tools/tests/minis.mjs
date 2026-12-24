@@ -128,12 +128,23 @@ assert(s2 > 60 && Math.abs(s1 + s2 - 1000) < 16);
   assert.deepEqual(g, [M.cellOf(0.6, 0.5)]);
   assert.equal(raft.filter(v => v === 1).length, 1);
   assert.deepEqual(M.smash(raft, 9, 9), []);
-  assert.deepEqual(M.rank(M.CANNON, [{ o: 0, cap: true, out: 0 }, { o: 1, out: 3 }]).map(r => [r.o, r.pts]), [[0, 10], [1, 3]]);
+  assert.deepEqual(
+    M.rank(M.CANNON, [
+      { o: 0, cap: true, out: 0 },
+      { o: 1, out: 3 },
+    ]).map(r => [r.o, r.pts]),
+    [
+      [0, 10],
+      [1, 3],
+    ],
+  );
 }
 for (let s = 1; s < 300; s++) {
   const L = M.track(s);
   assert(L.length > 15 && L.length < 32);
-  L.forEach((q, i) => assert(q.s < M.TRACK - 10 && (!i || (q.s - L[i - 1].s) / M.cartTop(q.s) > 0.6 && q.k !== L[i - 1].k), 'time to make the next move'));
+  L.forEach((q, i) =>
+    assert(q.s < M.TRACK - 10 && (!i || ((q.s - L[i - 1].s) / M.cartTop(q.s) > 0.6 && q.k !== L[i - 1].k)), 'time to make the next move'),
+  );
   const N = M.noons(s);
   N.forEach((r, i) => {
     assert(r.bell > r.a + 1.5 && r.end > r.bell && (!i || r.a >= N[i - 1].end - 1e-9));
@@ -174,5 +185,12 @@ assert.deepEqual(M.slaps({ 0: 300, 1: -1 }, [0, 1, 2]), { best: 0, hit: [1], ear
 assert.deepEqual(M.slaps({ 0: 300 }, [0, 2]), { best: 0, hit: [2], early: false });
 assert.deepEqual(M.slaps({ 0: 300, 1: 100 }, [0, 2, 1]).hit, [2]);
 assert(M.dock(0) === 5 && M.dock(60) < 2);
-assert.deepEqual(M.rank(M.CART, [{ o: 0, out: 30, score: 999 }, { o: 1, out: 0, score: 700 }, { o: 2, out: 28, score: 999 }]).map(r => r.o), [2, 0, 1]);
+assert.deepEqual(
+  M.rank(M.CART, [
+    { o: 0, out: 30, score: 999 },
+    { o: 1, out: 0, score: 700 },
+    { o: 2, out: 28, score: 999 },
+  ]).map(r => r.o),
+  [2, 0, 1],
+);
 console.log('mini games ok');

@@ -1,10 +1,12 @@
 // The buildings of the Flipper Games, the things to hide in, and the lumps burrowing penguins make. Pictures only.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { stand, track3 } from './batch.js';
+import { stand, track3, drop3 } from './batch.js';
 import { paint, M } from './brawl-kit.js';
-import { VALLEY, WALLH } from './brawl-maps.js';
-import { nook, seen } from './brawl-games.js';
+import { LAND, WALLH } from './brawl-maps.js';
+import { seen } from './brawl-games.js';
+import { nearby } from './brawl-ride.js';
+import { shell as shell2, flatKind, NOOKS, scenery, townTick, props as town } from './brawl-town.js';
 import { ink } from './look.js';
 import { puff, snowM } from './world.js';
 const { sin, cos, min, max, hypot, PI } = Math,
@@ -223,18 +225,21 @@ let houses = [],
   lumps = [],
   mark = null;
 export function camp(G, wallM) {
-  houses = VALLEY.houses.map(h => {
-    const g = shell(h, wallM);
+  Object.assign(HIDEG, NOOKS);
+  for (const o of [...props, ...lumps, mark]) if (o) drop3(o);
+  houses = LAND.houses.map((h, n) => {
+    const g = flatKind(h.kind) ? shell2(h, wallM, n) : shell(h, wallM);
     G.add(g);
     return g;
   });
-  props = VALLEY.hides.map(([x, z, kind, h], i) => {
+  props = LAND.hides.map(([x, z, kind, h, y = 0], i) => {
     const o = stand(HIDEG[kind], M.prop, { cast: true, receive: true });
-    o.position.set(x, 0, z);
-    const H = VALLEY.houses[h];
+    o.position.set(x, y, z);
+    const H = LAND.houses[h];
     // furniture faces into the room
     o.y0 = H ? H.a + ((x - H.x) * H.si + (z - H.z) * H.co > 0 && kind === 'locker' ? PI : 0) : (i * 1.7) % 6.28;
     if (kind === 'tree') o.y0 = 0.2 * sin(i);
+    if (kind === 'chimney') o.y0 = LAND.houses[+LAND.hides[i][5].slice(1)].a;
     o.rotation.y = o.y0;
     o.shake = 0;
     return track3(o);
@@ -246,12 +251,17 @@ export function camp(G, wallM) {
     return track3(o);
   });
   mark = track3(stand(ringG, goM, { order: 3 }));
+  scenery(G, wallM);
 }
+// Before moving somewhere else.
+export const uncamp = () => {
+  for (const o of town()) drop3(o);
+};
 // Seen from the ground rather than from above: buildings stay shut, and things further off matter.
 let low = false;
 export const lowView = on => (low = on);
 export const show = on => {
-  if (!on) for (const o of [...props, ...lumps, mark]) if (o) o.visible = false;
+  if (!on) for (const o of [...props, ...lumps, mark, ...town()]) if (o) o.visible = false;
 };
 export const rattle = (n, k = 1) => {
   if (props[n]) props[n].shake = k;
@@ -260,12 +270,13 @@ export function campTick(s, t, dt, me, demo) {
   const near = (x, z, r) => !me || hypot(x - me.x, z - me.z) < r,
     e = 1 - Math.exp(-9 * dt);
   houses.forEach((g, i) => {
-    const h = VALLEY.houses[i],
+    const h = LAND.houses[i],
       home = !demo && me && !low && me.house === i;
     g.visible = demo || near(h.x, h.z, low ? 90 : 46);
     g.k += ((home ? 0 : 1) - g.k) * e;
     g.roof.visible = g.k > 0.45;
     g.lid.visible = low && !!me && me.house === i;
+    if (g.lamps) g.lamps.visible = !(s.dark > s.t);
     g.roof.position.y = (1 - g.k) * 2.4;
     g.walls.scale.y = 0.42 + 0.58 * g.k;
     if (g.smoke && g.visible && g.k > 0.9 && Math.random() < dt * 3.5) {
@@ -285,7 +296,7 @@ export function campTick(s, t, dt, me, demo) {
     }
   });
   props.forEach((o, i) => {
-    const [x, z] = VALLEY.hides[i];
+    const [x, z] = LAND.hides[i];
     o.visible = !demo ? near(x, z, low ? 48 : 27) : hypot(x, z) < 30;
     if (!o.visible) return;
     o.shake = max(0, o.shake - dt * 1.7);
@@ -294,6 +305,7 @@ export function campTick(s, t, dt, me, demo) {
     o.rotation.set(0, o.y0 + 0.1 * sin(t * 41) * o.shake, 0.09 * sin(t * 47) * o.shake);
     o.scale.set(1 + mine, 1 - mine + 0.05 * sin(t * 39) * o.shake, 1 + mine);
   });
+  townTick(s, t, dt, me, demo, low);
   s.P.forEach((p, i) => {
     const o = lumps[i];
     if (!o) return;
@@ -319,11 +331,20 @@ export function campTick(s, t, dt, me, demo) {
     if (p.cloak && p !== me && p.hid && !demo && near(p.x, p.z, 9) && Math.random() < dt * 2.2)
       puff(p.x + (Math.random() - 0.5) * 0.7, 0.3 + Math.random(), p.z + (Math.random() - 0.5) * 0.7, 0, 0.2, 0, 0.05, 0.5, C('#bfe9ff'), 0);
   });
-  const n = !demo && me && me.i !== undefined && s.wait <= 0 && !(me.nest >= 0) && !me.dug && !me.out ? nook(me) : -1;
-  mark.visible = n >= 0;
-  if (n >= 0) {
+  const at = !demo && me && me.i !== undefined && s.wait <= 0 && !(me.nest >= 0) && !me.dug && !me.out && !me.trip ? nearby(s, me) : null,
+    [mx, mz, my = 0] = !at
+      ? []
+      : at.k === 'nest'
+        ? [LAND.hides[at.n][0], LAND.hides[at.n][1], LAND.hides[at.n][4]]
+        : at.k === 'switch'
+          ? LAND.button
+          : at.k === 'ride' && !LAND.rides[at.n].loop
+            ? LAND.rides[at.n].pts[0]
+            : [];
+  mark.visible = mx !== undefined;
+  if (mark.visible) {
     const q = 1 + 0.06 * sin(t * 6);
-    mark.position.set(VALLEY.hides[n][0], 0.07, VALLEY.hides[n][1]);
+    mark.position.set(mx, 0.07 + (my || 0), mz);
     mark.scale.set(q, 1, q);
   }
 }

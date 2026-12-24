@@ -22,7 +22,17 @@ Snowball battles on their own page, `brawl.html`, picked in a room like the othe
 
 The Flipper Games, in more detail: the ground, buildings, hiding places, loot and bots' route-finding are in `js/brawl-maps.js` (add a map there), the storm, hiding, searching and bots in `js/brawl-games.js`, and the look of buildings and hiding places in `js/brawl-camp.js`. Second chances, tracks, the bounty, the surprise of each match and what you can do once you are out are in `js/brawl-extra.js`; goals, ranks and awards in `js/brawl-prize.js`. Test: `tools/tests/flipper.mjs`; how fair it is: `tools/tests/balance.mjs`. Mode descriptions, for both menus: `BRAWLS` in `js/config.js`; their pictures are `tex/mode0.webp` to `mode3.webp`.
 
+The twelve-penguin maps and what is on them:
+- `js/brawl-lands.js`: the four places as plain lists (outline, buildings, holes, rides). Add a map there; `js/brawl-maps.js` grows it, and `DYE` in `js/brawl-town.js` colours its ground
+- `js/brawl-ride.js`: lifts, crane, zip lines, ladders, the snowcat, swim holes, vents, thin ice and the light switch
+- `js/brawl-gear.js`: two weapons at a time, rare and golden ones, the harpoon, mines, walls, decoys and the sled
+- `js/brawl-yeti.js`: the Yeti and its chest, and coming back as a wolf. `js/brawl-seek.js`: Hide and Seek
+- `js/brawl-town.js` and `js/brawl-den.js` draw all of it. `js/brawl-show.js`: the replay and the podium
+- Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
+
 ## Penguin Party
+The board (`g.set.bd`): `js/trip.js` is the rules (everybody rolls at once, the host's phone turns that into a script with `play()`, every phone acts it out from `beats()`), `js/board.js` draws it, `js/places5.js` is the island, and `boardUp()`/`boardHost()` in `js/main.js` run it. Fish are `g.pl[].s`; eggs, items and places are in `g.B`. Test: `tools/tests/trip.mjs`.
+
 Twenty mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`, `js/party2.js`, `js/party3.js`, `js/party4.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
 
 ## Ultra violence
@@ -39,7 +49,7 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
-    for t in emotes brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
+    for t in emotes brawl brawl-net flipper lands cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
     for p in host name rules manners eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
