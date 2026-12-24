@@ -4,11 +4,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { deck, scene, cam, view, renderer, alps, puff, snowM } from './world.js';
 import { stand, track3, drop3, quality } from './batch.js';
 import { tex } from './assets.js';
-import { paint, ballG, GUNS, DEBRIS, M } from './brawl-kit.js';
-import { PED, TIER, zone } from './brawl-games.js';
-export { nook, diggable } from './brawl-games.js';
+import { paint, ballG, fishG, GUNS, DEBRIS, M } from './brawl-kit.js';
+import { PED, TIER, zone, elapsed } from './brawl-games.js';
+export { nook, diggable, TIER } from './brawl-games.js';
 import { VALLEY } from './brawl-maps.js';
-import { camp, campTick, show, chute } from './brawl-camp.js';
+import { twistOn, twistOf, slide, BAND, TWIST } from './brawl-extra.js';
+import { camp, campTick, show, chute, lowView } from './brawl-camp.js';
 export { rattle } from './brawl-camp.js';
 const { reach, trees: TREES, drifts: DRIFTS, wreck, houses: HOUSES, wide: WIDE, size: SIZE } = VALLEY;
 const { sin, cos, abs, min, max, PI, hypot } = Math,
@@ -295,16 +296,27 @@ let G = null,
   ringO = null;
 const moved = new Map();
 let look = '';
-const PRINTS = 900;
+const PRINTS = 3200,
+  FADE = 40; // seconds until a footprint has gone
 const printG = mergeGeometries(
     [-1, 1].map(s =>
-      new T.CircleGeometry(0.1, 7)
+      new T.CircleGeometry(0.125, 6)
         .scale(0.8, 1.35, 1)
         .rotateX(-PI / 2)
         .translate(s * 0.15, 0, s * 0.16),
     ),
   ),
-  printM = new T.MeshBasicMaterial({ color: '#7fa3bd', transparent: true, opacity: 0.55, depthWrite: false });
+  printM = new T.MeshBasicMaterial({ color: '#5f87a5', transparent: true, opacity: 0.8, depthWrite: false });
+// Each footprint knows when it was made and fades from then on, so the clearest ones are the freshest.
+printM.onBeforeCompile = q => {
+  q.uniforms.uT = uT;
+  q.vertexShader = q.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float born; uniform float uT; varying float vAge;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\nvAge = clamp((uT - born) / ${FADE}., 0., 1.); if (vAge >= 1.) transformed *= 0.;`);
+  q.fragmentShader = q.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vAge;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= (1. - vAge) * (.45 + .55 * step(vAge, .3));');
+};
 export const inside = () => !!G?.parent,
   spot = n => VALLEY.hides[n];
 export function enter(sky) {
@@ -323,6 +335,8 @@ export function enter(sky) {
     prints.setMatrixAt(i, O.matrix);
   }
   prints.instanceMatrix.needsUpdate = true;
+  prints.geometry.attributes.born.array.fill(-999);
+  prints.geometry.attributes.born.needsUpdate = true;
   moved.clear();
   clear();
 }
@@ -520,12 +534,14 @@ function build() {
   G.add(peds);
   camp(G, wreckM);
   prints = new T.InstancedMesh(printG, printM, PRINTS);
+  prints.geometry.setAttribute('born', new T.InstancedBufferAttribute(new Float32Array(PRINTS).fill(-999), 1));
   prints.frustumCulled = false;
   prints.renderOrder = 1;
   G.add(prints);
 }
 // ---- loot --------------------------------------------------------------------------------------------------
 const kitG = {
+    herring: fishG,
     pouch: mergeGeometries([
       ob('#a8672f', 0.3, 0, 0.24, 0, 1, 0.85, 0.8),
       paint(new T.TorusGeometry(0.2, 0.045, 8, 20).rotateX(PI / 2).translate(0, 0.45, 0), '#6d4a2c'),
@@ -592,7 +608,7 @@ function thing(k) {
   const g = new T.Group(),
     gun = GUNS[k],
     o = stand(gun || kitG[k], gun ? M.steel : M.prop, { cast: true }),
-    r = stand(ringG, tierM[TIER[k]], { order: 2 });
+    r = stand(ringG, tierM[TIER[k] ?? 0], { order: 2 });
   r.position.y = 0.03;
   if (gun) o.scale.setScalar(k === 'grenade' ? 1.9 : 1.25);
   g.add(o, r);
@@ -600,6 +616,14 @@ function thing(k) {
   if (TIER[k] === 2) g.add(stand(beamG, beamM, { order: 4 }));
   return track3(g);
 }
+let low = false;
+const BEAM = beamM.color.clone();
+export const VAL = VALLEY;
+export const ground = on => {
+  if (low !== on) beamM.color.setScalar(on ? 0.3 : 1).multiply(BEAM);
+  low = on;
+  lowView(on);
+};
 export const samples = () => [...Object.keys(kitG), ...Object.keys(GUNS).filter(k => TIER[k] !== undefined)].map(k => thing(k));
 export const toss = L => L.forEach(drop3);
 function clear() {
@@ -622,13 +646,26 @@ function goods(s, t, me, demo) {
       g.t0 = t;
       g.position.set(c.x, 0, c.z);
       loot.set(c, g);
-      if (c.n === undefined && sky.some(q => hypot(q[0] - c.x, q[1] - c.z) < 3 && t - q[2] < 6)) {
+      if (c.k === 'herring') {
+        g.fish = true;
+        g.o.position.y = 12;
+      }
+      if (c.n === undefined && c.k !== 'herring' && sky.some(q => hypot(q[0] - c.x, q[1] - c.z) < 3 && t - q[2] < 6)) {
         g.drop = 3.3;
         g.add((g.chute = chute()));
       }
     }
-    g.visible = demo ? hypot(c.x, c.z) < 26 : !me || hypot(c.x - me.x, c.z - me.z) < 27;
+    g.visible = demo ? hypot(c.x, c.z) < 26 : !me || hypot(c.x - me.x, c.z - me.z) < (low ? 42 : 27);
     if (!g.visible) continue;
+    if (g.fish) {
+      const k = min(1, (t - g.t0) / 0.7);
+      g.o.position.y = 12 * (1 - k * k) + 0.35;
+      g.o.rotation.set(0, t * 7, k * 6);
+      if (k < 1) continue;
+      g.fish = false;
+      for (let i = 0; i < 9; i++) puff(c.x, 0.2, c.z, (rnd() - 0.5) * 4, 1 + rnd() * 2, (rnd() - 0.5) * 4, 0.14, 0.4);
+      g.t0 = t - 9;
+    }
     if (g.chute) {
       const k = min(1, (t - g.t0) / g.drop),
         y = 13 * (1 - k);
@@ -655,6 +692,66 @@ function goods(s, t, me, demo) {
       loot.delete(c);
     }
 }
+// ---- the surprise of the match, as it looks ------------------------------------------------------------
+let mist = 0,
+  front = null;
+function weather(s, t, dt, me, demo) {
+  // a whiteout closes in to an arm's length and lifts again
+  const L = LOOK[look] || LOOK.day,
+    want = !demo && twistOn(s, 'whiteout') ? 1 : 0;
+  mist += (want - mist) * (1 - Math.exp(-1.6 * dt));
+  if (mist > 0.004) {
+    const d = me ? cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) : 12;
+    scene.fog.near = L.near + (max(0.1, d - 3) - L.near) * mist;
+    scene.fog.far = L.far + (d + 7 - L.far) * mist;
+    scene.fog.color.set(L.fog).lerp(WHITE, mist * 0.75);
+    if (me)
+      for (let i = 0; i < 3; i++)
+        puff(me.x + (rnd() - 0.5) * 16, rnd() * 4, me.z + (rnd() - 0.5) * 16, 11, -1 + rnd(), 3, 0.08 + rnd() * 0.16, 0.7, undefined, 0.4);
+  } else if (mist > 0) {
+    mist = 0;
+    scene.fog.color.set(L.fog);
+    scene.fog.near = L.near;
+    scene.fog.far = L.far;
+  }
+  // the avalanche: a rolling wall of snow across one strip of the valley
+  const on = !demo && twistOn(s, 'avalanche');
+  if (on && !front) {
+    front = new T.Group();
+    for (let i = 0; i < 26; i++) {
+      const o = stand(ballG, snowM, { cast: true });
+      o.q = [rnd() * 3 - 1.5, ((i + 0.5) / 26 - 0.5) * BAND * 2, 0.9 + rnd() * 1.1, rnd() * 6];
+      front.add(o);
+    }
+    track3(front);
+  }
+  if (!front) return;
+  front.visible = on;
+  if (!on) return;
+  const a = slide(s);
+  front.position.set(a.x, 0, a.z);
+  for (const o of front.children) {
+    const [x, z, r, p] = o.q;
+    o.position.set(x + sin(t * 3 + p) * 0.5, r * 0.55 + 0.3 * abs(sin(t * 5 + p)), z);
+    o.rotation.set(0, p, -a.d * t * 5);
+    o.scale.setScalar(r);
+  }
+  if (abs(a.x) < 48)
+    for (let i = 0; i < 9; i++)
+      puff(
+        a.x + rnd() * 2 * a.d,
+        rnd() * 2.6,
+        a.z + (rnd() - 0.5) * BAND * 2,
+        a.d * (4 + rnd() * 6),
+        1 + rnd() * 3,
+        (rnd() - 0.5) * 3,
+        0.4 + rnd() * 0.7,
+        0.8,
+        undefined,
+        1,
+      );
+}
+const WHITE = new T.Color('#f3f8fb');
 // Where the pedestals stand: up out of the snow for the countdown, then away again.
 export const lift = s => (s.wait > 0 ? 0.34 * min(1, max(0, (14.6 - s.wait) / 1.3)) : 0);
 let sinkT = 9;
@@ -662,6 +759,7 @@ export function tick(s, t, dt, me, demo) {
   uT.value = t;
   const Z = zone(s),
     k = 1 - Math.exp(-6 * dt);
+  weather(s, t, dt, me, demo);
   uZ.value.set(Z.x, Z.z, uZ.value.z + (Z.r - uZ.value.z) * (abs(Z.r - uZ.value.z) > 12 ? 1 : k), Z.r < WIDE - 1 ? 1 : 0);
   wall.visible = Z.r < WIDE - 1 && Z.r > 0.05;
   goods(s, t, me, demo);
@@ -671,7 +769,8 @@ export function tick(s, t, dt, me, demo) {
   peds.visible = up > -0.02;
   peds.position.y = up;
   for (const p of s.P) {
-    if (!(p.y < 0.2) || p.dead || p.out || p.frozen || s.wait > 0 || p.nest >= 0 || (me && !demo && hypot(p.x - me.x, p.z - me.z) > 34)) continue;
+    if (!(p.y < 0.2) || p.dug || p.dead || p.out || p.frozen || s.wait > 0 || p.nest >= 0 || (me && !demo && hypot(p.x - me.x, p.z - me.z) > 60))
+      continue;
     let m = moved.get(p.i);
     if (!m) moved.set(p.i, (m = { x: p.x, z: p.z }));
     const dx = p.x - m.x,
@@ -685,7 +784,13 @@ export function tick(s, t, dt, me, demo) {
     O.rotation.set(0, Math.atan2(dx, dz), 0);
     O.updateMatrix();
     prints.setMatrixAt((pn = (pn + 1) % PRINTS), O.matrix);
-    prints.instanceMatrix.needsUpdate = true;
+    // only the footprints that are new go to the graphics chip
+    const A = prints.instanceMatrix,
+      B = prints.geometry.attributes.born;
+    B.array[pn] = t;
+    A.addUpdateRange(pn * 16, 16);
+    B.addUpdateRange(pn, 1);
+    A.needsUpdate = B.needsUpdate = true;
   }
   O.rotation.set(0, 0, 0);
   if (rnd() < dt * 14)
@@ -716,7 +821,7 @@ export function tick(s, t, dt, me, demo) {
     V.set(me.x, 0.8, me.z).project(cam);
     const w = renderer.domElement.width,
       h = renderer.domElement.height;
-    uMe.value.set(((V.x + 1) / 2) * w, ((V.y + 1) / 2) * h, h * 0.085, cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) + 0.9);
+    uMe.value.set(((V.x + 1) / 2) * w, ((V.y + 1) / 2) * h, h * (low ? 0.3 : 0.085), cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) + 0.9);
     view.sunAt = [me.x, 0, me.z - 2];
   } else {
     uMe.value.w = 0;
@@ -787,6 +892,16 @@ export function chart(c, s, p, dots) {
   x.arc(X(Z.x), Y(Z.z), max(0, Z.r * k), 0, 7, true);
   x.fill('evenodd');
   x.restore();
+  if (twistOf(s) === 'avalanche' && elapsed(s) > TWIST - 9 && elapsed(s) < TWIST + 10) {
+    const a = slide(s);
+    x.save();
+    x.globalCompositeOperation = 'source-atop';
+    x.fillStyle = 'rgba(216,50,30,.45)';
+    x.fillRect(0, Y(a.z - BAND), w, BAND * 2 * k);
+    x.fillStyle = '#fff';
+    if (a.e > 0) x.fillRect(X(a.x) - 2, Y(a.z - BAND), 5, BAND * 2 * k);
+    x.restore();
+  }
   if ((Z.next !== null && Z.to.r > 0) || Z.moving) {
     x.strokeStyle = '#0b2b3c';
     x.lineWidth = w * 0.016;
@@ -796,11 +911,16 @@ export function chart(c, s, p, dots) {
     x.stroke();
     x.setLineDash([]);
   }
-  for (const [a, b, col] of dots) {
+  for (const [a, b, col, big] of dots) {
     x.fillStyle = col;
     x.beginPath();
-    x.arc(X(a), Y(b), w * 0.03, 0, 7);
+    x.arc(X(a), Y(b), w * (big ? 0.055 : 0.03), 0, 7);
     x.fill();
+    if (big) {
+      x.strokeStyle = '#0b2b3c';
+      x.lineWidth = w * 0.02;
+      x.stroke();
+    }
   }
   if (p) {
     x.save();
