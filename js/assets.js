@@ -5,7 +5,7 @@ export const jobs = [],
 const have = {};
 // Pictures keep their own number, so publishing new code does not make everybody download them all again, and every
 // page shares the same copies. Raise it only when a picture that already exists has changed.
-export const PICS = 40;
+export const PICS = 41;
 // Phones get half-size copies of the big ice and feather pictures: a quarter of the memory, and no difference on a small screen.
 const HALF = ['ice_n', 'ice_c', 'ice_d', 'skin_n'],
   small = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;

@@ -29,6 +29,8 @@ import * as M from './minis.js';
 import * as P from './props.js';
 import './places2.js';
 import './places3.js';
+import './places4.js';
+import { moreStill } from './party4.js';
 import { evenMore } from './party3.js';
 import { moreGames } from './party2.js';
 const { HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY, INTRO } = M;
@@ -114,7 +116,7 @@ for (const [n, f] of Object.entries({
   inp: () => inp,
 }))
   Object.defineProperty(E, n, { get: f });
-const MORE = Object.assign(moreGames(E), evenMore(E));
+const MORE = Object.assign(moreGames(E), evenMore(E), moreStill(E));
 export const partyDone = () => !!MORE[kind]?.finished?.(); // a game that knows for itself when it's over
 
 // ---- Hot Herring keeps its fish in S.F: who has each one, and how many times it has changed hands ----
@@ -191,6 +193,10 @@ export function closeParty() {
   if (!G) return;
   MORE[kind]?.close?.();
   G.traverse(o => {
+    if (o.isSprite && o.tex) {
+      o.tex.dispose();
+      o.material.dispose();
+    }
     if (o.geometry?.type === 'PlaneGeometry') o.geometry.dispose();
     if (o.isSkinnedMesh) o.skeleton.dispose();
   });
@@ -2059,16 +2065,23 @@ function dance1(r, m) {
   }
 }
 // ---- touches ---------------------------------------------------------------------------
-export function partyTap() {
+// The finger has let go: Gone Fishing counts that as a tug on the line, if there is something on it.
+export const partyLift = () => {
+  const r = Rs[me];
+  if (r && !r.out && clock > 0 && !stage3) MORE[kind]?.lift?.(r);
+};
+export function partyTap(px, py) {
   const r = Rs[me];
   if (!r || r.out || clock < 0 || stage3) return;
-  if (ROAM(kind)) r.want = 1;
-  else if (MORE[kind]) MORE[kind].tap?.(r);
+  if (MORE[kind]?.tap) MORE[kind].tap(r, px, py);
+  else if (ROAM(kind)) r.want = 1;
+  else if (MORE[kind]) return;
   else if (kind !== STATUE && kind !== EGG && kind !== COPY) tapped(r);
 }
 export function partyMove(m) {
   const r = Rs[me],
     q = S.D?.[S.ri];
+  if (MORE[kind]?.swipe && r && !r.out && clock > -0.2) return (MORE[kind].swipe(r, [3, 4, 1, 2][m]), false);
   if (kind !== COPY || !r || r.out || !q || clock < q.go || r.snow > clock) return false;
   dance1(r, m);
   return true;
@@ -2358,7 +2371,7 @@ export function partyStand(order, over) {
     k.bare(false);
     k.effect('');
     k.show(true);
-    Object.assign(k, { floating: false, spin: 0, scared: 0, dizzy: 0, roll: 0, mindT: 0, cheer: 0, lie: 0 });
+    Object.assign(k, { floating: false, spin: 0, scared: 0, dizzy: 0, roll: 0, mindT: 0, cheer: 0, lie: 0, bigTo: 1 });
     k.p.g.scale.setScalar(1);
   });
 }

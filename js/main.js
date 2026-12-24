@@ -166,6 +166,7 @@ import {
   partyPacket,
   partyHear,
   partyTap,
+  partyLift,
   partyMove,
   partyStand,
   partyReady,
@@ -7119,8 +7120,8 @@ function pgrab(e) {
     partyThrow(e.clientX, e.clientY);
     return;
   }
-  if (Mini.tappy(k)) return partyTap();
-  if (stickP) return partyTap();
+  if (Mini.tappy(k)) return partyTap(e.clientX, e.clientY);
+  if (stickP) return partyTap(e.clientX, e.clientY);
   stickP = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, z: 0, t: now(), far: 0 };
   if (k === Mini.EGG) point(e.clientX);
 }
@@ -7128,6 +7129,20 @@ canvas.addEventListener('pointermove', e => {
   const s = stickP;
   if (!s || e.pointerId !== s.id) return;
   if (g?.X?.k === Mini.EGG) return point(e.clientX);
+  if (g?.X?.k === Mini.CART) {
+    // each swipe counts as soon as it is a swipe, and the next one starts from there
+    const a = e.clientX - (s.sx ?? s.x0),
+      b = e.clientY - (s.sy ?? s.y0);
+    s.far = Math.max(s.far, Math.hypot(a, b));
+    if (Math.hypot(a, b) < 26) return;
+    const m = Math.abs(a) > Math.abs(b) ? (a < 0 ? 0 : 1) : b < 0 ? 2 : 3;
+    if (m !== s.m || now() - s.mt > 0.3) partyMove(m);
+    s.m = m;
+    s.mt = now();
+    s.sx = e.clientX;
+    s.sy = e.clientY;
+    return;
+  }
   const L = 46;
   let dx = e.clientX - s.x0,
     dy = e.clientY - s.y0;
@@ -7146,7 +7161,10 @@ for (const n of ['pointerup', 'pointercancel'])
   canvas.addEventListener(n, e => {
     holdP = Math.max(0, holdP - 1);
     if (!stickP || e.pointerId !== stickP.id) return;
-    if (n === 'pointerup' && stickP.far < 12 && now() - stickP.t < 0.28) partyTap();
+    if (n === 'pointerup') {
+      if (stickP.far < 12 && now() - stickP.t < 0.28) partyTap(e.clientX, e.clientY);
+      else partyLift();
+    }
     stickP = null;
     steerTo = 0;
   });
@@ -7237,7 +7255,7 @@ function partyEnd() {
     S = partyState(),
     rows = partyRows().map(r => ({ o: r.o, out: r.out, score: r.score, bonus: r.bonus, cap: S.cap === r.o })),
     won = S.won ?? -1;
-  if (Mini.teams(k) ? !(won >= 0 && C > S.wonAt + 3.4) : k === Mini.BEAR || k === Mini.DUEL ? !partyDone() && C < Mini.MINIS[k].T : C < Mini.done(k, rows, C)) return;
+  if (Mini.teams(k) ? !(won >= 0 && C > S.wonAt + 3.4) : k === Mini.BEAR ? !partyDone() && C < Mini.MINIS[k].T : C < Mini.done(k, rows, C)) return;
   const res = Mini.rank(k, rows, won).map(r => [
       r.o,
       r.at,
@@ -7279,7 +7297,9 @@ function partyRes() {
           ? `${(v / 10).toFixed(1)}%`
           : k === Mini.FISH || k === Mini.BEAR
             ? `${v} fish`
-            : k === Mini.DUEL
+            : k === Mini.TANKS
+              ? `${v} hit${v === 1 ? '' : 's'}`
+            : k === Mini.SHOP || k === Mini.FISHING
               ? `${v} point${v === 1 ? '' : 's'}`
             : k === Mini.STATUE || k === Mini.CART
               ? v > 1000
