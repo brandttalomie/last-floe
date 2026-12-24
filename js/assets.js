@@ -6,7 +6,7 @@ export const jobs = [],
 const have = {};
 // Pictures keep their own number, so publishing new code does not make everybody download them all again, and every
 // page shares the same copies. Raise it only when a picture that already exists has changed.
-export const PICS = 40;
+export const PICS = 41;
 // Phones get half-size copies of the big ice and feather pictures: a quarter of the memory, and no difference on a small screen.
 // Pictures that have a painted twin for the Storybook look (made by tools/skies.py).
 const TWIN = ['day', 'dusk', 'night', 'ice_c', 'p_beach', 'p_harbour', 'p_peaks', 'p_storm'];

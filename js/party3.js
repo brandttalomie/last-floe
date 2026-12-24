@@ -365,6 +365,7 @@ export function evenMore(E) {
     open(n) {
       const S = E.S;
       S.L = M.track(E.seed);
+      S.snacks = M.snacks(E.seed, S.L);
       S.road = new T.Group();
       add(S.road);
       S.lanes = E.Rs.map((_, o) => this.lane(o, n));
@@ -380,6 +381,14 @@ export function evenMore(E) {
         a.scale.setScalar(0.95);
         S.road.add(a);
         q.a = a;
+      }
+      for (const g of S.snacks) {
+        // on my own track only: everybody sees their own
+        const f = P.lowFish(1);
+        f.position.set([0, 0, 0, -0.62, 0.62][g.m], g.m === 1 ? 2.5 : 1.25, -g.s);
+        f.scale.setScalar(0.62);
+        S.road.add(f);
+        g.f = f;
       }
       const end = P.finishGate(S.lanes, GAPW);
       end.position.z = -M.TRACK;
@@ -405,48 +414,47 @@ export function evenMore(E) {
       } else if (m && r.o === E.me) snd().tick();
     },
     tap(r) {
-      r.want = 1;
+      this.swipe(r, 1);
+    },
+    // a swipe, the moment the thumb makes it: 1 up, 2 down, 3 left, 4 right
+    swipe(r, m) {
+      r.req = m;
+      r.reqT = E.clock;
     },
     step(r, ix, iz, dt) {
       const S = E.S,
         L = S.L,
         age = E.clock - r.actT,
         air = r.act === 1 && age < JUMP;
-      let dir = 0;
       if (hand(r)) {
-        const a = Math.abs(ix),
-          b = Math.abs(iz);
-        if (Math.max(a, b) > 0.5) dir = a > b ? (ix < 0 ? 3 : 4) : iz < 0 ? 1 : 2;
-        if (r.want) dir = 1;
+        if (r.want) this.swipe(r, 1);
         r.want = 0;
+        const held = E.inp.hold || Math.abs(ix) + Math.abs(iz) > 0.05;
+        // in the air a lean waits for the landing; a duck slams the cart back down at once
+        if (r.req && (!air || (r.req === 2 && age > 0.12))) {
+          if (E.clock - r.reqT < 0.4) make(r, r.req);
+          r.req = 0;
+        }
+        r.held = r.act > 1 && held;
+        if (r.act > 1 && !held && E.clock - r.actT > 0.55) make(r, 0);
       } else {
         const q = L[r.oi];
+        r.held = false;
         if (q) {
           const eta = (q.s - r.z) / Math.max(3, r.v);
-          if (r.planned !== r.oi && eta < 0.55) {
+          if (r.planned !== r.oi && eta < 0.6) {
             r.planned = r.oi;
             const bad = Math.random() < (0.17 - r.skill * 0.06) * blunder();
             r.do = bad ? (Math.random() < 0.6 ? 0 : 1 + ((Math.random() * 4) | 0)) : M.NEED[q.k];
             r.doAt = q.k === M.GAP ? 0.18 + Math.random() * 0.24 : 0.2 + Math.random() * 0.25;
           }
-          if (r.planned === r.oi && eta < r.doAt) dir = r.do;
+          if (r.planned === r.oi && r.do && eta < r.doAt && !air) {
+            make(r, r.do);
+            r.do = 0;
+          }
         }
-        if (!dir && r.act > 1 && age < 0.45) dir = r.act;
+        if (r.act > 1 && E.clock - r.actT > 0.6) make(r, 0);
       }
-      r.held = dir > 1 && dir === r.act;
-      if (!air || dir === 0) {
-        if (dir !== r.dir) {
-          if (dir) {
-            if (!(dir === 1 && age < 0.3 && r.act === 1)) make(r, dir);
-          } else if (r.act > 1) r.up = Math.max(E.clock + 0.16, r.actT + 0.6); // a quick flick still counts as a proper lean
-          r.dir = dir;
-        }
-      }
-      if (r.up && E.clock > r.up) {
-        r.up = 0;
-        if (!r.dir && r.act > 1) make(r, 0);
-      }
-      if (r.dir) r.up = 0;
       const lead = Math.max(...E.Rs.map(q => q.z)),
         top = M.cartTop(r.z) * (1 + 0.1 * clamp((lead - r.z - 4) / 26));
       r.slow = Math.max(0, (r.slow || 0) - dt);
@@ -456,6 +464,20 @@ export function evenMore(E) {
       r.vz = r.v;
       r.z += r.v * dt;
       r.x = S.lanes[r.o];
+      const g = S.snacks[r.si || 0];
+      if (g && r.z >= g.s) {
+        r.si = (r.si || 0) + 1;
+        const a = r.act === 1 && E.clock - r.actT >= JUMP ? 0 : r.act;
+        if (hand(r) ? a === g.m : Math.random() < 0.35 * r.skill) {
+          r.boost = Math.min(4, (r.boost || 0) + 1.7);
+          if (r.o === E.me) {
+            g.got = 1;
+            snd().pick();
+            E.H.pop('Fish! Boost!');
+            burst(0, g.m === 1 ? 2.4 : 1.3, 0, 10, 4);
+          }
+        }
+      }
       const q = L[r.oi];
       if (q && r.z >= q.s) {
         r.oi++;
@@ -535,12 +557,26 @@ export function evenMore(E) {
       S.cam = at;
       S.road.position.z = at;
       S.rails.roll(at, S.gaps);
+      // only the next hazard has an arrow, right in front of you; it goes green once you have done as it says
+      const next = S.L.find(q => q.s > at + 0.3);
       for (const q of S.L) {
         const d = q.s - at;
         q.m.visible = d < 62 && d > -7;
-        q.a.visible = d < 34 && d > 0.4;
-        if (q.a.visible) q.a.position.y = (q.k === M.GAP ? 1.55 : 3.05) + 0.12 * Math.sin(t * 9 + q.s);
+        q.a.visible = q === next && d < 26;
+        if (q.a.visible) {
+          const need = M.NEED[q.k],
+            ok = E.Rs[E.me] && m.act === need && (need !== 1 || E.clock - m.actT < JUMP),
+            u = clamp(1 - d / 26);
+          q.a.position.set(0, 2.9 + 0.1 * Math.sin(t * 10), -at - Math.max(3.4, d));
+          q.a.scale.setScalar((0.8 + 0.12 * Math.sin(t * 10)) * (1.25 - 0.45 * u) * (ok ? 1.15 : 1));
+          q.a.tint(ok);
+        }
         q.m.sway?.(t);
+      }
+      for (const g of S.snacks) {
+        const d = g.s - at;
+        g.f.visible = !g.got && d < 40 && d > -1;
+        g.f.rotation.y = t * 3 + g.s;
       }
     },
     draw(r, k, t, dt) {
@@ -573,7 +609,8 @@ export function evenMore(E) {
       const c = r.cart,
         far = z < -44 || z > 9;
       c.visible = !far;
-      c.position.set(r.x + r.ln * -0.0, y, z);
+      r.x = S.lanes[r.o]; // every phone lays the tracks out its own way round, with its own player in the middle
+      c.position.set(r.x, y, z);
       c.body.rotation.set(pitch, 0, roll);
       c.body.position.y = 0.02 * Math.abs(Math.sin(r.z * 2.6));
       r.whl = (r.whl || 0) + (r.v || r.vz) * dt * 5;
@@ -626,16 +663,18 @@ export function evenMore(E) {
     },
     aim() {
       const m = E.Rs[E.me],
-        l = m ? m.ln || 0 : 0;
-      return tall() ? { p: [-l * 0.25, 5.3, 7.3], l: [-l * 0.4, 0.8, -5.5], fov: 62 } : { p: [-l * 0.25, 3.7, 6], l: [-l * 0.5, 1, -6], fov: 54 };
+        l = m ? m.ln || 0 : 0,
+        b = m ? clamp((m.boost || 0) / 3) : 0;
+      E.S.fv = (E.S.fv || 0) + (b - (E.S.fv || 0)) * 0.08;
+      return tall() ? { p: [-l * 0.25, 5.3, 7.3], l: [-l * 0.4, 0.8, -5.5], fov: 62 + 9 * E.S.fv } : { p: [-l * 0.25, 3.7, 6], l: [-l * 0.5, 1, -6], fov: 54 };
     },
   };
 
   // ======== High Noon =====================================================================
+  // Red sign: wait. Green sign: slap. The slowest loses a heart, and so does anybody who slaps on red.
   X[DUEL] = {
-    ownScore: true,
     home: (o, n) => [LINE(n, o) * (tall() ? 0.86 : 1.3), 2 + (o % 2) * 0.4, 0],
-    open() {
+    open(n) {
       const S = E.S;
       S.N = M.noons(E.seed);
       S.ri = 0;
@@ -643,11 +682,19 @@ export function evenMore(E) {
       S.air = [];
       S.plan = {};
       S.rod = E.Rs.map(() => add(P.trout(), 0, -9, 0));
+      S.sign = add(P.signal(), 0, 4.15, -0.4);
+      S.chick = add(P.chick(), 0, -9, 1);
+      S.chick.scale.setScalar(2.2);
+      for (const r of E.Rs) {
+        r.hp = M.hearts(n);
+        r.tag = add(P.tag(), 0, -9, 0);
+      }
     },
+    in: () => alive().map(r => r.o),
     tap(r) {
       const S = E.S,
         q = S.N[S.ri];
-      if (!q || E.clock < q.a + 0.25 || E.clock > q.bell + M.DRAW || S.shots[S.ri][r.o] !== undefined) return;
+      if (!q || r.out || E.clock < q.a + 0.35 || E.clock > q.bell + M.DRAW || S.shots[S.ri][r.o] !== undefined || (S.done ?? -1) >= S.ri) return;
       say('draw', r.o, S.ri, E.clock < q.bell ? -1 : Math.max(1, Math.round((E.clock - q.bell) * 1000)));
     },
     happen(k, r, b, x) {
@@ -655,18 +702,17 @@ export function evenMore(E) {
       const S = E.S,
         q = S.shots[b],
         p = E.pens[r.o];
-      if (!q || q[r.o] !== undefined || S.done >= b) return true;
+      if (!q || q[r.o] !== undefined || (S.done ?? -1) >= b) return true;
       q[r.o] = x;
       r.swing = 0.0001;
       if (x < 0) {
-        // too soon: a fish in your own face
         this.whack(r);
-        say2('TOO SOON!', clamp(p.x, -1.6, 1.6), 2.5, p.z, 1.7);
-        if (r.o === E.me) E.H.warn('Too soon!');
+        r.note = ['Too soon!', '#ff5a4a'];
+        if (r.o === E.me) E.H.warn('That was red! Wait for green.');
         E.H.tell('early', -1, r.o);
       } else {
         snd().whiff();
-        if (r.o === E.me) E.H.pop((x / 1000).toFixed(3) + ' s');
+        r.note = [(x / 1000).toFixed(2) + ' s', '#ffffff'];
       }
       return true;
     },
@@ -678,7 +724,7 @@ export function evenMore(E) {
       p.bonk(10);
       p.feel('ko', 1.4);
       p.dizzy = 1.6;
-      bits(16, p.x, 1.1, p.z, 6, 0.09, 0.6, C('#cfe9f5'));
+      bits(16, p.x, 1.1, p.z, 6, 0.09, 0.6, WATERY);
       feathers(p.x, 1.1, p.z, 10);
       view.shake = Math.max(view.shake, r.o === E.me ? 0.26 : 0.1);
       if (r.o === E.me) E.H.tag(r.o, 1);
@@ -690,86 +736,130 @@ export function evenMore(E) {
     },
     settle(i) {
       const S = E.S,
-        n = E.Rs.length,
-        res = M.slaps(S.shots[i], n);
+        res = M.slaps(S.shots[i], this.in());
       S.done = i;
-      E.Rs.forEach((r, o) => (r.score += res.pts[o]));
-      const w = res.best >= 0 ? E.pens[res.best] : null;
+      S.hitAt = E.clock;
+      S.res = res;
+      const w = res.best >= 0 ? E.pens[res.best] : null,
+        mine = E.me;
+      if (w) {
+        E.Rs[res.best].swing = 0.0001;
+        E.Rs[res.best].note = [(S.shots[i][res.best] / 1000).toFixed(2) + ' s', '#7dff5a'];
+        w.feel('smug', 2);
+        burst(w.x, 2, w.z, 14, 4);
+      }
       for (const o of res.hit) {
-        if (S.shots[i][o] < 0) continue; // has had it already
-        const z = E.pens[o];
-        if (!w) {
-          this.whack(E.Rs[o]);
+        const r = E.Rs[o];
+        r.lost = E.clock;
+        if (res.early) continue; // has already slapped itself
+        r.note = [S.shots[i][o] === undefined ? 'Asleep!' : (S.shots[i][o] / 1000).toFixed(2) + ' s', '#ff5a4a'];
+        if (!w || w === E.pens[o]) {
+          this.whack(r);
           continue;
         }
         const f = add(P.trout(), w.x, 1.2, w.z);
-        S.air.push({ m: f, t: 0, x0: w.x, z0: w.z, to: z, r: E.Rs[o] });
+        S.air.push({ m: f, t: 0, x0: w.x, z0: w.z, to: E.pens[o], r });
       }
-      if (w) {
-        E.Rs[res.best].swing = 0.0001;
-        w.feel('smug', 2);
-        if (res.best === E.me) {
-          E.H.pop('Fastest! +3');
-          snd().win();
-        } else E.H.feed(`${E.H.name(res.best)}: ${(S.shots[i][res.best] / 1000).toFixed(3)} s`);
-        burst(w.x, 2, w.z, 14, 4);
-      } else E.H.feed('Nobody got it.');
-      const lazy = res.hit.find(o => !(S.shots[i][o] < 0));
-      if (lazy !== undefined) E.H.tell('slap', res.best, lazy);
-      E.H.redraw();
+      if (!res.early && res.hit.length && w && res.hit[0] !== res.best) E.H.tell('slap', res.best, res.hit[0]);
+      if (res.hit.includes(mine)) {
+        const left = E.Rs[mine].hp - 1;
+        if (!res.early) E.H.pop(left > 0 ? `Slowest! ${left} heart${left > 1 ? 's' : ''} left` : 'Slowest! You’re out');
+      } else if (res.best === mine) E.H.pop('Fastest!');
+      else if (mine >= 0 && !E.Rs[mine].out) E.H.pop('Safe!');
     },
-    pack: () => [E.S.done ?? -1, ...E.Rs.map(r => r.score)],
+    pack: () => [E.S.done ?? -1, ...E.Rs.map(r => r.hp)],
     unpack(h) {
-      if (h[0] === (E.S.done ?? -1)) E.Rs.forEach((r, i) => Number.isFinite(h[i + 1]) && (r.score = h[i + 1]));
+      // the host's hearts are the ones that count
+      if (h[0] === (E.S.done ?? -1) && E.S.paid === h[0]) E.Rs.forEach((r, i) => h[i + 1] >= 0 && h[i + 1] <= 3 && (r.hp = h[i + 1]));
     },
     tick(t, dt) {
       const S = E.S,
         q = S.N[S.ri];
       S.ring = 0;
+      S.lamp = 0; // 0 off, 1 red, 2 green
       if (E.clock < 0 || !q) return;
+      const D = S.done ?? -1;
       if (S.said !== S.ri && E.clock > q.a) {
         S.said = S.ri;
-        E.H.pop(S.ri === S.N.length - 1 ? 'Last round!' : S.ri ? `Round ${S.ri + 1}` : 'Wait for SLAP!');
+        snd().tick();
+        E.H.pop(S.ri ? (alive().length === 2 ? 'Final two!' : `Round ${S.ri + 1}`) : 'Wait for green…');
       }
-      q.fakes.forEach((f, i) => {
-        if (E.clock >= f[0] && !((q.did || 0) & (1 << i))) {
-          q.did = (q.did || 0) | (1 << i);
-          E.H.count(M.FAKES[f[1]]);
-          snd().tick();
-          for (const r of E.Rs)
-            if (drives(r.o) && !hand(r) && S.shots[S.ri][r.o] === undefined && Math.random() < 0.1 * blunder()) S.plan[S.ri + '.' + r.o] = E.clock + 0.25 + Math.random() * 0.2;
+      if (D < S.ri) S.lamp = E.clock < q.a ? 0 : E.clock < q.bell ? 1 : 2;
+      for (const f of q.tricks) {
+        const u = E.clock - f[0];
+        if (u >= 0 && !f.did) {
+          f.did = 1;
+          [() => snd().boing(), () => snd().beast(2), () => snd().thud(7)][f[1]]();
+          if (f[1] === 2) view.shake = Math.max(view.shake, 0.12);
+          for (const r of alive()) if (drives(r.o) && !hand(r) && Math.random() < 0.1 * blunder()) S.plan[S.ri + '.' + r.o] = E.clock + 0.25 + Math.random() * 0.2;
         }
-      });
-      if (E.clock >= q.bell && S.rang !== S.ri) {
+        S.trick = u >= 0 && u < 0.9 ? [f[1], u] : S.trick && S.trick[1] < 0.9 && u < 0.9 ? S.trick : null;
+      }
+      if (E.clock >= q.bell && S.rang !== S.ri && D < S.ri) {
         S.rang = S.ri;
+        S.trick = null;
         E.H.count('SLAP!');
         snd().clang();
+        snd().go();
         view.shake = Math.max(view.shake, 0.08);
       }
       if (E.clock >= q.bell) S.ring = Math.max(0, 1 - (E.clock - q.bell) / 1.6);
-      for (const r of E.Rs) {
+      for (const r of alive()) {
         if (!drives(r.o) || hand(r) || S.shots[S.ri][r.o] !== undefined) continue;
         const id = S.ri + '.' + r.o;
         if (E.clock >= q.bell && !(S.plan[id] >= q.bell)) S.plan[id] = q.bell + (0.27 + Math.random() * 0.42) * (0.75 + 0.25 * blunder()) * (1.25 - 0.3 * r.skill);
         if (S.plan[id] && E.clock >= S.plan[id]) this.tap(r);
       }
-      const all = E.Rs.every(r => S.shots[S.ri][r.o] !== undefined);
-      if (all && !q.all) q.all = Math.max(E.clock, q.bell > E.clock ? E.clock + 0.6 : 0) + 0.35;
-      if ((S.done ?? -1) < S.ri && ((q.all && E.clock > q.all) || E.clock > q.bell + M.DRAW + 0.3)) this.settle(S.ri);
-      if (E.clock >= q.end) {
+      const L = alive(),
+        early = L.some(r => S.shots[S.ri][r.o] < 0),
+        all = L.every(r => S.shots[S.ri][r.o] !== undefined);
+      if ((all || early) && !q.all) q.all = E.clock + (early ? 0.5 : 0.25);
+      if (D < S.ri && ((q.all && E.clock > q.all) || E.clock > q.bell + M.DRAW + 0.15)) {
+        this.settle(S.ri);
+        q.end = Math.min(q.end, E.clock + M.SHOW);
+      }
+      // the heart goes once everybody has seen the slap
+      if (S.hitAt && E.clock > S.hitAt + 0.95 && S.paid !== S.done) {
+        S.paid = S.done;
+        for (const o of S.res.hit) {
+          const r = E.Rs[o];
+          r.hp = Math.max(0, r.hp - 1);
+          if (!r.hp && drives(o)) knocked(r, E.clock);
+          else snd().crack();
+        }
+      }
+      if (E.clock >= q.end && S.paid === S.ri && alive().length > 1) {
+        // whatever is left of the plan moves up, so nobody waits about
+        const next = S.N[S.ri + 1];
+        if (next) {
+          const d = next.a - q.end;
+          for (let i = S.ri + 1; i < S.N.length; i++) {
+            const n = S.N[i];
+            n.a -= d;
+            n.bell -= d;
+            n.end -= d;
+            n.tricks.forEach(f => (f[0] -= d));
+          }
+        }
         S.ri++;
-        if (S.ri >= S.N.length) S.over = E.clock;
         for (const r of E.Rs) {
           r.smack = null;
           r.swing = 0;
-          E.pens[r.o].bare(false);
-          E.pens[r.o].spin = 0;
+          r.note = null;
+          if (!r.out) {
+            E.pens[r.o].bare(false);
+            E.pens[r.o].spin = 0;
+          }
         }
       }
     },
-    finished: () => E.S.over && E.clock > E.S.over + 0.3,
     paint(t, dt) {
       const S = E.S;
+      S.sign.show(S.lamp || 0);
+      const k = S.trick;
+      S.sign.rotation.z = (S.lamp === 2 ? 0.04 * Math.sin(t * 40) * S.ring : 0.015 * Math.sin(t * 1.3)) + (k?.[0] === 2 ? 0.22 * Math.sin(k[1] * 26) * (1 - k[1] / 0.9) : 0);
+      S.sign.scale.setScalar(S.lamp === 2 ? 1 + 0.2 * S.ring : 1);
+      S.chick.position.set(-1.4, k && k[0] !== 2 ? -0.9 + 1.5 * Math.sin((k[1] / 0.9) * Math.PI) : -9, 0.7);
       S.air = S.air.filter(q => {
         q.t += dt;
         const u = q.t / 0.3;
@@ -778,14 +868,21 @@ export function evenMore(E) {
         if (u < 1) return true;
         q.m.parent?.remove(q.m);
         this.whack(q.r);
-        say2(['SPLAT!', 'WHAP!', 'THWACK!'][q.r.o % 3], clamp(q.to.x, -1.8, 1.8), 2.6, q.to.z, 2.3);
+        say2(['SPLAT!', 'WHAP!', 'THWACK!'][q.r.o % 3], clamp(q.to.x, -1.6, 1.6), 3, q.to.z, 1.9);
         return false;
       });
+      for (const r of E.Rs) {
+        const p = E.pens[r.o];
+        r.tag.visible = !r.out;
+        r.tag.position.set(p.x, 2.0 + (r.o % 2) * 0.12, p.z + 0.1);
+        r.tag.set(r.note?.[0] ?? '', r.note?.[1] ?? '', r.hp, r.lost && E.clock - r.lost < 1.6 && Math.sin(t * 24) > 0);
+      }
     },
     draw(r, k, t, dt) {
+      if (r.fate) return false;
       const S = E.S,
         q = S.N[S.ri],
-        tense = q && E.clock > q.a && E.clock < q.bell;
+        tense = S.lamp === 1;
       k.x = r.hx;
       k.z = r.hz;
       k.y = 0;
@@ -822,12 +919,18 @@ export function evenMore(E) {
       f.visible = !s && !k.hidden;
       return true;
     },
-    aim() {
-      const z = E.S.N[E.S.ri],
-        u = z && E.clock > z.a && E.clock < z.bell ? clamp((E.clock - z.a) / 4) : 0;
-      return { p: [0, tall() ? 3.6 : 2.7, (tall() ? 13.2 : 9.5) - 0.9 * u], l: [0, tall() ? 1.25 : 1.4, 0], fov: 50 };
+    knock(r, k, g, mineOut) {
+      r.fate = 'sky';
+      E.S.rod[r.o].visible = false;
+      snd().fall(0.8);
+      k.feel('shock', 4);
+      say2('BYE!', clamp(k.x, -1.6, 1.6), 3, k.z, 2);
+      if (!mineOut) E.H.feed(E.H.name(r.o) + ' is out of town');
     },
+    bench: (i, n) => [LINE(n, i) * 1.1, 0, -3.6],
+    aim: () => ({ p: [0, tall() ? 3.6 : 2.9, tall() ? 13 : 9.8], l: [0, tall() ? 1.75 : 1.9, 0], fov: 50 }),
   };
+  const WATERY = C('#cfe9f5');
 
   // ======== Bumper Tubs ===================================================================
   X[TUBS] = {
@@ -1050,6 +1153,7 @@ export function evenMore(E) {
       if (mv & 1) {
         r.hp = 1; // odd: this penguin has just been shocked
         this.zap(r);
+        return;
       }
       r.hopT = E.clock;
       E.pens[r.o].sv += 4;

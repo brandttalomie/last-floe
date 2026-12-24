@@ -39,6 +39,10 @@ export const FACT = {
   early: '{b} slapped too soon',
   tub: '{b}’s bathtub sank',
   zap: '{b} touched the electric eel',
+  tank: '{a} blew up {b}’s tank',
+  oops: '{b} shot {b}',
+  granny: '{b} shot the granny',
+  boot: '{b} caught an old boot',
 };
 // Openers for anything that goes wrong for somebody. Used when a subject has none of its own.
 export const ANYG = {
@@ -1020,4 +1024,8 @@ export const ABOUT = {
   xkick: 'kick',
   xpunch: 'kick',
   xflame: 'burn',
+  tank: 'shot',
+  oops: 'shot',
+  granny: 'shot',
+  boot: 'fish',
 };
