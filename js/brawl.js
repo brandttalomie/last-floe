@@ -5194,7 +5194,7 @@ function voteTick() {
   const boss = !room || G?.host === pid,
     full = room && G && L.length >= G.slots.filter(Boolean).length && u > 0.25;
   if (!boss || (u < 1 && !full)) return;
-  const id = Show.decide(L.map(q => q.v));
+  const id = Show.decide(room || !myVote ? L.map(q => q.v) : [myVote]); // alone, the bots only choose if you don't
   closeVote();
   if (room) change({ ph: 'play', id: id8(6), map: id, set: { ...opt } });
   else {
