@@ -1684,8 +1684,15 @@ export function toIce(px, py) {
   ray.setFromCamera({ x: (px / innerWidth) * 2 - 1, y: 1 - (py / innerHeight) * 2 }, cam);
   return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : null;
 }
+// Hand the graphics memory back as soon as this page is left, so the next one does not have to share it. (Coming back reloads.)
+let gone = false;
+addEventListener('pagehide', () => {
+  gone = true;
+  renderer.forceContextLoss();
+});
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();
+  if (gone) return;
   setTimeout(() => location.reload(), 400);
 });
 

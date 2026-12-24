@@ -35,7 +35,22 @@ import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
 import { net, web, load } from './link.js';
 import * as Shelf from './shelf.js';
 import * as Talk from './talk.js';
-import { open as hangOpen, crowd, crowdOf, go as hangGo, danceOn, shove, toss, kick, where, ballAt, heard as hangHeard, ballHeard, touch, ears } from './hangout.js';
+import {
+  open as hangOpen,
+  crowd,
+  crowdOf,
+  go as hangGo,
+  danceOn,
+  shove,
+  toss,
+  kick,
+  where,
+  ballAt,
+  heard as hangHeard,
+  ballHeard,
+  touch,
+  ears,
+} from './hangout.js';
 import qrcode from 'qrcode-generator';
 import { jobs, url, PICS } from './assets.js';
 import {
@@ -358,13 +373,64 @@ let cdAt = 0,
   cdSeen = 0,
   cdShown = -1,
   sig = '';
-const mineSays = { rdy: null, vt: null, sit: null },
+const mineSays = { rdy: null, vt: null, sit: null, idl: null },
   saysOf = id => (id === pid ? mineSays : away().find(p => p.pid === id)) || {},
   isReady = p => !p.b && (p.id === g.boss || !!saysOf(p.id).rdy);
 function declare(p) {
   Object.assign(mineSays, p);
   net.publish(p);
   if (g?.ph === 'lobby') lobby();
+}
+// While it counts down, the host's phone keeps an eye on everybody who was in when it began.
+let cdWho = null;
+function cdWatch() {
+  if (!g.cd || solo) {
+    cdWho = null;
+    return '';
+  }
+  if (cdWho?.k !== g.cd) {
+    cdWho = { k: g.cd, L: g.pl.filter(p => !p.b && !asleep(p)).map(p => [p.id, p.n, isReady(p)]) };
+    return '';
+  }
+  for (const [id, n, was] of cdWho.L) {
+    if (id === pid) {
+      if (mineSays.sit) return `${n} is sitting out`;
+      continue;
+    }
+    const p = away().find(q => q.pid === id);
+    if (!p || p.off || absent(id) > 2500) return `${n} left`;
+    if (p.sit) return `${n} is sitting out`;
+    if (was && id !== g.boss && !p.rdy) return `${n} isn’t ready`;
+  }
+  return '';
+}
+// Somebody who has not touched the game for a while is marked idle, so nobody waits for them.
+let actAt = 0;
+for (const e of ['pointerdown', 'keydown', 'click', 'touchstart']) addEventListener(e, () => (actAt = now()), { capture: true, passive: true });
+function idling() {
+  if (!g || solo) return;
+  const i = now() - actAt > 75 ? 1 : null;
+  if (i !== mineSays.idl) declare({ idl: i });
+}
+// Somebody is at the door.
+let knockN = '';
+function door() {
+  const L =
+      leads() && !solo && g.kn ? away().filter(p => awake(p.pid) && !letIn(p.pid) && !g.out?.includes(p.pid) && !g.out?.includes(p.did || '-')) : [],
+    p = L[0],
+    k = p ? p.pid + p.nick + L.length : '';
+  if (k === knockN) return;
+  if (p && !knockN) {
+    snd.offer?.();
+    snd.pick();
+    Shelf.buzz([40, 60, 40]);
+  }
+  knockN = k;
+  $('knk').hidden = !p;
+  if (!p) return;
+  $('knkT').textContent = `${Talk.tidy(lone(p.nick, []), 0)} wants to join` + (L.length > 1 ? ` (${L.length - 1} more)` : '');
+  $('knkY').onclick = () => ask('let', p.pid);
+  $('knkN').onclick = () => ask('kick', p.pid);
 }
 function counting() {
   const c = g?.ph === 'lobby' ? g.cd || 0 : 0;
@@ -402,7 +468,7 @@ const bars = id => {
 function presence() {
   if (g && !solo && g.ph === 'lobby') {
     const s = away()
-      .map(p => [p.pid, !!p.rdy, p.vt ?? '', p.sit ?? ''].join())
+      .map(p => [p.pid, !!p.rdy, p.vt ?? '', p.sit ?? '', p.idl ?? ''].join())
       .sort()
       .join('|');
     if (s !== sig) {
@@ -435,9 +501,22 @@ function push(patch) {
   if (!solo) net.publish({ g });
   enter(prev);
 }
+// A change to the room's rules in the middle of a game: pass it on without disturbing the turn that is being played.
+const slip = patch => push({ ...patch, so: g.v + 1 });
 const save = () => web && !solo && g && keep(sessionStorage, 'lf-g', JSON.stringify({ g, code }));
 function me() {
-  net.publish({ pid, did: Shelf.did, pk: myHalf, sit: mineSays.sit, nick: nick(), code: solo ? null : code, born, fit, ...(g && isHost() && !solo ? { g } : {}) });
+  net.publish({
+    pid,
+    did: Shelf.did,
+    pk: myHalf,
+    sit: mineSays.sit,
+    idl: mineSays.idl,
+    nick: nick(),
+    code: solo ? null : code,
+    born,
+    fit,
+    ...(g && isHost() && !solo ? { g } : {}),
+  });
 }
 
 function create(practice) {
@@ -452,7 +531,7 @@ function open(bots) {
   let old = {};
   try {
     old = JSON.parse(keep(localStorage, 'lf-set5') || 'null') || { ...JSON.parse(keep(localStorage, 'lf-set4') || '{}'), turns: 0, seal: 1 };
-  if (Mini.OLD_ALL.includes(old.minis)) old.minis = Mini.ALL;
+    if (Mini.OLD_ALL.includes(old.minis)) old.minis = Mini.ALL;
   } catch {}
   const set = clean({ ...DEFAULTS, ...old, bots });
   joinAt = 0;
@@ -487,9 +566,13 @@ const leads = () => !!g && (solo || !g.boss || g.boss === pid),
   nameOf = id => everybody().find(p => p.id === id)?.n || String(away().find(p => p.pid === id)?.nick || '').slice(0, 12),
   bossName = () => nameOf(g?.boss) || 'the host',
   markOf = id => (id === pid ? Shelf.did : net.peers().find(p => p.pid === id)?.did),
-  letIn = id => !g?.out?.includes(id) && !g?.out?.includes(markOf(id) || '-') && (!g?.lock || g.lock.includes(id));
+  letIn = id =>
+    !g?.out?.includes(id) && !g?.out?.includes(markOf(id) || '-') && (!g?.lock || g.lock.includes(id) || g.lock.includes(markOf(id) || '-')),
+  mutedByHost = id => !!g?.mu && (g.mu.includes(id) || g.mu.includes(markOf(id) || '-')),
+  silent = id => muted.has(id) || mutedByHost(id),
+  isIdle = p => !solo && !!p && !p.b && !!saysOf(p.id).idl;
 const SHARED = ['set', 'start', 'room', 'pick', 'map', 'go'],
-  RUN = ['lead', 'kick', 'lock', 'end', 'co', 'back', 'nite', 'tally', 'shuffle', 'zero'],
+  RUN = ['lead', 'kick', 'lock', 'end', 'co', 'back', 'nite', 'tally', 'shuffle', 'zero', 'let', 'house', 'mute', 'front', 'trade'],
   ROOM = ['free', 'chat', 'swear', 'pick', 'go', 'rot'], // settings that are the host's alone
   PICKS = ['game', 'mtn', 'bm', 'bmap']; // what somebody whose turn it is may choose
 let queued = [];
@@ -499,31 +582,102 @@ function rule(k, d) {
     queued.push([k, d]);
     return;
   } // nobody's slide gets interrupted
-  if (k === 'lead' && d !== g.boss && away().some(p => p.pid === d) && letIn(d) && awake(d))  push({ boss: d, was: undefined });
-  if (k === 'lock') push({ lock: d ? g.pl.filter(p => !p.b).map(p => p.id) : undefined });
+  if (k === 'lead' && d !== g.boss && away().some(p => p.pid === d) && letIn(d) && awake(d)) push({ boss: d, was: undefined });
+  if (k === 'lock')
+    slip({
+      kn: d === 1 ? 1 : undefined,
+      lock: d
+        ? g.lock || [
+            pid,
+            Shelf.did,
+            ...away()
+              .filter(p => letIn(p.pid))
+              .flatMap(p => [p.pid, p.did || p.pid]),
+          ]
+        : undefined,
+    });
+  if (k === 'let' && typeof d === 'string' && g.lock && !g.lock.includes(d)) slip({ lock: [...g.lock, d, markOf(d) || d].slice(-60) });
+  if (k === 'house' && d && typeof d === 'object')
+    slip({ set: clean({ ...g.set, ...Object.fromEntries(ROOM.filter(x => x in d).map(x => [x, d[x]])) }) });
+  if (k === 'mute' && typeof d === 'string' && d !== g.boss) {
+    const M = g.mu || [],
+      m = markOf(d);
+    slip({ mu: M.includes(d) || M.includes(m || '-') ? M.filter(x => x !== d && x !== m) : [...M, d, ...(m ? [m] : [])].slice(-24) });
+  }
   // (if it is this very phone that has to go, the leader's phone takes over the sums)
   if (k === 'kick' && typeof d === 'string') {
     if (d.startsWith('bot')) {
       if (g.ph === 'lobby') act('set', { bots: Math.max(0, g.set.bots - 1) }, g.boss);
     } else if (d !== g.boss) {
-      push({ co: g.co?.filter(x => x !== d), gone: [...(g.gone || []), { id: d, n: nameOf(d) || 'Player', did: markOf(d) }].slice(-8), out: [...(g.out || []), d, ...net.peers().filter(p => p.pid === d && p.did).map(p => p.did), ...(d === pid ? [Shelf.did] : [])].slice(-30), lock: g.lock?.filter(x => x !== d), ...(d === pid ? { host: g.boss } : {}) });
+      push({
+        co: g.co?.filter(x => x !== d),
+        gone: [...(g.gone || []), { id: d, n: nameOf(d) || 'Player', did: markOf(d) }].slice(-8),
+        out: [
+          ...(g.out || []),
+          d,
+          ...net
+            .peers()
+            .filter(p => p.pid === d && p.did)
+            .map(p => p.did),
+          ...(d === pid ? [Shelf.did] : []),
+        ].slice(-30),
+        lock: g.lock?.filter(x => x !== d && x !== markOf(d)),
+        ...(d === pid ? { host: g.boss } : {}),
+      });
     }
   }
   if (k === 'end' && g.ph !== 'lobby') toRoom();
-  if (k === 'co' && typeof d === 'string' && d !== g.boss) push({ co: g.co?.includes(d) ? g.co.filter(x => x !== d) : [...(g.co || []), d].slice(-5) });
+  if (k === 'co' && typeof d === 'string' && d !== g.boss)
+    push({ co: g.co?.includes(d) ? g.co.filter(x => x !== d) : [...(g.co || []), d].slice(-5) });
   if (k === 'back') {
     const w = g.gone?.find(p => p.id === d);
-    if (w) push({ gone: g.gone.filter(p => p !== w), out: (g.out || []).filter(x => x !== w.id && x !== w.did), lock: g.lock && [...g.lock, w.id] });
+    if (w)
+      push({
+        gone: g.gone.filter(p => p !== w),
+        out: (g.out || []).filter(x => x !== w.id && x !== w.did),
+        lock: g.lock && [...g.lock, w.id, w.did || w.id],
+      });
   }
   if (k === 'zero') push({ tw: {}, pl: g.pl.map(p => ({ ...p, w: 0 })), bench: g.bench?.map(p => ({ ...p, w: 0 })) });
   if (g.ph !== 'lobby') return;
+  if (k === 'front' || k === 'trade') {
+    // the host sorts out the queue: somebody to the front of it, or a straight swap between a seat and the bench
+    const L = [...(g.line || [])];
+    if (k === 'front') {
+      const first = L.indexOf(g.bench?.find(p => !p.sit)?.id),
+        at = L.indexOf(d);
+      if (first < 0 || at < 0) return;
+      L.splice(at, 1);
+      L.splice(first, 0, d);
+    } else {
+      const [i, j] = [L.indexOf(d?.[0]), L.indexOf(d?.[1])];
+      if (i < 0 || j < 0) return;
+      [L[i], L[j]] = [L[j], L[i]];
+    }
+    g = { ...g, line: L };
+    push(seats());
+  }
+  if (k === 'nite' && g.nite && d && !Array.isArray(d)) {
+    // changing the list while the night is on. Games already played stay as they are.
+    const N = g.nite,
+      L = [...N.L],
+      at = d.at | 0;
+    if (d.op === 'skip') return push(nextGame(N.pts, N.n));
+    if (d.op === 'add' && GAMES[d.i] && L.length < 12) L.push(d.i);
+    if (at >= N.i && at < L.length) {
+      if (d.op === 'del') L.splice(at, 1);
+      if (d.op === 'up' && at > N.i) [L[at - 1], L[at]] = [L[at], L[at - 1]];
+    }
+    if (L.length <= N.i) return push(nextGame(N.pts, N.n));
+    return push({ nite: { ...N, L }, set: { ...g.set, game: L[N.i] } });
+  }
   if (k === 'nite') {
     const L = Array.isArray(d) ? d.filter(i => Number.isInteger(i) && GAMES[i]).slice(0, 10) : [];
     push(L.length ? { nite: { L, i: 0, pts: {}, n: {} }, set: { ...g.set, game: L[0] }, crown: undefined } : { nite: undefined });
   }
   if (k === 'shuffle') {
     const L = g.pl.filter(p => !p.b).map(p => p.id);
-    for (let i = L.length; i-- > 1; ) {
+    for (let i = L.length; i-- > 1;) {
       const j = (Math.random() * (i + 1)) | 0;
       [L[i], L[j]] = [L[j], L[i]];
     }
@@ -541,7 +695,11 @@ function rule(k, d) {
     if (Object.keys(T).length) {
       finished(order, p => (T[p.id] ? 5 : 1));
       const L = g.line || [];
-      if (g.set.bm) swap(L.slice(0, 6), L.slice(6).filter(id => awake(id) && letIn(id) && !saysOf(id).sit));
+      if (g.set.bm)
+        swap(
+          L.slice(0, 6),
+          L.slice(6).filter(id => awake(id) && letIn(id) && !saysOf(id).sit),
+        );
     }
     push(seats());
   }
@@ -549,22 +707,24 @@ function rule(k, d) {
 // ---- after a game: points for the night, whose turn it is to pick, and who swaps in ------------------------
 function finished(order, worth) {
   if (g.nite) {
-    const { L, i } = g.nite,
-      pts = { ...g.nite.pts },
+    const pts = { ...g.nite.pts },
       n = { ...g.nite.n };
     order.forEach((p, at) => {
       if (p.b) return;
       pts[p.id] = (pts[p.id] || 0) + worth(p, at);
       n[p.id] = [p.n, p.c];
     });
-    if (i + 1 < L.length) g = { ...g, nite: { L, i: i + 1, pts, n }, set: { ...g.set, game: L[i + 1] } };
-    else {
-      const best = Math.max(...Object.values(pts), 0),
-        who = Object.keys(pts).filter(id => pts[id] === best);
-      g = { ...g, nite: undefined, crown: who.length ? { k: uid(5), who, n: who.map(id => n[id][0]), c: n[who[0]][1], pts: best } : undefined };
-    }
+    g = { ...g, ...nextGame(pts, n) };
   }
   if (g.set.pick === 2) g = { ...g, tp: nextPicker() };
+}
+// On to the next game of the night, or the crowning if that was the last one.
+function nextGame(pts, n) {
+  const { L, i } = g.nite;
+  if (i + 1 < L.length) return { nite: { L, i: i + 1, pts, n }, set: { ...g.set, game: L[i + 1] } };
+  const best = Math.max(...Object.values(pts), 0),
+    who = best ? Object.keys(pts).filter(id => pts[id] === best) : [];
+  return { nite: undefined, crown: who.length ? { k: uid(5), who, n: who.map(id => n[id][0]), c: n[who[0]][1], pts: best } : undefined };
 }
 function nextPicker() {
   const L = everybody().filter(p => !p.b && awake(p.id)),
@@ -576,7 +736,12 @@ function wrap() {
   const top = tm(g.W),
     order = g.pl.map((p, o) => ({ ...p, o })).sort((a, b) => (tm(b.o) === top) - (tm(a.o) === top) || b.s - a.s || b.k - a.k);
   finished(order, (p, at) => (g.set.team && !g.set.game ? (tm(p.o) === top ? 5 : 1) : [5, 3, 2, 1, 1, 1][at]));
-  swap(g.pl.filter(p => !p.b).map(p => p.id), watching().filter(p => !p.sit && awake(p.id)).map(p => p.id));
+  swap(
+    g.pl.filter(p => !p.b).map(p => p.id),
+    watching()
+      .filter(p => !p.sit && awake(p.id))
+      .map(p => p.id),
+  );
 }
 // Whoever has played the most games in a row makes way for those who are waiting.
 function swap(men, wait) {
@@ -584,17 +749,19 @@ function swap(men, wait) {
   const st = { ...g.st };
   men.forEach(id => (st[id] = (st[id] || 0) + 1));
   const n = Math.max(0, Math.min(6, wait.length - (6 - men.length))),
-    off = [...men].sort((a, b) => st[b] - st[a] || men.indexOf(a) - men.indexOf(b)).slice(0, n);
+    away1 = id => +!!saysOf(id).idl, // whoever has wandered off goes first
+    off = [...men].sort((a, b) => away1(b) - away1(a) || st[b] - st[a] || men.indexOf(a) - men.indexOf(b)).slice(0, n);
   off.forEach(id => (st[id] = 0));
   g = { ...g, st, line: [...men.filter(id => !off.includes(id)), ...wait, ...off] };
 }
 // Everybody in the room who is not in this game.
 const watching = () => {
   if (!g || solo) return [];
-  const L = g.line || [];
+  const L = g.line || [],
+    taken = g.pl.map(p => p.n.toLowerCase().replace(/\s/g, ''));
   return [{ pid, nick: nick(), sit: mineSays.sit, fit }, ...away()]
     .filter(p => letIn(p.pid) && absent(p.pid) < 180000 && !g.pl.some(q => q.id === p.pid && !q.b))
-    .map(p => g.bench?.find(q => q.id === p.pid) || { id: p.pid, n: String(p.nick).slice(0, 12), c: p.fit?.c, sit: p.sit ? 1 : 0 })
+    .map(p => g.bench?.find(q => q.id === p.pid) || { id: p.pid, n: lone(p.nick, taken), c: p.fit?.c, sit: p.sit ? 1 : 0 })
     .sort((a, b) => (L.indexOf(a.id) + 1 || 99) - (L.indexOf(b.id) + 1 || 99));
 };
 function chair() {
@@ -615,7 +782,7 @@ function chair() {
     return true;
   }
   if (absent(g.boss) > (g.ph === 'lobby' ? 25000 : 45000)) {
-    const n = [...g.co ? everybody().filter(p => g.co.includes(p.id)) : [], ...everybody()].find(p => !p.b && p.id !== g.boss && awake(p.id));
+    const n = [...(g.co ? everybody().filter(p => g.co.includes(p.id)) : []), ...everybody()].find(p => !p.b && p.id !== g.boss && awake(p.id));
     if (n) {
       push({ boss: n.id, was: g.was || g.boss });
       return true;
@@ -720,6 +887,7 @@ function join(c) {
   solo = false;
   code = c;
   g = null;
+  knocked = false;
   aims = {};
   joinAt = now();
   me();
@@ -745,6 +913,7 @@ function leave(keepLink) {
   solo = false;
   sim = null;
   joinAt = 0;
+  knocked = false;
   clearStage();
   if (keepLink !== true) setHash(null);
   keep(sessionStorage, 'lf-g', '');
@@ -756,7 +925,7 @@ const say = t => {
   $('netmsg').textContent = t;
 };
 // Did everybody who is playing say they are ready? (The host does not need to.)
-const allReady = () => g.pl.filter(p => !p.b && !asleep(p)).every(isReady);
+const allReady = () => g.pl.filter(p => !p.b && !asleep(p) && !isIdle(p)).every(isReady);
 let hold = false;
 // The room's pick when votes decide. A tie is settled by chance; no votes leaves it as it is.
 function voted() {
@@ -766,12 +935,29 @@ function voted() {
   return top ? { ...g.set, game: pick(n.map((v, i) => (v === top ? i : -1)).filter(i => i >= 0)) } : g.set;
 }
 // Who plays and who waits. line is the order of the queue: the first six who want to play get the seats.
+// No two people in a room go by the same name: the second Brandt becomes Brandt 2.
+function lone(n, taken) {
+  n =
+    String(n)
+      .normalize('NFKC')
+      .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 12) || 'Player';
+  const key = s => s.toLowerCase().replace(/\s/g, '');
+  let m = n;
+  for (let i = 2; taken.includes(key(m)); i++) m = n.slice(0, 11 - String(i).length) + ' ' + i;
+  taken.push(key(m));
+  return m;
+}
 function seats() {
   const all = present(),
     line = [...(g.line || g.pl.filter(p => !p.b).map(p => p.id)), ...all.map(p => p.id)].filter((id, i, L) => L.indexOf(id) === i).slice(-40),
     at = p => line.indexOf(p.id),
     says = p => !!saysOf(p.id).sit;
   all.sort((a, b) => at(a) - at(b));
+  const taken = [];
+  for (const p of [...all].sort((a, b) => (b.id === g.boss) - (a.id === g.boss))) p.n = lone(p.n, taken); // the host keeps their name
   let play = all.filter(p => !says(p));
   const wait = play.splice(RULES.maxPlayers),
     bench = [...wait, ...all.filter(says).map(p => ({ ...p, sit: 1 }))].slice(0, 6);
@@ -790,7 +976,20 @@ function seats() {
     play = mix;
   } else for (let i = 0; i < g.set.bots && play.length < RULES.maxPlayers; i++) play.push(null);
   let n = 0;
-  const card = p => ({ id: p.id, n: p.n, h: p.h, p: p.p, x: p.x, e: p.e, c: p.c, f: p.f, s: 0, k: 0, w: g.tw?.[p.id] || 0, ...(p.sit ? { sit: 1 } : {}) }),
+  const card = p => ({
+      id: p.id,
+      n: p.n,
+      h: p.h,
+      p: p.p,
+      x: p.x,
+      e: p.e,
+      c: p.c,
+      f: p.f,
+      s: 0,
+      k: 0,
+      w: g.tw?.[p.id] || 0,
+      ...(p.sit ? { sit: 1 } : {}),
+    }),
     L = dyed([...play.map(p => (p ? card(p) : robot(n++))), ...bench.map(card)]);
   return { pl: L.slice(0, play.length), bench: L.slice(play.length), line };
 }
@@ -942,7 +1141,9 @@ function hop(first) {
   keep(sessionStorage, 'lf-hang', JSON.stringify(myPos || []));
   save();
   const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}`,
-    to = solo ? `brawl.html?${how}&go=1` : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${(g.set.bm ? g.pl : everybody().filter(p => !p.sit)).filter(p => !p.b && !asleep(p)).length}&c=${g.set.chat}&${how}#${code}`;
+    to = solo
+      ? `brawl.html?${how}&go=1`
+      : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${(g.set.bm ? g.pl : everybody().filter(p => !p.sit)).filter(p => !p.b && !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
   $('bStart').disabled = true;
   $('bStart').textContent = 'Off to Snowbrawl…';
   setTimeout(
@@ -1104,6 +1305,8 @@ function tick() {
   counting();
   pings();
   hangTick();
+  idling();
+  door();
   after();
   lockWatch();
   if (!solo && g && document.hidden && g.pl.some(p => !p.b && p.id !== pid && awake(p.id))) return; // in the background: let someone else run things
@@ -1173,6 +1376,8 @@ function tick() {
       if (!allReady()) hold = false;
       else if (!hold) return act('start', undefined, g.boss);
     }
+    const why = cdWatch();
+    if (why) return push({ cd: undefined, why: { k: uid(4), t: why } });
     if (g.cd && cdAt && now() - cdAt > 3.1) return startMatch();
     const r = seats();
     if (JSON.stringify([r.pl, r.bench]) !== JSON.stringify([g.pl, g.bench || []])) push(r);
@@ -1323,7 +1528,10 @@ function welcome(m) {
       if (q.sit || !awake(q.pid) || !letIn(q.pid) || pl.some(p => p.id === q.pid)) continue;
       const who = {
         id: q.pid,
-        n: String(q.nick).slice(0, 12),
+        n: lone(
+          q.nick,
+          pl.filter(p => p.n !== String(q.nick).slice(0, 12) || double(pl, q) < 0).map(p => p.n.toLowerCase().replace(/\s/g, '')),
+        ),
         h: okHat(q.fit?.h),
         p: okScarf(q.fit?.p),
         x: okGear(q.fit?.x),
@@ -1753,8 +1961,20 @@ function drop(i, vx, vz) {
 let pend = 0;
 const wipeOn = () => !document.hidden && !calmly && view.intro >= 1;
 function enter(prev) {
+  if (!solo && !prev && !letIn(pid) && g.kn && !g.out?.includes(pid) && !g.out?.includes(Shelf.did)) {
+    // knock, and wait outside until the host opens the door
+    say(`Knocking… ${bossName()} has to let you in`);
+    knocked = bossName();
+    g = null;
+    return home();
+  }
   if (!solo && !letIn(pid)) {
-    const why = g.out?.includes(pid) ? 'The host removed you from that room.' : 'That room is locked. Ask the host to unlock it.',
+    const why =
+        g.out?.includes(pid) || g.out?.includes(Shelf.did)
+          ? knocked
+            ? 'The host didn’t let you in this time.'
+            : 'The host removed you from that room.'
+          : 'That room is locked. Ask the host to unlock it.',
       bye = () => {
         shown = false;
         if (code) leave();
@@ -1770,6 +1990,14 @@ function enter(prev) {
     const t = g.boss === pid ? 'You are the host now' : `${bossName()} is the host now`;
     if (g.ph === 'lobby') hail(t);
     else feed(t);
+  }
+  if (prev && g.so === g.v && prev.v === g.v - 1 && prev.ph === g.ph && g.ph !== 'lobby') {
+    save();
+    trays();
+    chatList();
+    if (!$('ppl').hidden) people();
+    else rules();
+    return;
   }
   if (called(prev)) hop(false);
   const cut = prev && ((g.ph === 'lobby') !== (prev.ph === 'lobby') || (g.ph !== 'lobby' && stageKey !== g.id + g.rd));
@@ -2283,7 +2511,12 @@ function award() {
   if (o < 0) return '';
   const p = g.pl[o],
     won = tm(o) === tm(g.W);
-  const news = Shelf.finish({ game: ['slide', 'cards', 'dash', 'party'][g.set.game], won, kos: g.set.game ? 0 : p.k || 0, friends: !solo && g.pl.filter(q => !q.b).length > 1 });
+  const news = Shelf.finish({
+    game: ['slide', 'cards', 'dash', 'party'][g.set.game],
+    won,
+    kos: g.set.game ? 0 : p.k || 0,
+    friends: !solo && g.pl.filter(q => !q.b).length > 1,
+  });
   fish = Shelf.fish();
   news.forEach((t, i) => setTimeout(() => cheer(t), 2600 + i * 2600));
   return earn((won ? 30 : 10) + (g.set.game >= 2 ? 0 : p.s * 6 + (g.set.game ? 0 : (p.k || 0) * 3)));
@@ -2510,12 +2743,12 @@ function readEmotes() {
     if (first && Math.abs(Date.now() - e.n) > 5000) continue;
     const who = (g.ph === 'lobby' ? everybody() : g.pl).findIndex(x => x.id === p.pid);
     if (e.i >= 100) {
-      if (QUICK[e.i - 100] && g.set.chat && !muted.has(p.pid)) logChat(p.pid, QUICK[e.i - 100]);
-      if (QUICK[e.i - 100] && g.set.chat && !muted.has(p.pid)) talk(who, QUICK[e.i - 100]);
+      if (QUICK[e.i - 100] && g.set.chat && !silent(p.pid)) logChat(p.pid, QUICK[e.i - 100]);
+      if (QUICK[e.i - 100] && g.set.chat && !silent(p.pid)) talk(who, QUICK[e.i - 100]);
     } else emote(who, e.i | 0);
   }
 }
-const canTypeNow = () => !solo && !!g && Talk.can && g.set.chat === 2;
+const canTypeNow = () => !solo && !!g && Talk.can && g.set.chat === 2 && !mutedByHost(pid);
 function trays() {
   $('tray').replaceChildren(
     ...EMOTES.map(([name, need], i) => {
@@ -3077,7 +3310,9 @@ function coach(t) {
   c.toggleAttribute('hidden', i < 0);
   if (i < 0) return;
   if (solo) gAt = Math.max(gAt, now() - 1);
-  const foe = g.P.filter(p => p[0] !== o && p[3]).sort((a, b) => Math.hypot(a[1] - g.P[i][1], a[2] - g.P[i][2]) - Math.hypot(b[1] - g.P[i][1], b[2] - g.P[i][2]))[0] || [0, 0, 0],
+  const foe = g.P.filter(p => p[0] !== o && p[3]).sort(
+      (a, b) => Math.hypot(a[1] - g.P[i][1], a[2] - g.P[i][2]) - Math.hypot(b[1] - g.P[i][1], b[2] - g.P[i][2]),
+    )[0] || [0, 0, 0],
     at = (x, z) => {
       tv.set(x, 0.3, z);
       deck.localToWorld(tv);
@@ -3291,6 +3526,10 @@ $('games').append(
   }),
 );
 function tune(p) {
+  if (g && g.ph !== 'lobby' && leads() && Object.keys(p).every(k => ROOM.includes(k))) {
+    keep(localStorage, 'lf-set5', JSON.stringify({ ...g.set, ...p }));
+    return ask('house', p);
+  }
   if (g?.ph !== 'lobby') return;
   if (!mayPick() && !(myTurn() && Object.keys(p).every(k => PICKS.includes(k)))) return hail(`Only ${bossName()} can change that`);
   keep(localStorage, 'lf-set5', JSON.stringify({ ...g.set, ...p }));
@@ -3429,7 +3668,9 @@ function wardrobe() {
       wear.className = 'x';
       wear.disabled = !s;
       wear.textContent = s
-        ? [HUES[s.c] || 'Any color', s.h !== 'none' && name(HATS, s.h), s.e && s.e !== 'none' && name(FACES, s.e), s.x !== 'none' && name(GEAR, s.x)].filter(Boolean).join(', ')
+        ? [HUES[s.c] || 'Any color', s.h !== 'none' && name(HATS, s.h), s.e && s.e !== 'none' && name(FACES, s.e), s.x !== 'none' && name(GEAR, s.x)]
+            .filter(Boolean)
+            .join(', ')
         : `Outfit ${i + 1} is empty`;
       wear.onclick = () => {
         fit = { e: 'none', ...newLook(s) };
@@ -3576,7 +3817,12 @@ function lobby() {
   [...$('games').children].forEach((b, i) => {
     b.setAttribute('aria-pressed', i === g.set.game);
     b.querySelector('.votes').replaceChildren(
-      ...(solo ? [] : everybody().map((p, o) => [p, o]).filter(([p]) => !p.b && saysOf(p.id).vt === i)).map(([, o]) => {
+      ...(solo
+        ? []
+        : everybody()
+            .map((p, o) => [p, o])
+            .filter(([p]) => !p.b && saysOf(p.id).vt === i)
+      ).map(([, o]) => {
         const d = document.createElement('i');
         paintC(d, o);
         return d;
@@ -3597,7 +3843,9 @@ function lobby() {
   if (g.set.game === 3)
     $('sum').textContent = [
       `${g.set.pn} games`,
-      (n => (n === Mini.MINIS.length ? 'shuffled' : n === 1 ? 'one kind' : `from ${n} kinds`))(Mini.MINIS.filter((_, i) => (g.set.minis >> i) & 1).length),
+      (n => (n === Mini.MINIS.length ? 'shuffled' : n === 1 ? 'one kind' : `from ${n} kinds`))(
+        Mini.MINIS.filter((_, i) => (g.set.minis >> i) & 1).length,
+      ),
       g.set.gore ? 'ultra violence' : '',
     ]
       .filter(Boolean)
@@ -3654,7 +3902,7 @@ function lobby() {
       }
       if (!solo && p.id === g.boss) n.prepend(crest());
       const ok1 = !solo && !p.b && !asleep(p) && p.id !== g.boss && o < g.pl.length && isReady(p),
-        s = p.b ? 'bot' : asleep(p) ? 'away' : p.sit ? 'watching' : o >= g.pl.length ? 'up next' : ok1 ? 'ready' : '',
+        s = p.b ? 'bot' : asleep(p) ? 'away' : isIdle(p) ? 'idle' : p.sit ? 'watching' : o >= g.pl.length ? 'up next' : ok1 ? 'ready' : '',
         w = '';
       if (ok1) d.classList.add('rdy');
       if (o >= g.pl.length) d.classList.add('wait');
@@ -3677,7 +3925,7 @@ function lobby() {
     r.nextSibling.textContent = r.value + u;
   }
   const few = g.pl.length < 2 && g.set.game !== 4;
-  const men = g.pl.filter(p => !p.b && !asleep(p)),
+  const men = g.pl.filter(p => !p.b && !asleep(p) && !isIdle(p)),
     yes = men.filter(isReady).length,
     seat = mine() >= 0,
     queue = (g.bench || []).filter(p => !p.sit).findIndex(p => p.id === pid),
@@ -3689,14 +3937,14 @@ function lobby() {
     ? mineSays.sit
       ? 'Join in'
       : !seat
-      ? queue < 0
-        ? 'This room is full'
-        : queue
-          ? `You’re number ${queue + 1} in line`
-          : 'You’re next in line'
-      : mineSays.rdy
-        ? 'Ready!'
-        : 'I’m ready'
+        ? queue < 0
+          ? 'This room is full'
+          : queue
+            ? `You’re number ${queue + 1} in line`
+            : 'You’re next in line'
+        : mineSays.rdy
+          ? 'Ready!'
+          : 'I’m ready'
     : g.cd
       ? 'Stop the countdown'
       : few
@@ -3717,8 +3965,27 @@ function lobby() {
   $('nowA').textContent = byVote ? 'Vote' : mayGame() ? 'Change' : 'Rules';
   $('drwT').textContent = byVote ? 'Vote' : 'What’s next?';
   $('niteS').hidden = !g.nite;
-  if (g.nite) $('niteS').replaceChildren(`Game night: ${g.nite.i + 1} of ${g.nite.L.length}`, Object.assign(document.createElement('small'), { textContent: standings(g.nite) || 'Everybody starts on zero' }));
-  const ch = solo ? 0 : g.set.chat;
+  if (g.nite)
+    $('niteT').replaceChildren(
+      `Game night: ${g.nite.i + 1} of ${g.nite.L.length}`,
+      Object.assign(document.createElement('small'), { textContent: standings(g.nite) || 'Everybody starts on zero' }),
+    );
+  $('niteK').hidden = !top;
+  if (!$('nit').hidden) nightPlan();
+  const late = g.pl.filter(p => !p.b && !asleep(p) && !isIdle(p) && !isReady(p));
+  $('lag').hidden = solo || !pick || !!g.cd || !late.length;
+  $('lagT').textContent = `Waiting on ${late
+    .slice(0, 2)
+    .map(p => p.n)
+    .join(', ')}${late.length > 2 ? ` and ${late.length - 2} more` : ''}`;
+  if (g.why && whySeen !== g.why.k) {
+    if (whySeen !== null) {
+      hail(`Stopped: ${g.why.t}`);
+      snd.squeak(2);
+    }
+  }
+  whySeen = g.why?.k || '';
+  const ch = solo || mutedByHost(pid) ? 0 : g.set.chat;
   $('say').hidden = !canType();
   $('bChat').hidden = !ch;
   $('quick').hidden = !(ch === 1 || (ch === 2 && !Talk.can));
@@ -3729,10 +3996,52 @@ function lobby() {
   rules();
   if (!solo && men.length > 1 && (pick || (seat && !mineSays.sit))) {
     const e = document.createElement('small');
-    e.textContent = !pick ? (g.set.go === 2 ? 'It starts when everyone is ready' : `Waiting for ${bossName()} to start`) : g.cd ? '' : yes === men.length ? 'Everyone is ready' : `${yes} of ${men.length} ready`;
+    e.textContent = !pick
+      ? g.set.go === 2
+        ? 'It starts when everyone is ready'
+        : `Waiting for ${bossName()} to start`
+      : g.cd
+        ? ''
+        : yes === men.length
+          ? 'Everyone is ready'
+          : '';
     if (e.textContent) $('bStart').append(e);
   }
   raise();
+}
+let whySeen = null,
+  nudgeAt = -9;
+$('niteK').onclick = () => {
+  snd.pick();
+  ask('nite', { op: 'skip' });
+};
+$('lagB').onclick = () => {
+  if (now() - nudgeAt < 5) return hail('Give them a moment');
+  nudgeAt = now();
+  const L = g.pl.filter(p => !p.b && !asleep(p) && !isReady(p)).map(p => p.id);
+  net.fast({ nu: [Math.round(now() * 1000), L] });
+  snd.pick();
+  hail('Nudged');
+};
+// Someone in charge would like you to get on with it.
+let nudged = -9;
+function nudge(id, m) {
+  if (
+    g?.ph !== 'lobby' ||
+    (id !== g.boss && !g.co?.includes(id) && !g.set.free) ||
+    !Array.isArray(m?.[1]) ||
+    !m[1].includes(pid) ||
+    now() - nudged < 3
+  )
+    return;
+  nudged = now();
+  hail(`${nameOf(id)} is waiting for you`);
+  Shelf.buzz([80, 60, 80, 60, 160]);
+  snd.pick();
+  const b = $('bStart');
+  b.classList.remove('nudge');
+  void b.offsetWidth;
+  b.classList.add('nudge');
 }
 // The camera looks lower the taller the buttons are, so the penguins and their names stay in the gap above them.
 function raise() {
@@ -3748,6 +4057,7 @@ const crest = () => {
   return s;
 };
 let shown = false,
+  knocked = false,
   hailT;
 function hail(t) {
   const d = $('hail');
@@ -3762,6 +4072,33 @@ function hail(t) {
 }
 // ---- who is in the room, and what the host can do about it ----------------------------------
 let sure = '';
+// Everything that can be done about somebody: [words, key, what it does, whether to ask twice]
+function dealings(p, o) {
+  const A = [],
+    add = (t, id, f, check) => A.push([t, id + p.id, f, check]),
+    me = p.id === pid,
+    top = leads(),
+    seat = o >= 0 && o < g.pl.length,
+    room = g.ph === 'lobby',
+    line = (g.bench || []).filter(q => !q.sit);
+  if (me && !solo) add(mineSays.sit ? 'Join in' : 'Sit out', 's', () => sitOut(!mineSays.sit));
+  if (!me && !p.b) add(muted.has(p.id) ? 'Unmute' : 'Mute', 'm', () => hush(p.id));
+  if (!solo && room && seat && g.set.team && !g.set.game && (me || mayPick()))
+    add('Switch side', 't', () => ask('side', { id: p.id, s: 1 - (o % 2) }));
+  if (top && !solo && !p.b) {
+    if (!me) add(mutedByHost(p.id) ? 'Unmute for everyone' : 'Mute for everyone', 'M', () => ask('mute', p.id));
+    if (room && seat && line.length) add(`Swap with ${line[0].n}`, 'x', () => ask('trade', [p.id, line[0].id]));
+    if (room && !seat && !p.sit) {
+      if (line[0]?.id !== p.id) add('Next in line', 'f', () => ask('front', p.id));
+      const out = [...g.pl].filter(q => !q.b && q.id !== g.boss).sort((a, b) => (g.st?.[b.id] || 0) - (g.st?.[a.id] || 0))[0];
+      if (out) add(`Swap with ${out.n}`, 'x', () => ask('trade', [p.id, out.id]));
+    }
+    if (!me && awake(p.id)) add('Make host', 'l', () => ask('lead', p.id), true);
+    if (!me) add(g.co?.includes(p.id) ? 'Stop co-hosting' : 'Make co-host', 'c', () => ask('co', p.id));
+  }
+  if (top && !me && (!p.b || room)) add('Remove', 'k', () => (p.b ? tune({ bots: Math.max(0, g.set.bots - 1) }) : ask('kick', p.id)), true);
+  return A;
+}
 function people() {
   const top = leads() && !solo;
   const wait = watching(),
@@ -3797,10 +4134,10 @@ function people() {
     n.textContent = p.n;
     if (!solo && p.id === g.boss) n.prepend(crest());
     s.textContent = [
-      me ? 'you' : p.b ? 'bot' : asleep(p) ? 'away' : '',
+      me ? 'you' : p.b ? 'bot' : asleep(p) ? 'away' : isIdle(p) ? 'idle' : '',
       !solo && p.id === g.boss ? 'host' : g.co?.includes(p.id) ? 'co-host' : '',
       seat && g.set.team && !g.set.game ? TEAMS[o % 2].n : '',
-      sil ? 'muted by you' : '',
+      mutedByHost(p.id) ? 'muted' : sil ? 'muted by you' : '',
       p.w ? `${p.w} ${p.w > 1 ? 'wins' : 'win'} tonight` : '',
       p.b || me || asleep(p) ? '' : bars(p.id),
     ]
@@ -3808,17 +4145,7 @@ function people() {
       .join(', ');
     n.append(s);
     li.append(dot, n);
-    const A = [],
-      add = (t, id, f, check) => A.push([t, id + p.id, f, check]),
-      room = g.ph === 'lobby';
-    if (me && !solo) add(mineSays.sit ? 'Join in' : 'Sit out', 's', () => sitOut(!mineSays.sit));
-    if (!me && !p.b) add(sil ? 'Unmute' : 'Mute', 'm', () => hush(p.id));
-    if (!solo && room && seat && g.set.team && !g.set.game && (me || mayPick())) add('Switch side', 't', () => ask('side', { id: p.id, s: 1 - (o % 2) }));
-    if (top && !me && !p.b && !solo) {
-      if (awake(p.id)) add('Make host', 'l', () => ask('lead', p.id), true);
-      add(g.co?.includes(p.id) ? 'Stop co-hosting' : 'Make co-host', 'c', () => ask('co', p.id));
-    }
-    if (top && !me && (!p.b || room)) add('Remove', 'k', () => (p.b ? tune({ bots: Math.max(0, g.set.bots - 1) }) : ask('kick', p.id)), true);
+    const A = dealings(p, o);
     const button = ([t, key, f, check]) => {
       const b = document.createElement('button');
       b.textContent = sure === key ? 'Sure?' : t;
@@ -3868,7 +4195,11 @@ function people() {
   const all = everybody(),
     line = wait.filter(p => !p.sit),
     sat = wait.filter(p => p.sit),
-    on = p => row(p, all.findIndex(q => q.id === p.id));
+    on = p =>
+      row(
+        p,
+        all.findIndex(q => q.id === p.id),
+      );
   $('pplL').replaceChildren(
     ...g.pl
       .map((p, o) => [p, o])
@@ -3902,11 +4233,23 @@ for (const d of $('rul').querySelectorAll('[data-k]'))
       return b;
     }),
   );
+$('doorW').append(
+  ...['Anyone with the code', 'Knock first', 'Nobody new'].map((t, i) => {
+    const b = document.createElement('button');
+    b.className = 'seg';
+    b.textContent = t;
+    b.onclick = () => {
+      snd.tick();
+      ask('lock', i);
+    };
+    return b;
+  }),
+);
 function rules() {
   for (const d of $('rul').querySelectorAll('[data-k]')) [...d.children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set[d.dataset.k]));
   $('tSwear').setAttribute('aria-checked', !g.set.swear);
   $('tRot').setAttribute('aria-checked', !!g.set.rot);
-  $('tLock').setAttribute('aria-checked', !!g.lock);
+  [...$('doorW').children].forEach((b, i) => b.setAttribute('aria-pressed', i === (g.lock ? (g.kn ? 1 : 2) : 0)));
   $('tFree').setAttribute('aria-checked', !!g.set.free);
   $('bShuf').hidden = !(g.set.team && !g.set.game);
   $('bZero').hidden = !everybody().some(p => p.w);
@@ -3931,7 +4274,6 @@ for (const id of ['drw', 'nit', 'rul', 'chat']) {
   };
 }
 $('bRul').onclick = $('bRul2').onclick = () => {
-  if (g.ph !== 'lobby') return hail('Room rules can change between games');
   rules();
   lift('rul', true);
 };
@@ -3950,22 +4292,31 @@ function nightPlan() {
         t = document.createElement('span');
       t.textContent = GAMES[n];
       li.append(t);
-      if (on) {
-        if (i < on.i) li.className = 'done';
-        if (i === on.i) t.append(Object.assign(document.createElement('small'), { textContent: 'Next up' }));
-      } else {
-        const b = document.createElement('button');
-        b.textContent = 'Remove';
-        b.onclick = () => {
+      const from = on ? on.i : 0,
+        put = (t, f) => {
+          const b = document.createElement('button');
+          b.textContent = t;
+          b.onclick = f;
+          li.append(b);
+        };
+      if (i < from) li.className = 'done';
+      if (on && i === from) t.append(Object.assign(document.createElement('small'), { textContent: 'Next up' }));
+      if (i > from)
+        put('Up', () => {
+          if (on) return ask('nite', { op: 'up', at: i });
+          [plan[i - 1], plan[i]] = [plan[i], plan[i - 1]];
+          nightPlan();
+        });
+      if (i >= from)
+        put('Remove', () => {
+          if (on) return ask('nite', { op: 'del', at: i });
           plan.splice(i, 1);
           nightPlan();
-        };
-        li.append(b);
-      }
+        });
       return li;
     }),
   );
-  $('niteA').hidden = $('niteR').hidden = !!on;
+  $('niteR').hidden = !!on;
   $('niteGo').textContent = on ? 'Stop game night' : 'Start game night';
   $('niteGo').disabled = !on && !plan.length;
 }
@@ -3975,8 +4326,9 @@ $('niteA').append(
     b.className = 'seg';
     b.textContent = '+ ' + t;
     b.onclick = () => {
-      if (plan.length < 10) plan.push(i);
       snd.tick();
+      if (g?.nite) return ask('nite', { op: 'add', i });
+      if (plan.length < 10) plan.push(i);
       nightPlan();
     };
     return b;
@@ -4025,7 +4377,7 @@ const muted = new Set(JSON.parse(keep(sessionStorage, 'lf-mute') || '[]')),
   chatL = [];
 let unread = 0,
   chatN = Date.now();
-const canType = () => !solo && Talk.can && g?.set.chat === 2;
+const canType = () => !solo && Talk.can && g?.set.chat === 2 && !mutedByHost(pid);
 function hush(id) {
   muted.has(id) ? muted.delete(id) : muted.add(id);
   keep(sessionStorage, 'lf-mute', JSON.stringify([...muted]));
@@ -4041,7 +4393,13 @@ function chatList() {
   $('chatN').hidden = !unread;
   $('chatN').textContent = unread > 9 ? '9+' : unread;
   $('chatF').hidden = !canType();
-  $('chatS').textContent = canType() ? 'Scrambled on the way, so only this room can read it.' : g?.set.chat ? `${bossName()} has typing switched off.` : `${bossName()} has chat switched off.`;
+  $('chatS').textContent = canType()
+    ? 'Scrambled on the way, so only this room can read it.'
+    : mutedByHost(pid)
+      ? `${bossName()} has muted you.`
+      : g?.set.chat
+        ? `${bossName()} has typing switched off.`
+        : `${bossName()} has chat switched off.`;
   if ($('chat').hidden) return;
   const L = $('chatL');
   L.replaceChildren(
@@ -4066,6 +4424,7 @@ function sayAs(id, t, secs) {
 }
 function sayQuick(i) {
   if (!g?.set.chat && !solo) return hail('Chat is switched off');
+  if (mutedByHost(pid)) return hail(`${bossName()} has muted you`);
   if (!myPace(now() * 1000)) return hail('Slow down a moment');
   logChat(pid, QUICK[i]);
   sayAs(pid, QUICK[i]);
@@ -4082,7 +4441,10 @@ async function sayTyped(box) {
   const to = away().filter(p => p.pk && letIn(p.pid)),
     n = ++chatN;
   for (let i = 0; i < to.length; i += 5) {
-    const c = await Talk.seal(t, to.slice(i, i + 5).map(p => [p.pid, p.pk])),
+    const c = await Talk.seal(
+        t,
+        to.slice(i, i + 5).map(p => [p.pid, p.pk]),
+      ),
       m = { ch: [n, c] };
     net.fast(m);
     setTimeout(() => net.fast(m), 900); // once more, in case it got lost
@@ -4091,7 +4453,7 @@ async function sayTyped(box) {
 async function heardChat(id, m) {
   if (!Array.isArray(m) || !Number.isFinite(m[0]) || typeof m[1]?.[pid] !== 'string' || (chatGot.get(id) || 0) >= m[0]) return;
   chatGot.set(id, m[0]);
-  if (!canType() || muted.has(id)) return;
+  if (!canType() || silent(id)) return;
   if (!paces.has(id)) paces.set(id, Talk.pace());
   if (!paces.get(id)(now() * 1000)) return;
   const from = away().find(p => p.pid === id),
@@ -4142,10 +4504,6 @@ $('pplX').onclick = () => {
 };
 $('ppl').onclick = e => {
   if (e.target === $('ppl')) $('ppl').hidden = true;
-};
-$('tLock').onclick = () => {
-  snd.tick();
-  ask('lock', !g.lock);
 };
 $('tFree').onclick = () => tune({ free: g.set.free ? 0 : 1 });
 let endT = 0;
@@ -4199,7 +4557,10 @@ function home() {
   $('bCreate').classList.toggle('gold', !inv && !back);
   if (!inv && !$('rowCode').dataset.open) $('rowCode').hidden = true;
   $('bCode').hidden = !!inv || !!$('rowCode').dataset.open;
-  if (inv) $('bInvite').textContent = joinAt ? 'Joining…' : 'Join room ' + inv;
+  const wait = code && knocked;
+  $('bInvite').classList.toggle('ask', !!wait);
+  if (wait) $('bInvite').hidden = false;
+  if (inv || wait) $('bInvite').textContent = wait ? `Asking ${knocked} to let you in. Tap to stop` : joinAt ? 'Joining…' : 'Join room ' + inv;
   for (const b of ['bInvite', 'bBack', 'bCreate', 'bJoin']) $(b).disabled = !!joinAt;
   const games = net.peers().filter(p => p.code && valid(p.g) && p.g.host === p.pid);
   $('open').replaceChildren(
@@ -4216,10 +4577,12 @@ function home() {
 }
 $('bBack').onclick = () => withName(() => join(keep(localStorage, 'lf-room')))();
 $('bInvite').onclick = () =>
-  withName(() => {
-    join(invite());
-    home();
-  })();
+  code && knocked
+    ? leave()
+    : withName(() => {
+        join(invite());
+        home();
+      })();
 addEventListener('hashchange', () => {
   if (!g) home();
 });
@@ -4275,7 +4638,11 @@ function shelfUp() {
     e.append(t);
     return e;
   };
-  $('dayL').replaceChildren(...Shelf.dares().map(d => li(d.text, d.n >= d.goal ? `Done. +${Shelf.PRIZE} fish` : `${d.n} of ${d.goal}. Pays ${Shelf.PRIZE} fish`, d.n >= d.goal)));
+  $('dayL').replaceChildren(
+    ...Shelf.dares().map(d =>
+      li(d.text, d.n >= d.goal ? `Done. +${Shelf.PRIZE} fish` : `${d.n} of ${d.goal}. Pays ${Shelf.PRIZE} fish`, d.n >= d.goal),
+    ),
+  );
   const got = Shelf.won().map(t => t[0]),
     R = Shelf.record();
   $('trN').textContent = `${got.length} of ${Shelf.TROPHIES.length}`;
@@ -4350,7 +4717,11 @@ function tabs() {
   const on = $('stabs').dataset.on || 'play';
   for (const b of $('stabs').children) b.setAttribute('aria-pressed', b.dataset.t === on);
   for (const e of $('setB').children) e.classList.toggle('off', g.set.game === 0 && (e.dataset.tb || 'play') !== on);
-  for (const b of $('mix').children) b.setAttribute('aria-pressed', Object.entries(MIX[b.dataset.v]).every(([k, v]) => g.set[k] === v));
+  for (const b of $('mix').children)
+    b.setAttribute(
+      'aria-pressed',
+      Object.entries(MIX[b.dataset.v]).every(([k, v]) => g.set[k] === v),
+    );
 }
 for (const [id, k, L] of [
   ['lvls', 'lvl', ['Easy', 'Normal', 'Hard']],
@@ -4488,36 +4859,61 @@ function hangTap(x, y) {
   const p = L[hit.i];
   if (p.id === pid) return danceMe(myDance);
   const k = $('pok'),
-    h = crowdOf(p.id);
-  k.replaceChildren(
-    ...[
-      ['Shove', () => (chase = p.id)],
-      ['Snowball', () => {
-        const q = crowdOf(p.id);
-        if (!q || now() - shoveAt < 0.5) return;
-        shoveAt = now();
-        const at = [q.x + q.sx * 0.3, q.z + q.sz * 0.3];
-        toss(pid, ...at);
-        hangSay('ht', at);
-        snd.squeak(1);
-      }],
+    h = crowdOf(p.id),
+    put = L => {
+      k.replaceChildren(
+        ...L.map(([t, f, cls]) => {
+          const b = document.createElement('button');
+          b.textContent = t;
+          if (cls) b.className = cls;
+          b.onclick = () => {
+            if (f(b) !== false) k.hidden = true;
+          };
+          return b;
+        }),
+      );
+      k.hidden = false;
+      const w = k.offsetWidth / 2 + 10;
+      k.style.left = Math.min(innerWidth - w, Math.max(w, x)) + 'px';
+      k.style.top = Math.max(90 + k.offsetHeight / 2, y - 34 - k.offsetHeight / 2) + 'px';
+    },
+    manage = () => {
+      put(
+        dealings(p, hit.i)
+          .filter(d => d[1] !== 'm' + p.id)
+          .map(([t, , f, check]) => [
+            t,
+            b => {
+              if (check && b.className !== 'sure') {
+                b.className = 'sure';
+                b.textContent = 'Sure?';
+                return false;
+              }
+              f();
+            },
+          ]),
+      );
+      return false;
+    };
+  put(
+    [
+      ['Shove', () => void (chase = p.id)],
+      [
+        'Snowball',
+        () => {
+          const q = crowdOf(p.id);
+          if (!q || now() - shoveAt < 0.5) return;
+          shoveAt = now();
+          const at = [q.x + q.sx * 0.3, q.z + q.sz * 0.3];
+          toss(pid, ...at);
+          hangSay('ht', at);
+          snd.squeak(1);
+        },
+      ],
       h?.loop >= 0 && ['Dance along', () => danceMe(h.loop)],
-    ]
-      .filter(Boolean)
-      .map(([t, f]) => {
-        const b = document.createElement('button');
-        b.textContent = t;
-        b.onclick = () => {
-          k.hidden = true;
-          f();
-        };
-        return b;
-      }),
+      leads() && !solo && ['Manage', manage, 'mng'],
+    ].filter(Boolean),
   );
-  k.hidden = false;
-  const w = k.offsetWidth / 2 + 10;
-  k.style.left = Math.min(innerWidth - w, Math.max(w, x)) + 'px';
-  k.style.top = Math.max(90, y - 62) + 'px';
 }
 function danceMe(i) {
   const o = meAt();
@@ -4549,8 +4945,12 @@ function redemo() {
         : i > 5
           ? null
           : i
-          ? { h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i], p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i], c: i === fit.c ? 0 : i }
-          : { ...fit, c: okC(fit.c) ? fit.c : 0 },
+            ? {
+                h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i],
+                p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i],
+                c: i === fit.c ? 0 : i,
+              }
+            : { ...fit, c: okC(fit.c) ? fit.c : 0 },
       k = p ? [p.h, p.p, p.x, p.e, p.c, p.f].join() : 'x';
     if (d.look0 !== k && p) {
       const n = new Penguin(d.ci, wears(p));
@@ -4804,7 +5204,16 @@ function cheer(t) {
   cheerT = setTimeout(() => (d.className = ''), 2500);
   snd.pick();
 }
-Shelf.watch('index.html', __V__, () => !g && $('home').hidden === false && !document.querySelector('#ask') && document.activeElement !== $('nick') && document.activeElement !== $('code'));
+Shelf.watch(
+  'index.html',
+  __V__,
+  () =>
+    !g &&
+    $('home').hidden === false &&
+    !document.querySelector('#ask') &&
+    document.activeElement !== $('nick') &&
+    document.activeElement !== $('code'),
+);
 const phoneLike = matchMedia('(pointer:coarse)').matches;
 $('tVox').onclick = () => {
   voiceOn = !voiceOn;
@@ -5317,6 +5726,7 @@ net.onFast((id, d) => {
     return;
   }
   if (g?.ph === 'lobby' && letIn(id)) hangHear(id, d);
+  if (d.nu && letIn(id)) nudge(id, d.nu);
   if (d.ch && letIn(id)) heardChat(id, d.ch);
   if (partyOn() && g?.ph === 'party' && g.pl.some(p => p.id === id)) return partyHear(id, d, g.id + g.rd, id === g.host);
   if (raceOn() && g?.ph === 'race' && g.pl.some(p => p.id === id)) hear(id, d, g.id + g.rd);
@@ -6271,7 +6681,13 @@ function partyEnd() {
       r.o,
       r.at,
       r.pts,
-      r.cap ? -rows.filter(q => q.out).length - 1 : k === Mini.HOCKEY ? S.sc[0] * 10 + S.sc[1] : Mini.tallied(k) || (k === Mini.STATUE && !r.out) ? r.score : Math.round(r.out * 1000),
+      r.cap
+        ? -rows.filter(q => q.out).length - 1
+        : k === Mini.HOCKEY
+          ? S.sc[0] * 10 + S.sc[1]
+          : Mini.tallied(k) || (k === Mini.STATUE && !r.out)
+            ? r.score
+            : Math.round(r.out * 1000),
       r.bonus || 0,
     ]),
     pl = m,
@@ -6301,18 +6717,18 @@ function partyRes() {
         : k === Mini.PAINT
           ? `${(v / 10).toFixed(1)}%`
           : k === Mini.FISH || k === Mini.BEAR
-      ? `${v} fish`
-      : k === Mini.STATUE
-        ? v > 1000
-          ? (v / 1000).toFixed(1) + ' s'
-          : `${Math.round(v / 10)}% there`
-        : k === Mini.TUG
-          ? at
-            ? 'eaten'
-            : 'pulled through'
-          : !v
-            ? 'survived'
-            : `${(v / 1000).toFixed(1)} s`);
+            ? `${v} fish`
+            : k === Mini.STATUE
+              ? v > 1000
+                ? (v / 1000).toFixed(1) + ' s'
+                : `${Math.round(v / 10)}% there`
+              : k === Mini.TUG
+                ? at
+                  ? 'eaten'
+                  : 'pulled through'
+                : !v
+                  ? 'survived'
+                  : `${(v / 1000).toFixed(1)} s`);
   const show = () => {
     if (resKey !== id || !g?.X) return;
     partyStand(over ? [...res.map(x => x[0])].sort((a, b) => g.pl[b].s - g.pl[a].s) : res.map(x => x[0]), over);
@@ -6495,7 +6911,10 @@ function arrivals(pl) {
       if (q.sit || !awake(q.pid) || !letIn(q.pid) || pl.some(p => p.id === q.pid)) continue;
       const who = {
         id: q.pid,
-        n: String(q.nick).slice(0, 12),
+        n: lone(
+          q.nick,
+          pl.filter(p => p.n !== String(q.nick).slice(0, 12) || double(pl, q) < 0).map(p => p.n.toLowerCase().replace(/\s/g, '')),
+        ),
         h: okHat(q.fit?.h),
         p: okScarf(q.fit?.p),
         x: okGear(q.fit?.x),
@@ -7424,6 +7843,11 @@ window.__lf = {
   race: racers,
   chat: chatL,
   hush,
+  ask,
+  get gAt() {
+    return gAt;
+  },
+  nap: () => (actAt = now() - 100),
   where: crowdOf,
   walk: (x, z) => {
     hangGo(pid, x, z);

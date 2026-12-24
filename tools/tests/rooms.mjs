@@ -185,14 +185,14 @@ if (run('host')) {
   await A.tap('bInvite');
   await wait(8000);
   ok('and cannot get back in from a new tab', await B.see(people(1)), await B.says('pplL'));
-  await B.tap('tLock');
+  await B.see("document.querySelectorAll('#doorW button')[2].click()");
   await wait(800);
   const C = await phone('Mia');
   await C.open('#' + code);
   await C.tap('bInvite');
   await wait(7000);
   ok('nobody new gets into a locked room', await B.see(people(1)), await B.says('pplL'));
-  await B.tap('tLock');
+  await B.see("document.querySelectorAll('#doorW button')[0].click()");
   await wait(800);
   await B.see("[...document.querySelectorAll('#goneL button')].find(b=>/Brandt/.test(b.textContent)).click()");
   await wait(1500);
@@ -201,6 +201,67 @@ if (run('host')) {
   await B.on(people(2));
   ok('the host can let a removed player back in', true);
   await close([A, B, C]);
+}
+if (run('rules')) {
+  const { all, code } = await room('Brandt', 'Brandt', 'Mia');
+  const [A, B, C] = all;
+  ok('two people never share a name, and the host keeps theirs', (await A.see('__lf.g.pl.map(p=>p.n).join()')) === 'Brandt,Brandt 2,Mia', await A.see('__lf.g.pl.map(p=>p.n).join()'));
+  await A.tap('lagB');
+  await B.on("document.getElementById('bStart').classList.contains('nudge')");
+  ok('a nudge reaches whoever is not ready', true);
+  for (const p of [B, C]) await p.tap('bStart');
+  await A.on("document.getElementById('lag').hidden");
+  await A.tap('bStart');
+  await B.on('__lf.g.cd');
+  await B.tap('bStart');
+  await A.on('!__lf.g.cd');
+  await C.on('__lf.g.why');
+  ok('taking back ready stops the countdown and says who', /Brandt 2/.test(await C.see('__lf.g.why?.t')), await C.see('JSON.stringify(__lf.g.why)'));
+  await wait(3500);
+  ok('and no game starts', (await A.see('__lf.g.ph')) === 'lobby');
+  await A.see("document.querySelectorAll('#doorW button')[1].click()");
+  await wait(1200);
+  const D = await phone('Dot');
+  await D.open('#' + code);
+  await D.tap('bInvite');
+  await A.on("!document.getElementById('knk').hidden");
+  ok('a newcomer knocks', /Dot/.test(await A.says('knkT')) && (await D.see("!document.getElementById('home').hidden")) && /Knocking/.test(await D.says('netmsg')));
+  await A.tap('knkY');
+  await D.on(LOBBY);
+  await A.on('__lf.g.pl.length===4');
+  ok('and gets in once the host says so', true);
+  await D.shot('knock-in');
+  const who = n => `__lf.g.pl.find(p=>p.n==='${n}').id`;
+  await A.see(`__lf.ask('mute', ${who('Mia')})`);
+  await C.on("document.getElementById('say').hidden");
+  ok('the host can mute somebody for everyone', true);
+  await A.see(`__lf.ask('mute', ${who('Mia')})`);
+  await C.on("!document.getElementById('say').hidden");
+  await A.tap('bStart');
+  await C.on(PLAYING);
+  await wait(3000);
+  const T = await C.see('__lf.gAt');
+  await A.see("document.querySelector('#rul [data-k=chat]').children[0].click()");
+  await C.on('__lf.g.set.chat===0');
+  ok('chat can be switched off in the middle of a game, without restarting the turn', (await C.see('__lf.gAt')) === T);
+  await A.tap('bMenu');
+  await A.tap('bEnd');
+  await A.tap('bEnd');
+  await C.on(LOBBY);
+  await wait(1500);
+  await A.see("[0,1,2].forEach(i=>document.querySelectorAll('#niteA button')[i].click());document.getElementById('niteGo').click()");
+  await C.on('__lf.g.nite');
+  await A.tap('niteK');
+  await C.on('__lf.g.nite?.i===1&&__lf.g.set.game===1');
+  await A.see("__lf.ask('nite',{op:'up',at:2})");
+  await C.on('__lf.g.set.game===2');
+  await A.see("__lf.ask('nite',{op:'add',i:3})");
+  await C.on('__lf.g.nite.L.length===4');
+  ok('a running game night can be skipped, reordered and added to', true);
+  await C.see('__lf.nap()');
+  await A.on("document.getElementById('lp').innerText.includes('idle')");
+  ok('somebody who has wandered off is marked idle', true);
+  await close([A, B, C, D]);
 }
 if (run('chat')) {
   const { all } = await room('Brandt', 'Tyler', 'Mia');
@@ -304,7 +365,12 @@ if (run('full')) {
   await all[0].see("__lf.g.ph='over';__lf.g.W=1;document.getElementById('bRoom').click()");
   await all[0].on(LOBBY);
   await wait(3000);
+  const W0 = await all[0].see('__lf.g.bench[0].id'),
+    S0 = await all[0].see("__lf.g.pl.find(p=>p.id!==__lf.g.boss).id");
   ok('after the game the one who waited swaps in', await all[0].see("__lf.g.pl.some(p=>p.n==='Gus')&&__lf.g.pl.length===6&&__lf.g.bench.length===1"), await all[0].see('JSON.stringify([__lf.g.pl.map(p=>p.n),__lf.g.bench])'));
+  await all[0].see(`__lf.ask('trade',['${W0}','${S0}'])`);
+  await all[0].on(`__lf.g.bench[0]?.id==='${S0}'&&__lf.g.pl.some(p=>p.id==='${W0}')`);
+  ok('the host can swap two people by hand', true);
   await all[3].tap('bLeave').catch(() => {});
   await close([...all, G]);
 }
