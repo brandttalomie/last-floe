@@ -100,7 +100,8 @@ import {
   cam,
   setSky,
 } from './world.js';
-import { stalk, bite, beastTick, clearBeasts, readyBeasts, goreMats, gore, word, LEAD } from './beasts.js';
+import { stalk, bite, beastTick, clearBeasts, readyBeasts, goreMats, gore, word, feathers, splat, LEAD } from './beasts.js';
+import { FATES, FATE_T, fateTick, canSnap, deathMats, loose, cutUp } from './deaths.js';
 import {
   play,
   deal,
@@ -181,7 +182,11 @@ import { placeMats } from './places.js';
 import { TEAMN } from './party2.js';
 import { propMats } from './props.js';
 import { tune as music } from './music.js';
-import { QUICK, lineFor, story, chance } from './chat.js';
+import { QUICK, lineFor, chance, roll, HIGH, BRAIN } from './chat.js';
+import * as Comic from './comic.js';
+import { BACK } from './jokes.js';
+import { taste, setTaste, keepClean } from './taste.js';
+import { HOT } from './hotbox.js';
 const $ = id => document.getElementById(id),
   now = () => performance.now() / 1000;
 const keep = (s, k, v) => {
@@ -523,6 +528,7 @@ function me() {
     sit: mineSays.sit,
     idl: mineSays.idl,
     dip: mineSays.dip,
+    jv: Comic.mine(),
     nick: nick(),
     code: solo ? null : code,
     born,
@@ -810,8 +816,14 @@ function chair() {
   return false;
 }
 // The phone running the match carries out whatever is asked, once it has checked who is asking.
+let asked1 = {},
+  askedAt = 0;
 function ask(k, d) {
   if (!g) return;
+  if (k === 'set' && !isHost()) {
+    d = asked1 = Date.now() - askedAt < 1500 ? { ...asked1, ...d } : d;
+    askedAt = Date.now();
+  } // two quick taps: the second must not wipe out the first
   if (isHost()) act(k, d, pid);
   else net.publish({ rq: { n: Date.now(), v: g.v, k, d } });
 }
@@ -1166,7 +1178,7 @@ function hop(first) {
   keep(sessionStorage, 'lf-led', leads() ? '1' : '');
   keep(sessionStorage, 'lf-hang', JSON.stringify(myPos || []));
   save();
-  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&vw=${g.set.cam}&hp=${g.set.bhp}`,
+  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&vw=${g.set.cam}&hp=${g.set.bhp}&j=${encodeURIComponent(g.jk || '')}`,
     to = solo
       ? `brawl.html?${how}&go=1`
       : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${(g.set.bm ? g.pl : everybody().filter(p => !p.sit)).filter(p => !p.b && !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
@@ -1356,13 +1368,19 @@ function miniSync() {
 function startMatch() {
   g = { ...g, cd: undefined, vo: undefined, mg: undefined };
   if (g.set.game === 4) {
-    if (!solo) push({ go: Date.now() });
+    if (!solo) push({ go: Date.now(), jk: Comic.pack(away().map(p => p.jv)) });
     return hop(true);
   }
   if (g.ph === 'over') wrap();
   g = { ...g, ...seats() };
   if (g.pl.length < 2) return;
-  push({ id: uid(5), rd: 0, pl: g.pl.map(p => ({ ...p, s: 0, k: 0 })), ...(g.set.game ? nextRound(1, g.pl.length) : round(1)) });
+  push({
+    id: uid(5),
+    jk: Comic.pack(away().map(p => p.jv)),
+    rd: 0,
+    pl: g.pl.map(p => ({ ...p, s: 0, k: 0 })),
+    ...(g.set.game ? nextRound(1, g.pl.length) : round(1)),
+  });
 }
 const gust = () => {
   const a = Math.random() * 6.283;
@@ -1417,7 +1435,7 @@ function round(rd) {
       P.push([o, q3(x), q3(z), 1]);
     }
   }
-  g = { ...g, R0 };
+  g = { ...g, R0, T: 1 };
   const L0 = [],
     on = powers(),
     H = P.map(() => -1),
@@ -1460,7 +1478,13 @@ function round(rd) {
   };
 }
 const homeAngle = (o, n) => Math.PI / 2 + (o / n) * 2 * Math.PI;
-const shrink = R => q3(Math.max(RULES.minRadius + MAPS[g.set.map].hole, R * (1 - g.set.melt / 100)));
+// The ice normally stops melting at its smallest size. A round that drags on past that goes to sudden death, and it all goes.
+const lateAt = () => (g.set.melt ? 11 : 24) * (turnly() ? Math.max(2, g.pl.length) : 1);
+const shrink = R => {
+  const hole = MAPS[g.set.map].hole,
+    to = Math.max(RULES.minRadius + hole, R * (1 - g.set.melt / 100));
+  return q3(g.T > lateAt() ? Math.max(hole ? hole + 0.05 : 0.2, Math.min(to, R) - 0.32) : Math.min(R, to));
+};
 const clampAim = v => {
   let x = +v?.[0] || 0,
     z = +v?.[1] || 0;
@@ -1587,7 +1611,7 @@ function tick() {
     if (bp?.k !== key() || (!all && el < g.set.time + (solo ? 0 : 0.9))) return;
     push(resolve(acts, bp));
   } else if (g.ph === 'slide') {
-    if (!phaseEnd) phaseEnd = run(g).t + (g.M ? 2.4 : 1) + leadOf();
+    if (!phaseEnd) phaseEnd = settled(g);
     if (el < phaseEnd) return;
     const s = run(g);
     const pl = minded(g.pl);
@@ -1635,6 +1659,31 @@ function tick() {
     push({ pl: g.pl, ...round(g.rd + 1) });
   }
 }
+// How long this slide needs on screen: until everything has stopped, plus time to see whatever happened last, and no longer.
+function settled(g) {
+  const s = makeSim(g);
+  let end = 0,
+    stops = 0;
+  while (!s.done) {
+    step(s);
+    for (const e of s.events.splice(0)) {
+      if (e.k === 'fall' && !e.b.ball) end = Math.max(end, s.t + (fateOf(g, e.b.i) ? FATE_T : 1.25 + hangOf(g, e.b.i)));
+      if (e.k === 'save') end = Math.max(end, s.t + 0.8);
+      if (e.k === 'maul') end = Math.max(end, s.t + (e.res === 'eaten' ? 2.4 : 1.1));
+      if (e.k === 'hit' && e.f > BIG) stops++;
+    }
+  }
+  return Math.max(end, s.t + 0.55) + Math.min(3, stops) * STOP + leadOf();
+}
+// What becomes of somebody who goes over the edge. Worked out from the match itself, so every phone, and the replay, agrees.
+const BIG = 7.5,
+  STOP = 0.07,
+  fateKey = (g, i) => g.id + g.rd + '.' + g.T + '.' + i;
+const fateOf = (g, i) => {
+  if (!g?.set.gore || !chance('gore' + fateKey(g, i), [0, 0.4, 0.7, 1][g.set.gore])) return null;
+  return FATES[roll('how' + fateKey(g, i), FATES.length)];
+};
+const hangOf = (g, i) => (fateOf(g, i) ? 0 : chance('hang' + fateKey(g, i), 0.5) ? 0.55 : 0); // now and then they don't notice there is nothing under them
 // one player at a time: they launch one penguin, or one snowball if they are out
 function usePower(A, i, k) {
   // returns the entry every phone replays
@@ -2149,12 +2198,49 @@ function drop(i, vx, vz) {
   k.bigTo = 1;
   k.ringOn = false;
   const v = Math.hypot(vx, vz);
-  falls.push({ k, vx, vz, vy: v > 0.3 ? 1.5 : 1, w: Math.min(8.5, 2.4 + v * 0.75), t: 0, wet: false });
+  const at = rep ? lastG : g,
+    hole = MAPS[g.set.map].hole,
+    inner = hole && Math.hypot(k.x, k.z) < hole + 0.4;
+  let fate = fateOf(at, i);
+  if (inner && ['spike', 'squid', 'snap'].includes(fate)) fate = 'pop';
+  if (fate === 'snap' && (!canSnap() || falls.some(f => f.fate === 'snap'))) fate = 'pop';
+  const hang = vx || vz ? hangOf(at, i) : 0;
+  falls.push({
+    k,
+    vx,
+    vz,
+    vy: v > 0.3 ? 1.5 : 1,
+    w: Math.min(8.5, 2.4 + v * 0.75),
+    t: 0,
+    wet: false,
+    fate,
+    inner,
+    s: roll('s' + fateKey(at, i), 97),
+    hang,
+    h0: hang,
+    snd,
+  });
 }
+const haunt = k => {
+  k.p.g.off = false;
+  k.floating = true;
+  k.roll = k.spin = k.lie = 0;
+  k.big = k.bigTo = 1;
+  k.scared = 0;
+  k.mindT = 0;
+  k.show(true);
+  k.haunt(true);
+  k.y = -0.9;
+};
 // Changing scenes: a sheet of snow sweeps across, the new scene is built underneath it, and it sweeps off again.
 let pend = 0;
 const wipeOn = () => !document.hidden && !calmly && view.intro >= 1;
 function enter(prev) {
+  {
+    const was = taste.dirty;
+    if (setTaste(g.set.gore) !== was) trays();
+    if (g.ph !== 'lobby') Comic.open(g.id, g.jk);
+  }
   if (!prev) whySeen = mwSeen = null; // old news in a room this phone has only just walked into
   if (!solo && !prev && !letIn(pid) && g.kn && !g.out?.includes(pid) && !g.out?.includes(Shelf.did)) {
     // knock, and wait outside until the host opens the door
@@ -2310,6 +2396,7 @@ function begin(prev) {
     locked = false;
     use = {};
     view.mode = 'aim';
+    const ringed = pens.map(k => k.ringOn);
     balls.forEach(b => deck.remove(b));
     balls = [];
     rep = null;
@@ -2337,13 +2424,29 @@ function begin(prev) {
         if (k.dead) {
           falls = falls.filter(f => f.k !== k);
           Object.assign(k, { dead: false, floating: false, spin: 0, roll: 0 });
+          k.haunt(false);
+          k.whole();
           k.bare(false);
           k.show(true);
         }
-        k.x = p[1];
-        k.z = p[2];
+        const far = Math.hypot(k.x - p[1], k.z - p[2]);
+        if ((prev?.L?.includes(i) || ringed[i]) && !(g.L || []).includes(i) && far > 0.3 && prev.id === g.id && prev.rd === g.rd) {
+          k.ringOn = false;
+          k.fling = { x: k.x, z: k.z, t: 0, ex: p[1], ez: p[2] };
+          splash(k.x, k.z);
+          snd.boing();
+          feed('Saved by the life ring!');
+        } else {
+          k.fling = null;
+          if (far > 0.06 && far < 3 && prev?.ph === 'slide') k.ease = { x: k.x - p[1], z: k.z - p[2], t: 0 };
+          k.x = p[1];
+          k.z = p[2];
+        }
         k.y = 0;
-        k.fling = null;
+        if (k.p.hat) k.p.hat.visible = true;
+        if (k.p.bowl) k.p.bowl.visible = true;
+        if (k.p.prop) k.p.prop.visible = true;
+        k.bleed = 0;
       } else drop(i, 0, 0);
     });
     if (g.J?.length) floatIn(g.J);
@@ -2361,6 +2464,10 @@ function begin(prev) {
       calm = now();
     }
     if (g.T === 1) banner('Round ' + g.rd, 'First to ' + set.win, 1.5);
+    if (g.T > 1 && prev?.ph !== 'aim' && g.T === lateAt() + 2) {
+      banner('Sudden death!', 'The ice keeps breaking', 1.8);
+      snd.crack();
+    }
   }
   if (g.ph === 'slide') {
     rafts.forEach(q => {
@@ -2535,9 +2642,16 @@ function startReplay() {
   acc = 0;
   slow = 0.6;
   falls = [];
+  clearBeasts(false);
   pens.forEach((k, i) => {
     const b = sim.B[i],
       went = sim.B[i] && !b.on;
+    k.bleed = 0;
+    k.ease = null;
+    if (!went) {
+      k.haunt(false);
+      k.whole();
+    }
     Object.assign(k, { roll: 0, spin: 0, dizzy: 0, cheer: 0, fling: null, mindT: 0 });
     if (!went) k.bare(false);
     if (went) {
@@ -2615,10 +2729,13 @@ function director(dt) {
     p = [h.x + sx * d - dir[0] * (1.7 - rep.sa * 0.5), 1.25 + rep.sa * 0.12, h.z + sz * d - dir[1] * (1.7 - rep.sa * 0.5)];
     fov = 46;
   } else {
-    const d = (4.6 - Math.min(1.2, rep.sa * 0.45)) * wide;
-    p = [v.x + out[0] * d + sx * 2.5, 1.05 + (rep.wet ? 0.25 : 0), v.z + out[1] * d + sz * 2.5];
-    l = [k.x, Math.max(-0.25, k.y) + 0.5, k.z];
-    fov = 46;
+    const d = (3.4 - Math.min(0.8, rep.sa * 0.35)) * wide,
+      off = 4.7 * wide,
+      f = foe >= 0 && !pens[foe].dead ? pens[foe] : null,
+      m = f && !k.dead ? 0.35 : f ? 0.16 : 0;
+    p = [v.x + out[0] * d + sx * off, 1.75 + (rep.wet ? 0.25 : 0), v.z + out[1] * d + sz * off];
+    l = [k.x * (1 - m) + (f?.x ?? 0) * m, Math.max(-0.1, Math.min(1.6, k.y)) * 0.7 + 0.5, k.z * (1 - m) + (f?.z ?? 0) * m];
+    fov = 48;
   }
   const c = (rep.cam ||= { p: [...p], l: [...l] }),
     e = fresh ? 1 : 1 - Math.exp(-dt * 7),
@@ -2640,7 +2757,7 @@ function director(dt) {
       n.p.g.visible = Math.hypot(n.x - c.p[0], n.z - c.p[2]) > 2.1 && !(n.floating && Math.hypot(n.x - v.x, n.z - v.z) < 4.5);
   });
   if (k.floating || falls.some(f => f.k === k && f.wet)) rep.wet += dt;
-  if (rep.wet > 1.05 || rep.age > 7.5) endReplay();
+  if (rep.wet > (falls.some(f => f.k === k && f.fate && f.fate !== 'bones') || k.spook ? 1.7 : 1.05) || rep.age > 7.5) endReplay();
 }
 function endReplay() {
   if (!rep) return;
@@ -2651,10 +2768,12 @@ function endReplay() {
   view.track = null;
   $('hud').classList.remove('rep');
   falls.forEach(f => {
+    if (f.fate && f.fate !== 'bones') return haunt(f.k);
     f.k.floating = true;
     f.k.roll = 0;
   });
   falls = [];
+  clearBeasts(false);
   pens.forEach(k => {
     k.p.g.off = false;
     if (!k.hidden) k.p.g.visible = true;
@@ -2727,12 +2846,16 @@ function banner(h, p, s, again) {
   clearTimeout(banT);
   if (s) banT = setTimeout(() => ($('ban').hidden = true), s * 1000);
 }
-function feed(t) {
+function feed(t, who) {
   const d = document.createElement('div');
   d.textContent = t;
+  if (who) {
+    d.className = who;
+    d.prepend(Object.assign(document.createElement('b'), { textContent: who }));
+  }
   $('feed').append(d);
-  setTimeout(() => d.remove(), 3600);
-  while ($('feed').children.length > 3) $('feed').firstChild.remove();
+  setTimeout(() => d.remove(), who ? 3600 + t.length * 22 : 3600);
+  while ($('feed').children.length > (who ? 3 : 4)) $('feed').firstChild.remove();
 }
 // ---- rivalries: who dunks whom, remembered on this phone ------------------------------
 let riv = {};
@@ -2890,31 +3013,33 @@ const botSay = (o, what, key, p = 1) => {
     if (g && g.id + g.rd === id) talk(o, line);
   }, 350);
 };
-// The announcer: dry captions, and a spoken voice for the big moments if the phone has one.
-let voiceOn = keep(localStorage, 'lf-voice') !== '0',
-  spokeAt = -99,
-  voice = null;
-const synth = window.speechSynthesis;
-function speak(x, big) {
-  if (!voiceOn || mute || !synth || document.hidden || now() - spokeAt < (big ? 2.5 : 7)) return;
-  spokeAt = now();
-  try {
-    voice ||=
-      synth.getVoices().find(v => /en-GB/i.test(v.lang) && /daniel|arthur|male/i.test(v.name)) || synth.getVoices().find(v => /^en/i.test(v.lang));
-    const u = new SpeechSynthesisUtterance(x);
-    if (voice) u.voice = voice;
-    u.rate = 1.04;
-    u.pitch = 0.82;
-    u.volume = 0.9 * Shelf.vol('voice');
-    synth.cancel();
-    synth.speak(u);
-    music.duck(1.6 + x.length * 0.055);
-  } catch {}
+Comic.restock('jokes-new.json?d=' + new Date().toISOString().slice(0, 10)); // new material, fetched fresh each day
+// Gary and Linda, up in the box: captions and recordings. What they say comes from comic.js.
+let voiceOn = keep(localStorage, 'lf-voice') !== '0';
+const booth = {
+  show: x => feed(x.t, x.who),
+  get voice() {
+    return voiceOn && !mute;
+  },
+  get vol() {
+    return 0.95 * Shelf.vol('voice');
+  },
+  get ctx() {
+    return ac;
+  },
+  duck: s => music.duck(s + 0.4),
+};
+Comic.seat(booth);
+function gag(what, big) {
+  if ((!solo && !isHost()) || (Comic.busy() && !big)) return;
+  const L = Comic.next(what);
+  if (Comic.perform(L, big) && !solo) net.publish({ jn: Comic.note(L) });
 }
+// Something happened to somebody: one plain line saying what, and then the two of them.
 function tell(what, a, b, key, big) {
-  const x = story(what, g?.pl[a]?.n, g?.pl[b]?.n, key);
-  feed(x);
-  speak(x, big);
+  const x = Comic.fact(what, g?.pl[a]?.n, g?.pl[b]?.n);
+  if (x) feed(x);
+  gag(Comic.notice(what, a, b), big);
   return x;
 }
 function emote(o, i) {
@@ -2926,11 +3051,19 @@ function emote(o, i) {
   if (lob && o < everybody().length) danceOn(everybody()[o].id, i);
   if (!set[0]) return;
   if (!lob) (up.length ? up : set).forEach(k => k.emote(i, face));
-  snd.dance(i);
+  snd.dance(i >= HOT ? 2 : i);
+  if (i === HOT) {
+    const dirty = taste.dirty;
+    setTimeout(() => {
+      if (g) talk(o, pick(dirty ? HIGH : BRAIN), 3);
+    }, 4700);
+    if (dirty) setTimeout(() => g && gag('high', true), 5600);
+  }
 }
 function readEmotes() {
   if (!g || solo) return;
   for (const p of away()) {
+    if (p.pid === g.host) Comic.follow(p.pid, p.jn);
     const e = p.em;
     if (!e || seenEm[p.pid] === e.n) continue;
     const first = !(p.pid in seenEm);
@@ -2946,21 +3079,23 @@ function readEmotes() {
 const canTypeNow = () => !solo && !!g && Talk.can && g.set.chat === 2 && !mutedByHost(pid);
 function trays() {
   $('tray').replaceChildren(
-    ...EMOTES.map(([name, need], i) => {
-      const b = document.createElement('button'),
+    ...EMOTES.map(([name0, need], i) => {
+      const cold = i === HOT && !taste.dirty,
+        name = cold ? 'Brain freeze' : name0,
+        b = document.createElement('button'),
         m = document.createElement('img'),
         n = document.createElement('span'),
-        lock = !has('d', name, need);
+        lock = !has('d', name0, need);
       m.loading = 'lazy';
-      m.src = `tex/dance${i}.webp?v=${PICS}`;
+      m.src = `tex/dance${cold ? i + 1 : i}.webp?v=${PICS}`;
       m.alt = '';
-      n.textContent = lock ? (asked === idOf('d', name) ? 'Buy it?' : price(need) + ' fish') : name;
+      n.textContent = lock ? (asked === idOf('d', name0) ? 'Buy it?' : price(need) + ' fish') : name;
       b.append(m, n);
       b.className = lock ? 'lock' : '';
       b.setAttribute('aria-label', lock ? `${name}, ${price(need)} fish` : name);
       b.onclick = () => {
         if (lock) {
-          if (buy('d', name, need, b) !== false) trays();
+          if (buy('d', name0, need, b) !== false) trays();
           return;
         }
         $('tray').hidden = true;
@@ -3085,13 +3220,68 @@ function nibbled(k, loud) {
   }, 700);
   if (loud) tell('gone', -1, g.P[pens.indexOf(k)]?.[0], g.id + g.rd + g.T, false);
 }
+// A really hard hit: the picture holds for an instant, the camera leans in and a hat comes off. With ultra violence on, more than a hat.
+let stall = 0,
+  stops = 0;
+function smack(k, by, e) {
+  if (!k || e.f < 5.5) return;
+  const dx = k.x - (by?.x ?? e.x),
+    dz = k.z - (by?.z ?? e.z),
+    l = Math.hypot(dx, dz) || 1,
+    ux = dx / l,
+    uz = dz / l,
+    lvl = g.set.gore;
+  if (e.f > BIG) {
+    if (!rep && !calmly && stops < 3) {
+      stops++;
+      stall = STOP;
+      view.punch = Math.max(view.punch || 0, 0.07);
+    }
+    const hat = k.p.hat;
+    if (hat?.visible && k.fx !== 'ghost') {
+      k.p.g.updateMatrixWorld(true);
+      const H = cutHat(k);
+      hat.visible = false;
+      if (k.p.prop) k.p.prop.visible = false;
+      if (k.p.bowl) k.p.bowl.visible = false;
+      loose(H, { v: [ux * 2.5, 5.5, uz * 2.5], low: 0.05, spurt: undefined, life: 4 });
+    }
+  }
+  if (k.fx === 'stone') return;
+  feathers(e.x, 0.8, e.z, e.f > BIG ? 9 : 4);
+  if (!lvl) return;
+  gore(e.x, 0.75, e.z, 5 + ((e.f * 1.6) | 0), 0.55);
+  if (e.f > BIG) {
+    k.bleed = 0.5 + lvl * 0.35;
+    k.bx = k.x;
+    k.bz = k.z;
+    splat(k.x, k.z, 0.7);
+    word(pick(['CRACK!', 'SMACK!', 'CRUNCH!']), k.x, 2.5, k.z, 1.5);
+    snd.chomp();
+  }
+}
+function cutHat(k) {
+  const v = new T.Vector3().setFromMatrixPosition(k.p.hat.matrixWorld),
+    G = new T.Group();
+  G.position.copy(v);
+  G.position.y += 0.3;
+  const m = new T.Mesh(k.p.hat.geo, k.p.hat.mat);
+  m.matrixAutoUpdate = false;
+  m.castShadow = true;
+  m.matrix.copy(k.p.hat.matrixWorld).premultiply(new T.Matrix4().makeTranslation(-v.x, -v.y - 0.3, -v.z));
+  G.add(m);
+  return G;
+}
 function onEvent(e) {
   if (e.k === 'hit') {
     pens[e.a]?.bonk(e.f);
     pens[e.b]?.bonk(e.f);
     if (e.f > 3.5) {
-      pens[e.b]?.feel('ko', 1);
-      pens[e.a]?.feel('angry', 1.1);
+      const lose = e.hurt === e.a ? e.a : e.b,
+        win = lose === e.a ? e.b : e.a;
+      pens[lose]?.feel('ko', 1);
+      pens[win]?.feel('angry', 1.1);
+      smack(pens[lose], pens[win], e);
     }
     if (e.f > 3 && Math.random() < 0.7) snd.squeak(e.f);
   } else if (e.a >= 0) pens[e.a]?.bonk(e.f);
@@ -3173,6 +3363,23 @@ function onEvent(e) {
   if (e.k === 'rock') {
     spray(e.x, e.z, 0, 0, 8);
     snd.thud(e.f * 0.8);
+    const k = pens[e.a];
+    if (k && e.f > 5) {
+      k.sq = -0.42;
+      k.sv = -6;
+      k.feel('ko', 1.2);
+      if (e.f > 7 && k.fx !== 'stone') {
+        word('SPLAT!', k.x, 2.4, k.z, 1.5);
+        feathers(e.x, 0.6, e.z, 6);
+        if (g.set.gore) {
+          gore(e.x, 0.8, e.z, 18, 0.7);
+          splat(e.x, e.z, 0.9);
+          k.bleed = 0.6;
+          k.bx = k.x;
+          k.bz = k.z;
+        }
+      }
+    }
   }
   if (e.k === 'fall' && !e.b.ball) {
     drop(e.b.i, e.b.vx, e.b.vz);
@@ -3196,7 +3403,7 @@ function onEvent(e) {
       }
     }
     if (a.b && Math.random() < 0.35) setTimeout(() => g && emote(e.b.o, 1), 900);
-    tell(real ? 'dunk' : 'slip', e.by, e.b.o, g.id + g.rd + g.T + e.b.i, true);
+    tell(real ? 'dunk' : 'slip', e.by, e.b.o, g.id + g.rd + g.T + e.b.i);
   }
 }
 
@@ -3667,7 +3874,7 @@ $('omaps').append(
   ...MAPS.map((m, i) => {
     const b = document.createElement('button'),
       s = document.createElement('span');
-    b.style.backgroundImage = `linear-gradient(transparent 35%,rgba(3,18,28,.8)),url(tex/${m.sky}_t.jpg?v=${PICS})`;
+    b.style.backgroundImage = `linear-gradient(transparent 35%,rgba(3,18,28,.8)),url(tex/slide${i}.webp?v=${PICS})`;
     s.textContent = m.name;
     b.append(s);
     b.onclick = () => {
@@ -3680,7 +3887,7 @@ $('omaps').append(
 $('maps').append(
   ...MAPS.map((m, i) => {
     const b = document.createElement('button');
-    b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=${PICS})`;
+    b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/slide${i}.webp?v=${PICS})`;
     b.append(m.name);
     const s = document.createElement('span');
     s.textContent = m.blurb;
@@ -3824,7 +4031,7 @@ function wardrobe() {
           if (g?.ph === 'lobby' && mine() >= 0) g.pl[mine()] = { ...g.pl[mine()], ...wears(fit), c: g.pl[mine()].c };
           redemo();
           wardrobe();
-          const k = demos[meDemo()];
+          const k = demos[g?.ph === 'lobby' ? meAt() : meDemo()];
           k?.bonk(4);
           k?.emote(key === 'x' && v !== 'none' ? 2 : 0, 0);
           snd.box();
@@ -4191,7 +4398,7 @@ function lobby() {
       (n => (n === Mini.MINIS.length ? 'shuffled' : n === 1 ? 'one kind' : `from ${n} kinds`))(
         Mini.MINIS.filter((_, i) => (g.set.minis >> i) & 1).length,
       ),
-      g.set.gore ? 'ultra violence' : '',
+      g.set.gore ? 'ultra violence and dirty jokes' : '',
     ]
       .filter(Boolean)
       .join(', ');
@@ -4199,7 +4406,7 @@ function lobby() {
     $('sum').textContent = [
       g.set.cup > 1 ? `cup of ${g.set.cup} races` : 'one race',
       ['short', 'medium', 'long'][g.set.len] + ' course',
-      g.set.gore ? 'ultra violence' : '',
+      g.set.gore ? 'ultra violence and dirty jokes' : '',
     ]
       .filter(Boolean)
       .join(', ');
@@ -4207,7 +4414,7 @@ function lobby() {
     $('sum').textContent = [
       `first to ${g.set.win} ${g.set.win > 1 ? 'wins' : 'win'}`,
       `${g.set.time} seconds a turn`,
-      g.set.gore ? 'ultra violence' : '',
+      g.set.gore ? 'ultra violence and dirty jokes' : '',
     ]
       .filter(Boolean)
       .join(', ');
@@ -5618,7 +5825,8 @@ function menu(on) {
   $('tSnd').setAttribute('aria-checked', !mute);
   $('tMus').setAttribute('aria-checked', music.on);
   $('tVox').setAttribute('aria-checked', voiceOn);
-  $('tVox').hidden = !synth;
+  $('tClean').setAttribute('aria-checked', taste.clean);
+  jokeList();
   for (const k of ['sfx', 'music', 'voice']) $('v-' + k).value = Shelf.vol(k) * 100;
   $('tBuzz').setAttribute('aria-checked', Shelf.get('lf-buzz') !== '0');
   $('tBuzz').hidden = !navigator.vibrate;
@@ -5718,11 +5926,51 @@ $('tVox').onclick = () => {
   voiceOn = !voiceOn;
   keep(localStorage, 'lf-voice', voiceOn ? '1' : '0');
   if (voiceOn) {
-    spokeAt = -99;
-    speak('Oh good. I’m back.', true);
-  } else synth?.cancel();
+    Comic.hush();
+    Comic.perform(
+      [
+        { who: 'Gary', t: BACK[0] },
+        { who: 'Linda', t: BACK[1] },
+      ],
+      true,
+    );
+  } else Comic.hush();
   menu(true);
 };
+$('tClean').onclick = () => {
+  keepClean(!taste.clean);
+  setTaste(g?.set.gore);
+  Comic.hush();
+  trays();
+  menu(true);
+};
+// The last few lines, to laugh at or be rid of. Everybody's verdicts go into the next match in this room.
+function jokeList() {
+  $('jokW').hidden = !Comic.heard.length;
+  $('jokL').replaceChildren(
+    ...Comic.heard.slice(0, 5).map(({ id, t }) => {
+      const li = document.createElement('li'),
+        v = Comic.verdict(id);
+      li.append(Object.assign(document.createElement('span'), { textContent: t }));
+      for (const [name, n] of [
+        ['Funny', 1],
+        ['Cut it', -1],
+      ]) {
+        const b = document.createElement('button');
+        b.textContent = name;
+        b.setAttribute('aria-pressed', v === n);
+        b.onclick = () => {
+          Comic.judge(id, n);
+          snd.tick();
+          if (!solo) net.publish({ jv: Comic.mine() });
+          jokeList();
+        };
+        li.append(b);
+      }
+      return li;
+    }),
+  );
+}
 $('tMus').onclick = () => {
   music.on = !music.on;
   keep(localStorage, 'lf-music', music.on ? '1' : '0');
@@ -7057,7 +7305,6 @@ function partyUp() {
       if (roleS) $('cardH').textContent = roleS;
       $('cardI').src = `tex/mini${g.X.k}.webp?v=${PICS}`;
       snd.box();
-      speak(m.name, true);
       if (mine() < 0) feed('You’ll join the next game.');
     }
   }
@@ -8011,13 +8258,16 @@ function draw(t, dt) {
   const sdt = Math.min(dt, 0.1);
   if (raceOn()) return racing(t, sdt, dt);
   if (partyOn()) return partying(t, sdt, dt);
+  if (!sim) stops = stall = 0;
   if (sim && lead > 0) trading(t, sdt);
   else if (sim) {
-    acc += sdt * slow;
+    if (stall > 0) stall -= dt;
+    else acc += sdt * slow;
     while (acc >= DT && !sim.done) {
       step(sim);
       acc -= DT;
     }
+    if (sim.done) acc = 0;
     sim.events.splice(0).forEach(onEvent);
     sim.B.forEach(b => {
       if (b.ball) return;
@@ -8030,6 +8280,14 @@ function draw(t, dt) {
       if (k.fx === 'ghost' && !b.ghost) k.effect('');
       k.scared = sp > 0.8 && Math.hypot(b.x, b.z) > edgeAt(b.x, b.z) * 0.84 ? 1 : 0;
       k.pose(t, sdt * slow, b.vx, b.vz);
+      if (k.bleed > 0 && sp > 0.5) {
+        k.bleed -= sdt * slow;
+        if (Math.hypot(k.x - k.bx, k.z - k.bz) > 0.42) {
+          splat(k.x, k.z, 0.28 + Math.random() * 0.34);
+          k.bx = k.x;
+          k.bz = k.z;
+        }
+      }
       const pp = prevPos[b.i],
         mv = pp && Math.hypot(b.x - pp[0], b.z - pp[1]);
       if (mv > 0.12) {
@@ -8039,9 +8297,14 @@ function draw(t, dt) {
       if (Math.hypot(b.vx, b.vz) > 2.5 && Math.random() < dt * 40) spray(b.x, b.z, -b.vx, -b.vz);
     });
     balls.forEach(m => {
-      m.position.set(m.b.x, m.b.on ? 0.36 : m.position.y - dt * 4, m.b.z);
-      m.rotation.x += m.b.vz * dt * 2.7;
-      m.rotation.z -= m.b.vx * dt * 2.7;
+      m.position.set(m.b.x, m.b.on ? 0.36 : m.position.y - dt * slow * 4, m.b.z);
+      m.rotation.x += m.b.vz * dt * slow * 2.7;
+      m.rotation.z -= m.b.vx * dt * slow * 2.7;
+      if (!m.b.on && !m.wet) {
+        m.wet = 1;
+        splash(m.b.x, m.b.z);
+        snd.splash();
+      }
       if (m.position.y < -1) m.visible = false;
     });
   } else
@@ -8051,6 +8314,18 @@ function draw(t, dt) {
         k.pose(t, sdt);
         return;
       }
+      if (k.fling?.ex !== undefined) flung(k, k.fling.ex, k.fling.ez, sdt);
+      else if (k.ease) {
+        const q = k.ease,
+          p = g?.P[i];
+        q.t += sdt / 0.22;
+        const u = Math.max(0, 1 - q.t);
+        if (p) {
+          k.x = p[1] + q.x * u * u;
+          k.z = p[2] + q.z * u * u;
+        }
+        if (!u) k.ease = null;
+      }
       if (g?.ph === 'aim') k.scared = g.next < g.R && !onIce(MAPS[g.set.map], g.next, k.x, k.z) ? 0.3 : 0;
       if (g?.ph === 'aim' && aims[i] && Math.hypot(...aims[i]) > 0.6) {
         let d = ((((Math.atan2(...aims[i]) - k.yaw + Math.PI) % 6.28318) + 6.28318) % 6.28318) - Math.PI;
@@ -8059,11 +8334,43 @@ function draw(t, dt) {
       k.pose(t, sdt);
     });
   if (rafts.length) drifting(t, sdt);
-  beastTick(t, sdt);
+  beastTick(t, sdt * slow);
   falls = falls.filter(f => {
     // over the edge: still on its belly, tipping nose first, then under and up again
     const k = f.k,
-      ft = sdt * slow;
+      ft = stall > 0 ? 0 : sdt * slow;
+    if (f.fate && f.fate !== 'bones') {
+      if (fateTick(f, ft, t)) return true;
+      haunt(k);
+      return false;
+    }
+    if (f.hang > 0) {
+      f.hang -= ft;
+      k.p.g.off = true;
+      clear(k, ft);
+      const u = 1 - f.hang / f.h0;
+      k.y = 0.05 + 0.04 * Math.sin(t * 40);
+      k.lie = 0;
+      k.scared = u < 0.62 ? 0 : 1;
+      if (u > 0.62) k.feel('shock', 1);
+      k.pose(t, ft);
+      k.p.all[1].rotation.y = u < 0.8 ? Math.sin(t * 42) * 0.8 : 0;
+      k.p.fl[0].rotation.x = Math.sin(t * 42) * 0.9;
+      k.p.fl[1].rotation.x = -k.p.fl[0].rotation.x;
+      if (u > 0.62) k.p.head.rotation.x = 0.75;
+      if (!f.saw && u > 0.62) {
+        f.saw = 1;
+        snd.squeak(4);
+        for (const s of [-1, 1]) puff(k.x + s * 0.25, 1.7, k.z, s * 1.6, 1.8, 0, 0.12, 0.6, new T.Color('#7fd0ff'), 9);
+      }
+      if (f.hang <= 0) {
+        f.vx *= 0.25;
+        f.vz *= 0.25;
+        f.vy = 0.1;
+        snd.fall(slow);
+      }
+      return true;
+    }
     k.p.g.off = true;
     f.t += ft;
     f.vy -= 10.5 * ft;
@@ -8076,9 +8383,7 @@ function draw(t, dt) {
     else k.roll *= Math.exp(-ft * 3);
     if (k.y < -0.35 && !f.wet) {
       f.wet = true;
-      if (g?.set.gore && chance(g.id + g.rd + (lastG?.T ?? 0) + pens.indexOf(k), 0.16 + 0.26 * g.set.gore)) {
-        nibbled(k, !rep);
-      }
+      if (f.fate === 'bones') nibbled(k, !rep);
       f.hv = -f.vy;
       splash(k.x, k.z);
       crown(k.x, k.z, 0.7 + v * 0.09);
@@ -8111,7 +8416,7 @@ function draw(t, dt) {
       aa = a + Math.sin(t * 0.3 + i * 2) * 0.02;
     k.x += (Math.cos(aa) * r - k.x) * e;
     k.z += (Math.sin(aa) * r - k.z) * e;
-    k.y += (-0.87 + 0.07 * Math.sin(t * 1.7 + i) - k.y) * Math.min(1, dt * 4);
+    k.y += ((k.spook ? 0.5 : -0.87) + 0.07 * Math.sin(t * 1.7 + i) - k.y) * Math.min(1, dt * (k.spook ? 1.1 : 4));
     k.yaw += wrapAng(Math.atan2(-k.x, -k.z) + Math.sin(t * 0.4 + i) * 0.5 - k.yaw) * Math.min(1, dt * 2);
     k.pose(t, sdt);
   });
@@ -8329,7 +8634,17 @@ async function boot(d) {
   draw(now(), 0);
   await Promise.race([load(), new Promise(r => setTimeout(r, 1200))]).catch(() => {});
   await prewarm(
-    [...warmMats(), ...goreMats(), ...tableMats(), ...slopeMats(), ...propMats(), ...placeMats(), stageMat, ...dulls([...warmMats(), stageMat])],
+    [
+      ...warmMats(),
+      ...goreMats(),
+      ...deathMats(),
+      ...tableMats(),
+      ...slopeMats(),
+      ...propMats(),
+      ...placeMats(),
+      stageMat,
+      ...dulls([...warmMats(), stageMat]),
+    ],
     v => L.p(0.65 + 0.35 * v),
   );
   const again = keep(sessionStorage, 'lf-seen');
@@ -8401,6 +8716,17 @@ const start = d =>
   });
 hot?.ready ? hot.ready(start) : start(hot?.data);
 window.__lf = {
+  doom: (i, how, vx, vz) => {
+    drop(i, vx, vz);
+    const f = falls.find(f => f.k === pens[i]);
+    if (f) {
+      f.hang = f.h0 = how === 'hang' ? 0.55 : 0;
+      f.fate = how === 'hang' ? null : how;
+    }
+  },
+  hit: (a, b, f) => {
+    onEvent({ k: 'hit', a, b, x: (pens[a].x + pens[b].x) / 2, z: (pens[a].z + pens[b].z) / 2, f, hurt: b });
+  },
   party: {
     rows: partyRows,
     state: partyState,
@@ -8416,6 +8742,14 @@ window.__lf = {
     },
   },
   race: racers,
+  self() {
+    // where this phone's own penguin is on the screen, 0 to 1
+    const k = demos[g?.ph === 'lobby' ? meAt() : meDemo()];
+    if (!k) return null;
+    const v = new T.Vector3(k.x, k.y + 0.8, k.z);
+    deck.localToWorld(v).project(cam);
+    return [v.x * 0.5 + 0.5, -v.y * 0.5 + 0.5, k.mood, k.moodT, k.buzz];
+  },
   chat: chatL,
   hush,
   ask,
@@ -8433,10 +8767,6 @@ window.__lf = {
   },
   nap: () => (actAt = now() - 100),
   where: crowdOf,
-  walk: (x, z) => {
-    hangGo(pid, x, z);
-    hangSay('at', pid);
-  },
   move,
   think,
   get pid() {

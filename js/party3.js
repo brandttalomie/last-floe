@@ -334,7 +334,7 @@ export function evenMore(E) {
       view.shake = Math.max(view.shake, mineOut ? 0.28 : 0.14);
       E.pens[S.cap]?.feel('happy', 1);
       if (S.cap === E.me) E.H.pop(S.left > 0 ? `Got one! ${S.left} to go` : 'Sunk the lot!');
-      E.H.tell('shot', S.cap, r.o);
+      E.H.tell('cannon', S.cap, r.o);
     },
     bench: (i, n) => [LINE(n, i) * 1.05, -0.2, -4.6],
     aim: () => (tall() ? { p: [0, 10.2, 9.9], l: [0, 0.6, -2.9], fov: 53 } : { p: [0, 8.6, 9.6], l: [0, 0.4, -2.6], fov: 50 }),

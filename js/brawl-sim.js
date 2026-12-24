@@ -52,16 +52,22 @@ export const TUNE = {
   small: [9.4, 7.9, 6.5],
   respawn: 3,
   back: 4.5,
-  target: 15,
+  target: 25,
   // A throw: hold to charge. Let go inside win (seconds) for a perfect one. Harder throws fly faster, further and flatter.
   charge: 0.55,
   win: [0.5, 0.7],
   hold: 0.72,
-  quick: { v: 11.5, r: 6, chill: 13 },
-  full: { v: 19, r: 12, chill: 24 },
-  perfect: { v: 23, r: 13, chill: 38 },
+  quick: { v: 11.5, r: 6, chill: 20 },
+  full: { v: 19, r: 12, chill: 36 },
+  perfect: { v: 23, r: 13, chill: 55 },
   perfectDodge: 0.24,
   hp: 140,
+  head: 1.25, // a hard throw dead center
+  bite: 0.7, // ultra violence: how much health a snowball takes for each point of cold
+  numb: 0.35, // and how much cold a weapon adds for each point of health
+  melt: 2.6, // how long a frozen rival stands there where nobody can thaw them
+  finish: 1.9, // how close you must be to finish one off
+  exec: 1.15, // seconds from the tap to the blow
   catchT: 0.34,
   catchCool: 1,
   hot: 4,
@@ -210,6 +216,7 @@ export function makeBrawl(o = {}) {
       deaths: 0,
       combo: 0,
       comboT: 0,
+      fins: 0,
       lastBy: -1,
     });
   round(s);
@@ -267,6 +274,8 @@ export function round(s) {
     zam: null,
     spout: null,
     out: [],
+    last: null,
+    fin: null,
     W: [],
     packN: 0,
     bigPack: 0,
@@ -362,6 +371,9 @@ export function spawn(s, p) {
     cannon: -1,
     burn: 0,
     burnBy: -1,
+    exec: 0,
+    doom: 0,
+    hunter: undefined,
     safe: s.wait > 0 ? 0 : 1.6,
     firing: 0,
     aim: null,
@@ -849,6 +861,7 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
     } else tell(s, ['h', p.i, r2(n), by ? by.i : -1, how, r2(kx), r2(kz), r2(up)]);
     return;
   }
+  if (p.doom > 0) return;
   if (by) flush(s, p);
   if (shielded(s, p, n / 40)) return;
   n *= hard(s, p);
@@ -871,6 +884,11 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
     return;
   }
   p.hp -= n;
+  if (by !== p) {
+    p.chill = Math.max(p.chill, Math.min(90, p.chill + n * TUNE.numb)); // the last bit of the way takes a snowball
+    p.warm = 0;
+    stage(p);
+  }
   p.lastBy = by ? by.i : -1;
   if (kx || kz || up) {
     p.vx += kx;
@@ -883,7 +901,7 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
   if (p.hp <= 0) kill(s, p, by, how, kx, kz);
 }
 // With one life each, everything hurts less, and least of all in the opening scramble.
-const hard = (s, p) => (s.mode !== 'games' ? 1 : (p.vest ? 0.65 : 1) * (s.clock > LEN.games - 12 ? 0.34 : 0.5));
+const hard = (s, p) => (s.mode !== 'games' ? 1 : (p.vest ? 0.65 : 1) * (s.clock > LEN.games - 12 ? 0.2 : 0.28));
 // Cold that is nobody's snowball: the storm, frost weapons.
 export function chillBy(s, p, n, by = null) {
   if (!active(p) || s.over) return;
@@ -943,7 +961,8 @@ export function kill(s, p, by, how, kx = 0, kz = 0) {
 function die(s, i, b, how, kx, kz, x, z, out) {
   const p = s.P[i],
     by = s.P[b] || null,
-    was = p.frozen;
+    was = p.frozen,
+    done = how[0] === 'x';
   if (p.dead) return;
   const c = was && s.mode !== 'freeze' && how !== 'shatter' ? 0 : credit(s, by, p);
   if (!(was && p.paid)) point(s, p);
@@ -951,7 +970,7 @@ function die(s, i, b, how, kx, kz, x, z, out) {
     was1 = p.down;
   Object.assign(p, {
     dead: true,
-    deadT: s.mode === 'freeze' ? TUNE.back : TUNE.respawn,
+    deadT: done ? (s.mode === 'freeze' ? 7 : 2.4) : s.mode === 'freeze' ? TUNE.back : TUNE.respawn,
     chg: 0,
     frozen: false,
     fell: false,
@@ -967,7 +986,15 @@ function die(s, i, b, how, kx, kz, x, z, out) {
     dug: false,
     down: false,
   });
-  p.deaths++;
+  if (!(was && p.paid)) p.deaths++;
+  p.doom = p.exec = 0;
+  if (done && by) {
+    // finishing somebody is worth stopping for
+    by.fins++;
+    if (by.mine) Object.assign(by, { ammo: by.cap, chill: Math.max(0, by.chill - 50), hp: Math.min(TUNE.hp, by.hp + 40) });
+    stage(by);
+  }
+  if (by && by.team !== p.team && !(was && !done)) s.last = { v: i, by: b, t: s.t };
   s.events.push({ k: 'kill', i, by: b, how, kx, kz, combo: c, was, x, z });
   if (out === 2) {
     if (!was) {
@@ -985,7 +1012,7 @@ function cool(s, p, n, by) {
   p.lastBy = by.i;
   stage(p);
 }
-function chill(s, p, by, n, perfect, ux = 0, uz = 0) {
+function chill(s, p, by, n, perfect, ux = 0, uz = 0, head = false) {
   if (!active(p) || s.over) return;
   flush(s, p);
   if (shielded(s, p)) return;
@@ -995,9 +1022,18 @@ function chill(s, p, by, n, perfect, ux = 0, uz = 0) {
   p.lastBy = by ? by.i : -1;
   p.warm = 0;
   p.burn = 0;
+  if (s.uv) {
+    p.hp -= n * TUNE.bite;
+    if (p.hp <= 0) p.chill = 100;
+  }
   stage(p);
   if (p.chill < 100) {
-    say(s, { k: 'hit', i: p.i, by: by ? by.i : -1, n: Math.round(n), c: Math.round(p.chill), perfect: !!perfect, ux: r2(ux), uz: r2(uz) });
+    if (perfect && !(p.stunSafe > 0)) {
+      p.stun = 0.28;
+      p.stunSafe = 1.9;
+      p.chg = 0;
+    }
+    say(s, { k: 'hit', i: p.i, by: by ? by.i : -1, n: Math.round(n), c: Math.round(p.chill), perfect: !!perfect, head, ux: r2(ux), uz: r2(uz) });
     return;
   }
   const dn = fate(s, p);
@@ -1030,17 +1066,75 @@ function ice1(s, i, b, dn = 0) {
     catchT: 0,
     flat: 0,
     paid: s.mode !== 'freeze',
+    exec: 0,
+    doom: 0,
+    hunter: undefined,
   });
   const combo = credit(s, by, p);
   if (p.paid) {
     point(s, p);
     p.deaths++;
   }
+  if (by) s.last = { v: i, by: b, t: s.t };
   s.events.push({ k: 'freeze', i, by: b, combo, dn });
   if (dn === 2) {
     drops(s, p, gun);
     pause(s, p);
   } else if (!dn) fallen(s, p, gun);
+}
+// ---- finishing somebody off -------------------------------------------------------
+// Walk up to a frozen rival and tap Finish. The one doing it cannot be hurt, and neither can move, until the blow lands. The
+// victim's phone decides that it did, like every other knockout. how is x and the weapon, or x and a trick for bare flippers.
+const BARE = ['xkick', 'xpunch', 'xball'];
+export function finishable(s, p) {
+  if (!active(p) || p.stun > 0 || p.flat > 0 || p.exec > 0 || p.y > 0.3 || s.over || s.wait > 0) return null;
+  const q = nearest(s, p, q => foe(p, q) && q.frozen && alive(q) && !(q.doom > 0) && q.y < 0.3, TUNE.finish);
+  return q && !sight(s, p.x, p.z, q.x, q.z, 0.5) ? q : null;
+}
+export function finish(s, p) {
+  const q = finishable(s, p);
+  if (q) execute(s, p, q);
+  return !!q;
+}
+function execute(s, p, q) {
+  const how = p.gun ? 'x' + p.gun : BARE[(p.i * 7 + q.i * 3 + p.fins + s.round) % 3];
+  let dx = p.x - q.x,
+    dz = p.z - q.z,
+    d = hyp(dx, dz);
+  if (d < 0.05) [dx, dz, d] = [0, 1, 1];
+  if (!onIce(s, (q.x + (dx / d) * 1.2) * 1.04, (q.z + (dz / d) * 1.2) * 1.04)) {
+    // no room on that side: stand on the way to the middle instead
+    dx = -q.x;
+    dz = -q.z;
+    d = hyp(dx, dz) || 1;
+  }
+  p.x = q.x + (dx / d) * 1.2;
+  p.z = q.z + (dz / d) * 1.2;
+  Object.assign(p, { vx: 0, vz: 0, chg: 0, dash: 0, burn: 0, yaw: Math.atan2(-dx, -dz), safe: Math.max(p.safe, TUNE.exec + 1.1) });
+  tell(s, ['X', p.i, q.i, how]);
+  sentence(s, p.i, q.i, how);
+}
+function sentence(s, a, v, how) {
+  const p = s.P[a],
+    q = s.P[v];
+  p.exec = TUNE.exec + 0.65;
+  if (!q.frozen || !alive(q)) return;
+  Object.assign(q, { doom: TUNE.exec, doomBy: a, doomHow: how });
+  s.events.push({ k: 'exec', i: v, by: a, how });
+}
+function doomed(s, q, dt) {
+  if (!q.frozen || q.dead) {
+    q.doom = 0;
+    return;
+  }
+  if (q.mine) q.vx = q.vz = 0;
+  q.doom -= dt;
+  if (q.doom > 0) return;
+  if (!q.mine) return;
+  const p = s.P[q.doomBy],
+    d = hyp(q.x - p.x, q.z - p.z) || 1;
+  q.doom = 0;
+  kill(s, q, p, q.doomHow, ((q.x - p.x) / d) * 6, ((q.z - p.z) / d) * 6);
 }
 function blast(s, x, z, by, R = 2.7) {
   s.events.push({ k: 'boom', x, z, R });
@@ -1156,6 +1250,12 @@ export function step(s, I = {}) {
   }
   if (s.over > 0) {
     s.over -= dt;
+    // the last one of the match gets finished off in front of everybody
+    if (s.fin?.t > 0 && (s.fin.t -= dt) <= 0) {
+      const p = s.P[s.fin.by],
+        q = s.P[s.fin.v];
+      if (active(p) && q.frozen && alive(q) && !(q.doom > 0)) execute(s, p, q);
+    }
     if (s.over <= 0) {
       s.done = true;
       s.over = 1e-9;
@@ -1173,7 +1273,8 @@ export function step(s, I = {}) {
     }
   }
   for (const p of s.P) {
-    for (const k of ['cool', 'dashC', 'stun', 'kb', 'safe', 'firing', 'comboT', 'stunSafe', 'catchT', 'flat']) if (p[k] > 0) p[k] -= dt;
+    for (const k of ['cool', 'dashC', 'stun', 'kb', 'safe', 'firing', 'comboT', 'stunSafe', 'catchT', 'flat', 'exec']) if (p[k] > 0) p[k] -= dt;
+    if (p.doom > 0) doomed(s, p, dt);
     if (!p.mine) {
       ghost(s, p, dt);
       continue;
@@ -1206,6 +1307,11 @@ export function step(s, I = {}) {
     let m = p.chute && I[p.i] ? { mx: I[p.i].mx, mz: I[p.i].mz, aim: I[p.i].aim } : I[p.i];
     if (p.bot && s.wait <= 0 && !s.over) m = p.chute ? null : think(s, p, dt);
     m ||= { mx: 0, mz: 0 };
+    if (m.finish && finish(s, p)) m = { mx: 0, mz: 0 };
+    if (p.exec > 0) {
+      m = { mx: 0, mz: 0 };
+      p.vx = p.vz = 0;
+    }
     if (s.wait > 0 || s.over) m = (s.mode === 'games' && s.wait > 0 && pedestals(s, p, m)) || { mx: 0, mz: 0 };
     if (p.nest >= 0 || p.look > 0) m = { ...m, mx: 0, mz: 0 };
     if (m.hide && s.mode === 'games') hide(s, p);
@@ -1328,6 +1434,7 @@ function spouts(s) {
     if (!p.frozen && !shielded(s, p)) s.uv ? hurt(s, p, 24, null, 'spout') : chillBy(s, p, 22);
   }
 }
+// The Zamboni flattens anybody, but it takes a rival's shove, or being frozen, to make it fatal.
 function hazards(s, dt) {
   spouts(s);
   for (const n of [0, 1]) if (s.cn[n] > 0) s.cn[n] -= dt;
@@ -1342,12 +1449,13 @@ function hazards(s, dt) {
     b => !(Math.abs(b.x - Z.x) < 1.3 && Math.abs(b.z - Z.z) < 0.8 && b.y < 1.7 && (s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z }), true)),
   );
   for (const p of s.P) {
-    if (!p.mine || !alive(p) || p.y > 1.2 || Math.abs(p.x - Z.x) > 1.55 || Math.abs(p.z - Z.z) > 1.15 || p.zn === Z.n) continue;
+    if (!p.mine || !alive(p) || p.y > 1.2 || Math.abs(p.x - Z.x) > 1.55 || Math.abs(p.z - Z.z) > 1.15 || p.zn === Z.n || p.doom > 0 || p.exec > 0)
+      continue;
     if (p.dash > 0 && !p.frozen && Math.sign(p.x - Z.x) !== Z.dir) continue;
     p.zn = Z.n;
     const by = s.P[p.lastBy],
       pusher = by && by.team !== p.team && (p.kb > 0 || p.frozen || p.stun > 0) ? by : null;
-    if (p.frozen || s.uv) {
+    if (p.frozen || (s.uv && pusher)) {
       kill(s, p, pusher, 'flat', Z.dir * 4, 0);
       continue;
     }
@@ -1501,8 +1609,9 @@ function move(s, p, m, dt) {
     p.vz *= f;
     if (p.down && downed(s, p, dt)) return;
     const mate = s.mode === 'freeze' && nearest(s, p, q => q.team === p.team && active(q), 1.75);
+    if (p.doom > 0) return;
     if (!p.down) p.saver = mate ? mate.i : -1;
-    if (!p.down) p.thaw += dt * (s.mode !== 'freeze' ? 1 / 2.2 : mate ? (s.cold ? 0.45 : 1) / TUNE.thaw : s.cold ? 0 : 1 / TUNE.selfThaw);
+    if (!p.down) p.thaw += dt * (s.mode !== 'freeze' ? 1 / TUNE.melt : mate ? (s.cold ? 0.45 : 1) / TUNE.thaw : s.cold ? 0 : 1 / TUNE.selfThaw);
     if (p.thaw >= 1 && !p.down) {
       if (s.mode !== 'freeze') {
         tell(s, ['U', p.i, -1, r2(p.x), r2(p.z), 1]);
@@ -1679,7 +1788,7 @@ function shove(s, q, vx, vz, by, k) {
     if (q.dash > 0 || shielded(s, q)) return;
     knock(q, vx, vz, 2.8, TUNE.stun);
     cool(s, q, 14, by);
-  } else if (!q.frozen) return;
+  } else if (!q.frozen || q.doom > 0) return;
   else knock(q, vx, vz);
   q.lastBy = by.i;
   say(s, { k, i: q.i, by: by.i });
@@ -1906,13 +2015,16 @@ function balls(s, dt) {
           gone = true;
           break;
         }
-        if (p.frozen) {
+        if (p.doom > 0) {
+          // somebody else has plans for this one
+        } else if (p.frozen) {
           knock(p, ux * (big ? 8 : 2.6), uz * (big ? 8 : 2.6));
           p.lastBy = b.by;
         } else {
           const sh = p.safe > 0 || has(p, 'shield');
           if (!sh) knock(p, ux * (big ? 8 : b.perfect ? 4.5 : 1.6), uz * (big ? 8 : b.perfect ? 4.5 : 1.6), big ? 3.6 : 0, big ? 0.6 : 0);
-          chill(s, p, by, b.chill, b.perfect, ux, uz);
+          const head = b.k === 'snow' && b.chill >= 30 && !!by && Math.abs((p.x - b.x) * uz - (p.z - b.z) * ux) < 0.09;
+          chill(s, p, by, b.chill * (head ? TUNE.head : 1), b.perfect, ux, uz, head);
         }
         if (!big) tell(s, ['x', b.id]);
         say(s, { k: 'splat', x: r2(b.x), y: r2(b.y), z: r2(b.z), i: p.i, big, perfect: !!b.perfect, ux: r2(ux), uz: r2(uz) });
@@ -2071,6 +2183,13 @@ export function end(s, w, match) {
   if (s.mode === 'games') for (const p of s.P) if (p.i === w || (s.pairs && p.team === s.won)) p.place = 1;
   s.over = 4.2;
   s.match = match;
+  s.fin = null;
+  const L = s.last;
+  if (match && w >= 0 && L && s.t - L.t < 0.6 && s.P[L.by].team === s.P[w].team) {
+    const icy = s.P[L.v].frozen && active(s.P[L.by]);
+    s.fin = { v: L.v, by: L.by, t: icy ? 0.75 : 0, icy };
+    s.over = icy ? 6.7 : 5.4;
+  }
   s.events.push({ k: 'over', w, match });
 }
 
@@ -2141,6 +2260,9 @@ export function hear(s, m) {
     case 'P':
       if (p?.mine) flush(s, p);
       break;
+    case 'X':
+      if (p && !p.mine && s.P[m[2]] && typeof m[3] === 'string') sentence(s, m[1], m[2], m[3]);
+      break;
     case 'U':
       if (p && !p.mine) burst(s, ...m.slice(1));
       break;
@@ -2175,7 +2297,9 @@ function think(s, p, dt) {
   b.st += dt;
   b.shot = (b.shot || 0) - dt;
   const o = { mx: b.mx, mz: b.mz };
-  if (p.frozen || p.stun > 0) return { mx: 0, mz: 0 };
+  if (p.frozen || p.stun > 0 || p.exec > 0) return { mx: 0, mz: 0 };
+  const ripe = s.P.find(q => q.hunter === p.i && q.frozen && alive(q) && !(q.doom > 0));
+  if (ripe && finishable(s, p) === ripe && r() < 0.12) return { mx: 0, mz: 0, finish: true };
   if (s.mode === 'games') {
     const h = lurk(s, p);
     if (h) return h;
@@ -2252,7 +2376,11 @@ function think(s, p, dt) {
     const helper = mate && nearest(s, mate, q => q.team === p.team && active(q)) === p,
       box = !p.gun && p.pows.length < 2 && s.X.map(c => [c, hyp(c.x - p.x, c.z - p.z)]).sort((x, y) => x[1] - y[1])[0],
       prey = foes.find(q => q.frozen && hyp(q.x - p.x, q.z - p.z) < 4.5);
-    if (wild) {
+    if (prey && prey.hunter === undefined) prey.hunter = r() < [0.2, 0.35, 0.5][lv] ? p.i : -1;
+    if (ripe) {
+      go = ripe;
+      near = 1.1;
+    } else if (wild) {
       go = plan(s, p, T || null);
       if (go) near = go.near;
       if (go?.hide && hyp(go.x - p.x, go.z - p.z) < near + 0.15) {

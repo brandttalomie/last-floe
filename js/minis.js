@@ -54,7 +54,14 @@ export const MINIS = [
     R: 7,
     map: 0,
   },
-  { name: 'Fish Hockey', rule: 'Two teams. Knock the frozen fish into the other net. First to 3.', how: 'Drag to skate. Tap to belly bump the fish hard.', T: 60, R: 7, map: 0 },
+  {
+    name: 'Fish Hockey',
+    rule: 'Two teams. Knock the frozen fish into the other net. First to 3.',
+    how: 'Drag to skate. Tap to belly bump the fish hard.',
+    T: 60,
+    R: 7,
+    map: 0,
+  },
   {
     name: 'Don’t Wake the Bear',
     rule: 'Grab as many fish as you dare. If he wakes while you’re grabbing, you lose them.',
@@ -63,7 +70,14 @@ export const MINIS = [
     R: 6,
     map: 0,
   },
-  { name: 'Paint Panic', rule: 'Cover the most floor in your color.', how: 'Drag to run. Tap to belly bump. Paint cans make a huge splash.', T: 36, R: 5.2, map: 0 },
+  {
+    name: 'Paint Panic',
+    rule: 'Cover the most floor in your color.',
+    how: 'Drag to run. Tap to belly bump. Paint cans make a huge splash.',
+    T: 36,
+    R: 5.2,
+    map: 0,
+  },
   {
     name: 'Cannon Captain',
     rule: 'One pirate has a cannon. Everybody else is on a raft that’s falling to bits.',
@@ -88,7 +102,14 @@ export const MINIS = [
     R: 5,
     map: 0,
   },
-  { name: 'Bumper Tubs', rule: 'Ram everyone off the dock. It gets smaller and smaller.', how: 'Drag to drive your bathtub. Tap to ram.', T: 56, R: 5, map: 0 },
+  {
+    name: 'Bumper Tubs',
+    rule: 'Ram everyone off the dock. It gets smaller and smaller.',
+    how: 'Drag to drive your bathtub. Tap to ram.',
+    T: 56,
+    R: 5,
+    map: 0,
+  },
   {
     name: 'Eel Rope',
     rule: 'Jump the electric eel. Two shocks and you’re out.',
@@ -384,7 +405,7 @@ export function naps(seed) {
     L = [];
   let a = 0.6;
   for (let i = 0; i < 5; i++) {
-    const w = 2 + (r() ** 1.25) * 7.2,
+    const w = 2 + r() ** 1.25 * 7.2,
       stirs = [];
     let s = 1.1 + r() * 2;
     while (s < w - 1.2) {

@@ -144,17 +144,15 @@ export function moreGames(E) {
       if (d > 5.2) return go(r, -z.x * 0.6 + LINE(E.Rs.length, r.o) * 0.7, -z.z * 0.6, 0.5).map(v => v * 0.6);
       const dodge = ahead > 0 && d < 4.2 ? 1.9 : 0.3; // out of its path, not down it
       if (ahead > 0 && d < 1.9 && Math.random() < 0.05 * r.skill) r.want = 1;
-      return [
-        ((dx / d) * 0.8 + c * side * dodge - nx * wall * 1.5) * r.skill,
-        ((dz / d) * 0.8 - s * side * dodge - nz * wall * 1.5) * r.skill,
-      ];
+      return [((dx / d) * 0.8 + c * side * dodge - nx * wall * 1.5) * r.skill, ((dz / d) * 0.8 - s * side * dodge - nz * wall * 1.5) * r.skill];
     },
     tick(t, dt) {
       const S = E.S,
         r = E.Rs[S.cap],
         T0 = truck(r);
       if (E.clock < 0) return;
-      if (!S.trail.length || Math.hypot(S.trail.at(-1).x - r.x, S.trail.at(-1).z - r.z) > 0.42) S.trail.push({ x: r.x - T0.s * 1.2, z: r.z - T0.c * 1.2, t: E.clock });
+      if (!S.trail.length || Math.hypot(S.trail.at(-1).x - r.x, S.trail.at(-1).z - r.z) > 0.42)
+        S.trail.push({ x: r.x - T0.s * 1.2, z: r.z - T0.c * 1.2, t: E.clock });
       S.trail = S.trail.filter(q => E.clock - q.t < 3.4).slice(-46);
       const m = new T.Matrix4();
       S.trail.forEach((q, i) => {
@@ -172,7 +170,8 @@ export function moreGames(E) {
         if (Math.abs(lx) < 1.02 && lz > -1.3 && lz < 1.72) knocked(q, E.clock);
       }
       if (Math.random() < dt * 18) spray(r.x - T0.s * 1.5, r.z - T0.c * 1.5, -T0.s * 2, -T0.c * 2, 1);
-      if (r.turbo > 0 && Math.random() < dt * 50) puff(r.x - T0.s * 1.5 + rn() * 0.5, 1, r.z - T0.c * 1.5 + rn() * 0.5, -T0.s * 3, 1, -T0.c * 3, 0.3, 0.7, C('#5a5f66'));
+      if (r.turbo > 0 && Math.random() < dt * 50)
+        puff(r.x - T0.s * 1.5 + rn() * 0.5, 1, r.z - T0.c * 1.5 + rn() * 0.5, -T0.s * 3, 1, -T0.c * 3, 0.3, 0.7, C('#5a5f66'));
       const s = Math.max(0, Math.ceil(M.MINIS[ZAM].T - E.clock));
       E.H.timer(s, M.MINIS[ZAM].T);
       if (E.clock > M.MINIS[ZAM].T && !S.told) {
@@ -473,7 +472,7 @@ export function moreGames(E) {
   const BIG = 1.95;
   // r.st: 0 waiting, 1 grabbing, 2 got away with it, 3 swatted. It travels inside r.mv.
   const setSt = (r, st) => {
-    r.mv = ((r.mv >> 2) + 1) % 200 * 4 + st;
+    r.mv = (((r.mv >> 2) + 1) % 200) * 4 + st;
     X[BEAR].moved(r, r.mv);
   };
   X[BEAR] = {
@@ -582,7 +581,11 @@ export function moreGames(E) {
         const id = S.ri + '.' + r.o;
         let hold = E.inp.hold;
         if (!hand(r)) {
-          const p = (S.plan[id] ??= { from: q.open + 0.1 + Math.random() * 0.5, to: q.open + 1 + Math.random() ** 1.4 * 6.5 * r.skill, brave: Math.random() });
+          const p = (S.plan[id] ??= {
+            from: q.open + 0.1 + Math.random() * 0.5,
+            to: q.open + 1 + Math.random() ** 1.4 * 6.5 * r.skill,
+            brave: Math.random(),
+          });
           if (S.stir && !p.seen) {
             p.seen = 1;
             if (p.brave < 0.55) p.to = Math.min(p.to, E.clock + 0.25 + Math.random() * 0.3);
@@ -727,7 +730,16 @@ export function moreGames(E) {
       S.tex.needsUpdate = true;
       S.coat = new T.Mesh(
         new T.PlaneGeometry(E.R * 2, E.R * 2).rotateX(-Math.PI / 2),
-        new T.MeshPhysicalMaterial({ map: S.tex, transparent: true, depthWrite: false, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, polygonOffset: true, polygonOffsetFactor: -2 }),
+        new T.MeshPhysicalMaterial({
+          map: S.tex,
+          transparent: true,
+          depthWrite: false,
+          roughness: 0.2,
+          clearcoat: 1,
+          clearcoatRoughness: 0.08,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        }),
       );
       S.coat.receiveShadow = true;
       // soft, wet edges instead of the grid's steps: a small blur, then a clean cut
@@ -828,7 +840,19 @@ export function moreGames(E) {
           for (let i = 1; i <= n; i++) this.dab(ox + ((r.x - ox) * i) / n, oz + ((r.z - oz) * i) / n, r.dash > 0 ? 0.68 : 0.5, r.o);
           r.px = r.x;
           r.pz = r.z;
-          if (Math.hypot(r.vx, r.vz) > 1.5 && Math.random() < dt * 14) puff(r.x + rn() * 0.4, 0.1, r.z + rn() * 0.4, rn() * 2, 1.5 + Math.random() * 1.5, rn() * 2, 0.08, 0.5, S.cols[r.o].clone().convertSRGBToLinear(), 9);
+          if (Math.hypot(r.vx, r.vz) > 1.5 && Math.random() < dt * 14)
+            puff(
+              r.x + rn() * 0.4,
+              0.1,
+              r.z + rn() * 0.4,
+              rn() * 2,
+              1.5 + Math.random() * 1.5,
+              rn() * 2,
+              0.08,
+              0.5,
+              S.cols[r.o].clone().convertSRGBToLinear(),
+              9,
+            );
         }
       }
       S.cans.forEach((q, i) => {

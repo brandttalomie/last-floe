@@ -143,6 +143,7 @@ export const EMOTES = [
   ['Robot', 8],
   ['Play dead', 12],
   ['Blast off', 22],
+  ['Hotbox', 21], // needs ultra violence. Without it the same button is Brain freeze: see hotbox.js
 ];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
