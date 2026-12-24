@@ -1,6 +1,7 @@
 // Two extras for the Flipper Games: teaming up in pairs, and the wolves that come down from the woods.
 // Teaming up simply puts both penguins on one team, so everything that already spares a teammate spares an ally too.
 // Only the rules are here; brawl-wolf.js draws the wolves. The host's phone runs them, and each phone decides what bites its own.
+import { twistOf, TWIST } from './brawl-extra.js';
 import { active, tell, say, hurt } from './brawl-sim.js';
 import { reach } from './brawl-games.js';
 import { VALLEY, inside, route } from './brawl-maps.js';
@@ -124,9 +125,11 @@ export function wolves(s, dt, e) {
       w.yaw += Math.atan2(Math.sin(w.tyaw - w.yaw), Math.cos(w.tyaw - w.yaw)) * k;
     }
   } else {
-    const n = s.packN || 0;
-    if (n < COME.length && e > COME[n] && !s.over) {
-      s.packN = n + 1;
+    const n = s.packN || 0,
+      big = e > TWIST && e < TWIST + 3 && !s.bigPack && twistOf(s) === 'pack';
+    if (((n < COME.length && e > COME[n]) || big) && !s.over) {
+      if (big) s.bigPack = s.round;
+      else s.packN = n + 1;
       const Z = s.zone,
         out = s.P.filter(p => active(p) && !tucked(p)),
         near = out[(s.rnd() * out.length) | 0] || Z;
@@ -139,9 +142,19 @@ export function wolves(s, dt, e) {
         f = Math.min(1, (reach(x, z) - 1) / (hyp(x, z) || 1));
         if (f === 1 && hyp(x - Z.x, z - Z.z) < Z.r && [0, 1.5].every(q => inside(VALLEY, x + q, z + q) < 0)) break;
       }
-      for (let i = 0; i < 3 + n; i++)
-        s.W.push({ id: n * 10 + i, x: x * f + (i % 2) * 1.2 - 0.6, z: z * f + (i >> 1) * 1.3 - 0.6, yaw: a + 3.14, st: 0, hp: 40, t: STAY + i, u: 0, go: -1 });
-      say(s, { k: 'wolves', x: r1(x * f), z: r1(z * f) });
+      for (let i = 0; i < (big ? 6 : 3 + n); i++)
+        s.W.push({
+          id: (big ? 50 : n * 10) + i,
+          x: x * f + (i % 2) * 1.2 - 0.6,
+          z: z * f + (i >> 1) * 1.3 - 0.6,
+          yaw: a + 3.14,
+          st: 0,
+          hp: 40,
+          t: STAY + i,
+          u: 0,
+          go: -1,
+        });
+      if (!big) say(s, { k: 'wolves', x: r1(x * f), z: r1(z * f) });
     }
     for (const w of s.W) roam(s, w, dt);
     s.W = s.W.filter(w => !w.gone);

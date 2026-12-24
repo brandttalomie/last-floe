@@ -1162,7 +1162,7 @@ function hop(first) {
   keep(sessionStorage, 'lf-led', leads() ? '1' : '');
   keep(sessionStorage, 'lf-hang', JSON.stringify(myPos || []));
   save();
-  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&vw=${g.set.cam}`,
+  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&vw=${g.set.cam}&hp=${g.set.bhp}`,
     to = solo
       ? `brawl.html?${how}&go=1`
       : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${(g.set.bm ? g.pl : everybody().filter(p => !p.sit)).filter(p => !p.b && !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
@@ -4033,6 +4033,8 @@ function lobby() {
     $('binfoF').textContent = (g.set.bpr && m.pairs ? m.factsP : m.facts).join('  ·  ');
   }
   $('bUV').setAttribute('aria-checked', !!g.set.gore);
+  $('bHlp').setAttribute('aria-checked', !!g.set.bhp);
+  $('bHlp').hidden = g.set.bm !== 0;
   tabs();
   [...$('mtns').children].forEach((b, i) => {
     const t = i && +keep(localStorage, `lf-best${i - 1}${g.set.len}`);
@@ -5068,6 +5070,7 @@ for (const [id, k, L] of [
       return b;
     }),
   );
+$('bHlp').onclick = () => tune({ bhp: +!g.set.bhp });
 $('bUV').onclick = () => tune({ gore: g.set.gore ? 0 : 2 });
 function withName(f) {
   // nobody plays as “Player”: ask once, then remember

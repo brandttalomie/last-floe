@@ -60,7 +60,9 @@ async function phone(name, c = 6, w = 390, h = 664) {
     (relay, name, c, draw) => {
       if (location.protocol === 'about:') return;
       window.__relays = [relay];
-      if (!draw) for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'readPixels']) WebGL2RenderingContext.prototype[k] = () => {}; // rules, not pictures: this makes it many times faster
+      if (!draw)
+        for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'readPixels'])
+          WebGL2RenderingContext.prototype[k] = () => {}; // rules, not pictures: this makes it many times faster
       if (localStorage.getItem('test-phone')) return;
       localStorage.setItem('test-phone', '1');
       if (name) localStorage.setItem('lf-nick', name);
@@ -132,7 +134,11 @@ const close = all => Promise.all(all.map(p => p.g.browserContext().close()));
 if (run('host')) {
   const { all, code } = await room('Brandt', 'Tyler');
   const [A, B] = all;
-  ok('two phones never share a color', await A.see('new Set(__lf.g.pl.map(p=>p.c)).size===__lf.g.pl.length'), await A.see('JSON.stringify(__lf.g.pl)'));
+  ok(
+    'two phones never share a color',
+    await A.see('new Set(__lf.g.pl.map(p=>p.c)).size===__lf.g.pl.length'),
+    await A.see('JSON.stringify(__lf.g.pl)'),
+  );
   ok('the guest gets a ready button', /ready/i.test(await B.says('bStart')), await B.says('bStart'));
   await B.tap('bStart');
   await A.on("/Everyone is ready/.test(document.getElementById('bStart').innerText)");
@@ -205,7 +211,11 @@ if (run('host')) {
 if (run('rules')) {
   const { all, code } = await room('Brandt', 'Brandt', 'Mia');
   const [A, B, C] = all;
-  ok('two people never share a name, and the host keeps theirs', (await A.see('__lf.g.pl.map(p=>p.n).join()')) === 'Brandt,Brandt 2,Mia', await A.see('__lf.g.pl.map(p=>p.n).join()'));
+  ok(
+    'two people never share a name, and the host keeps theirs',
+    (await A.see('__lf.g.pl.map(p=>p.n).join()')) === 'Brandt,Brandt 2,Mia',
+    await A.see('__lf.g.pl.map(p=>p.n).join()'),
+  );
   await A.tap('lagB');
   await B.on("document.getElementById('bStart').classList.contains('nudge')");
   ok('a nudge reaches whoever is not ready', true);
@@ -225,7 +235,10 @@ if (run('rules')) {
   await D.open('#' + code);
   await D.tap('bInvite');
   await A.on("!document.getElementById('knk').hidden");
-  ok('a newcomer knocks', /Dot/.test(await A.says('knkT')) && (await D.see("!document.getElementById('home').hidden")) && /Knocking/.test(await D.says('netmsg')));
+  ok(
+    'a newcomer knocks',
+    /Dot/.test(await A.says('knkT')) && (await D.see("!document.getElementById('home').hidden")) && /Knocking/.test(await D.says('netmsg')),
+  );
   await A.tap('knkY');
   await D.on(LOBBY);
   await A.on('__lf.g.pl.length===4');
@@ -279,11 +292,11 @@ if (run('ice')) {
   await A.tap('mgKing');
   await C.on("__lf.g.mg?.k==='king'&&/3 left/.test(document.getElementById('mgT').textContent)");
   await wait(4500);
-  await A.see("__lf.walk(5.6,1)");
+  await A.see('__lf.walk(5.6,1)');
   await C.on("/2 left/.test(document.getElementById('mgT').textContent)");
   ok('whoever goes in the water is out of king of the ice', true);
   await C.shot('king');
-  await C.see("__lf.walk(5.6,2)");
+  await C.see('__lf.walk(5.6,2)');
   await B.on("!__lf.g.mg&&__lf.g.mw?.n==='Mia'");
   ok('and the last one dry wins', true, await B.see('JSON.stringify(__lf.g.mw)'));
   await wait(1500);
@@ -309,7 +322,7 @@ if (run('ice')) {
   await C.on('__lf.g.set.pick===1');
   ok('saved rules come back with one tap', /Family night/.test(await A.says('houL')));
   await A.tap('bStart');
-  await C.on('__lf.g.vo&&!document.getElementById(\'vot\').hidden');
+  await C.on("__lf.g.vo&&!document.getElementById('vot').hidden");
   await B.see("document.querySelectorAll('#votL button')[1].click()");
   await C.see("document.querySelectorAll('#votL button')[1].click()");
   await C.on("document.querySelectorAll('#votL button')[1].innerText.includes('2')");
@@ -325,14 +338,23 @@ if (run('ice')) {
 if (run('chat')) {
   const { all } = await room('Brandt', 'Tyler', 'Mia');
   const [A, B, C] = all;
-  const type = (p, t) => p.g.evaluate(t => { const s = document.getElementById('say'); s.value = t; s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); }, t),
+  const type = (p, t) =>
+      p.g.evaluate(t => {
+        const s = document.getElementById('say');
+        s.value = t;
+        s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      }, t),
     list = p => p.see('__lf.chat.map(m=>m.n+": "+m.t).join("|")');
   const wire = [];
   relay.on('publish', m => m.topic.endsWith('/f') && wire.push(m.payload.toString()));
   await wait(2500);
   await type(B, 'waddle over here www.example.com');
   await wait(2500);
-  ok('typed chat reaches everyone, without links', (await list(A)) === 'Tyler: waddle over here [link]' && (await list(C)) === (await list(A)), await list(A));
+  ok(
+    'typed chat reaches everyone, without links',
+    (await list(A)) === 'Tyler: waddle over here [link]' && (await list(C)) === (await list(A)),
+    await list(A),
+  );
   ok('and is scrambled on the wire', wire.some(w => w.includes('"ch"')) && !wire.some(w => w.includes('waddle')));
   await C.see("__lf.hush(__lf.g.pl.find(p=>p.n==='Tyler').id)");
   await type(B, 'can you hear me');
@@ -340,14 +362,18 @@ if (run('chat')) {
   ok('a muted player goes quiet for whoever muted them', /hear me/.test(await list(A)) && !/hear me/.test(await list(C)));
   await A.see("document.querySelector('#rul [data-k=chat]').children[0].click()");
   await wait(1500);
-  ok('the host can switch chat off for everyone', (await B.see("document.getElementById('say').hidden&&document.getElementById('bChat').hidden")));
+  ok('the host can switch chat off for everyone', await B.see("document.getElementById('say').hidden&&document.getElementById('bChat').hidden"));
   await A.see("document.querySelector('#rul [data-k=chat]').children[2].click()");
   await B.see('__lf.walk(0,0.4)');
   await wait(3500);
   const spot = p => p.see("(h=>[h.x,h.z])(__lf.where(__lf.g.pl.find(p=>p.n==='Tyler').id))"),
     [b, a] = [await spot(B), await spot(A)];
-  ok('walking shows up on the other phones', Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5 && Math.hypot(b[0], b[1] - 0.4) < 0.9, JSON.stringify([a, b]));
-  await C.see("__lf.tune");
+  ok(
+    'walking shows up on the other phones',
+    Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5 && Math.hypot(b[0], b[1] - 0.4) < 0.9,
+    JSON.stringify([a, b]),
+  );
+  await C.see('__lf.tune');
   await A.row('Mia', 'Make co-host').catch(e => ok('co-host button', false, e.message));
   await wait(1200);
   await C.see("document.querySelectorAll('#games button')[2].click()");
@@ -356,7 +382,7 @@ if (run('chat')) {
   await B.see("document.querySelector('#pplL .me, #pplL li')");
   await B.row('Tyler', 'Sit out');
   await wait(1500);
-  ok('somebody can sit out', (await A.see("__lf.g.pl.length===2&&__lf.g.bench[0].n==='Tyler'")));
+  ok('somebody can sit out', await A.see("__lf.g.pl.length===2&&__lf.g.bench[0].n==='Tyler'"));
   await B.tap('bStart');
   await A.on('__lf.g.pl.length===3');
   ok('and join in again', true);
@@ -365,7 +391,7 @@ if (run('chat')) {
   for (const p of [B, C]) await p.see("document.querySelectorAll('#games button')[1].click()");
   await wait(1500);
   await A.tap('bStart');
-  await B.on('__lf.g.ph===\'card\'');
+  await B.on("__lf.g.ph==='card'");
   ok('with votes on, the most wanted game is played', true);
   await A.tap('bMenu');
   await A.tap('bEnd');
@@ -425,8 +451,12 @@ if (run('full')) {
   await all[0].on(LOBBY);
   await wait(3000);
   const W0 = await all[0].see('__lf.g.bench[0].id'),
-    S0 = await all[0].see("__lf.g.pl.find(p=>p.id!==__lf.g.boss).id");
-  ok('after the game the one who waited swaps in', await all[0].see("__lf.g.pl.some(p=>p.n==='Gus')&&__lf.g.pl.length===6&&__lf.g.bench.length===1"), await all[0].see('JSON.stringify([__lf.g.pl.map(p=>p.n),__lf.g.bench])'));
+    S0 = await all[0].see('__lf.g.pl.find(p=>p.id!==__lf.g.boss).id');
+  ok(
+    'after the game the one who waited swaps in',
+    await all[0].see("__lf.g.pl.some(p=>p.n==='Gus')&&__lf.g.pl.length===6&&__lf.g.bench.length===1"),
+    await all[0].see('JSON.stringify([__lf.g.pl.map(p=>p.n),__lf.g.bench])'),
+  );
   await all[0].see(`__lf.ask('trade',['${W0}','${S0}'])`);
   await all[0].on(`__lf.g.bench[0]?.id==='${S0}'&&__lf.g.pl.some(p=>p.id==='${W0}')`);
   ok('the host can swap two people by hand', true);

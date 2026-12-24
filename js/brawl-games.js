@@ -1,7 +1,8 @@
 // The Flipper Games: twelve penguins, one crashed cargo plane, one winner. The loot, the closing blizzard, hiding and searching,
 // and how bots go about surviving. brawl-sim.js calls in here; nothing in here draws anything. The ground itself is in brawl-maps.js.
 import { palOf, pacts, wolves } from './brawl-pack.js';
-import { WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy } from './brawl-sim.js';
+import { comebacks, tracks, scent, bounty, twists, twistOn, twistOf, slide, buried, wanted, flask, FOG, TWIST, BAND } from './brawl-extra.js';
+import { standing, WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy } from './brawl-sim.js';
 import { VALLEY, dice, inside, route, PEDR } from './brawl-maps.js';
 export { VALLEY, PEDR };
 export const PED = VALLEY.ped,
@@ -16,6 +17,7 @@ export const GEAR = {
   vest: { name: 'Puffer vest' },
   cocoa: { name: 'Hot cocoa' },
   cloak: { name: 'Snow cloak' },
+  herring: { name: 'Fresh herring' },
 };
 // The same weapons without ultra violence: they fire snow.
 export const FROST = {
@@ -55,9 +57,10 @@ const POOL = [
   ['pouch', 'pouch', 'pouch', 'cocoa', 'cocoa', 'boots', 'boots', 'rapid', 'grenade', 'mackerel', 'mackerel', 'scout'],
   ['shotgun', 'shotgun', 'katana', 'grenade', 'vest', 'vest', 'crossbow', 'crossbow', 'cloak', 'cloak', 'goggles', 'triple', 'shield'],
   ['bazooka', 'minigun', 'flame', 'giant', 'minigun'],
+  ['pouch'],
 ];
 const GUNK = ['shotgun', 'minigun', 'bazooka', 'flame', 'saw', 'katana', 'grenade', 'crossbow', 'mackerel'];
-export const KINDS = [...GUNK, ...Object.keys(TIER).filter(k => !GUNK.includes(k))];
+export const KINDS = [...GUNK, ...Object.keys(TIER).filter(k => !GUNK.includes(k)), 'herring'];
 
 // ---- the closing blizzard --------------------------------------------------------------------------
 // Worked out from the clock and the match's own number, so every phone draws the same storm. Each ring closes toward a random
@@ -140,6 +143,7 @@ export function stock(s) {
   s.X = s.L.slice();
 }
 export function useful(s, p, k) {
+  if (k === 'herring') return !p.bot || p.chill > 12 || p.hp < TUNE.hp;
   if (k === 'cocoa') return p.chill > 25 || p.hp < TUNE.hp * 0.8;
   if (k === 'pouch') return p.cap < 3;
   if (k === 'boots') return !p.boots;
@@ -153,6 +157,10 @@ export function wear(p, k) {
     p.chill = Math.max(0, p.chill - 55);
     p.hp = Math.min(TUNE.hp, p.hp + 75);
     p.hits = p.chill >= 60 ? 2 : p.chill >= 12 ? 1 : 0;
+  } else if (k === 'herring') {
+    p.chill = Math.max(0, p.chill - 20);
+    p.hp = Math.min(TUNE.hp, p.hp + 25);
+    p.hits = p.chill >= 60 ? 2 : p.chill >= 12 ? 1 : 0;
   } else if (k === 'pouch') {
     p.cap = 3;
     p.ammo = 3;
@@ -163,15 +171,25 @@ export function drops(s, p, gun) {
   const at = (k, a) => s.X.push({ k, x: r1(p.x + Math.cos(a) * 0.7), z: r1(p.z + Math.sin(a) * 0.7), t: -1.5 });
   const a = s.rnd() * 6;
   if (gun) at(gun, a);
+  if (s.bounty === p.i) {
+    // the prize for the one everybody was after
+    s.bounty = -1;
+    at(POOL[2][(s.rnd() * POOL[2].length) | 0], a + 1);
+    at('vest', a + 3);
+    at('cocoa', a + 4);
+    say(s, { k: 'paid', i: p.i, by: p.lastBy ?? -1 });
+  }
   if (s.rnd() < 0.45) at('cocoa', a + 2);
 }
 // ---- hiding -----------------------------------------------------------------------------------------
 // Ways to hide: stand in a drift, hold still in a snow cloak, burrow anywhere there is snow (p.dug), climb into something (p.nest),
 // or go indoors. Each gives itself away somehow: a lump on the move and puffs of breath, a rattle, wet footprints.
+let s1 = null; // the match being played, for whoever only has two penguins to go by
 export const seen = (p, q) => {
   if (p === q || p.team === q.team) return true;
   const d = hyp(q.x - p.x, q.z - p.z);
   if (d < 16 && p.pows?.some(o => o.k === 'goggles')) return true;
+  if (d > FOG && s1 && twistOn(s1, 'whiteout')) return false;
   if (q.nest >= 0) return false;
   if (q.dug) return d < 1.5;
   if (q.house >= 0 && q.house !== p.house && d > 3.2) return false;
@@ -252,9 +270,10 @@ function peekIn(s, p) {
 }
 // Runs every tick, once the countdown is over.
 export function games(s, dt) {
+  s1 = s;
   const e = elapsed(s),
     Z = (s.zone = zone(s, e)),
-    left = s.P.filter(active),
+    left = s.P.filter(standing),
     men = s.P.some(p => !p.bot);
   if (men && !s.over && !left.some(p => !p.bot)) s.clock -= dt * 2; // nobody left to play, so the storm hurries things along
   if (Z.moving && s.stormN !== Z.n) {
@@ -286,13 +305,24 @@ export function games(s, dt) {
         q = Math.sqrt(s.rnd()) * Math.max(3, Z.to.r - 3),
         x = r1(Z.to.x + Math.cos(a) * q),
         z = r1(Z.to.z + Math.sin(a) * q);
-      if (hyp(x, z) > reach(x, z) - 3 || inside(VALLEY, x, z) >= 0 || s.T.some(([X, Y, r]) => hyp(X - x, Y - z) < r + 0.7)) continue;
+      if (
+        (n < 45 && !wanted(s, Z.to, z)) ||
+        hyp(x, z) > reach(x, z) - 3 ||
+        inside(VALLEY, x, z) >= 0 ||
+        s.T.some(([X, Y, r]) => hyp(X - x, Y - z) < r + 0.7)
+      )
+        continue;
       parcel(s, POOL[2][(s.rnd() * POOL[2].length) | 0], x, z);
       parcel(s, POOL[1][(s.rnd() * POOL[1].length) | 0], x + 1.3, z);
+      s.votes = {};
       say(s, { k: 'drop', x, z });
       break;
     }
   }
+  comebacks(s, dt);
+  tracks(s);
+  bounty(s, e);
+  twists(s, dt, e);
   if (!s.pairs) pacts(s, dt, e);
   wolves(s, dt, e);
   for (const p of s.P) {
@@ -305,6 +335,7 @@ export function games(s, dt) {
     p.hid = !(p.loud > 0) && up && p.y < 0.5 && ((p.cloak && p.still > 0.9) || DRIFTS.some(([x, z, r]) => hyp(x - p.x, z - p.z) < r * 0.82));
     p.outside = up && hyp(p.x - Z.x, p.z - Z.z) > Z.r;
     if (!p.mine) continue;
+    flask(s, p);
     if (p.outside && !s.over) chillBy(s, p, Z.cold * dt);
     if (p.look > 0 && (p.look -= dt) <= 0 && up && !(p.stun > 0)) peekIn(s, p);
     p.air = Math.min(AIR, Math.max(0, (p.air ?? AIR) + (p.dug ? -dt : dt * 1.6)));
@@ -426,6 +457,15 @@ function scheme(s, p, T) {
     const q = Math.max(0, N.r * 0.6) / (dz || 1);
     return { x: N.x + (p.x - N.x) * q, z: N.z + (p.z - N.z) * q, near: 0.6 };
   }
+  // an avalanche on its way: get out of the strip, or get under something
+  if (twistOf(s) === 'avalanche' && e > TWIST - 7 && e < TWIST + 10 && !buried(p)) {
+    const a = slide(s);
+    if (Math.abs(p.z - a.z) < BAND + 1 && (p.x - a.x) * a.d > -1) {
+      if ((p.x - a.x) * a.d < 14 && diggable(p) && (p.air ?? AIR) > 3 && s.skill) return { x: p.x, z: p.z, near: 1, hide: 1 };
+      const z = a.z + (p.z > a.z ? 1 : -1) * (BAND + 3);
+      if (inZone(s, N, p.x, z, 0.5)) return { x: p.x, z, near: 0.6 };
+    }
+  }
   if (b.sure > e && b.go?.hide && d > 3) return b.go;
   if (mate && active(mate) && (!mate.bot || mate.i < p.i) && d > 6 && hyp(mate.x - p.x, mate.z - p.z) > (mate.bot ? 9 : 6))
     return { x: mate.x, z: mate.z, near: 2.6 };
@@ -473,6 +513,14 @@ function scheme(s, p, T) {
     if (q && armed) {
       b.go = { x: q.x, z: q.z, near: 0.5 };
       b.goT = e + 6;
+    } else if (armed && r() < 0.25 + bold * 0.5) {
+      // fresh tracks: see where they go, and look inside whatever they lead to
+      const t = scent(s, p);
+      if (t && inZ(t[0], t[1])) {
+        b.go = { x: t[0], z: t[1], near: t[2] === 1 ? 1.2 : 0.6, hide: t[2] === 1 ? 1 : undefined };
+        b.goT = e + 5;
+        b.nosy = e + 1.2;
+      }
     }
   }
   // hurt or shy: find somewhere to lie low for a while

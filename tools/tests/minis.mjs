@@ -87,7 +87,13 @@ for (let i = 0; i < 200; i++) {
 }
 assert.equal(M.deal(0, 3).length, 3);
 // ---- the four newer games
-const Z = L => M.rank(M.ZAM, L.map(([out, cap], o) => ({ o, out, cap: !!cap, score: 0 }))).sort((a, b) => a.o - b.o).map(r => r.pts);
+const Z = L =>
+  M.rank(
+    M.ZAM,
+    L.map(([out, cap], o) => ({ o, out, cap: !!cap, score: 0 })),
+  )
+    .sort((a, b) => a.o - b.o)
+    .map(r => r.pts);
 assert.deepEqual(Z([[0, 1], [3], [5], [9]]), [10, 3, 4, 5]); // he got everybody
 assert.deepEqual(Z([[0, 1], [0], [0]]), [2, 9, 9]); // he got nobody
 assert.equal(M.done(M.ZAM, [{ cap: true, out: 0 }, { out: 4 }, { out: 6 }], 7), 8.6);
