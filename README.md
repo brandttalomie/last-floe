@@ -31,6 +31,8 @@ The twelve-penguin maps and what is on them:
 - Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
 
 ## Penguin Party
+The board (`g.set.bd`): `js/trip.js` is the rules (everybody rolls at once, the host's phone turns that into a script with `play()`, every phone acts it out from `beats()`), `js/board.js` draws it, `js/places5.js` is the island, and `boardUp()`/`boardHost()` in `js/main.js` run it. Fish are `g.pl[].s`; eggs, items and places are in `g.B`. Test: `tools/tests/trip.mjs`.
+
 Twenty mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`, `js/party2.js`, `js/party3.js`, `js/party4.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
 
 ## Ultra violence

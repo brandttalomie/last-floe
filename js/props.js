@@ -1198,3 +1198,80 @@ export const toyBlock = brick =>
       ? [0, 1, 2].flatMap(j => [0, 1].map(i => paint(new T.BoxGeometry(0.47, 0.31, 0.95).translate(j % 2 ? (i - 0.5) * 0.96 * 0.5 : (i - 0.5) * 0.49, 0.165 + j * 0.33, 0), (q, x, y, z) => q.set('#ffffff').multiplyScalar(0.78 + 0.2 * ((i + j) % 2)))))
       : [boxy('#ffffff', 0.98, 0.98, 0.98, 0, 0.49, 0, 0.07), ...[0, 1, 2, 3].map(i => paint(new T.BoxGeometry(0.62, 0.62, 0.02).translate(0, 0.49, 0.49).rotateY((i * Math.PI) / 2), (q, x, y) => q.set('#ffffff').multiplyScalar(1.0 - 0.28 * (Math.abs(y - 0.49) < 0.2 ? 0 : 1)))), paint(new T.BoxGeometry(0.62, 0.02, 0.62).translate(0, 0.98, 0), '#fff4d8')],
   );
+// ---- the board ---------------------------------------------------------------------------------------------------
+export function goldenEgg() {
+  const g = new T.Group(),
+    b = new T.SphereGeometry(0.42, 26, 20),
+    p = b.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    p.setY(i, y * 1.28);
+    const k = 1 - 0.32 * Math.max(0, y);
+    p.setX(i, p.getX(i) * k);
+    p.setZ(i, p.getZ(i) * k);
+  }
+  b.computeVertexNormals();
+  const e = new T.Group();
+  e.add(
+    mesh('gegg', () => [
+      paint(b, (q, x, y) => mix(q, '#ffd23a', '#fff0a0', y * 1.4 + 0.3)),
+      ...[0, 1, 2, 3, 4].map(i => ball('#fff6c8', Math.cos(i * 1.257) * 0.36, 0.02, Math.sin(i * 1.257) * 0.36, 0.07, 0.1, 0.07, 0, 0, 10)),
+    ], gold),
+    mesh('geyes', () => [-1, 1].flatMap(s => [ball('#ffffff', s * 0.13, 0.16, 0.33, 0.085, 0.1, 0.05, 0, 0, 12), ball('#1a1310', s * 0.12, 0.15, 0.38, 0.04, 0.055, 0.025, 0, 0, 8)])),
+  );
+  g.add(
+    mesh('gnest', () => [
+      ...Array.from({ length: 16 }, (_, i) => tube(['#a5793f', '#8c6232', '#c9a05a'][i % 3], Math.cos(i * 0.785) * 0.42, 0.1 + (i % 2) * 0.09, Math.sin(i * 0.785) * 0.42, 0.05, 0.06, 0.62, Math.PI / 2, i * 0.785 + 1.3, 7)),
+      tube('#8c6232', 0, 0.06, 0, 0.42, 0.36, 0.1, 0, 0, 18),
+    ], dry),
+  );
+  e.position.y = 0.66;
+  g.add(e);
+  g.egg = e;
+  return g;
+}
+const DOTS = 11; // question mark, then 1 to 10
+let dieT = null;
+const dieMap = () =>
+  (dieT ||= (() => {
+    const c = document.createElement('canvas');
+    c.width = 128 * DOTS;
+    c.height = 128;
+    const x = c.getContext('2d');
+    for (let i = 0; i < DOTS; i++) {
+      x.fillStyle = i ? '#ffd62e' : '#ff8a2a';
+      x.fillRect(i * 128, 0, 128, 128);
+      x.strokeStyle = '#fff4c0';
+      x.lineWidth = 12;
+      x.strokeRect(i * 128 + 6, 6, 116, 116);
+      x.font = `400 ${i === 10 ? 74 : 92}px Bagel, Impact, sans-serif`;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.lineJoin = 'round';
+      x.lineWidth = 14;
+      x.strokeStyle = '#0b2b3c';
+      x.strokeText(i || '?', i * 128 + 64, 70);
+      x.fillStyle = '#fff';
+      x.fillText(i || '?', i * 128 + 64, 70);
+    }
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    return t;
+  })());
+export function die() {
+  const m = new T.Mesh((G.die ||= Array.from({ length: DOTS }, (_, i) => {
+    const g = new T.BoxGeometry(0.62, 0.62, 0.62),
+      u = g.attributes.uv;
+    for (let j = 0; j < u.count; j++) u.setX(j, (u.getX(j) + i) / DOTS);
+    return g;
+  }))[0], (G.dieM ||= new T.MeshStandardMaterial({ map: dieMap(), roughness: 0.4 })));
+  m.castShadow = true;
+  m.face = n => (m.geometry = G.die[n]);
+  return m;
+}
+export const fishTrap = () =>
+  mesh('ftrap', () => [
+    paint(new T.TorusGeometry(0.4, 0.045, 8, 26).rotateX(Math.PI / 2).translate(0, 0.08, 0), '#7d8891'),
+    ...Array.from({ length: 12 }, (_, i) => cone('#dfe5e9', Math.cos(i * 0.5236) * 0.4, 0.2, Math.sin(i * 0.5236) * 0.4, 0.06, 0.2, 0, 0, 5)),
+    tube('#5b6670', 0, 0.05, 0, 0.14, 0.14, 0.05, 0, 0, 14),
+  ], iron);

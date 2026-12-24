@@ -158,6 +158,8 @@ import {
 } from './slope.js';
 import { ITEMS, LENGTHS, LANDS } from './course.js';
 import * as Mini from './minis.js';
+import * as Trip from './trip.js';
+import { openBoard, closeBoard, boardOn, boardTick, boardPlay, boardCall, boardLit, boardMap, boardDone, boardFish, boardEggs, boardPen, boardSheet, boardDebug } from './board.js';
 import {
   openParty,
   closeParty,
@@ -540,6 +542,7 @@ function me() {
     sit: mineSays.sit,
     idl: mineSays.idl,
     dip: mineSays.dip,
+    bd: myCall,
     jv: Comic.mine(),
     nick: nick(),
     code: solo ? null : code,
@@ -886,6 +889,7 @@ function act(k, d, from) {
   if (k === 'go' && g.ph === 'round' && g.set.game >= 2 && now() - doneAt > 2) onward();
 }
 function onward() {
+  if (g.B && g.rd >= g.B.T) return finale();
   const pl = arrivals(g.pl);
   push({ pl, ...nextRound(g.rd + 1, pl.length) });
 }
@@ -924,6 +928,7 @@ function toRoom() {
     Z: null,
     C: null,
     X: null,
+    B: undefined,
     M: null,
     w: null,
     wt: 0,
@@ -1104,7 +1109,8 @@ function valid(s) {
     MAPS[s.set.map] &&
     Array.isArray(s.set.pw) &&
     ['I', 'K', 'H', 'F', 'U', 'J', 'L'].every(k => s[k] === undefined || (Array.isArray(s[k]) && s[k].length <= 30)) &&
-    ['lobby', 'aim', 'slide', 'card', 'race', 'party', 'round', 'over'].includes(s.ph) &&
+    ['lobby', 'aim', 'slide', 'card', 'race', 'party', 'board', 'round', 'over'].includes(s.ph) &&
+    (s.ph !== 'board' || (Array.isArray(s.B?.P) && s.B.P.length >= s.pl.length)) &&
     ((s.ph !== 'party' && s.set.game !== 3) || s.ph === 'lobby' || (Number.isFinite(s.X?.seed) && !!Mini.MINIS[s.X.k])) &&
     (s.ph !== 'race' || (Number.isFinite(s.X?.seed) && LENGTHS[s.X.len] > 0 && !!LANDS[s.X.land])) &&
     (!s.C
@@ -1567,6 +1573,7 @@ function tick() {
         (g.ph === 'slide' && el > 15) ||
         (g.ph === 'race' && el > 320) ||
         (g.ph === 'party' && el > 125) ||
+        (g.ph === 'board' && el > 85) ||
         (g.ph === 'round' && el > (g.set.game >= 2 ? waitS() + 9 : 17));
     if (!gone && !stuck) {
       lostAt = 0;
@@ -1602,6 +1609,7 @@ function tick() {
   } // just back from another app: hear from the others before carrying on
   if (g.ph === 'over' && el > OVER) return toRoom();
   if (g.ph === 'party') return partyEnd();
+  if (g.ph === 'board') return boardHost(el);
   if (g.ph === 'card') return cardTurn(el);
   if (g.ph === 'race') return raceEnd();
   if (g.ph === 'round' && g.set.game) {
@@ -2039,6 +2047,8 @@ function clearStage() {
   clearBeasts();
   closeRace();
   closeParty();
+  closeBoard();
+  $('bd').hidden = true;
   $('race').hidden = true;
   $('res').hidden = true;
   $('hud').classList.remove('res');
@@ -2304,7 +2314,7 @@ function enter(prev) {
     return;
   }
   if (called(prev)) hop(false);
-  const cut = prev && ((g.ph === 'lobby') !== (prev.ph === 'lobby') || (g.ph !== 'lobby' && stageKey !== g.id + g.rd));
+  const cut = prev && ((g.ph === 'lobby') !== (prev.ph === 'lobby') || (g.ph !== 'lobby' && stageKey !== skey()));
   if (pend) {
     return;
   }
@@ -2376,6 +2386,8 @@ function begin(prev) {
   $('ban').hidden = true;
   $('banP').classList.remove('list');
   $('race').hidden = set.game !== 2 || g.ph !== 'race';
+  $('bd').hidden = true;
+  if (set.game === 3 && (g.ph === 'board' || (g.ph === 'over' && g.B))) return boardUp(prev);
   if (set.game === 3) return partyUp();
   if (set.game === 2) return line(prev);
   if (set.game) return sit(prev);
@@ -3071,9 +3083,9 @@ function emote(o, i) {
   (quips[o] || []).forEach(clearTimeout);
   quips[o] = [];
   const lob = g?.ph === 'lobby',
-    set = lob ? [demos[o]] : raceOn() ? [racePen(o)] : partyOn() ? [partyPen(o)] : pens.filter((_, n) => g?.P[n]?.[0] === o),
+    set = lob ? [demos[o]] : raceOn() ? [racePen(o)] : boardOn() ? [boardPen(o)].filter(Boolean) : partyOn() ? [partyPen(o)] : pens.filter((_, n) => g?.P[n]?.[0] === o),
     up = set.filter(k => k && !k.dead),
-    face = lob || partyOn() ? 0 : Math.atan2(Math.cos(view.az), Math.sin(view.az));
+    face = lob || partyOn() || boardOn() ? 0 : Math.atan2(Math.cos(view.az), Math.sin(view.az));
   if (lob && o < everybody().length) danceOn(everybody()[o].id, i);
   if (!set[0]) return;
   if (!lob) (up.length ? up : set).forEach(k => k.emote(i, face));
@@ -3553,6 +3565,7 @@ canvas.addEventListener('pointerdown', e => {
   }
   if (g?.ph === 'race') return grab(e);
   if (g?.ph === 'party') return pgrab(e);
+  if (g?.ph === 'board') return throwDice();
   if (g?.ph === 'card' && !pend) {
     const p = toIce(e.clientX, e.clientY);
     if (p && onDeck(p[0], p[1])) move({ d: 1 });
@@ -4449,8 +4462,8 @@ function lobby() {
   for (const id of ['mtns', 'mtns2']) [...$(id).children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.mtn));
   if (g.set.game === 3)
     $('sum').textContent = [
-      `${g.set.pn} games`,
-      (n => (n === Mini.MINIS.length ? 'shuffled' : n === 1 ? 'one kind' : `from ${n} kinds`))(
+      g.set.bd ? `The board, ${Trip.TURNS[g.set.bt]} turns` : `${g.set.pn} games`,
+      (n => (n === Mini.MINIS.length ? (g.set.bd ? '' : 'shuffled') : n === 1 ? 'one kind' : `from ${n} kinds`))(
         Mini.MINIS.filter((_, i) => (g.set.minis >> i) & 1).length,
       ),
       g.set.gore ? 'ultra violence and dirty jokes' : '',
@@ -6928,7 +6941,7 @@ const waitS = () => (g?.set.game === 3 ? 12 : WAIT);
 function nextLabel() {
   const over = g.ph === 'over',
     left = Math.max(0, Math.ceil(waitS() - (now() - doneAt))),
-    t = g.set.game === 3 ? (over ? 'Party again' : `Next game (${left})`) : over ? (g.set.cup > 1 ? 'New cup' : 'Race again') : `Next race (${left})`;
+    t = g.set.game === 3 ? (over ? 'Party again' : g.B ? (g.rd >= g.B.T ? `See who won (${left})` : `To the board (${left})`) : `Next game (${left})`) : over ? (g.set.cup > 1 ? 'New cup' : 'Race again') : `Next race (${left})`;
   if ($('bNext').textContent !== t) $('bNext').textContent = t;
 }
 function mapRow() {
@@ -7230,7 +7243,7 @@ $('mpick').append(
     b.append(s);
     b.onclick = () => {
       snd.tick();
-      tune({ minis: i ? 1 << (i - 1) : Mini.ALL });
+      tune(i ? { minis: 1 << (i - 1), bd: 0 } : { minis: Mini.ALL });
     };
     return b;
   }),
@@ -7266,6 +7279,24 @@ $('pns').append(
     return b;
   }),
 );
+$('bds').append(
+  ...['The board', 'Just mini games'].map((n, i) => {
+    const b = document.createElement('button');
+    b.className = 'seg';
+    b.textContent = n;
+    b.onclick = () => tune({ bd: i ? 0 : 1 });
+    return b;
+  }),
+);
+$('bts').append(
+  ...Trip.TURNS.map((n, i) => {
+    const b = document.createElement('button');
+    b.className = 'seg';
+    b.textContent = n;
+    b.onclick = () => tune({ bt: i });
+    return b;
+  }),
+);
 $('pracs').append(
   ...['Off', 'New games', 'Always'].map((n, i) => {
     const b = document.createElement('button');
@@ -7282,10 +7313,15 @@ function bag() {
   );
   [...$('minis').children].forEach((b, i) => b.setAttribute('aria-checked', !!((g.set.minis >> i) & 1)));
   [...$('pracs').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.prac));
+  $('pns').parentNode.hidden = !!g.set.bd;
+  $('bts').parentNode.hidden = !g.set.bd;
+  [...$('bds').children].forEach((b, i) => b.setAttribute('aria-pressed', i === (g.set.bd ? 0 : 1)));
+  [...$('bts').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.bt));
   [...$('pns').children].forEach(b => b.setAttribute('aria-pressed', +b.textContent === g.set.pn));
 }
-const partyRound = (rd, n) => {
-  const L = rd > 1 && Array.isArray(g.X?.L) ? g.X.L : Mini.deal(g.set.minis, g.set.pn),
+const partyRound = (rd, n) => (g.set.bd ? boardRound(rd, n) : { ...miniRound(rd, n, g.set.pn), B: undefined });
+const miniRound = (rd, n, many) => {
+  const L = rd > 1 && Array.isArray(g.X?.L) ? g.X.L : Mini.deal(g.set.minis, many),
     k = L[rd - 1] ?? 0,
     known = +keep(localStorage, 'lf-known') || 0,
     pr = g.set.prac === 2 || (g.set.prac === 1 && !((known >> k) & 1)) ? 1 : 0;
@@ -7469,6 +7505,382 @@ $('bPose').onpointerdown = e => {
   audio();
   partyPose();
 };
+// ---- The board ---------------------------------------------------------------------------
+// g.B is the board (rules in trip.js, drawing in board.js); everybody's fish are their points. Each turn: everybody rolls at once,
+// the host's phone works out what happens, every phone acts it out, and then there is a mini game.
+const skey = () => g.id + g.rd + (g.ph === 'board' || (g.ph === 'over' && g.B) ? 'b' : ''),
+  turnKey = () => g.id + '.' + g.rd,
+  standing = o => (g.B ? (g.ph === 'over' ? 0 : (g.B.P[o]?.e || 0) * 1000) : 0) + (g.pl[o]?.s || 0),
+  purseOf = o => (g.B && g.ph === 'over' ? g.pl[o].s % 1000 : g.pl[o].s),
+  eggWord = n => `${n} Golden Egg${n === 1 ? '' : 's'}`;
+let myGo = null, // what this phone is choosing: { k, st, i, r, q, w }
+  myCall = null, // what it has told the others: { k, c } and, in the shop, b
+  bdUI = '',
+  bdShout = 0,
+  bdHeard = 0;
+const BH = Object.create(
+  PH,
+  Object.getOwnPropertyDescriptors({
+    time: () => now(),
+    shout: s => {
+      const e = $('bdS');
+      e.textContent = s;
+      e.className = '';
+      void e.offsetWidth;
+      e.className = 'on';
+      bdShout = now();
+    },
+    redraw: () => {
+      pkey = '';
+    },
+  }),
+);
+const callOf = p => {
+  const x = p.id === pid ? myCall : away().find(q => q.pid === p.id)?.bd;
+  return x?.k === turnKey() ? x : null;
+};
+const boardRound = (rd, n) => {
+  const T = Trip.TURNS[g.set.bt] || 5,
+    seed = 1 + ((Math.random() * 1e9) | 0),
+    m = miniRound(rd, n, T),
+    B = rd > 1 && g.B ? { ...g.B, n: rd, st: 'roll', S: null } : Trip.start(n, T, seed);
+  if (B.P.length < n) B.P = [...B.P, ...Array.from({ length: n - B.P.length }, Trip.fresh)]; // somebody new pulled up a chair
+  return { ...m, ph: 'board', B, ...(rd > 1 ? {} : { pl: g.pl.map(p => ({ ...p, s: Trip.PURSE, k: 0 })) }) };
+};
+function finale() {
+  const fish = g.pl.map(p => p.s),
+    { P, won } = Trip.prizes(g.B);
+  push({ ph: 'board', rd: g.rd + 1, T: 1, B: { ...g.B, st: 'bonus', S: null, P, won, f: fish, win: Trip.top(P, fish)[0] } });
+}
+function boardHost(el) {
+  // only on the phone that is running things
+  const B = g.B,
+    m = minded(g.pl);
+  if (m.some((p, i) => !!p.b !== !!g.pl[i].b)) return push({ pl: m });
+  const men = g.pl.filter(p => !p.b && !asleep(p));
+  if (B.st === 'roll') {
+    if (el < 2.4 || (men.some(p => !callOf(p)?.c) && el < 40)) return;
+    const fish = g.pl.map(p => p.s),
+      calls = g.pl.map((p, o) => (!p.b && callOf(p)?.c) || Trip.botGo(B, o, fish)),
+      x = Trip.play(B, fish, calls);
+    return push({ T: g.T + 1, B: x.B, pl: g.pl.map((p, o) => ({ ...p, s: x.fish[o] })) });
+  }
+  if (B.st === 'go') {
+    const T = Trip.beats(B.S).T,
+      buying = B.S.shop.map(o => g.pl[o]).filter(p => p && !p.b && !asleep(p));
+    if (el < T || (buying.some(p => callOf(p)?.b === undefined) && el < T + 17)) return;
+    const fish = g.pl.map(p => p.s),
+      buys = g.pl.map((p, o) => (p.b ? Trip.botBuy(B.P[o], fish[o]) : callOf(p)?.b || 0)),
+      x = Trip.shop(B, fish, buys);
+    return push({ ph: 'party', T: g.T + 1, B: { ...B, P: x.P, st: 'mini', S: null }, pl: g.pl.map((p, o) => ({ ...p, s: x.fish[o] })) });
+  }
+  if (B.st === 'bonus' && el > 13.6) {
+    const pl = g.pl.map((p, o) => ({ ...p, s: B.P[o].e * 1000 + p.s })),
+      tw = { ...g.tw };
+    pl[B.win].w = tw[pl[B.win].id] = (tw[pl[B.win].id] || 0) + 1;
+    push({ ph: 'over', pl, tw, W: B.win, T: g.T + 1 });
+  }
+}
+function boardUp(prev) {
+  const B = g.B;
+  if (stageKey !== skey()) {
+    clearStage();
+    stageKey = skey();
+    setWeather(0);
+    $('wind').hidden = true;
+    stickP = null;
+    prac = false;
+    PH.tidy();
+    openBoard(
+      B,
+      g.pl.map((_, o) => purseOf(o)),
+      g.pl,
+      mine(),
+      wears,
+      BH,
+    );
+    if (g.set.gore) readyBeasts();
+    myGo = null;
+    bdUI = '';
+    $('bdP').replaceChildren();
+    $('bdM').textContent = 'Map';
+    $('card').hidden = $('bPose').hidden = $('bSkip').hidden = $('reload').hidden = true;
+    for (const id of ['bal', 'tugm', 'pads']) $(id).hidden = true;
+    if (B.st === 'roll') {
+      snd.arrive();
+      if (g.rd === 1) BH.shout('Buy Golden Eggs with your fish. Most eggs wins!');
+      else if (Trip.late(B) && !Trip.late({ ...B, n: B.n - 1 })) BH.shout(`Last ${B.T - B.n + 1} turns! Everything counts double`);
+      else BH.shout(B.n === B.T ? 'Last turn!' : `Turn ${B.n}`);
+    }
+  } else if (prev?.B?.st !== B.st) boardPlay(B);
+  $('race').hidden = $('bd').hidden = false;
+  $('bLock').hidden = $('pows').hidden = $('bDraw').hidden = $('hand').hidden = $('clock').hidden = true;
+  $('turn').textContent = $('hint').textContent = '';
+  pkey = '';
+  partyChips();
+  if (g.ph === 'over') boardOver();
+}
+const itemPic = i =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round">${
+    [
+      '',
+      '<rect x="2.500" y="8" width="11" height="11" rx="2.500"/><rect x="11" y="4" width="10.500" height="10.500" rx="2.500" fill="#fff"/><path d="M16.200 9.200h.1M8 13.500h.1"/>',
+      '<ellipse cx="12" cy="16" rx="9" ry="4"/><path d="M4 14l2-6 2.500 5L11 6l2 7 2.500-7 2 6.500L20 8v6"/>',
+      '<path d="M2 11c4-4 7-3 10 1 3-4 6-5 10-1"/><path d="M12 12v4l3 1.500"/>',
+      '<path d="M2 13c2-5 7-7 12-5 3 1 4 3 5 5l3-3v7c-6 4-18 3-20-4z"/><path d="M7 5c0-2 1.500-3 3-3M10 2c1.500 0 3 1 3 3"/>',
+    ][i]
+  }</svg>`;
+function sendCall(p) {
+  myCall = { ...(myCall?.k === turnKey() ? myCall : {}), k: turnKey(), ...p };
+  if (!solo) net.publish({ bd: myCall });
+}
+function throwDice() {
+  const m = myGo;
+  if (!m || m.st !== 'pick' || now() - m.at < 0.5) return;
+  audio();
+  if (m.i !== Trip.TAXI) {
+    m.r = Trip.roll();
+    if (m.i === Trip.DICE) m.q = Trip.roll();
+  }
+  snd.thud(6);
+  snd.pick();
+  Shelf.buzz(30);
+  boardCall(mine(), m);
+  m.st = 'way';
+  m.at = now();
+  steerOn();
+}
+function steerOn() {
+  // is there still a fork to choose at?
+  const m = myGo,
+    at = g.B.P[mine()].at;
+  if (m.i !== Trip.TAXI) {
+    const q = Trip.walk(at, m.r + (m.q || 0), m.w);
+    boardLit(q.path);
+    if (q.ask >= 0) {
+      m.ask = q.ask;
+      return (bdUI = '');
+    }
+  }
+  m.st = 'sent';
+  m.ask = -1;
+  bdUI = '';
+  sendCall({ c: { r: m.r || 1, q: m.q || 0, i: m.i, w: m.w } });
+}
+function boardPanel() {
+  // the buttons at the bottom: roll, choose a way, wait, or shop
+  const B = g.B,
+    o = mine(),
+    P = $('bdP'),
+    p = B.P[o],
+    btn = (html, f, c = '') => {
+      const b = document.createElement('button');
+      b.innerHTML = html;
+      b.className = c;
+      b.onclick = f;
+      return b;
+    },
+    put = (id, f) => {
+      if (id === bdUI) return;
+      bdUI = id;
+      P.replaceChildren(...f());
+    },
+    text = s => Object.assign(document.createElement('p'), { textContent: s });
+  const left = p && B.egg >= 0 ? Trip.dist(p.at, B.egg) : 0;
+  const head = g.ph === 'over' || B.st === 'bonus' ? '' : `Turn ${B.n} of ${B.T}`;
+  if ($('bdT').firstChild.textContent !== head) $('bdT').firstChild.textContent = head;
+  const sub = !head ? '' : B.st === 'roll' && p ? `Golden Egg: ${left} space${left === 1 ? '' : 's'} away. ${Trip.PRICE} fish` : Trip.late(B) ? 'Everything counts double' : '';
+  if ($('bdT').lastChild.textContent !== sub) $('bdT').lastChild.textContent = sub;
+  $('bdT').hidden = !head;
+  $('bdM').hidden = B.st !== 'roll';
+  if (B.st === 'roll' && p) {
+    if (myGo?.k !== turnKey()) {
+      const had = myCall?.k === turnKey() && myCall.c;
+      myGo = had ? { k: turnKey(), st: 'sent', ...myCall.c } : { k: turnKey(), st: 'pick', i: 0, w: [], at: now() };
+      if (had) boardCall(o, had);
+    }
+    const m = myGo;
+    if (window.__auto && m.st === 'pick' && now() - m.at > 0.9) {
+      const c = Trip.botGo(B, o, g.pl.map(q => q.s));
+      m.i = c.i;
+      throwDice();
+    }
+    if (window.__auto && m.st === 'way' && m.ask >= 0) {
+      m.w.push(Math.random() < 0.5 ? 1 : 0);
+      steerOn();
+    }
+    if (m.st === 'pick')
+      return put(['pick', m.i, p.it].join(), () => {
+        const row = document.createElement('div');
+        row.className = 'its';
+        row.append(
+          ...p.it.map(i => {
+            const b = btn(`${itemPic(i)}<span>${Trip.ITEMS[i].name}<small>${Trip.ITEMS[i].does}</small></span>`, () => {
+              snd.tick();
+              m.i = m.i === i ? 0 : i;
+              bdUI = '';
+            });
+            b.setAttribute('aria-pressed', m.i === i);
+            return b;
+          }),
+        );
+        return [...(p.it.length ? [row] : []), btn(m.i === Trip.TAXI ? 'Call the whale!' : m.i === Trip.DICE ? 'Roll two!' : 'Roll!', throwDice, 'go')];
+      });
+    if (m.st === 'way')
+      return put(['way', m.ask, m.w].join(), () => {
+        const row = document.createElement('div');
+        row.className = 'ways';
+        row.append(
+          ...Trip.SPACES[m.ask].next.map((n, k) => {
+            const d = Trip.dist(n, B.egg) + 1,
+              got = g.pl[o].s >= Trip.PRICE && Trip.walk(p.at, m.r + (m.q || 0), m.w).path.includes(B.egg); // bought on the way here
+            return btn(`${Trip.FORKS[m.ask][k]}<small>${got ? (k ? 'Shorter' : 'Longer') : `Egg in ${d}`}</small>`, () => {
+              snd.tick();
+              m.w.push(k);
+              steerOn();
+            });
+          }),
+        );
+        return [text(`You rolled ${m.r + (m.q || 0)}. Which way?`), row];
+      });
+    const wait = g.pl.filter(q => !q.b && !asleep(q) && q.id !== pid && !callOf(q)?.c).map(q => q.n);
+    return put('sent' + wait, () => [text(wait.length ? `Waiting for ${wait.join(', ')}` : 'Here we go!')]);
+  }
+  if (B.st === 'go' && B.S.shop.includes(o) && boardDone() && !(myCall?.k === turnKey() && myCall.b !== undefined)) {
+    const s = Math.max(0, Math.ceil(15 - (now() - gAt - Trip.beats(B.S).T)));
+    const buy = i => () => {
+      i ? snd.pick() : snd.tick();
+      sendCall({ b: i });
+      bdUI = '';
+    };
+    if (window.__auto || !s) return buy(window.__auto ? Trip.botBuy(p, g.pl[o].s) : 0)();
+    put(['shop', p.it, g.pl[o].s].join(), () => {
+      const L = document.createElement('div');
+      L.className = 'its';
+      L.append(
+        ...[1, 2, 3, 4].map(i => {
+          const q = Trip.ITEMS[i],
+            b = btn(`${itemPic(i)}<span>${q.name}<small>${q.does}</small></span><em>${q.cost}</em>`, buy(i));
+          b.disabled = g.pl[o].s < q.cost;
+          return b;
+        }),
+      );
+      return [text(`The shop. You have ${g.pl[o].s} fish`), L, btn(`No thanks`, buy(0), 'no')];
+    });
+    const n = P.lastChild,
+      t = `No thanks (${s})`;
+    if (n && n.textContent !== t) n.textContent = t;
+    return;
+  }
+  put('none' + (B.st === 'go' && boardDone() ? B.S.shop.length : ''), () => (B.st === 'go' && boardDone() ? [text('Somebody’s at the shop…')] : []));
+}
+function boarding(t, sdt, dt) {
+  boardTick(t, sdt);
+  if (g && (g.ph === 'board' || g.ph === 'over')) {
+    if (g.ph === 'board') {
+      boardPanel();
+      if (g.B.st === 'roll' && now() - bdHeard > 0.25) {
+        bdHeard = now();
+        g.pl.forEach((p, o) => {
+          const c = !p.b && p.id !== pid && callOf(p)?.c;
+          if (c) boardCall(o, c);
+        });
+      }
+    }
+    if (bdShout && now() - bdShout > 2.6) {
+      bdShout = 0;
+      $('bdS').className = '';
+    }
+    partyChips();
+    if (!$('res').hidden) nextLabel();
+  }
+  music.song('menu');
+  beastTick(t, sdt);
+  eyeBtn();
+  if ($('set').hidden) frame(t, dt);
+  talking(dt);
+  fpsTick(t);
+}
+$('bdM').onclick = () => {
+  snd.tick();
+  const on = boardMap(!boardMap());
+  $('bdM').textContent = on ? 'Back' : 'Map';
+};
+function boardOver() {
+  const id = g.id + g.rd;
+  if (resKey === id) return nextLabel();
+  resKey = id;
+  doneAt = now();
+  resT.forEach(clearTimeout);
+  resT = [];
+  $('bdP').replaceChildren();
+  bdUI = '';
+  boardSheet();
+  $('hud').classList.add('res');
+  $('res').hidden = false;
+  $('res').dataset.p = 1;
+  $('resT').textContent = g.W === mine() ? 'You win the island!' : `${g.pl[g.W].n} wins the island!`;
+  $('resS').textContent = '';
+  $('resL').className = '';
+  $('resB').hidden = true;
+  $('bNext').disabled = !mayPick();
+  const L = g.pl.map((p, o) => o).sort((a, b) => g.pl[b].s - g.pl[a].s);
+  $('resL').replaceChildren(
+    ...L.map((o, i) => {
+      const d = document.createElement('li'),
+        p = g.B.P[o];
+      d.dataset.o = o;
+      paintC(d, o);
+      d.style.setProperty('--i', i);
+      if (o === mine()) d.className = 'me';
+      d.innerHTML = '<b></b><i></i><span></span><small></small><em class="off"></em><u></u>';
+      const c = d.children;
+      c[0].textContent = L.findIndex(q => g.pl[q].s === g.pl[o].s) + 1;
+      c[2].textContent = o === mine() ? 'You' : g.pl[o].n;
+      c[3].textContent = `${purseOf(o)} fish, won ${p.w} game${p.w === 1 ? '' : 's'}`;
+      c[5].textContent = p.e;
+      return d;
+    }),
+  );
+  nextLabel();
+  const w = award(),
+    my = mine();
+  if (my >= 0) note(earn(10 + 4 * g.B.P[my].e + (g.W === my ? 15 : 0)));
+  resT.push(
+    setTimeout(() => {
+      if (!g || resKey !== g.id + g.rd) return;
+      champ('the island');
+      snd.win();
+      if (w) note(w);
+      tell('win', g.W, -1, id, true);
+    }, 900),
+  );
+}
+
+function boardChips() {
+  const id = ['b', g.ph, ...g.pl.map((p, o) => p.n + boardFish(o) + '.' + boardEggs(o) + asleep(p))].join();
+  if (id === pkey) return;
+  pkey = id;
+  const c = $('chips');
+  c.className = 'x eg n' + g.pl.length;
+  c.replaceChildren(
+    ...g.pl.map((p, o) => {
+      const d = document.createElement('div'),
+        b = document.createElement('b'),
+        n = document.createElement('span'),
+        e = document.createElement('em');
+      d.dataset.o = o;
+      d.className = (p.id === pid ? 'me ' : '') + (asleep(p) ? 'zz' : '');
+      paintC(d, o);
+      b.textContent = boardFish(o);
+      e.textContent = boardEggs(o);
+      n.textContent = p.id === pid ? 'You' : asleep(p) ? 'away' : p.n;
+      d.append(b, n, e);
+      d.setAttribute('aria-label', `${p.n}: ${eggWord(boardEggs(o))}, ${boardFish(o)} fish`);
+      return d;
+    }),
+  );
+}
 function partyUp() {
   if (stageKey !== g.id + g.rd) {
     clearStage();
@@ -7497,7 +7909,8 @@ function partyUp() {
     poseN = 0;
     $('reload').hidden = true;
     if (live) {
-      $('cardN').textContent = prac ? `Practice, then game ${g.rd} of ${g.set.pn}` : `Game ${g.rd} of ${g.set.pn}`;
+      const which = g.B ? 'the mini game' : `game ${g.rd} of ${g.set.pn}`;
+      $('cardN').textContent = prac ? `Practice, then ${which}` : g.B ? `Turn ${g.rd} of ${g.B.T}` : `Game ${g.rd} of ${g.set.pn}`;
       $('cardT').textContent = m.name;
       $('cardR').textContent = m.rule;
       $('cardH').textContent = g.X.k === Mini.EGG && !tiltLive() ? 'Hold the left or right side of the screen to tip it back to the middle.' : m.how;
@@ -7517,6 +7930,7 @@ function partyUp() {
   if (g.ph === 'round' || g.ph === 'over') partyRes();
 }
 function partyChips() {
+  if (boardOn()) return boardChips();
   const S = partyState(),
     R = partyRows(),
     live = g.ph === 'party',
@@ -7715,12 +8129,22 @@ function partyEnd() {
       r.bonus || 0,
     ]),
     pl = m,
-    over = g.rd >= g.X.L.length,
+    over = !g.B && g.rd >= g.X.L.length,
     tw = { ...g.tw };
+  let B = g.B;
+  if (B) {
+    // on the board points are fish, and the last turns pay double
+    B = { ...B, P: B.P.map(p => ({ ...p })) };
+    for (const q of res) {
+      q[2] *= Trip.mul(B);
+      B.P[q[0]].g += q[2];
+      if (!q[1]) B.P[q[0]].w++;
+    }
+  }
   for (const [o, , p] of res) pl[o].s += p;
   const W = over ? res.map(x => x[0]).reduce((a, b) => (pl[b].s > pl[a].s ? b : a)) : res[0][0];
   if (over) pl[W].w = tw[pl[W].id] = (tw[pl[W].id] || 0) + 1;
-  push({ ph: over ? 'over' : 'round', pl, tw, W, T: g.T + 1, X: { ...g.X, res } });
+  push({ ph: over ? 'over' : 'round', pl, tw, W, B, T: g.T + 1, X: { ...g.X, res } });
 }
 function partyRes() {
   const id = g.id + g.rd;
@@ -7769,7 +8193,7 @@ function partyRes() {
     $('res').hidden = false;
     $('res').dataset.p = 1;
     $('resT').textContent = Mini.MINIS[k].name;
-    $('resS').textContent = over ? 'Last game' : `Game ${g.rd} of ${g.X.L.length}`;
+    $('resS').textContent = g.B ? `Turn ${g.rd} of ${g.B.T}${Trip.late(g.B) ? ', double fish' : ''}` : over ? 'Last game' : `Game ${g.rd} of ${g.X.L.length}`;
     $('resL').className = 'in';
     $('resB').hidden = true;
     $('bNext').disabled = true;
@@ -7829,18 +8253,18 @@ function partyRes() {
       const L = $('resL'),
         K = [...L.children],
         y0 = new Map(K.map(d => [d, d.offsetTop]));
-      K.sort((a, b) => g.pl[b.dataset.o].s - g.pl[a.dataset.o].s || K.indexOf(a) - K.indexOf(b));
+      K.sort((a, b) => standing(+b.dataset.o) - standing(+a.dataset.o) || K.indexOf(a) - K.indexOf(b));
       L.className = '';
       L.append(...K);
       K.forEach((d, i) => {
-        d.children[0].textContent = K.findIndex(q => g.pl[q.dataset.o].s === g.pl[d.dataset.o].s) + 1;
-        d.children[3].textContent = '';
+        d.children[0].textContent = K.findIndex(q => standing(+q.dataset.o) === standing(+d.dataset.o)) + 1;
+        d.children[3].textContent = g.B ? eggWord(g.B.P[d.dataset.o].e) : '';
         const dy = y0.get(d) - d.offsetTop;
         if (dy && !calmly)
           d.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.3,1.3,.5,1)' });
       });
       $('resT').textContent = over ? (g.W === mine() ? 'You win the party!' : g.pl[g.W].n + ' wins the party!') : 'Party standings';
-      $('resS').textContent = over ? '' : `Next: ${Mini.MINIS[g.X.L[g.rd]]?.name ?? ''}`;
+      $('resS').textContent = over ? '' : g.B ? (g.rd >= g.B.T ? 'That was the last turn!' : '') : `Next: ${Mini.MINIS[g.X.L[g.rd]]?.name ?? ''}`;
       snd.wipe();
     }, 2700);
     if (over) {
@@ -8479,6 +8903,7 @@ function draw(t, dt) {
   if (pend) return; // the old picture stays put under the snow
   const sdt = Math.min(dt, 0.1);
   if (raceOn()) return racing(t, sdt, dt);
+  if (boardOn()) return boarding(t, sdt, dt);
   if (partyOn()) return partying(t, sdt, dt);
   if (!sim) stops = stall = 0;
   if (sim && lead > 0) trading(t, sdt);
@@ -8938,6 +9363,7 @@ const start = d =>
   });
 hot?.ready ? hot.ready(start) : start(hot?.data);
 window.__lf = {
+  board: boardDebug,
   // what everybody in the room is up to, by name
   moods: () => Object.fromEntries(everybody().map((p, o) => [p.n, demos[o] && [demos[o].mood, demos[o].moodT]])),
   doom: (i, how, vx, vz) => {
