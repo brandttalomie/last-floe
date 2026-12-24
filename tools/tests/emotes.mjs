@@ -105,15 +105,26 @@ for (let i = 0; i < EMOTES.length; i++) {
   await A.see(`document.querySelectorAll('#tray>button')[${i}].click()`);
   await wait(900);
   const [a, b] = [await mood(A, 'Ann'), await mood(B, 'Ann')],
-    want = i === 13 ? 90 : i;
+    want = i === 13 ? 90 : i >= 18 && i <= 27 ? i + 100 : i; // the clean twins
   ok(`${EMOTES[i][0]} plays on both phones`, a?.[0] === want && b?.[0] === want && a[1] > 0 && b[1] > 0, JSON.stringify([a, b]));
   if (SHOTS && i > 13) {
-    await wait([1100, 700, 300, 600][i - 14]);
+    await wait([1100, 700, 300, 600][i - 14] ?? 1500);
     await A.g.screenshot({ path: `${SHOTS}/emote${i}.jpg`, type: 'jpeg', quality: 90 });
-    await wait([3600, 3400, 0, 0][i - 14]);
+    await wait([3600, 3400, 0, 0][i - 14] ?? 0);
     if (i < 16) await A.g.screenshot({ path: `${SHOTS}/emote${i}b.jpg`, type: 'jpeg', quality: 90 });
   }
 }
+// with ultra violence on, both phones switch to the dirty ones, and the buttons say so
+await A.see('__lf.tune({gore:1})');
+await wait(2500);
+for (const i of [13, 18, 22, 26, 27]) {
+  await A.see(`document.querySelectorAll('#tray>button')[${i}].click()`);
+  await wait(1200);
+  const [a, b] = [await mood(A, 'Ann'), await mood(B, 'Ann')],
+    says = await A.see(`document.querySelectorAll('#tray>button')[${i}].innerText`);
+  ok(`${EMOTES[i][0]}, the dirty one`, a?.[0] === i && b?.[0] === i && says.trim() === EMOTES[i][0], JSON.stringify([a, b, says]));
+}
+await wait(7000);
 ok('and every picture is there', ![...lost].some(n => n.startsWith('/tex/')), [...lost].join());
 ok('no script errors', !errors.length, errors.join('\n'));
 await browser.close();

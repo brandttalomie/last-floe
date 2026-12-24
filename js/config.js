@@ -149,6 +149,17 @@ export const EMOTES = [
   ['Baking cookies', 4],
   ['Battle game dance', 7],
   ['Griff pose', 0],
+  // dirty name, wins, clean name: see acts2.js
+  ['Taco Tuesday', 5, 'Hot sauce'],
+  ['Cold plunge', 7, 'One toe in'],
+  ['One too many', 9, 'Dizzy salute'],
+  ['Twerk', 11, 'Threw my hip'],
+  ['Laid an egg', 13, 'Laid an egg'],
+  ['Bad wax', 15, 'Big sneeze'],
+  ['Grill dad', 16, 'Dad mode'],
+  ['Thirst trap', 17, 'Selfie'],
+  ['Gas station pill', 19, 'Bubble gum'],
+  ['Walk of shame', 24, 'Proud walk'],
 ];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];

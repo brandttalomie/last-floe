@@ -8,6 +8,7 @@ import { stand, track3, drop3 } from './batch.js';
 import { taste } from './taste.js';
 import { HOT, COLD, LONG, moves, ride } from './hotbox.js';
 import { ACT, moves2, props2 } from './acts.js';
+import { LEN2, TACO, SHAME, CLEAN, pose2, tick2 } from './acts2.js';
 import { SHOE_IDS, HAT2, FACE2, COVERS, NECK2, BACK2, shoe, dripHat, dripFace, dripNeck, dripBack, dripOn, dripTick } from './drip.js';
 import {
   HAT_IDS,
@@ -324,6 +325,9 @@ function skelArm() {
 function headGloss() {
   const g = mergeGeometries(beakG());
   g.translate(0, -NECK * H, 0);
+  // the end inside the head stays short, or a long beak would come out of the back
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0.185) p.setZ(i, 0.185 - (0.185 - p.getZ(i)) * 0.12);
   return g;
 }
 
@@ -641,7 +645,16 @@ function hat(id, ci) {
 }
 const weld = P => mergeGeometries(P.some(g => !g.index) ? P.map(g => (g.index ? g.toNonIndexed() : g)) : P);
 // Gear is worn on the face or the back.
-const girth = y => curve(RAD, y / H),
+// How far forward the belly is at x, y: the same sums as in skin(), for things that lie flat on it.
+export function bellyAt(x, y) {
+  const t = y / H,
+    r = Math.max(0.002, curve(RAD, t)),
+    k = Math.sqrt(Math.max(0, 1 - (x / (r * 1.02)) ** 2)),
+    belly = 1 + 0.1 * sm(0.03, 0.22, t) * (1 - sm(0.45, 0.68, t)) * k,
+    keel = 1 + 0.025 * sm(0.35, 0.55, t) * (1 - sm(0.6, 0.7, t)) * k ** 8;
+  return curve(FWD, t) + k * r * belly * keel * 0.97;
+}
+export const girth = y => curve(RAD, y / H),
   front = y => curve(FWD, y / H) + girth(y);
 function gear(id, ci) {
   if (!id || id === 'none') return null;
@@ -1156,7 +1169,8 @@ function make(ci, look) {
   fl.forEach(f => f.scale.set(1.1, 0.92, 1.1));
   const hg = look.h && look.h !== 'none' ? (k.hats[look.h + ci] ||= hat(look.h, ci)) : null;
   let prop = null,
-    spec = null;
+    spec = null,
+    nose = null;
   let hatM = null;
   const lidded = look.h === 'shark' && COVERS.includes(look.e); // the shark bites higher up when there is something to bite on
   if (hg) hatM = m(hg, ['beanie', 'santa', ...SOFT].includes(look.h) ? k.wool : k.cloth, head, big);
@@ -1183,6 +1197,7 @@ function make(ci, look) {
     const on =
       q && m(q, ['shades', 'goggles', 'monocle', 'clownnose', 'googly', 'cukes', 'grill', 'laser'].includes(fc) ? k.gloss : k.cloth, head, big);
     if (COVERS.includes(fc)) spec = on;
+    if (['carrot', 'clownnose', 'dork', 'grill'].includes(fc)) nose = on;
     if (on && fc === 'carrot' && look.h === 'space') {
       // it has to fit behind the glass
       on.scale.set(0.9, 0.9, 0.42);
@@ -1241,7 +1256,7 @@ function make(ci, look) {
   stars.position.y = 0.62;
   head.add(stars);
   stars.visible = false;
-  const parts = { g, tilt, head, torso, fl, all, eye, happy, ring, prop, key, bowl, stars, brows, ko, mouth, tears, sk, spec, hat: hatM };
+  const parts = { g, tilt, head, torso, fl, all, eye, happy, ring, prop, key, bowl, stars, brows, ko, mouth, tears, sk, spec, nose, hat: hatM };
   parts.drip = dripOn(parts, look, ci);
   return parts;
 }
@@ -1259,7 +1274,7 @@ const FACE = {
   ko: { a: -0.3, y: 0.02, m: 0.55 },
 }; // a: tilt of the brows, y: their height, lid: how far the eyes close, m: how wide the mouth
 export const DANCE = 3.5,
-  lasts = m => ACT[m] || (m === HOT || m === COLD ? LONG : DANCE);
+  lasts = m => LEN2[m] || ACT[m] || (m === HOT || m === COLD ? LONG : DANCE);
 function dance(m, d) {
   const o = {
     flip: 0,
@@ -1280,6 +1295,7 @@ function dance(m, d) {
     eye: 1,
     smile: false,
   };
+  if (LEN2[m]) return pose2(m, o, d);
   if (ACT[m]) return moves2(m, o, d);
   if (m >= HOT) return moves(m, o, d);
   if (m === 0) {
@@ -1508,6 +1524,9 @@ function dance(m, d) {
   }
   return o;
 }
+// Some emotes have a clean twin, for rooms without ultra violence and phones that are kept clean. Which one shows is up to each phone.
+export const asSeen = m => (taste.dirty ? m : m === HOT ? COLD : m >= TACO && m <= SHAME ? m + CLEAN : m);
+export const hatOf = (h, ci) => (!h || h === 'none' ? null : (kit().hats[h + ci] ||= hat(h, ci)));
 export class Penguin {
   constructor(ci, look = {}) {
     if (COLORS[look.c]) ci = look.c;
@@ -1605,7 +1624,7 @@ export class Penguin {
     if (f > 4) this.dizzy = Math.min(2.2, f * 0.22);
   }
   emote(m, face) {
-    if (m === HOT && !taste.dirty) m = COLD;
+    m = asSeen(m);
     this.mood = m;
     this.moodT = lasts(m);
     if (face !== undefined) this.face = face;
@@ -1751,8 +1770,17 @@ export class Penguin {
       p.fl[0].scale.y = 0.92 * (1 + (D.long || 0) * k);
       p.fl[1].scale.y = 0.92 * (1 - (D.short || 0) * k);
       const puffed = (D.puff || 0) * k;
-      p.head.scale.set(HS * (1 + 0.2 * puffed), HS * (1 - 0.03 * puffed), HS * (1 + 0.1 * puffed));
+      const blown = 1 + (D.blow || 0) * k;
+      p.head.scale.set(HS * (1 + 0.2 * puffed) * blown, HS * (1 - 0.03 * puffed) * blown, HS * (1 + 0.1 * puffed) * blown);
+      // a beak can get longer. A lot longer
+      const long = Math.max(1 + ((D.beak || 1) - 1) * k, this.long || 1);
+      const thick = 1 + 0.17 * (long - 1);
+      p.all[4].scale.set(thick, thick, long);
+      p.all[4].position.set(0, 0.137 * (1 - thick), 0.185 * (1 - long));
+      if (p.nose) p.nose.visible = long < 1.2;
       const act = this.moodT > 0 && ACT[this.mood] && k > 0.02;
+      if (LEN2[this.mood] ? this.moodT > 0 || this.acts2 : this.acts2?.on || this.acts2?.mark)
+        tick2(this, this.mood, LEN2[this.mood] && this.moodT > 0 && k > 0.02 ? LEN2[this.mood] - this.moodT : -1, dt, D);
       if (act || p.act) props2(this, this.mood, act ? ACT[this.mood] - this.moodT : -1, dt, D);
       const hot = this.moodT > 0 && (this.mood === HOT || this.mood === COLD) && k > 0.02;
       if (hot || this.buzz > 0 || p.hot) ride(this, hot ? LONG - this.moodT : -1, dt, EA, EY - NECK * H, this.wear.f === 0 && COLORS[this.wear.ci]);

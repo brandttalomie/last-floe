@@ -127,7 +127,7 @@ import {
   four,
 } from './cards.js';
 import { table, lay, fly, tableTick, tableMats, face as cardFace, suitSVG, onDeck, picsReady, SEAT, TOP } from './table.js';
-import { Penguin, snowball, wrapAng, warmMats } from './penguin.js';
+import { asSeen, Penguin, snowball, wrapAng, warmMats } from './penguin.js';
 import { stand, track3, drop3, dulls } from './batch.js';
 import { stage as scenery, title, opening, cutShort, poke, spot, isBack, tagAt, stageMat } from './stage.js';
 
@@ -191,6 +191,8 @@ import * as Comic from './comic.js';
 import { BACK } from './jokes.js';
 import { taste, setTaste, keepClean } from './taste.js';
 import { HOT, COLD } from './hotbox.js';
+import { EGG } from './acts2.js';
+import { tune } from './tunes.js';
 const $ = id => document.getElementById(id),
   now = () => performance.now() / 1000;
 const keep = (s, k, v) => {
@@ -776,7 +778,7 @@ function wrap() {
   swap(
     g.pl.filter(p => !p.b).map(p => p.id),
     watching()
-      .filter(p => !p.sit && awake(p.id))
+      .filter(p => !p.sit && !left(p.id)) // a phone that went quiet for a moment keeps its place in line
       .map(p => p.id),
   );
 }
@@ -3077,8 +3079,24 @@ function emote(o, i) {
   if (lob && o < everybody().length) danceOn(everybody()[o].id, i);
   if (!set[0]) return;
   if (!lob) (up.length ? up : set).forEach(k => k.emote(i, face));
-  snd.dance(i === HOT && !taste.dirty ? COLD : i);
-  if (SAYS[i]) quips[o].push(setTimeout(() => g && talk(o, pick(SAYS[i][1]), 2.4), SAYS[i][0] * 1000));
+  const as = asSeen(i); // the version this phone shows
+  snd.dance(as);
+  if (i === EGG) {
+    // whose is it?
+    const all = everybody(),
+      q = all[(o + 1 + (Math.floor(Date.now() / 60000) % Math.max(1, all.length - 1))) % all.length] || all[o];
+    set.forEach(k => k && (k.kid = { ci: q?.c ?? 0, h: q?.h }));
+    if (q && q.id !== all[o]?.id)
+      quips[o].push(
+        setTimeout(
+          () =>
+            g &&
+            talk(o, pick(['It has {n}’s eyes!', '{n}? We need to talk.', 'Congratulations, {n}.', 'That is {n}’s forehead.']).replace('{n}', q.n), 3),
+          5900,
+        ),
+      );
+  }
+  if (SAYS[as]) quips[o].push(setTimeout(() => g && talk(o, pick(SAYS[as][1]), 2.4), SAYS[as][0] * 1000));
   if (i === HOT) {
     const dirty = taste.dirty;
     quips[o].push(
@@ -3108,15 +3126,15 @@ function readEmotes() {
 const canTypeNow = () => !solo && !!g && Talk.can && g.set.chat === 2 && !mutedByHost(pid);
 function trays() {
   $('tray').replaceChildren(
-    ...EMOTES.map(([name0, need], i) => {
+    ...EMOTES.map(([name0, need, tidy], i) => {
       const cold = i === HOT && !taste.dirty,
-        name = cold ? 'Brain freeze' : name0,
+        name = cold ? 'Brain freeze' : tidy && !taste.dirty ? tidy : name0,
         b = document.createElement('button'),
         m = document.createElement('img'),
         n = document.createElement('span'),
         lock = !has('d', name0, need);
       m.loading = 'lazy';
-      m.src = `tex/${i > HOT ? 'act' : 'dance'}${cold ? i + 1 : i}.webp?v=${PICS}`; // dance14 is Brain freeze
+      m.src = `tex/${i > HOT ? 'act' : 'dance'}${cold ? i + 1 : asSeen(i)}.webp?v=${PICS}`; // dance14 is Brain freeze
       m.alt = '';
       n.textContent = lock ? (asked === idOf('d', name0) ? 'Buy it?' : price(need) + ' fish') : name;
       b.append(m, n);
@@ -6240,6 +6258,7 @@ function tone(f, f2, len, vol, at = 0, type = 'sine') {
 }
 const snd = {
   dance: i => {
+    if (i >= EGG - 4 && actTune(i, tone, hiss)) return;
     // a little tune for each dance
     if (i === 0)
       [523, 659, 784, 659, 880, 784, 988, 1047, 784, 1047, 1319, 1568].forEach((f, n) => {
@@ -7743,19 +7762,19 @@ function partyRes() {
             ? `${v} fish`
             : k === Mini.TANKS
               ? `${v} hit${v === 1 ? '' : 's'}`
-            : k === Mini.SHOP || k === Mini.FISHING
-              ? `${v} point${v === 1 ? '' : 's'}`
-              : k === Mini.STATUE || k === Mini.CART
-                ? v > 1000
-                  ? (v / 1000).toFixed(1) + ' s'
-                  : `${Math.round(v / 10)}% there`
-                : k === Mini.TUG
-                  ? at
-                    ? 'eaten'
-                    : 'pulled through'
-                  : !v
-                    ? 'survived'
-                    : `${(v / 1000).toFixed(1)} s`);
+              : k === Mini.SHOP || k === Mini.FISHING
+                ? `${v} point${v === 1 ? '' : 's'}`
+                : k === Mini.STATUE || k === Mini.CART
+                  ? v > 1000
+                    ? (v / 1000).toFixed(1) + ' s'
+                    : `${Math.round(v / 10)}% there`
+                  : k === Mini.TUG
+                    ? at
+                      ? 'eaten'
+                      : 'pulled through'
+                    : !v
+                      ? 'survived'
+                      : `${(v / 1000).toFixed(1)} s`);
   const show = () => {
     if (resKey !== id || !g?.X) return;
     partyStand(over ? [...res.map(x => x[0])].sort((a, b) => g.pl[b].s - g.pl[a].s) : res.map(x => x[0]), over);
