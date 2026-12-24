@@ -92,11 +92,11 @@ function card(name, L, i) {
   const N = L.length;
   if (!N) return null;
   const turn = Math.floor(i / N),
-    from = turn - (turn % 12), // far enough back to be the same on every phone, however long it has been playing
     k = name + N + '.' + turn;
   if (decks[name]?.k !== k) {
     let D = null;
-    for (let t = from; t <= turn; t++) {
+    for (let t = 0; t <= turn; t++) {
+      // from the very first shuffle, so it comes out the same on every phone
       const w = name + N + t,
         S = [...L]
           .map(x => [hash(w + x), x])
@@ -140,7 +140,7 @@ function deal(k, i) {
 const told = {};
 export const note = L => ({ n: Date.now(), k: L.k, i: L.i });
 export function follow(id, m) {
-  if (!m || told[id] === m.n || !Object.hasOwn(JOKES, m.k) || !Number.isInteger(m.i) || m.i < 0 || m.i > 1e6) return;
+  if (!m || told[id] === m.n || !Object.hasOwn(JOKES, m.k) || !Number.isInteger(m.i) || m.i < 0 || m.i > 5000) return;
   const first = !(id in told);
   told[id] = m.n;
   if (first && Math.abs(Date.now() - m.n) > 5000) return; // said before we got here
@@ -179,7 +179,7 @@ function draw(k, i) {
 }
 let dirtyT = 0;
 function keepTour(k, n) {
-  kept[k] = Math.max(kept[k] | 0, n) % 46000;
+  kept[k] = Math.max(kept[k] | 0, n) % 4000;
   clearTimeout(dirtyT);
   dirtyT = setTimeout(() => put('lf-tour', JSON.stringify(kept)), 400);
 }

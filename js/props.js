@@ -645,3 +645,310 @@ export const paintCan = () =>
     paint(new T.TorusGeometry(0.4, 0.018, 6, 24, Math.PI).translate(0, 0.78, 0), '#7f8a92'),
     ball('#ff5ab0', 0.33, 0.7, 0.2, 0.07, 0.17, 0.07),
   ]);
+// ---- the third box ---------------------------------------------------------------------
+export const plank = () =>
+  mesh(
+    'plank',
+    () =>
+      [-1, 0, 1].flatMap(i => [
+        paint(new T.BoxGeometry(0.31, 0.16, 0.97).translate(i * 0.325, -0.08, 0), (q, x, y, z) =>
+          mix(q, ['#b98a55', '#a87845', '#c4965f'][i + 1], '#7a5430', 0.25 + 0.25 * Math.sin(x * 60 + Math.sin(z * 5) * 2) + (y < -0.1 ? 0.5 : 0)),
+        ),
+        ...[-0.36, 0.36].map(z => ball('#4a3a2c', i * 0.325, 0.002, z, 0.025, 0.01, 0.025, 0, 0, 8)),
+      ]),
+    dry,
+  );
+export const barrel = (c = '#a5662f') =>
+  mesh('barrel' + c, () => [
+    paint(
+      new T.LatheGeometry(
+        [
+          [0.001, 0],
+          [0.27, 0],
+          [0.36, 0.42],
+          [0.27, 0.84],
+          [0.001, 0.84],
+        ].map(q => new T.Vector2(...q)),
+        22,
+      ),
+      (q, x, y, z) => mix(q, c, '#5d3614', Math.sin(Math.atan2(z, x) * 11) > 0.8 ? 0.7 : 0.1),
+    ),
+    ...[0.16, 0.68].map(y => paint(new T.TorusGeometry(0.325, 0.025, 6, 30).rotateX(Math.PI / 2).translate(0, y, 0), '#3b434b')),
+  ]);
+export function cannon() {
+  // barrel along +z, turning about its trunnions
+  const g = new T.Group(),
+    up = new T.Group();
+  g.add(
+    mesh(
+      'ccar',
+      () => [
+        ...[-1, 1].flatMap(s => [boxy('#7a4a24', 0.16, 0.5, 1.5, s * 0.42, 0.42, -0.1, 0.05), tube('#5d3614', s * 0.58, 0.24, 0.42, 0.24, 0.24, 0.14, 0, Math.PI / 2, 18), tube('#5d3614', s * 0.58, 0.2, -0.6, 0.2, 0.2, 0.14, 0, Math.PI / 2, 18)]),
+        boxy('#8a5a30', 0.8, 0.12, 1.3, 0, 0.3, -0.1, 0.04),
+      ],
+      dry,
+    ),
+  );
+  up.position.set(0, 0.78, 0.1);
+  up.add(
+    mesh(
+      'cbar',
+      () => [
+        tube('#39424b', 0, 0, 0.35, 0.27, 0.36, 1.9, Math.PI / 2, 0, 28),
+        paint(new T.TorusGeometry(0.29, 0.06, 10, 30).translate(0, 0, 1.27), '#48525c'),
+        paint(new T.TorusGeometry(0.33, 0.045, 10, 30).translate(0, 0, 0.45), '#c9973f'),
+        tube('#0b0e11', 0, 0, 1.31, 0.2, 0.2, 0.05, Math.PI / 2, 0, 24),
+        ball('#39424b', 0, 0, -0.62, 0.36, 0.36, 0.26),
+        ball('#48525c', 0, 0, -0.94, 0.12),
+        ball('#ffffff', -0.16, 0.3, 0.98, 0.1, 0.11, 0.07),
+        ball('#ffffff', 0.16, 0.3, 0.98, 0.1, 0.11, 0.07),
+        ball('#0d1418', -0.15, 0.3, 1.05, 0.045),
+        ball('#0d1418', 0.15, 0.3, 1.05, 0.045),
+      ],
+      iron,
+    ),
+  );
+  g.add(up);
+  g.up = up;
+  return g;
+}
+export const cannonball = () => mesh('cball', () => [ball('#22282e', 0, 0, 0, 0.3), ball('#ff8a1f', 0, 0.3, 0, 0.05), tube('#c9b58a', 0, 0.3, 0, 0.02, 0.02, 0.16)], iron);
+export function aimMark(c) {
+  const g = new T.Group();
+  g.add(hoop('#ffffff', 0.24, 0.95), hoop(c, 0.13, 0.95));
+  g.children[1].position.y = 0.025;
+  for (let i = 0; i < 4; i++) {
+    const m = strip(0.13, 0.5, c, 0.95);
+    m.rotation.y = (i * Math.PI) / 2;
+    m.position.set(Math.sin((i * Math.PI) / 2) * 0.95, 0.02, Math.cos((i * Math.PI) / 2) * 0.95);
+    g.add(m);
+  }
+  return g;
+}
+export function cart(colour) {
+  const g = new T.Group(),
+    body = new T.Group();
+  g.add(body);
+  const tub = new T.CylinderGeometry(0.62, 0.42, 0.62, 4, 1, true).rotateY(Math.PI / 4).scale(1, 1, 1.25);
+  body.add(
+    mesh(
+      'cart',
+      () => [
+        paint(tub.clone().translate(0, 0.62, 0), (q, x, y) => mix(q, '#5b6670', '#39434b', 0.9 - y)),
+        paint(tub.clone().scale(-0.93, 1, 0.93).translate(0, 0.63, 0), '#1d2329'),
+        boxy('#2a3036', 0.62, 0.08, 0.82, 0, 0.32, 0, 0.02),
+        ...[-1, 1].flatMap(s => [tube('#7d8891', s * 0.44, 0.94, 0, 0.045, 0.045, 1.14, Math.PI / 2, 0, 10), tube('#7d8891', 0, 0.94, s * 0.56, 0.045, 0.045, 0.9, 0, Math.PI / 2, 10)]),
+        ...[-1, 1].flatMap(s => [-1, 1].map(z => ball('#aab4bb', s * 0.36, 0.72, z * 0.5, 0.035, 0.035, 0.035, 0, 0, 8))),
+      ],
+      iron,
+    ),
+  );
+  const band = new T.Mesh((G.cband ||= new T.CylinderGeometry(0.6, 0.55, 0.2, 4, 1, true).rotateY(Math.PI / 4).scale(1.02, 1, 1.26).translate(0, 0.66, 0)), new T.MeshPhysicalMaterial({ color: colour, roughness: 0.35, clearcoat: 0.7 }));
+  body.add(band);
+  g.wheels = [
+    [-0.34, 0.36],
+    [0.34, 0.36],
+    [-0.34, -0.36],
+    [0.34, -0.36],
+  ].map(([x, z]) => {
+    const w = mesh('cwheel', () => [tube('#2a3036', 0, 0, 0, 0.17, 0.17, 0.09, 0, Math.PI / 2, 18), tube('#c9973f', 0, 0, 0, 0.06, 0.06, 0.12, 0, Math.PI / 2, 10), boxy('#7d8891', 0.1, 0.28, 0.04, 0, 0, 0, 0.01)], iron);
+    w.position.set(x, 0.18, z);
+    g.add(w);
+    return w;
+  });
+  g.body = body;
+  return g;
+}
+export function arrow(k) {
+  // 0 up, 1 down, 2 left, 3 right
+  const s = new T.Shape();
+  s.moveTo(0, 0.62);
+  s.lineTo(0.6, -0.02);
+  s.lineTo(0.24, -0.02);
+  s.lineTo(0.24, -0.6);
+  s.lineTo(-0.24, -0.6);
+  s.lineTo(-0.24, -0.02);
+  s.lineTo(-0.6, -0.02);
+  s.closePath();
+  const back = (G.arrB ||= new T.ShapeGeometry(s).scale(1.32, 1.3, 1).translate(0, 0, -0.02)),
+    m = new T.Mesh((G.arr ||= new T.ShapeGeometry(s)), new T.MeshBasicMaterial({ color: ['#7dff5a', '#ff7ae0', '#ffd62e', '#ffd62e'][k], toneMapped: false, fog: false })),
+    b = new T.Mesh(back, new T.MeshBasicMaterial({ color: '#10161b', toneMapped: false, fog: false }));
+  const g = new T.Group();
+  g.add(b, m);
+  g.rotation.z = [0, Math.PI, Math.PI / 2, -Math.PI / 2][k];
+  const h = new T.Group();
+  h.add(g);
+  return h;
+}
+export function bathtub(colour) {
+  const g = new T.Group(),
+    prof = (r, a) => a.map(q => new T.Vector2(q[0] * r, q[1])),
+    shell = new T.LatheGeometry(
+      prof(1, [
+        [0.001, 0.2],
+        [0.42, 0.2],
+        [0.6, 0.34],
+        [0.68, 0.72],
+        [0.76, 0.76],
+        [0.76, 0.82],
+        [0.66, 0.82],
+        [0.58, 0.72],
+        [0.5, 0.42],
+        [0.001, 0.36],
+      ]),
+      34,
+    ).scale(0.86, 1, 1.18),
+    p = shell.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getZ(i) < -0.4 && p.getY(i) > 0.6) p.setY(i, p.getY(i) + 0.3 * Math.min(1, (-p.getZ(i) - 0.4) * 2.2));
+  shell.computeVertexNormals();
+  g.add(
+    mesh('tub', () => [
+      paint(shell, (q, x, y, z) => q.set('#fbfcfc')),
+      ...[-1, 1].flatMap(s => [-1, 1].flatMap(z => [ball('#d9a441', s * 0.42, 0.13, z * 0.52, 0.1, 0.13, 0.1, 0, 0, 12), ball('#d9a441', s * 0.42, 0.24, z * 0.52, 0.06, 0.1, 0.06, 0, 0, 10)])),
+      tube('#c9d3d9', 0, 1.0, 0.86, 0.045, 0.045, 0.45, 0, 0, 12),
+      tube('#c9d3d9', 0, 1.2, 0.72, 0.045, 0.045, 0.32, Math.PI / 2, 0, 12),
+      ball('#ff4b3e', -0.17, 0.92, 0.86, 0.07, 0.05, 0.07, 0, 0, 12),
+      ball('#2f8bff', 0.17, 0.92, 0.86, 0.07, 0.05, 0.07, 0, 0, 12),
+    ]),
+  );
+  const rim = new T.Mesh((G.tubrim ||= new T.TorusGeometry(0.7, 0.085, 10, 44).rotateX(Math.PI / 2).scale(0.92, 1, 1.26).translate(0, 0.46, 0)), new T.MeshPhysicalMaterial({ color: colour, roughness: 0.4, clearcoat: 0.5 }));
+  rim.castShadow = true;
+  g.add(rim);
+  g.add(
+    mesh('foam', () => {
+      const L = [];
+      for (let i = 0; i < 22; i++) {
+        const a = i * 2.4,
+          d = 0.12 + 0.38 * Math.sqrt(i / 22);
+        L.push(ball('#ffffff', Math.cos(a) * d * 0.86, 0.68 + 0.05 * Math.sin(i * 3), Math.sin(a) * d * 1.18, 0.1 + 0.05 * Math.sin(i * 5), undefined, undefined, 0, 0, 10));
+      }
+      return L;
+    }),
+  );
+  return g;
+}
+export const trout = () => {
+  const f = mesh('trout', fishy('#ff8a4a', '#fff1dc', '#e2502a'));
+  f.scale.set(1.1, 1.1, 1.75);
+  return f;
+};
+export function eel(n) {
+  // a string of beads close enough together to be a fish
+  const g = new T.Group(),
+    m = new T.InstancedMesh((G.bead ||= new T.SphereGeometry(1, 16, 12)), (G.eelM ||= new T.MeshPhysicalMaterial({ roughness: 0.2, clearcoat: 1, emissive: '#ffd21f', emissiveIntensity: 0.25 })), n),
+    c = new T.Color();
+  for (let i = 0; i < n; i++) m.setColorAt(i, c.set(i % 6 < 2 ? '#1c6f7a' : '#ffd21f'));
+  m.frustumCulled = false;
+  m.castShadow = true;
+  g.add(m);
+  g.beads = m;
+  g.head = mesh('eelh', () => [
+    ball('#ffd21f', 0, 0, 0, 0.2, 0.17, 0.26),
+    ...[-1, 1].flatMap(s => [ball('#ffffff', s * 0.11, 0.12, 0.1, 0.08), ball('#0d1418', s * 0.12, 0.13, 0.17, 0.035), paint(new T.CapsuleGeometry(0.018, 0.12, 3, 6).rotateZ(Math.PI / 2 + s * 0.5).translate(s * 0.12, 0.23, 0.12), '#1c6f7a')]),
+    ball('#5a1f1f', 0, -0.06, 0.24, 0.1, 0.03, 0.05),
+  ]);
+  g.add(g.head);
+  return g;
+}
+export const crab = c =>
+  mesh('crab' + c, () => [
+    ball(c, 0, 0.55, 0, 0.62, 0.42, 0.45),
+    ...[-1, 1].flatMap(s => [
+      tube(c, s * 0.2, 1.05, 0.1, 0.04, 0.05, 0.3),
+      ball('#ffffff', s * 0.2, 1.24, 0.12, 0.13),
+      ball('#0d1418', s * 0.19, 1.24, 0.22, 0.06),
+      ...[0, 1, 2].map(i => paint(new T.CapsuleGeometry(0.06, 0.45, 4, 8).rotateZ(s * (0.9 + i * 0.12)).translate(s * 0.62, 0.3, -0.25 + i * 0.25), c)),
+    ]),
+    ball('#5a1f1f', 0, 0.46, 0.42, 0.18, 0.05, 0.05),
+  ]);
+// ---- the mine: what a cart has to jump, duck or lean round. lanes: where each track runs; w: how far apart -----------
+export function hazard(k, lanes, w) {
+  const x0 = Math.min(...lanes) - w * 0.7,
+    x1 = Math.max(...lanes) + w * 0.7,
+    c = (x0 + x1) / 2,
+    W = x1 - x0,
+    g = new T.Group(),
+    one = (L, m) => {
+      const q = new T.Mesh(mergeGeometries(L), m);
+      q.castShadow = true;
+      q.own = 1;
+      g.add(q);
+      return q;
+    };
+  if (k === 0) {
+    // broken rails and splintered sleepers either side of the hole
+    one(
+      lanes.flatMap(x => [
+        ...[-1, 1].flatMap(s => [tube('#8d989f', x + s * 0.34, 0.2, 1.02, 0.035, 0.035, 0.5, 1.05), tube('#8d989f', x + s * 0.34, 0.2, -1.02, 0.035, 0.035, 0.5, -1.05)]),
+        boxy('#7a5430', 0.9, 0.09, 0.16, x + 0.1, -0.02, 0.98, 0.02, 0, 0.2),
+        boxy('#7a5430', 0.9, 0.09, 0.16, x - 0.1, -0.02, -0.98, 0.02, 0, -0.24),
+      ]),
+      dry,
+    );
+    const m = strip(W, 1.7, '#ffb03a', 0.4);
+    m.position.set(c, -0.9, 0);
+    g.add(m);
+  } else if (k === 1) {
+    one(
+      [
+        paint(new T.BoxGeometry(W + 0.5, 0.36, 0.34).translate(c, 1.62, 0), (q, x, y) => q.set(Math.sin(x * 5.2 + y * 5) > 0 ? '#ffd62e' : '#1b2026')),
+        ...[x0 - 0.12, x1 + 0.12].map(x => boxy('#6d4a2a', 0.3, 2.9, 0.34, x, 0.6, 0, 0.04)),
+      ],
+      dry,
+    );
+  } else {
+    const s = k === 2 ? -1 : 1;
+    // a crate on a hook, over one half of every track
+    const m = one(
+      lanes.flatMap(x => [
+        paint(new T.BoxGeometry(0.56, 0.95, 0.5).translate(x + s * 0.34, 1.55, 0), (q, X, y) => q.set(Math.sin((X + y * s) * 13) > 0 ? '#e8302a' : '#ffffff')),
+        tube('#39434d', x + s * 0.34, 4.5, 0, 0.03, 0.03, 5),
+      ]),
+      dry,
+    );
+    g.sway = t => {
+      m.position.y = 0.05 * Math.sin(t * 5);
+    };
+  }
+  return g;
+}
+export function finishGate(lanes, w) {
+  const x0 = Math.min(...lanes) - w,
+    x1 = Math.max(...lanes) + w,
+    g = new T.Group();
+  const m = new T.Mesh(mergeGeometries([x0, x1].map(x => tube('#d9a441', x, 1.6, 0, 0.12, 0.14, 3.4))), wet),
+    b = new T.Mesh(new T.PlaneGeometry(x1 - x0, 0.9), new T.MeshBasicMaterial({ map: checks(), toneMapped: false, side: T.DoubleSide }));
+  b.position.set((x0 + x1) / 2, 3.1, 0);
+  m.own = b.own = 1;
+  g.add(m, b);
+  return g;
+}
+export function rails(lanes) {
+  const g = new T.Group(),
+    STEP = 0.62,
+    N = 92,
+    unit = mergeGeometries(
+      lanes.flatMap(x => [
+        paint(new T.BoxGeometry(1.02, 0.1, 0.2).translate(x, -0.03, 0), (q, X, y, z) => mix(q, '#8a6238', '#573a1e', 0.4 + 0.4 * Math.sin(X * 40 + z * 9))),
+        ...[-1, 1].map(s => paint(new T.BoxGeometry(0.075, 0.1, STEP + 0.02).translate(x + s * 0.34, 0.07, 0), '#aeb8bf')),
+      ]),
+    ),
+    im = new T.InstancedMesh(unit, dry, N),
+    o = new T.Object3D();
+  im.frustumCulled = false;
+  im.receiveShadow = true;
+  im.own = 1;
+  g.add(im);
+  g.roll = (at, gaps) => {
+    const first = Math.floor((at - 7) / STEP);
+    for (let i = 0; i < N; i++) {
+      const s = (first + i) * STEP,
+        hole = gaps.some(q => Math.abs(q - s) < 0.8);
+      o.position.set(0, hole ? -50 : 0, at - s);
+      o.updateMatrix();
+      im.setMatrixAt(i, o.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true;
+  };
+  return g;
+}

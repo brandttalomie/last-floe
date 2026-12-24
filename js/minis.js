@@ -1,6 +1,6 @@
 // Penguin Party's mini games: the rules only. No pictures and no network here, so the tests can play them.
 // Everything that comes at the players (waves, beats, falling fish) is worked out from one number, so every phone sees the same.
-export const [HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY, ZAM, HOCKEY, BEAR, PAINT] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+export const [HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY, ZAM, HOCKEY, BEAR, PAINT, CANNON, CART, DUEL, TUBS, EEL] = [...Array(17).keys()];
 const ROAM = 'Drag anywhere to run. Tap to belly bump.';
 export const MINIS = [
   { name: 'Hot Herring', rule: 'Touch somebody to pass the ticking fish before it blows.', how: ROAM, T: 75, R: 4.9, map: 0 },
@@ -78,9 +78,49 @@ export const MINIS = [
     R: 5.2,
     map: 0,
   },
+  {
+    name: 'Cannon Captain',
+    rule: 'One pirate has a cannon. Everybody else is on a raft that’s falling to bits.',
+    how: 'Drag to run or to aim. Tap to belly bump, or to fire if it’s your cannon.',
+    T: 34,
+    R: 5,
+    map: 0,
+  },
+  {
+    name: 'Minecart Mayhem',
+    rule: 'Race down the lava mine. First to the end wins.',
+    how: 'Swipe up to jump, down to duck, left or right to lean. Follow the arrows.',
+    T: 55,
+    R: 5,
+    map: 0,
+  },
+  {
+    name: 'High Noon',
+    rule: 'Wait for SLAP!, then tap. The slowest gets a fish in the face. So does anyone who taps early.',
+    how: 'Only SLAP! counts. Don’t fall for anything else.',
+    T: 60,
+    R: 5,
+    map: 0,
+  },
+  {
+    name: 'Bumper Tubs',
+    rule: 'Ram everyone off the dock. It gets smaller and smaller.',
+    how: 'Drag to drive your bathtub. Tap to ram.',
+    T: 56,
+    R: 5,
+    map: 0,
+  },
+  {
+    name: 'Eel Rope',
+    rule: 'Jump the electric eel. Two shocks and you’re out.',
+    how: 'Tap to jump just before it sweeps under your feet. It changes speed.',
+    T: 46,
+    R: 5,
+    map: 0,
+  },
 ];
 // Games a phone that saved "shuffle everything" before there were this many should still count as everything.
-export const OLD_ALL = [255];
+export const OLD_ALL = [255, 4095];
 export const ALL = (1 << MINIS.length) - 1,
   INTRO = 6.2,
   POINTS = [10, 8, 6, 5, 4, 3];
@@ -416,10 +456,130 @@ export function cans(seed, R) {
   });
 }
 
+// ---- Cannon Captain: a raft of planks, six by six -------------------------------------------------------------------
+export const RAFT = 6,
+  FLY = 0.95; // how long a cannonball is in the air
+export const cellOf = (x, z) => {
+  const i = Math.floor(x + RAFT / 2),
+    j = Math.floor(z + RAFT / 2);
+  return i < 0 || j < 0 || i >= RAFT || j >= RAFT ? -1 : j * RAFT + i;
+};
+export const cellAt = c => [(c % RAFT) - RAFT / 2 + 0.5, ((c / RAFT) | 0) - RAFT / 2 + 0.5];
+export const reload = t => Math.max(0.85, 1.4 - t * 0.016);
+// What a ball at x, z does: breaks the plank it lands on, and cracks one next to it. A cracked plank that is hit again goes too.
+export function smash(raft, x, z) {
+  const c = cellOf(x, z),
+    gone = [];
+  if (c < 0) return gone;
+  if (raft[c] < 2) {
+    raft[c] = 2;
+    gone.push(c);
+  }
+  const [cx, cz] = cellAt(c),
+    dx = x - cx,
+    dz = z - cz,
+    n = Math.abs(dx) > Math.abs(dz) ? cellOf(cx + Math.sign(dx), cz) : cellOf(cx, cz + Math.sign(dz));
+  if (n >= 0 && n !== c && raft[n] < 2 && ++raft[n] === 2) gone.push(n);
+  return gone;
+}
+
+// ---- Minecart Mayhem: the same track for everybody -----------------------------------------------------------------
+export const TRACK = 300,
+  [GAP, BEAM, HOOKL, HOOKR] = [0, 1, 2, 3], // jump it, duck it, lean right (it hangs on the left), lean left
+  NEED = [1, 2, 4, 3]; // the move each one asks for: 1 jump, 2 duck, 3 lean left, 4 lean right
+export function track(seed) {
+  const r = rng(seed + 12),
+    L = [];
+  let s = 24,
+    was = -1;
+  while (s < TRACK - 12) {
+    let k = (r() * 4) | 0;
+    if (k === was) k = (k + 1 + ((r() * 3) | 0)) % 4;
+    L.push({ s, k });
+    was = k;
+    s += Math.max(8.5, 13.5 - s * 0.018) + r() * 3.5;
+  }
+  return L;
+}
+export const cartTop = d => 9.2 + Math.min(4.2, d * 0.016);
+// Was the right move being made as the cart went through? act is the move, age how long ago it began, held if it still is.
+export const cleared = (k, act, age, held) => act === NEED[k] && (k === GAP ? age > 0.03 && age < 0.58 : held || age < 0.62);
+
+// ---- High Noon -------------------------------------------------------------------------------------------------------
+export const FAKES = ['SLIP!', 'SNACK!', 'SLOP!', 'SNAP!', 'NAP!', 'SLUG!', 'CLAP!', 'SOUP!'],
+  DRAW = 1.35; // how long there is to answer
+export function noons(seed) {
+  const r = rng(seed + 14),
+    L = [];
+  let a = 0.4;
+  for (let i = 0; i < 5; i++) {
+    const wait = 1.5 + r() * 3.6,
+      fakes = [];
+    let t = 1 + r() * 0.8;
+    while (i && t < wait - 0.95 && fakes.length < 2) {
+      if (r() < 0.75) fakes.push([a + t, (r() * FAKES.length) | 0]);
+      t += 1.1 + r();
+    }
+    const bell = a + wait;
+    L.push({ a, bell, fakes, end: bell + DRAW + 2.5 });
+    a = bell + DRAW + 2.5;
+  }
+  return L;
+}
+// shots: { o: milliseconds after the bell }, minus for too early. n players. Gives points for each, and who gets slapped.
+export function slaps(shots, n) {
+  const ok = [],
+    bad = [];
+  for (let o = 0; o < n; o++) (shots[o] >= 0 ? ok : bad).push(o);
+  ok.sort((a, b) => shots[a] - shots[b] || a - b);
+  const pts = new Array(n).fill(0);
+  ok.forEach((o, i) => (pts[o] = i === 0 ? 3 : i === 1 ? 2 : 1));
+  if (!bad.length && ok.length > 1) pts[ok.at(-1)] = 0;
+  return { pts, hit: bad.length ? bad : ok.length > 1 ? [ok.at(-1)] : [], best: ok[0] ?? -1 };
+}
+
+// ---- Bumper Tubs: how much of the dock is left ------------------------------------------------------------------------
+export const DOCK = [
+  [0, 5],
+  [13, 4.15],
+  [25, 3.3],
+  [36, 2.5],
+  [46, 1.75],
+];
+export const dock = t => {
+  let r = DOCK[0][1];
+  for (const [a, b] of DOCK) if (t >= a) r = b;
+  return r;
+};
+
+// ---- Eel Rope: the moments it comes past -----------------------------------------------------------------------------
+export const HOP = 0.52,
+  overEel = age => age > 0.05 && age < 0.47;
+export function sweeps(seed) {
+  const r = rng(seed + 16),
+    L = [];
+  let t = 2,
+    g = 1.4,
+    next = 5 + ((r() * 3) | 0);
+  while (t < 60) {
+    L.push(t);
+    g = Math.max(0.68, g * 0.968);
+    let q = g;
+    if (L.length === next) {
+      q = g * (r() < 0.6 ? 1.7 : 0.78); // it dawdles, or it hurries
+      next += 4 + ((r() * 4) | 0);
+    }
+    t += Math.max(0.64, q);
+  }
+  return L;
+}
+
 // ---- who came where ----------------------------------------------------------------
 // Each row: { o, out, score }. out is when they were knocked out (or, in Statue!, when they got there); 0 means never.
 const same = (a, b) => Math.abs(a - b) < 0.07;
-export const tallied = k => k === FISH || k === BEAR || k === PAINT, // games won on a count
+export const tallied = k => k === FISH || k === BEAR || k === PAINT || k === DUEL, // games won on a count
+  tappy = k => k === BOUNCE || k === TUG || k === DUEL || k === EEL, // the whole screen is one button, and it answers at once
+  solo1 = k => k === ZAM || k === CANNON, // one against everybody
   teams = k => k === TUG || k === HOCKEY;
 // One against everybody. The driver is paid by the share flattened; the runners for lasting. cap says who drove.
 function rankZam(rows) {
@@ -434,9 +594,9 @@ function rankZam(rows) {
   return L;
 }
 export function rank(kind, rows, won = -1) {
-  if (kind === ZAM) return rankZam(rows);
+  if (solo1(kind)) return rankZam(rows);
   const key =
-    kind === STATUE
+    kind === STATUE || kind === CART
       ? r => (r.out ? 1e4 - r.out : r.score / 1e3)
       : tallied(kind)
         ? r => r.score
@@ -454,13 +614,13 @@ export function rank(kind, rows, won = -1) {
 export function done(kind, rows, t, won = -1) {
   const T = MINIS[kind].T;
   if (kind === FISH || kind === PAINT) return T + 0.9;
-  if (kind === BEAR) return T; // the caller stops after the last round
+  if (kind === BEAR || kind === DUEL) return T; // the caller stops after the last round
   if (teams(kind)) return won >= 0 ? -1 : T;
-  if (kind === ZAM) {
+  if (solo1(kind)) {
     const run = rows.filter(r => !r.cap);
     return run.every(r => r.out) ? Math.max(0, ...run.map(r => r.out)) + 2.6 : T + 1.4;
   }
-  if (kind === STATUE) {
+  if (kind === STATUE || kind === CART) {
     const f = rows.filter(r => r.out).map(r => r.out);
     return f.length === rows.length ? Math.max(...f) + 1.6 : f.length ? Math.min(T, Math.min(...f) + 7) : T;
   }
