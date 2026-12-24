@@ -970,7 +970,8 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
   if (p.hp <= 0) kill(s, p, by, how, kx, kz);
 }
 // With one life each, everything hurts less, and least of all in the opening scramble.
-const hard = (s, p) => (s.mode !== 'games' ? 1 : (p.vest ? 0.65 : 1) * (s.clock > LEN.games - 12 ? 0.34 : s.shown ? 0.62 : 0.4));
+const hard = (s, p) =>
+  s.mode !== 'games' ? 1 : (p.vest ? 0.65 : 1) * (s.clock > LEN.games - 12 ? 0.34 : s.shown ? (s.uv ? 0.46 : 0.62) : s.uv ? 0.29 : 0.4);
 // Cold that is nobody's snowball: the storm, frost weapons.
 export function chillBy(s, p, n, by = null) {
   if (!active(p) || s.over || s.seek) return;
@@ -2335,7 +2336,7 @@ export function hear(s, m) {
     case 'e':
       if (m[1] && s.P[m[1].i ?? 0]) {
         s.events.push(m[1]);
-        if (m[1].k === 'rattle') noise(s, m[1].n);
+        if (m[1].k === 'rattle') noise(s, m[1].n, m[1].far ? 15 : 5);
         if (m[1].k === 'dark') dark(s);
         if (m[1].k === 'crack') (s.ice ||= {})[m[1].n] = s.t;
         if (m[1].k === 'slam') slam(s, m[1].x, m[1].z);

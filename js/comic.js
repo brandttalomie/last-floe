@@ -230,6 +230,7 @@ let desk = null, // { show(line), ctx, vol, voice, duck(secs) }
 const tapes = new Map(); // the last few recordings, ready to play
 export const seat = o => (desk = o);
 export const fileOf = x => (x.who === 'Gary' ? 'g' : 'l') + idOf(x.t);
+export const voiced = () => !!desk?.voice; // whether this phone wants to hear anybody talk
 const awake = () => desk?.voice && desk.ctx?.state === 'running';
 function tape(x) {
   const n = fileOf(x);

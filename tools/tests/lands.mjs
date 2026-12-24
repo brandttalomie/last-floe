@@ -153,6 +153,18 @@ for (const id of LANDS) {
   );
 }
 {
+  const s = quiet('valley'),
+    p = s.P[0],
+    n = landOf('valley').hides.findIndex(h => h[2] === 'barrel' && h[3] < 0);
+  const [x, z] = landOf('valley').hides[n];
+  Object.assign(p, { x: x + 0.9, z });
+  tap(s, 0, { hide: true });
+  run(s, 1);
+  const quietly = !run(s, 12).some(e => e.k === 'rattle' && e.far),
+    then = run(s, 8).some(e => e.k === 'rattle' && e.far);
+  ok(p.nest === n && quietly && then, 'sitting still too long gives you away');
+}
+{
   let hid = 0,
     found = 0;
   for (let n = 0; n < GAMES * 2; n++) {

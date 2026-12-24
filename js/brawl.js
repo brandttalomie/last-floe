@@ -594,7 +594,7 @@ const booth = {
 };
 Comic.seat(booth);
 function gag(what, big) {
-  if (demo || (match && G?.host !== pid) || (Comic.busy() && !big)) return;
+  if (pod || demo || (match && G?.host !== pid) || (Comic.busy() && !big)) return;
   const L = Comic.next(what);
   if (Comic.perform(L, big) && match) net.publish({ jn: Comic.note(L) });
 }
@@ -1029,7 +1029,10 @@ function happen(e) {
         const [x, z] = F.spot(e.n),
           k = near(x, z);
         if (k > 0.45) snd.board(k * 0.8);
-        if (s.P[me].nest === e.n) buzz(15);
+        if (s.P[me].nest === e.n) {
+          buzz(15);
+          if (e.far && !demo) hint('You’re fidgeting, and rivals can hear it. Move on soon');
+        }
       }
       break;
     case 'found':
@@ -1751,6 +1754,8 @@ function startPodium() {
   snd.win();
 }
 function podiumTick(t, dt) {
+  // Gary and Linda finish their sentence before the awards are read out
+  if (pod.n === 0 && pod.t + dt >= 2.7 && Comic.busy() && (pod.held = (pod.held || 0) + dt) < 6) pod.t -= dt;
   pod.t += dt;
   const n = Math.floor(pod.t / 2.7);
   if (n !== pod.n) {
@@ -1759,7 +1764,9 @@ function podiumTick(t, dt) {
     say2(...pod.C[n]);
     if (n) {
       snd.ding();
-      Show.speak(pod.C[n].join(': '), audio.mute);
+      Comic.hush();
+      Show.speak(pod.C[n].join(': '), audio.mute || !Comic.voiced());
+      duck(2.4);
     }
     pod.L.forEach((i, k) => V[i].k.emote(1 + ((n * 3 + k * 2 + i) % 7), 0));
     confetti(0, 0.5, 40);
@@ -5430,7 +5437,7 @@ setInterval(() => {
 function wireOut(now) {
   if (!sync || !match || now - sentT < 78) return;
   sentT = now;
-  if (G.host !== pid) Comic.follow(G.host, net.peers().find(p => p.pid === G.host)?.jn);
+  if (G.host !== pid && !pod) Comic.follow(G.host, net.peers().find(p => p.pid === G.host)?.jn);
   const d = sync.send(now / 1000);
   if (others().length) net.fast({ g: match, ...d });
 }

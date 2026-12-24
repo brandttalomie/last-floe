@@ -576,6 +576,51 @@ if (run('vote')) {
   ok('and both agree who hunts', (await A.see(T)) === (await B.see(T)), (await A.see(T)) + (await B.see(T)));
   await close(all);
 }
+if (run('finale')) {
+  // The end of a Flipper Games match with three people in it: the replay for whoever is out, then the podium for all
+  const { all } = await room('Brandt', 'Tyler', 'Mia');
+  const [A, B, C] = all;
+  await A.game(4);
+  await wait(1000);
+  await A.see("[...document.querySelectorAll('#bms button')].find(b=>/Flipper/.test(b.textContent)).click()");
+  await wait(1000);
+  await A.tap('bStart');
+  for (const p of all) await p.on("location.pathname.endsWith('brawl.html')&&window.brawl?.G?.ph==='vote'");
+  for (const p of all) await p.see("document.querySelector('#voteL [data-v=harbor]').click()");
+  for (const p of all) await p.on("window.brawl.G.ph==='play'&&brawl.s.map==='harbor'&&brawl.s.wait<=0");
+  await wait(4000);
+  for (const p of all)
+    await p.see(
+      "window.PODS=new Set();window.REP=0;setInterval(()=>{const t=document.getElementById('shT').textContent,h=document.getElementById('show').hidden;if(!h)t==='Replay'?REP++:PODS.add(t+' '+document.getElementById('shS').textContent)},100);0",
+    );
+  const ko =
+    "s.P.forEach(p=>{if(p.mine&&p.i!==keep&&!p.out){p.back=true;p.safe=0;p.nest=-1;brawl.S.kill?0:0;s.uv?brawl.S.hurt(s,p,99999,s.P[by],'shot',1,1):brawl.S.chillBy(s,p,99999,s.P[by])}})";
+  const me = async p => p.see('brawl.me');
+  const [a, b, c] = [await me(A), await me(B), await me(C)];
+  await C.see(`{const s=brawl.s,keep=-1,by=${a};${ko};0}`);
+  await C.on('brawl.s.P[brawl.me].out');
+  await C.on('window.REP>0');
+  ok('whoever is out sees a replay', true);
+  ok('and nobody else does', (await A.see('window.REP')) === 0 && (await B.see('window.REP')) === 0);
+  await A.see(
+    `{const s=brawl.s,keep=${a},by=${a};const go=()=>{${ko};s.P.filter(p=>p.mine&&p.i!==keep&&!p.out).length&&setTimeout(go,1500)};go();0}`,
+  );
+  await wait(6000);
+  await B.see(`{const s=brawl.s,keep=-1,by=${a};${ko};0}`);
+  for (const p of all) await p.on("!document.getElementById('result').hidden");
+  const won = [await A.see('brawl.s.winner'), await B.see('brawl.s.winner'), await C.see('brawl.s.winner')];
+  ok(
+    'everybody agrees who won',
+    won.every(w => w === a),
+    JSON.stringify([won, a, b, c]),
+  );
+  const pods = [];
+  for (const p of all) pods.push(await p.see("[...PODS].find(t=>/the Games/.test(t))||''"));
+  ok('and everybody sees the podium', pods.every(Boolean), JSON.stringify(pods));
+  await wait(1500);
+  ok('the host can start another', !(await A.see("document.getElementById('bAgain').disabled")));
+  await close(all);
+}
 if (run('games')) {
   const { all } = await room('Brandt', 'Tyler');
   const [A, B] = all;

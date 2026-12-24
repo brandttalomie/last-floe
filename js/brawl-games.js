@@ -251,6 +251,7 @@ export const seen = (p, q) => {
   if (q.house >= 0 && q.house !== p.house && (d > 3.2 || p.y > 1.6)) return false;
   return !q.hid || d < 2.3;
 };
+export const FIDGET = 15; // seconds in one hiding place before it gives you away
 export const AIR = 14; // how long a penguin can stay under the snow
 export const nook = p => {
     let b = -1,
@@ -432,6 +433,12 @@ function body(s, dt, e, Z) {
         chillBy(s, p, 14);
       }
     }
+    // nobody can sit still for ever: after a while in one place it starts to shake, and that carries
+    if (p.nest >= 0 && !s.seek && s.t - (p.hidAt ?? s.t) > FIDGET && (p.itch = (p.itch || 0) - dt) <= 0) {
+      p.itch = 3.5 + s.rnd() * 2;
+      say(s, { k: 'rattle', n: p.nest, i: p.i, far: 1 });
+      noise(s, p.nest, 15);
+    }
     // whoever is inside something bumps about when a rival walks past
     if (p.nest >= 0 && (p.rat = (p.rat || 0) - dt) <= 0 && s.P.some(q => active(q) && q.team !== p.team && hyp(q.x - p.x, q.z - p.z) < 3.4)) {
       p.rat = 2.2 + s.rnd() * 1.6;
@@ -440,8 +447,8 @@ function body(s, dt, e, Z) {
     }
   }
 }
-// Sharp-eared bots come and look when something rattles.
-export function noise(s, n) {
+// Sharp-eared bots come and look when something rattles. far: how well it carries.
+export function noise(s, n, far = 5) {
   const [x, z, , h] = LAND.hides[n],
     e = elapsed(s);
   for (const q of s.P)
@@ -451,12 +458,14 @@ export function noise(s, n) {
       active(q) &&
       !(q.nest >= 0) &&
       !q.dug &&
-      hyp(q.x - x, q.z - z) < 4 &&
-      (h < 0 || q.house === h) &&
+      !(q.brain.target !== undefined && q.brain.go === null) &&
+      hyp(q.x - x, q.z - z) < far &&
+      (h < 0 || q.house === h || far > 5) &&
       s.rnd() < [0.3, 0.55, 0.8][s.skill]
     ) {
       q.brain.go = { x, z, near: 1.2, hide: 1 };
-      q.brain.goT = q.brain.sure = e + 4;
+      q.brain.goT = q.brain.sure = e + (far > 5 ? 7 : 4);
+      if (far > 5) break; // one of them is enough
     }
 }
 // Which hiding places there are, by number. Holes and chimneys are only good for passing through.
@@ -625,15 +634,11 @@ function scheme(s, p, T) {
   }
   if (T) b.lost = { i: T.i, x: T.x, z: T.z, t: e };
   if (T && (d < 3.4 || (armed && d < 10)) && !(L && !p.gun && lb < 1.5)) return null;
-  const pal = !s.pairs && palOf(s, p);
-  if (pal && active(pal) && hyp(pal.x - p.x, pal.z - p.z) > 5 && inZ(pal.x, pal.z, 0.5) && !(L && lb < 4)) return { x: pal.x, z: pal.z, near: 2.4 };
-  if (L && (lb < 16 || !armed)) return { x: L.x, z: L.z, near: 0 };
-  if (T && armed) return null;
+  if (!T && b.sure > e && b.go) return b.go; // off to look where somebody just vanished: loot can wait
   // whoever was here a moment ago and is gone now is probably in there
   const lost = b.lost && s.P[b.lost.i];
-  if (T) b.lost = { i: T.i, x: T.x, z: T.z, t: e };
-  else if (lost && e - b.lost.t < 5 && active(lost) && (lost.nest >= 0 || lost.dug)) {
-    const h = lost.nest >= 0 && hyp(lost.x - p.x, lost.z - p.z) < 9 && r() < [0.4, 0.7, 0.9][p.skill ?? s.skill];
+  if (!T && lost && e - b.lost.t < 8 && active(lost) && (lost.nest >= 0 || lost.dug)) {
+    const h = lost.nest >= 0 && hyp(lost.x - p.x, lost.z - p.z) < 12 && r() < [0.45, 0.8, 0.95][p.skill ?? s.skill];
     b.lost = null;
     if (h && inZ(lost.x, lost.z)) {
       b.go = { x: lost.x, z: lost.z, near: 1.2, hide: 1 };
@@ -641,6 +646,10 @@ function scheme(s, p, T) {
       return b.go;
     }
   }
+  const pal = !s.pairs && palOf(s, p);
+  if (pal && active(pal) && hyp(pal.x - p.x, pal.z - p.z) > 5 && inZ(pal.x, pal.z, 0.5) && !(L && lb < 4)) return { x: pal.x, z: pal.z, near: 2.4 };
+  if (L && (lb < 16 || !armed)) return { x: L.x, z: L.z, near: 0 };
+  if (T && armed) return null;
   // now and then, take the lift, the zip line or a ladder that happens to be close by, or put the lights out
   if (!T && !(b.jaunt > e) && e > 12 && e < SHOW) {
     b.jaunt = e + 9 + r() * 10;
