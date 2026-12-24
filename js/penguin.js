@@ -7,6 +7,8 @@ import { COLORS } from './config.js';
 import { stand, track3, drop3 } from './batch.js';
 import { taste } from './taste.js';
 import { HOT, COLD, LONG, moves, ride } from './hotbox.js';
+import { ACT, moves2, props2 } from './acts.js';
+import { SHOE_IDS, HAT2, FACE2, COVERS, NECK2, BACK2, shoe, dripHat, dripFace, dripNeck, dripBack, dripOn, dripTick } from './drip.js';
 import {
   HAT_IDS,
   SOFT,
@@ -331,6 +333,7 @@ function hat(id, ci) {
   // every hat is made in its owner's colour
   if (!id || id === 'none') return null;
   if (HAT_IDS.includes(id)) return newHat(id, ci);
+  if (HAT2.includes(id)) return dripHat(id, ci);
   const parts = [],
     add = (g, col, x = 0, y = 0, z = 0.03) => {
       g.translate(x, y, z);
@@ -643,6 +646,7 @@ const girth = y => curve(RAD, y / H),
 function gear(id, ci) {
   if (!id || id === 'none') return null;
   if (BACK_IDS.includes(id)) return newBack(id, ci, girth);
+  if (BACK2.includes(id)) return dripBack(id, ci, girth);
   const parts = [],
     add = (g, col, x = 0, y = 0, z = 0) => {
       g.translate(x, y, z);
@@ -694,7 +698,7 @@ function gear(id, ci) {
         v = 0.5 - p.getY(i),
         h = 0.97 - v * 0.88,
         a = u * (1.12 + 0.25 * v),
-        q = 0.235 + 0.3 * Math.pow(v, 0.55) + 0.035 * Math.sin(u * 13) * v;
+        q = Math.max(0.235 + 0.3 * Math.pow(v, 0.55), girth(h / 0.95) + 0.05) + 0.035 * (1 + Math.sin(u * 13)) * v; // never inside its owner
       p.setXYZ(i, Math.sin(a) * q, h, -Math.cos(a) * q * 1.02 - 0.01);
     }
     g.computeVertexNormals();
@@ -799,44 +803,71 @@ function star() {
   }
   return new T.ShapeGeometry(s);
 }
-function feet() {
-  const parts = [];
-  for (const s of [-1, 1]) {
-    const pad = new T.SphereGeometry(1, 14, 10);
-    {
-      const p = pad.attributes.position;
-      for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * 0.085, Math.max(-0.01, p.getY(i) * 0.05), p.getZ(i) * 0.11);
-    }
-    pad.translate(s * 0.15, 0.014, 0.14);
-    pad.computeVertexNormals();
-    parts.push(paint(pad, c => c.set('#a87a6c')));
-    for (const [a, l] of [
-      [-0.36, 0.17],
-      [0, 0.205],
-      [0.36, 0.17],
-    ]) {
-      const toe = new T.CapsuleGeometry(0.024, l, 4, 8);
-      toe.rotateX(Math.PI / 2);
-      toe.scale(1, 0.75, 1);
-      toe.translate(0, 0.017, l / 2 + 0.04);
-      toe.rotateY(a + s * 0.1);
-      toe.translate(s * 0.15, 0, 0.14);
-      parts.push(paint(toe, (c, x, y, z) => c.set('#c0907f').lerp(new T.Color('#5a3f39'), sm(0.03, 0, y) * 0.6)));
-      const claw = new T.ConeGeometry(0.013, 0.06, 6);
-      claw.rotateX(Math.PI / 2 + 0.3);
-      claw.translate(0, 0.014, l + 0.085);
-      claw.rotateY(a + s * 0.1);
-      claw.translate(s * 0.15, 0, 0.14);
-      parts.push(paint(claw, c => c.set('#1b1615')));
-    }
+// One foot, standing on its own spot. s: which side, -1 or 1
+export function foot(s) {
+  const parts = [],
+    pad = new T.SphereGeometry(1, 14, 10),
+    p = pad.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * 0.085, Math.max(-0.01, p.getY(i) * 0.05), p.getZ(i) * 0.11);
+  pad.translate(0, 0.014, 0);
+  pad.computeVertexNormals();
+  parts.push(paint(pad, c => c.set('#a87a6c')));
+  for (const [a, l] of [
+    [-0.36, 0.17],
+    [0, 0.205],
+    [0.36, 0.17],
+  ]) {
+    const toe = new T.CapsuleGeometry(0.024, l, 4, 8);
+    toe.rotateX(Math.PI / 2);
+    toe.scale(1, 0.75, 1);
+    toe.translate(0, 0.017, l / 2 + 0.04);
+    toe.rotateY(a + s * 0.1);
+    parts.push(paint(toe, (c, x, y, z) => c.set('#c0907f').lerp(new T.Color('#5a3f39'), sm(0.03, 0, y) * 0.6)));
+    const claw = new T.ConeGeometry(0.013, 0.06, 6);
+    claw.rotateX(Math.PI / 2 + 0.3);
+    claw.translate(0, 0.014, l + 0.085);
+    claw.rotateY(a + s * 0.1);
+    parts.push(paint(claw, c => c.set('#1b1615')));
   }
+  return mergeGeometries(parts);
+}
+export function tailOf() {
   const tail = new T.ConeGeometry(0.1, 0.34, 12);
   tail.scale(1, 1, 0.32);
   tail.rotateX(-2.2);
   tail.translate(0, 0.1, -0.37);
-  parts.push(paint(tail, c => c.copy(dark)));
-  return mergeGeometries(parts.map(g => (g.index ? g : g)));
+  return paint(tail, c => c.copy(dark));
 }
+const TALL = [
+  'cone',
+  'wizard',
+  'party',
+  'chef',
+  'top',
+  'cactus',
+  'cake',
+  'freeze',
+  'plunger',
+  'lights',
+  'driver',
+  'octo',
+  'santa',
+  'ufo',
+  'antlers',
+  'space',
+];
+const pair = (id, ci) =>
+  mergeGeometries(
+    [
+      ...[-1, 1].map(s =>
+        shoe(id, ci, s)
+          .scale(...Array(3).fill(id === 'clown' ? 1.04 : 1.2))
+          .translate(s * 0.155, 0, 0.1),
+      ),
+      tailOf(),
+    ].map(g => (g.deleteAttribute('uv'), g)),
+  );
+const feet = () => mergeGeometries([...[-1, 1].map(s => foot(s).translate(s * 0.15, 0, 0.14)), tailOf()]);
 function knit(pat) {
   const n = 128,
     d = new Uint8Array(n * n * 4);
@@ -1081,12 +1112,23 @@ function make(ci, look) {
     },
     big = { cast: true, mirror: true };
   m(k.body, dy.skin, torso, big);
-  m(k.feet, k.foot).scale.set(1.12, 1.3, 1.12);
+  const shod = SHOE_IDS.includes(look.sh);
+  m(shod ? (k.gear['sh' + look.sh + ci] ||= pair(look.sh, ci)) : k.feet, k.foot, torso, shod ? { cast: true } : {}).scale.set(
+    1.12,
+    shod ? 1.12 : 1.3,
+    1.12,
+  );
   // index 2 is whatever is round the neck: other files count on the order of these parts
-  const neck = NECK_IDS.includes(look.p),
+  const drip = NECK2.includes(look.p),
+    neck = NECK_IDS.includes(look.p) || drip,
     wrap = WRAP_IDS.includes(look.p),
     nk = neck
-      ? m((k.gear[look.p + ci] ||= newNeck(look.p, ci, front)), look.p === 'medal' ? k.ring : k.cloth, torso, big)
+      ? m(
+          (k.gear[look.p + ci] ||= drip ? dripNeck(look.p, ci) : newNeck(look.p, ci, front)),
+          look.p === 'medal' || drip ? k.ring : k.cloth,
+          torso,
+          big,
+        )
       : wrap
         ? m(
             (k.gear[look.p + ci] ||= newWrap(look.p, ci, front, girth)),
@@ -1095,8 +1137,12 @@ function make(ci, look) {
             big,
           )
         : m(k.scarf, scarfMat(ci, 'solid'), torso, { mirror: true });
-  nk.scale.set(wrap ? 1.03 : 1.12, wrap ? 1.06 : 1, wrap ? 1.03 : 1.12);
+  nk.scale.set(wrap ? 1.03 : drip ? 1 : 1.12, wrap ? 1.06 : 1, wrap ? 1.03 : drip ? 1 : 1.12);
   if (wrap) nk.position.y = -0.05;
+  // a thick collar makes room for a moustache, and for the ring of a space helmet
+  const thick = ['fair', 'check', 'leo', 'zig'].includes(look.p);
+  if (thick && look.h === 'space') nk.position.y = -0.13;
+  else if (thick && ['tache', 'dork'].includes(look.e)) nk.position.y = -0.1;
   nk.tuck = neck || wrap ? 0.08 : 0.45;
   m(k.head, dy.skin, head, big);
   m(k.hg, k.gloss, head, { mirror: true });
@@ -1109,16 +1155,39 @@ function make(ci, look) {
   fl[1].position.set(0.335, 0.9, 0.0);
   fl.forEach(f => f.scale.set(1.1, 0.92, 1.1));
   const hg = look.h && look.h !== 'none' ? (k.hats[look.h + ci] ||= hat(look.h, ci)) : null;
-  let prop = null;
+  let prop = null,
+    spec = null;
   let hatM = null;
+  const lidded = look.h === 'shark' && COVERS.includes(look.e); // the shark bites higher up when there is something to bite on
   if (hg) hatM = m(hg, ['beanie', 'santa', ...SOFT].includes(look.h) ? k.wool : k.cloth, head, big);
   const gg = look.x && look.x !== 'none' && look.x !== 'shades' ? (k.gear[look.x + ci] ||= gear(look.x, ci)) : null;
-  if (gg) m(gg, look.x === 'cape' || look.x === 'wings' ? k.sheet : k.cloth, torso, big);
+  if (gg) m(gg, look.x === 'cape' || look.x === 'wings' ? k.sheet : k.cloth, torso, look.x === 'cape' ? { ...big, ink: false } : big); // an outline would show through the folds
+  if (gg && look.x === 'balloons' && TALL.includes(look.h)) {
+    // lean the balloons back, or they float inside the hat
+    const b = all[all.length - 1];
+    b.rotation.x = -0.34;
+    b.position.set(0, 0.07, 0.3);
+  }
+  if (lidded) hatM.position.set(0, 0.075, -0.02);
   // sunglasses used to be gear, so a look from before the face slot still works
   const fc = look.e && look.e !== 'none' ? look.e : look.x === 'shades' ? 'shades' : null;
   if (fc) {
-    const q = fc === 'shades' ? (k.gear[fc + ci] ||= gear(fc, ci)) : FACE_IDS.includes(fc) ? (k.gear[fc + ci] ||= newFace(fc, ci)) : null;
-    if (q) m(q, ['shades', 'goggles', 'monocle'].includes(fc) ? k.gloss : k.cloth, head, big);
+    const q =
+      fc === 'shades'
+        ? (k.gear[fc + ci] ||= gear(fc, ci))
+        : FACE_IDS.includes(fc)
+          ? (k.gear[fc + ci] ||= newFace(fc, ci))
+          : FACE2.includes(fc)
+            ? (k.gear[fc + ci] ||= dripFace(fc, ci))
+            : null;
+    const on =
+      q && m(q, ['shades', 'goggles', 'monocle', 'clownnose', 'googly', 'cukes', 'grill', 'laser'].includes(fc) ? k.gloss : k.cloth, head, big);
+    if (COVERS.includes(fc)) spec = on;
+    if (on && fc === 'carrot' && look.h === 'space') {
+      // it has to fit behind the glass
+      on.scale.set(0.9, 0.9, 0.42);
+      on.position.set(0, 0.014, 0.105);
+    }
   }
   const bowl = look.h === 'space' ? m((k.bubble ||= bubble()), (k.glass ||= glass()), head, { order: 4 }) : null;
   let key = null;
@@ -1172,7 +1241,9 @@ function make(ci, look) {
   stars.position.y = 0.62;
   head.add(stars);
   stars.visible = false;
-  return { g, tilt, head, torso, fl, all, eye, happy, ring, prop, key, bowl, stars, brows, ko, mouth, tears, sk, hat: hatM };
+  const parts = { g, tilt, head, torso, fl, all, eye, happy, ring, prop, key, bowl, stars, brows, ko, mouth, tears, sk, spec, hat: hatM };
+  parts.drip = dripOn(parts, look, ci);
+  return parts;
 }
 // ---- dances: 0 happy, 1 sad, 2 funny. d is seconds since it began. -------------------------------
 const st = (a, b, x) => {
@@ -1188,7 +1259,7 @@ const FACE = {
   ko: { a: -0.3, y: 0.02, m: 0.55 },
 }; // a: tilt of the brows, y: their height, lid: how far the eyes close, m: how wide the mouth
 export const DANCE = 3.5,
-  lasts = m => (m >= HOT ? LONG : DANCE);
+  lasts = m => ACT[m] || (m === HOT || m === COLD ? LONG : DANCE);
 function dance(m, d) {
   const o = {
     flip: 0,
@@ -1209,6 +1280,7 @@ function dance(m, d) {
     eye: 1,
     smile: false,
   };
+  if (ACT[m]) return moves2(m, o, d);
   if (m >= HOT) return moves(m, o, d);
   if (m === 0) {
     // bouncing on the beat, flippers up, with a jumping spin
@@ -1441,6 +1513,7 @@ export class Penguin {
     if (COLORS[look.c]) ci = look.c;
     this.p = make(ci, look);
     this.wear = { ci, ...look };
+    this.dye = look.f === 0 ? COLORS[ci] : null;
     track3(this.p.g);
     Object.assign(this, {
       x: 0,
@@ -1655,7 +1728,12 @@ export class Penguin {
         p.g.position.x += Math.sin(this.face) * D.z * k * (this.mood === 5 ? 0 : 1) + (this.mood === 5 ? Math.cos(this.face) * D.z * k : 0);
         p.g.position.z += Math.cos(this.face) * D.z * k * (this.mood === 5 ? 0 : 1) - (this.mood === 5 ? Math.sin(this.face) * D.z * k : 0);
       }
+      if (D.go) {
+        p.g.position.x += Math.sin(yaw) * D.go * k;
+        p.g.position.z += Math.cos(yaw) * D.go * k;
+      }
       p.all[1].rotation.y = (D.feet || 0) * k;
+      p.all[1].scale.x = 1.12 * (1 + (D.wide || 0) * k);
       const f =
           (0.3 +
             0.1 * Math.max(0, wad) * up +
@@ -1669,10 +1747,16 @@ export class Penguin {
       p.fl[0].rotation.x = p.fl[1].rotation.x = this.lie * 0.35;
       p.fl[1].rotation.x += (D.swing || 0) * k;
       p.fl[0].rotation.x += (D.swingL || 0) * k;
+      p.all[1].rotation.z = D.wide ? -D.roll * k : 0; // both feet stay on the ground
+      p.fl[0].scale.y = 0.92 * (1 + (D.long || 0) * k);
+      p.fl[1].scale.y = 0.92 * (1 - (D.short || 0) * k);
       const puffed = (D.puff || 0) * k;
       p.head.scale.set(HS * (1 + 0.2 * puffed), HS * (1 - 0.03 * puffed), HS * (1 + 0.1 * puffed));
-      const hot = this.moodT > 0 && this.mood >= HOT && k > 0.02;
+      const act = this.moodT > 0 && ACT[this.mood] && k > 0.02;
+      if (act || p.act) props2(this, this.mood, act ? ACT[this.mood] - this.moodT : -1, dt, D);
+      const hot = this.moodT > 0 && (this.mood === HOT || this.mood === COLD) && k > 0.02;
       if (hot || this.buzz > 0 || p.hot) ride(this, hot ? LONG - this.moodT : -1, dt, EA, EY - NECK * H, this.wear.f === 0 && COLORS[this.wear.ci]);
+      if (p.drip) dripTick(p.drip, this, t, dt);
       p.ring.visible = (this.ringOn || this.floating) && !this.spook;
       if (p.prop) p.prop.rotation.y = t * (6 + v * 5);
       if (p.key) p.key.rotation.z = -t * (1.6 + v * 2) - 0.5 * Math.sin(t * 6);

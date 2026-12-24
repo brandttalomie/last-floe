@@ -6,7 +6,7 @@ The room has a host (`g.boss`): they pick games, change settings, start, end a g
 
 - Maps, player colors and rules: `js/config.js`
 - Physics: `js/sim.js`
-- Penguins, their outfits and dances: `js/penguin.js` and `js/newgear.js`. Items, names and prices (need x 20 fish): `HATS`, `FACES`, `SCARVES`, `GEAR` and `EMOTES` in `js/config.js`
+- Penguins, their outfits and dances: `js/penguin.js` and `js/newgear.js`. Items, names and prices (need x 20 fish): `HATS`, `FACES`, `SCARVES`, `GEAR`, `SHOES` and `EMOTES` in `js/config.js`. The newest gear, shoes and everything on a penguin that moves by itself: `js/drip.js`. Emotes that bring props (the dog, the oven): `js/acts.js`
 - Phone-to-phone connections: `js/link.js` (uses MQTT.js, MIT license)
 
 Phones exchange game moves through free public message relays, so don't put anything private in your name.
@@ -41,7 +41,7 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
-    for t in brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
+    for t in emotes brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
     for p in host name rules manners eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.

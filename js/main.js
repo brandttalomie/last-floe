@@ -23,6 +23,7 @@ import {
   SCARVES,
   GEAR,
   FACES,
+  SHOES,
   newLook,
   BRAWLS,
   BEASTS,
@@ -187,11 +188,11 @@ import { placeMats } from './places.js';
 import { TEAMN } from './party2.js';
 import { propMats } from './props.js';
 import { tune as music } from './music.js';
-import { QUICK, lineFor, chance, roll, HIGH, BRAIN } from './chat.js';
+import { QUICK, lineFor, chance, roll, HIGH, BRAIN, SAYS } from './chat.js';
 import * as Comic from './comic.js';
 import { BACK } from './jokes.js';
 import { taste, setTaste, keepClean } from './taste.js';
-import { HOT } from './hotbox.js';
+import { HOT, COLD } from './hotbox.js';
 const $ = id => document.getElementById(id),
   now = () => performance.now() / 1000;
 const keep = (s, k, v) => {
@@ -230,7 +231,7 @@ let g = null,
   myHalf = null, // this phone's half of the keys for typed chat
   myPos = null,
   myDance = 0;
-let fit = { h: 'beanie', p: 'solid', x: 'none', e: 'none' };
+let fit = { h: 'beanie', p: 'solid', x: 'none', e: 'none', sh: 'none' };
 try {
   Object.assign(fit, newLook(JSON.parse(keep(localStorage, 'lf-fit') || '{}')));
 } catch {}
@@ -238,8 +239,9 @@ const myWins = () => +(keep(localStorage, 'lf-wins') || 0),
   okHat = h => (HATS.some(x => x[0] === h) ? h : 'none'),
   okScarf = p => (SCARVES.some(x => x[0] === p) ? p : 'solid'),
   okGear = x => (GEAR.some(q => q[0] === x) ? x : 'none'),
+  okShoe = v => (SHOES.some(q => q[0] === v) ? v : 'none'),
   okFace = e => (FACES.some(q => q[0] === e) ? e : 'none'),
-  wears = p => ({ h: p.h, p: p.p, x: p.x, e: p.e, c: p.c, f: p.f ? 1 : 0 });
+  wears = p => ({ h: p.h, p: p.p, x: p.x, e: p.e, sh: p.sh, c: p.c, f: p.f ? 1 : 0 });
 // Everyone in a room has a color of their own. c is an entry in COLORS, f is 1 for plain black feathers.
 const okC = c => Number.isInteger(c) && c >= 0 && c < COLORS.length,
   tint = o => {
@@ -290,6 +292,7 @@ if (!keep(localStorage, 'lf-own')) {
     ['p', SCARVES, 2],
     ['x', GEAR, 2],
     ['e', FACES, 2],
+    ['sh', SHOES, 2],
     ['d', EMOTES, 1],
   ])
     for (const x of L) if (x[at] > 0 && x[at] <= w) own.add(idOf(k, x[0]));
@@ -1043,6 +1046,7 @@ function seats() {
       p: p.p,
       x: p.x,
       e: p.e,
+      sh: p.sh,
       c: p.c,
       f: p.f,
       s: 0,
@@ -1068,7 +1072,7 @@ const robot = i => ({
 // Everyone who is here, oldest first.
 function present() {
   const ps = [
-    { id: pid, n: nick(), t: born, h: fit.h, p: fit.p, x: fit.x, e: fit.e, c: fit.c, f: fit.f ? 1 : 0 },
+    { id: pid, n: nick(), t: born, h: fit.h, p: fit.p, x: fit.x, e: fit.e, sh: okShoe(fit.sh), c: fit.c, f: fit.f ? 1 : 0 },
     ...(solo
       ? []
       : away()
@@ -1081,6 +1085,7 @@ function present() {
             p: okScarf(p.fit?.p),
             x: okGear(p.fit?.x),
             e: okFace(newLook(p.fit)?.e),
+            sh: okShoe(p.fit?.sh),
             c: p.fit?.c,
             f: p.fit?.f ? 1 : 0,
           }))),
@@ -1804,6 +1809,7 @@ function welcome(m) {
         p: okScarf(q.fit?.p),
         x: okGear(q.fit?.x),
         e: okFace(newLook(q.fit)?.e),
+        sh: okShoe(q.fit?.sh),
         c: spare(pl, q.fit?.c),
         f: q.fit?.f ? 1 : 0,
         w: g.tw?.[q.pid] || 0,
@@ -3071,8 +3077,11 @@ function tell(what, a, b, key, big) {
   gag(Comic.notice(what, a, b), big);
   return x;
 }
+const quips = {}; // the line at the end of a long emote, forgotten if another one cuts in
 function emote(o, i) {
   if (o < 0 || !EMOTES[i]) return;
+  (quips[o] || []).forEach(clearTimeout);
+  quips[o] = [];
   const lob = g?.ph === 'lobby',
     set = lob ? [demos[o]] : raceOn() ? [racePen(o)] : boardOn() ? [boardPen(o)].filter(Boolean) : partyOn() ? [partyPen(o)] : pens.filter((_, n) => g?.P[n]?.[0] === o),
     up = set.filter(k => k && !k.dead),
@@ -3080,13 +3089,16 @@ function emote(o, i) {
   if (lob && o < everybody().length) danceOn(everybody()[o].id, i);
   if (!set[0]) return;
   if (!lob) (up.length ? up : set).forEach(k => k.emote(i, face));
-  snd.dance(i >= HOT ? 2 : i);
+  snd.dance(i === HOT && !taste.dirty ? COLD : i);
+  if (SAYS[i]) quips[o].push(setTimeout(() => g && talk(o, pick(SAYS[i][1]), 2.4), SAYS[i][0] * 1000));
   if (i === HOT) {
     const dirty = taste.dirty;
-    setTimeout(() => {
-      if (g) talk(o, pick(dirty ? HIGH : BRAIN), 3);
-    }, 4700);
-    if (dirty) setTimeout(() => g && gag('high', true), 5600);
+    quips[o].push(
+      setTimeout(() => {
+        if (g) talk(o, pick(dirty ? HIGH : BRAIN), 3);
+      }, 4700),
+    );
+    if (dirty) quips[o].push(setTimeout(() => g && gag('high', true), 5600));
   }
 }
 function readEmotes() {
@@ -3116,7 +3128,7 @@ function trays() {
         n = document.createElement('span'),
         lock = !has('d', name0, need);
       m.loading = 'lazy';
-      m.src = `tex/dance${cold ? i + 1 : i}.webp?v=${PICS}`;
+      m.src = `tex/${i > HOT ? 'act' : 'dance'}${cold ? i + 1 : i}.webp?v=${PICS}`; // dance14 is Brain freeze
       m.alt = '';
       n.textContent = lock ? (asked === idOf('d', name0) ? 'Buy it?' : price(need) + ' fish') : name;
       b.append(m, n);
@@ -4103,6 +4115,7 @@ function wardrobe() {
   fill('scarves', SCARVES, 'p');
   fill('faces', FACES, 'e');
   fill('gears', GEAR, 'x');
+  fill('shoes', SHOES, 'sh');
   $('fitN').textContent = 'Earn fish by playing any game. Winning pays best.';
   purse();
   const T = $('fitT').dataset.on || 'color';
@@ -4120,12 +4133,18 @@ function wardrobe() {
       wear.className = 'x';
       wear.disabled = !s;
       wear.textContent = s
-        ? [HUES[s.c] || 'Any color', s.h !== 'none' && name(HATS, s.h), s.e && s.e !== 'none' && name(FACES, s.e), s.x !== 'none' && name(GEAR, s.x)]
+        ? [
+            HUES[s.c] || 'Any color',
+            s.h !== 'none' && name(HATS, s.h),
+            s.e && s.e !== 'none' && name(FACES, s.e),
+            s.x !== 'none' && name(GEAR, s.x),
+            s.sh && s.sh !== 'none' && name(SHOES, s.sh),
+          ]
             .filter(Boolean)
             .join(', ')
         : `Outfit ${i + 1} is empty`;
       wear.onclick = () => {
-        fit = { e: 'none', ...newLook(s) };
+        fit = { e: 'none', sh: 'none', ...newLook(s) };
         dyeMe();
       };
       put.textContent = 'Save here';
@@ -6112,6 +6131,7 @@ function setAdmin(on) {
     free(SCARVES, 'p');
     free(GEAR, 'x');
     free(FACES, 'e');
+    free(SHOES, 'sh');
     keep(localStorage, 'lf-fit', JSON.stringify(fit));
     me();
     redemo();
@@ -6197,6 +6217,25 @@ function noise(f, q, len, vol, type = 'bandpass', f2) {
   v.gain.exponentialRampToValueAtTime(0.0005, t + len);
   s.connect(b).connect(v).connect(speaker());
   s.start(t, Math.random() * 0.4, len);
+}
+// noise(), but later: a breath, a sniff, a crunch
+function hiss(f, len, vol, at = 0, f2 = f) {
+  if (mute || !ac || !nb) return;
+  const s = ac.createBufferSource(),
+    b = ac.createBiquadFilter(),
+    v = ac.createGain(),
+    t = ac.currentTime + at;
+  s.buffer = nb;
+  s.loop = true;
+  b.type = 'bandpass';
+  b.frequency.setValueAtTime(f, t);
+  b.frequency.exponentialRampToValueAtTime(f2, t + len);
+  b.Q.value = 0.8;
+  v.gain.setValueAtTime(vol, t);
+  v.gain.exponentialRampToValueAtTime(0.0005, t + len);
+  s.connect(b).connect(v).connect(speaker());
+  s.start(t, Math.random() * 0.4);
+  s.stop(t + len);
 }
 function tone(f, f2, len, vol, at = 0, type = 'sine') {
   if (mute || !ac) return;
@@ -6295,6 +6334,84 @@ const snd = {
       tone(120, 40, 0.25, 0.4, 1.75);
       for (let n = 0; n < 5; n++) tone(260 + (n % 2) * 70, 230, 0.08, 0.1, 1.95 + n * 0.16, 'square');
       tone(300, 1250, 0.12, 0.2, 2.82);
+    } else if (i === 13) {
+      // a slow bass, a long pull, a very bad cough, and the thinking music
+      [110, 131, 147, 131].forEach((f, n) => tone(f, f * 0.98, 0.42, 0.2, n * 0.48, 'triangle'));
+      hiss(1500, 1.3, 0.1, 1.05, 2600);
+      for (let n = 0; n < 4; n++) {
+        tone(250 - n * 20, 120, 0.13, 0.2, 2.78 + n * 0.25, 'sawtooth');
+        hiss(900, 0.16, 0.22, 2.78 + n * 0.25, 400);
+      }
+      [330, 392, 494, 587, 494, 392].forEach((f, n) => tone(f, f * 1.015, 0.75, 0.07, 3.95 + n * 0.42));
+      [98, 110, 98].forEach((f, n) => tone(f, f, 0.5, 0.16, 3.95 + n * 0.84, 'triangle'));
+    } else if (i === COLD) {
+      // slurp, the empty bottom of the cup, and the freeze
+      [523, 659, 784].forEach((f, n) => tone(f, f, 0.12, 0.09, n * 0.1, 'triangle'));
+      hiss(700, 1.35, 0.16, 0.55, 2400);
+      for (let n = 0; n < 5; n++) tone(170 + (n % 2) * 60, 120, 0.05, 0.13, 1.7 + n * 0.08, 'square');
+      for (let n = 0; n < 15; n++) tone(2100 + (n % 3) * 260, 1900, 0.1, 0.045, 2.65 + n * 0.16, 'triangle');
+      tone(420, 1250, 0.5, 0.1, 2.6, 'sawtooth');
+      [523, 659, 784, 1047].forEach((f, n) => tone(f, f, 0.24, 0.09, 5.35 + n * 0.09, 'triangle'));
+    } else if (i === 14) {
+      // a whistled stroll, sniff sniff, woof, off it goes, and sorry
+      [659, 784, 880, 784, 659, 587, 659, 784, 988, 880].forEach((f, n) => tone(f, f * 1.01, 0.2, 0.085, 0.3 + n * 0.25));
+      for (let n = 0; n < 9; n++) tone(n % 2 ? 196 : 131, n % 2 ? 196 : 131, 0.14, 0.13, 0.3 + n * 0.29, 'triangle');
+      for (let n = 0; n < 4; n++) hiss(2600, 0.06, 0.13, 2.95 + n * 0.1, 3400);
+      const woof = (at, v = 1) => {
+        tone(300, 620, 0.05, 0.2 * v, at, 'sawtooth');
+        tone(600, 210, 0.11, 0.26 * v, at + 0.045, 'sawtooth');
+        hiss(1100, 0.1, 0.16 * v, at + 0.03, 500);
+      };
+      woof(3.42);
+      woof(3.6);
+      tone(300, 1500, 0.22, 0.13, 3.72, 'triangle');
+      for (let n = 0; n < 9; n++) tone(180 + n * 13, 90, 0.06, 0.17, 3.85 + n * 0.085, 'square');
+      hiss(1300, 0.85, 0.13, 3.85, 500);
+      for (let n = 0; n < 4; n++) hiss(1900, 0.09, 0.12, 5.06 + n * 0.17, 900);
+      [523, 659, 784].forEach((f, n) => tone(f, f, 0.3, 0.09, 6.05 + n * 0.12, 'triangle'));
+      woof(6.6, 0.6);
+    } else if (i === 15) {
+      // a kitchen waltz, the clank of the door, tick tick tick, ding, and a crunch
+      [523, 659, 784, 659, 587, 698, 880, 698].forEach((f, n) => tone(f, f, 0.16, 0.085, 0.2 + n * 0.19, 'triangle'));
+      for (let n = 0; n < 7; n++) hiss(3000, 0.05, 0.09, 0.6 + n * 0.16, 2200);
+      tone(220, 150, 0.12, 0.2, 2.02, 'square');
+      tone(900, 860, 0.2, 0.07, 2.5, 'triangle');
+      tone(160, 80, 0.14, 0.32, 2.7, 'square');
+      for (let n = 0; n < 7; n++) tone(n % 2 ? 1250 : 1600, 900, 0.03, 0.12, 2.92 + n * 0.16, 'square');
+      [2093, 4186].forEach(f => tone(f, f, 1.1, 0.13, 4.06));
+      hiss(3600, 0.5, 0.1, 4.2, 1200);
+      [523, 659, 784, 1047, 1319].forEach((f, n) => tone(f, f, 0.34, 0.09, 5.1 + n * 0.09, 'triangle'));
+      for (let n = 0; n < 4; n++) hiss(2100, 0.07, 0.26, 6 + n * 0.12, 700);
+    } else if (i === 16) {
+      // a drum machine and a bouncing bass, eight beats
+      for (let n = 0; n < 8; n++) {
+        tone(150, 45, 0.13, 0.34, n * 0.4375);
+        if (n % 2) hiss(1900, 0.12, 0.22, n * 0.4375, 1200);
+        hiss(6500, 0.035, 0.07, n * 0.4375 + 0.219, 7000);
+        tone([110, 110, 131, 131, 147, 147, 165, 220][n], [110, 110, 131, 131, 147, 147, 165, 220][n], 0.13, 0.15, n * 0.4375 + 0.219, 'square');
+      }
+      [
+        [0, 440],
+        [0.219, 523],
+        [0.656, 440],
+        [0.875, 587],
+        [1.31, 523],
+        [1.75, 659],
+        [1.97, 659],
+        [2.19, 784],
+        [2.41, 659],
+      ].forEach(([a, f]) => tone(f, f, 0.15, 0.085, a, 'sawtooth'));
+      tone(400, 1800, 0.36, 0.11, 2.63);
+      [880, 1109, 1319].forEach(f => tone(f, f, 0.36, 0.08, 3.08, 'sawtooth'));
+    } else if (i === 17) {
+      // wind up, hop, TA-DAAA, and hold it
+      tone(300, 150, 0.22, 0.12, 0.2, 'triangle');
+      tone(260, 900, 0.22, 0.13, 0.5);
+      tone(150, 50, 0.18, 0.36, 0.8);
+      [392, 494, 587].forEach(f => tone(f, f, 0.14, 0.1, 0.62, 'sawtooth'));
+      [523, 659, 784, 1047].forEach(f => tone(f, f * 1.002, 1.9, 0.085, 0.84, 'sawtooth'));
+      [2093, 2637, 3136, 4186].forEach((f, n) => tone(f, f, 0.4, 0.05, 0.95 + n * 0.07));
+      tone(500, 240, 0.3, 0.1, 3.1, 'triangle');
     } else {
       for (let n = 0; n < 12; n++) tone(n % 2 ? 330 : 220, n % 2 ? 495 : 262, 0.09, 0.09, 0.1 + n * 0.11, 'square');
       tone(300, 1900, 1, 0.1, 1.5);
@@ -8253,6 +8370,7 @@ function arrivals(pl) {
         p: okScarf(q.fit?.p),
         x: okGear(q.fit?.x),
         e: okFace(newLook(q.fit)?.e),
+        sh: okShoe(q.fit?.sh),
         c: spare(pl, q.fit?.c),
         f: q.fit?.f ? 1 : 0,
         w: g.tw?.[q.pid] || 0,
@@ -9245,6 +9363,8 @@ const start = d =>
 hot?.ready ? hot.ready(start) : start(hot?.data);
 window.__lf = {
   board: boardDebug,
+  // what everybody in the room is up to, by name
+  moods: () => Object.fromEntries(everybody().map((p, o) => [p.n, demos[o] && [demos[o].mood, demos[o].moodT]])),
   doom: (i, how, vx, vz) => {
     drop(i, vx, vz);
     const f = falls.find(f => f.k === pens[i]);

@@ -251,6 +251,35 @@ export const BRAIN = [
   'Tell my straw I love it.',
   'Who put winter in my head?',
 ];
+// What goes with the acts in acts.js: [seconds in, lines]
+export const SAYS = {
+  14: [
+    5.2,
+    [
+      'Who’s walking who?',
+      'Good dog. Terrible driver.',
+      'He saw a squirrel. We’re in Antarctica.',
+      'I forgive you. Look at that ear.',
+      'My belly has been everywhere.',
+      'He’s never done that before. Today.',
+    ],
+  ],
+  15: [
+    6.35,
+    [
+      'Secret ingredient: more fish.',
+      'I followed the recipe. Emotionally.',
+      'One for me. And one for me.',
+      'Crunchy means it’s working.',
+      'Fish-shaped. Fish-flavored. You’re welcome.',
+      'Careful, they’re hot. I was not careful.',
+    ],
+  ],
+  17: [
+    1.7,
+    ['Behold.', 'Somebody paint this.', 'My good side is all of them.', 'Hold it. Hoooold it.', 'I’m pointing at my potential.', 'Statue pending.'],
+  ],
+};
 const seed = s => {
   let h = 2166136261;
   for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
