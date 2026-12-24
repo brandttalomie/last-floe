@@ -2262,6 +2262,10 @@ function draw(r, t, dt) {
   const s = r.o === me ? 0.66 + 0.03 * Math.sin(t * 5) : 0.6;
   k.ring.scale.setScalar(s);
 }
+// Close: right behind your own penguin. The camera never turns, so the thumb stick keeps meaning the same thing.
+let picked = 0;
+export const partyWatch = n => (picked = n);
+export const partyViews = () => (stage3 || kind === null || kind === undefined ? 1 : kind === STATUE ? 3 : ROAM(kind) && !MORE[kind]?.aim ? 2 : 1);
 function aim(dt, snap) {
   // the camera
   const asp = innerWidth / innerHeight,
@@ -2272,7 +2276,16 @@ function aim(dt, snap) {
   let p,
     l,
     fov = 50;
-  if (MORE[kind]?.aim) ({ p, l, fov } = MORE[kind].aim());
+  const own = live && picked && partyViews() > 1 ? Math.min(picked, partyViews() - 1) : 0;
+  if (own && ROAM(kind)) {
+    p = [m.x * 0.94, tall ? 4.3 : 3.5, m.z + (tall ? 6.4 : 5.4)];
+    l = [m.x * 0.94, 0.4, m.z - (tall ? 1.4 : 2.2)];
+    fov = 56;
+  } else if (own) {
+    p = own === 2 ? [m.x, 1.45, m.z - 0.25] : [m.x + 0.5, 2.5, m.z + (tall ? 4 : 3.3)];
+    l = own === 2 ? [m.x * 0.8, 1.2, m.z - 7] : [m.x * 0.7, 1.1, m.z - 5];
+    fov = own === 2 ? 66 : 58;
+  } else if (MORE[kind]?.aim) ({ p, l, fov } = MORE[kind].aim());
   else if (ROAM(kind)) {
     const w = tall ? (live ? 4 : 5) : 0,
       d = tall ? w / half : 13.5,
@@ -2312,6 +2325,7 @@ function aim(dt, snap) {
   view.mode = 'race';
   view.fovR = fov;
   view.track = { p: eye.p.map(x => x + rn() * s), l: eye.l, w: 1 };
+  if (pens[me] && !pens[me].hidden && kind === STATUE) pens[me].p.g.visible = own !== 2;
 }
 // ---- afterwards: everybody lines up, best in front --------------------------------------------
 const MARK = [

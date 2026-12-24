@@ -49,7 +49,7 @@ export function makeSync(s) {
           p.saver ?? -1,
           Math.round(p.deadT * 10),
           p.hot,
-          (p.dug ? 1 : 0) | (p.down ? 2 : 0) | (p.saved ? 4 : 0) | (((p.nest ?? -1) + 1) * 8),
+          (p.dug ? 1 : 0) | (p.down ? 2 : 0) | (p.saved ? 4 : 0) | (p.back ? 8 : 0) | (((p.nest ?? -1) + 1) * 16),
         ]),
         m: recent.map(r => r.m),
       };
@@ -69,6 +69,7 @@ export function makeSync(s) {
               ? { l: left(s), x: s.X.filter(c => c.n === undefined).map(c => [KINDS.indexOf(c.k), c.x, c.z]) }
               : {}),
           ...(s.mode === 'fish' ? { f: s.fish.map(o => [o.id, o.x, o.z]), pf: s.P.map(p => p.fish), ld: s.lead, hd: n2(s.hold) } : {}),
+          ...(s.mode === 'games' && q % 6 === 3 ? { bo: s.bounty ?? -1 } : {}),
           ...(s.W?.length ? { wf: pack(s) } : {}),
           ...(q % 10 === 0 ? { st: s.P.map(p => [p.kills, p.saves, p.deaths, p.place || 0]) } : {}),
         };
@@ -164,7 +165,8 @@ export function makeSync(s) {
         p.dug = !!(st & 1);
         p.down = !!(st & 2);
         p.saved = !!(st & 4);
-        p.nest = (st >> 3) - 1;
+        if (s.mode === 'games' && st & 8 && !p.back) Object.assign(p, { back: true, again: 0 });
+        p.nest = (st >> 4) - 1;
       }
       if (typeof d.c === 'string' && d.c.length === s.C.length)
         s.C.forEach((c, i) => {
@@ -183,6 +185,10 @@ export function makeSync(s) {
       if (s.mode !== 'freeze' && h.sc) s.score = h.sc;
       if (h.ov > 0 && !s.over) end(s, h.w, !!h.mt);
       if (s.mode === 'games') unpack(s, h.wf);
+      if (Number.isInteger(h.bo) && h.bo !== s.bounty) {
+        s.bounty = h.bo;
+        if (s.P[h.bo]) s.events.push({ k: 'bounty', i: h.bo });
+      }
       const had = s.X.length;
       if (h.x)
         s.X = h.x

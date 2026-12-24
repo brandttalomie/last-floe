@@ -260,6 +260,8 @@ export const DEFAULTS = {
   rot: 1, // whoever is waiting swaps in after every game
   lvl: 1, // bots: easy, normal, hard
   bm: 0, // Snowbrawl's mode and map
+  bhp: 1, // the Flipper Games: a little help after a rough match
+  cam: 0, // which view: 0 everybody chooses, 1 far, 2 close, 3 through the eyes
   bpr: 0, // the Flipper Games: alone or in pairs
   bmap: 3,
 };
@@ -295,6 +297,8 @@ export const LIMITS = {
   rot: [0, 1],
   lvl: [0, 2],
   bm: [0, 3],
+  bhp: [0, 1],
+  cam: [0, 3],
   bpr: [0, 1],
   bmap: [0, 3],
 };
@@ -336,9 +340,9 @@ export const BRAWLS = [
   {
     id: 'games',
     n: 'The Flipper Games',
-    line: 'Twelve penguins, one life each. Grab gear, hide, hunt, and outrun the storm. Last one standing wins.',
+    line: 'Twelve penguins, one winner. Grab gear, hide, hunt and outrun the storm.',
     pairs: 'Six pairs, and you win together. Gear up, hide and outrun the storm. Thaw your partner out once if they fall.',
-    facts: ['Up to 6 friends', 'About 5 min', 'One life'],
+    facts: ['Up to 6 friends', 'About 5 min', 'Second chance'],
     factsP: ['Up to 6 friends', 'About 5 min', 'One rescue each'],
   },
   {

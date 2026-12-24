@@ -3,6 +3,10 @@ import * as Comic from './comic.js';
 import { taste, setTaste, keepClean } from './taste.js';
 import { lineFor } from './chat.js';
 import * as Shelf from './shelf.js';
+import * as X2 from './brawl-extra.js';
+import * as Prize from './brawl-prize.js';
+import { chute as chute3 } from './brawl-camp.js';
+import { eye, paint as paintView, speed, SPEEDS, VIEWS } from './eye.js';
 import * as T from 'three';
 import {
   renderer,
@@ -130,6 +134,8 @@ let s = null,
     skill: +(save('skill') ?? 1),
     map: save('map') || 'bay',
     pairs: save('pairs') === '1',
+    help: save('help') !== '0', // a small hand for whoever had a rough match
+    view: +(save('view') ?? -1), // -1: everybody chooses for themselves
   },
   demo = true,
   paused = false,
@@ -143,6 +149,9 @@ let s = null,
   focus = null;
 const flip = () => (!demo && !solo() && s.P[me]?.team === 1 ? -1 : 1),
   has = S.has; // Ember players see the rink from their own end
+// The three views. Far is from above; Close and Eyes are down on the ice, turned with the right thumb.
+const look = eye('brawl'),
+  downAt = () => (demo || !s ? 0 : look.n);
 const I = { mx: 0, mz: 0, dash: false, hide: false, hold: false, aim: null, tap: 0 };
 
 // ---- one penguin on screen ---------------------------------------------------------
@@ -442,7 +451,8 @@ function fireball(x, z, R) {
 const v3 = new T.Vector3();
 const shown = (x, y, z) => {
   v3.set(x, y, z).project(cam);
-  return [((v3.x + 1) / 2) * innerWidth, ((1 - v3.y) / 2) * innerHeight, v3.z < 1];
+  const back = v3.z > 1;
+  return back ? [-9999, -9999, false] : [((v3.x + 1) / 2) * innerWidth, ((1 - v3.y) / 2) * innerHeight, true];
 };
 function pop(t, x, y, z, c = '#fff', size = 26) {
   if (demo) return;
@@ -461,7 +471,13 @@ function drawPops(dt) {
       return false;
     }
     const [x, y] = shown(p.x, p.y + p.t * 0.9, p.z),
-      q = p.t < 0.14 ? 0.3 + p.t * 7.5 : 1 + 0.35 * Math.exp(-(p.t - 0.14) * 16);
+      q =
+        (p.t < 0.14 ? 0.3 + p.t * 7.5 : 1 + 0.35 * Math.exp(-(p.t - 0.14) * 16)) *
+        (downNow ? clamp(9 / max(1, hypot(p.x - cam.position.x, p.z - cam.position.z)), 0.4, 1) : 1);
+    if (x < -999) {
+      p.d.style.opacity = 0;
+      return true;
+    }
     p.d.style.transform = `translate(${clamp(x, 60, innerWidth - 60)}px,${clamp(y, 130, innerHeight - 40)}px) translate(-50%,-50%) rotate(${p.tilt}deg) scale(${q})`;
     p.d.style.opacity = min(1, (0.95 - p.t) * 4);
     return true;
@@ -630,7 +646,29 @@ const buzz = p => {
   jolt = (n, x, z) => {
     if (!calm) shake = max(shake, n * (demo ? 0.5 : near(x, z)));
   };
+let goals = [],
+  tale = Prize.book(),
+  taleT = 0;
+const goalList = () =>
+  goals.map(g => {
+    const d = document.createElement('div');
+    d.textContent = g.text + (g.goal > 1 ? ` (${Math.min(g.n, g.goal)}/${g.goal})` : '');
+    if (g.n >= g.goal) d.className = 'ok';
+    return d;
+  });
+// Goals, and what everybody gets up to, for the awards at the end.
+function keepScore(e) {
+  if (demo || !solo()) return;
+  Prize.note(tale, e);
+  const c = { me, s, mine: e.i === me, tier: e.k === 'take' ? F.TIER[e.w] : 0 };
+  for (const g of Prize.count(goals, e, c)) {
+    snd.ding();
+    buzz([20, 40, 20]);
+    news(`Goal done: ${g.text}. +${Prize.WORTH} fish`);
+  }
+}
 function happen(e) {
+  keepScore(e);
   if (!demo && tip < TIPS.length && e.k === TIPS[tip][1] && (e.i === me || e.by === me) && TIPS[tip][2](e)) learned();
   const p = s.P[e.i],
     v = V[e.i],
@@ -752,6 +790,88 @@ function happen(e) {
       }
       break;
     }
+    case 'again':
+      if (demo) break;
+      snd.cannon(0.5);
+      if (mine) banner('Second chance!', 'You drop back in, but without your gear', '#ffd83d', 2.6);
+      else toll(`${NAMES[e.i]} is down`, 'but not out yet');
+      labels();
+      break;
+    case 'dropin':
+      fresh(v);
+      if (demo) break;
+      if (mine) {
+        focus = null;
+        look.yaw = null;
+        hudK = '';
+        hint('Steer while you fall');
+        snd.boing(0.8);
+      } else if (L > 0.5) news(`${NAMES[e.i]} is back`);
+      break;
+    case 'bounty':
+      if (demo || !p) break;
+      snd.horn();
+      if (mine) banner('You have the bounty!', 'Everybody can see you on the map', '#ffd83d', 2.4);
+      else toll(`Bounty on ${NAMES[e.i]}`, 'See the map. Great loot for whoever gets them');
+      break;
+    case 'paid':
+      if (demo) break;
+      if (e.by === me) {
+        banner('Bounty claimed!', 'Grab the loot', '#ffd83d', 1.8);
+        snd.lead(true);
+      }
+      break;
+    case 'omen': {
+      if (demo) break;
+      const T1 = {
+        avalanche: ['Avalanche coming!', 'Leave the red strip, dig in or get indoors'],
+        whiteout: ['Whiteout coming!', 'Nobody will see further than a few steps'],
+        fish: ['Something smells fishy…', 'Look up'],
+        pack: ['Howling in the hills…', 'A big pack is coming'],
+      }[e.t];
+      snd.warn();
+      banner(...T1, '#ffd83d', 2.8);
+      break;
+    }
+    case 'twist':
+      if (demo) break;
+      if (e.t === 'pack') {
+        snd.howl(1);
+        banner('The whole pack!', 'Stay indoors or stick together', '#ff8a4c', 2);
+      } else if (e.t === 'fish') {
+        snd.fishup(1);
+        banner('It’s raining fish!', 'Each one warms you up', '#9fe8ff', 2);
+      } else if (e.t === 'whiteout') {
+        snd.horn();
+        banner('Whiteout!', '', '#fff', 1.6);
+      } else {
+        snd.rumble(1);
+        jolt(0.5, s.P[me].x, s.P[me].z);
+      }
+      break;
+    case 'swept':
+      snowPop(p.x, 0.8, p.z, 40, 6);
+      snd.squeal(L);
+      jolt(0.7, p.x, p.z);
+      v.tum = 0.001;
+      flyHat(v);
+      if (mine) buzz([120, 40, 160]);
+      pop('Whoosh!', p.x, 2.4, p.z, '#fff', 34);
+      break;
+    case 'gift':
+      if (demo) break;
+      F.fall(e.x, e.z, now0());
+      if (e.to === me) {
+        snd.offer();
+        banner('A cocoa for you!', `Sent by ${NAMES[e.i]}`, '#8dffa0', 2);
+      }
+      break;
+    case 'sip':
+      if (mine) {
+        snd.ding();
+        pop('Cocoa!', p.x, 2.3, p.z, '#ffb27a', 28);
+      }
+      break;
     case 'storm':
       if (demo) break;
       snd.warn();
@@ -1930,6 +2050,14 @@ const flames = (x, z, dt, f = 1) => {
   if (rnd() < dt * 12 * f) puff(x, 1.5, z, r2(), 2, r2(), 0.4, 0.7, SMOKE[0], -1);
 };
 
+const crownM = new T.MeshStandardMaterial({ color: '#ffc21f', metalness: 0.7, roughness: 0.3, emissive: '#7a4a00', side: T.DoubleSide }),
+  crownG = (() => {
+    const g = new T.CylinderGeometry(0.3, 0.24, 0.28, 30, 1, true),
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, 0.02 + 0.2 * abs(sin((atan2(p.getZ(i), p.getX(i)) * 5) / 2)));
+    g.computeVertexNormals();
+    return g;
+  })();
 function draw1(v, p, a, t, dt) {
   const k = v.k,
     P = k.p;
@@ -1945,6 +2073,23 @@ function draw1(v, p, a, t, dt) {
     const m = s.P[focusOn()],
       see = demo || p === m || !solo() || S.seen(m, p);
     v.hid = p.hid;
+    const dropping = !!p.chute && p.y > 0.3;
+    if (dropping && !v.brolly) {
+      v.brolly = track3(chute3());
+      v.brolly.scale.setScalar(1.25);
+    }
+    if (v.brolly) {
+      v.brolly.visible = dropping;
+      v.brolly.position.set(k.x, k.y + 2.7, k.z);
+      v.brolly.rotation.z = 0.12 * sin(t * 2.4);
+    }
+    const prize = !demo && solo() && s.bounty === p.i && see && !p.dug && !(p.nest >= 0);
+    if (prize && !v.crown) v.crown = track3(stand(crownG, crownM, { cast: true }));
+    if (v.crown) {
+      v.crown.visible = prize && !(downNow === 2 && v.i === me);
+      v.crown.position.set(k.x, k.y + 2.45 + 0.08 * sin(t * 3), k.z);
+      v.crown.rotation.y = t * 2;
+    }
     if (!see || p.dug || p.nest >= 0) {
       v.tag.visible = v.blob.visible = v.arcC.visible = v.arcT.visible = false;
       k.x = v.px + (p.x - v.px) * a;
@@ -2220,13 +2365,15 @@ function draw1(v, p, a, t, dt) {
   v.bar.visible = !p.frozen && (cold ? p.chill > 2 : true);
   if (v.bar.visible) {
     v.bar.position.set(0, k.y + 2.05, 0);
-    v.bar.rotation.set(-0.72, flip() < 0 ? PI : 0, 0, 'YXZ');
+    if (downNow) v.bar.rotation.set(0, look.yaw + PI, 0, 'YXZ');
+    else v.bar.rotation.set(-0.72, flip() < 0 ? PI : 0, 0, 'YXZ');
     const h = clamp(h0);
     v.fill.scale.x = max(0.01, h);
     v.fill.mat = v.pain > 0 ? meM : cold ? coldM : hpM[h > 0.55 ? 0 : h > 0.28 ? 1 : 2];
   }
   v.am.visible = !solo() && !p.frozen && !p.gun && !demo && v.i !== me && !up;
   v.am.position.set(0, k.y + 2.28, 0);
+  v.am.rotation.y = downNow ? look.yaw + PI : 0;
   v.am.children.forEach((o, n) => {
     o.visible = n < p.ammo;
   });
@@ -2847,7 +2994,7 @@ for (const o of [lane, laneTip]) {
 }
 function aimMarks(p) {
   lane.visible = laneTip.visible = false;
-  const on = I.aim && (I.hold || I.exact) && S.active(p) && !demo && !s.over;
+  const on = I.aim && (I.hold || I.exact) && S.active(p) && !demo && !s.over && !(downNow === 2 && !S.WEAPONS[p.gun]?.lob);
   dots.forEach(d => {
     d.visible = false;
   });
@@ -2907,7 +3054,12 @@ function aimNow(p) {
     x = I.aim[0] / l,
     z = I.aim[1] / l;
   const w = p.gun ? 24 : S.power(p.chg).v;
-  return S.assist(s, p, x, z, I.exact ? 0.05 : p.gun ? 0.16 : 0.13, p.gun ? 0.8 : 0.5, w) || [x * d, z * d];
+  return (
+    S.assist(s, p, x, z, (kind ? 1.5 : 1) * (downNow ? (mouseLook ? 0.06 : 0.15) : I.exact ? 0.05 : p.gun ? 0.16 : 0.13), p.gun ? 0.8 : 0.5, w) || [
+      x * d,
+      z * d,
+    ]
+  );
 }
 // ---- camera ------------------------------------------------------------------------------
 const focusOn = () => {
@@ -2924,8 +3076,194 @@ const focusOn = () => {
           : s.P.findIndex(q => q.team === p.team && S.alive(q));
   return focus < 0 ? me : focus;
 };
+// ---- down on the ice: from behind, or through its eyes ------------------------------------------------
+let downNow = 0, // the view on screen this frame: 0 far, 1 close, 2 eyes
+  backD = 3.2;
+const eyeCam = new T.PerspectiveCamera(),
+  E3 = { q: new T.Vector3(), l: new T.Vector3() };
+function nextView() {
+  if (!look.next()) return hint('The host has picked one view for everybody.');
+  snd.click();
+  viewBtn();
+  I.aim = I.exact = null;
+  mouseLook = false;
+  if (document.pointerLockElement && !look.n) document.exitPointerLock();
+  look.yaw = null;
+  if (look.n)
+    hint(
+      matchMedia('(pointer:fine)').matches
+        ? 'Click to look around with the mouse. Escape lets go.'
+        : 'Drag on the right to look around. Hold Throw and drag to aim.',
+    );
+}
+const viewBtn = () => paintView($('bView'), look.n, look.lock !== null);
+// Where the middle of the screen points, as a direction from the penguin itself. Close up the camera sits to one side,
+// so this is worked out from whatever the middle of the screen is resting on.
+function sightLine(p) {
+  const f = [sin(look.yaw), cos(look.yaw)];
+  let D = 9,
+    ox = 0,
+    oz = 0;
+  if (downNow === 1) {
+    ox = -f[1] * 0.5;
+    oz = f[0] * 0.5;
+    let best = 1.1;
+    for (const q of s.P) {
+      if (q.team === p.team || !S.alive(q) || !S.seen(p, q)) continue;
+      const dx = q.x - p.x - ox,
+        dz = q.z - p.z - oz,
+        d = dx * f[0] + dz * f[1],
+        e = abs(dx * f[1] - dz * f[0]);
+      if (d > 0.8 && d < 16 && e < best) {
+        best = e;
+        D = d;
+      }
+    }
+  }
+  const x = ox + f[0] * D,
+    z = oz + f[1] * D,
+    l = hypot(x, z) || 1,
+    m = clamp(0.42 + look.pitch * 1.5, 0.02, 1); // looking up throws grenades further
+  I.exact = null;
+  I.aim = [(x / l) * m, (z / l) * m];
+}
+function groundCam(dt, t, p, X, Z, tall) {
+  const mine = p.i === me && !p.out;
+  if (look.yaw === null) look.yaw = s.wait > 0 || !(p.vx || p.vz) ? atan2(-X || 0.01, -Z) : p.yaw;
+  if (!mine) look.yaw += wrapAng(p.yaw - look.yaw) * (1 - Math.exp(-3 * dt));
+  downNow = look.n === 2 && mine && S.active(p) && !V[me].die && !(p.nest >= 0) && !p.dug && !p.frozen && !p.fell ? 2 : 1;
+  const y0 = max(0, V[p.i].die ? 0 : V[p.i].k.y),
+    f = [sin(look.yaw), cos(look.yaw)],
+    r = [-f[1], f[0]],
+    cp = cos(look.pitch),
+    sp = sin(look.pitch),
+    home = p.house >= 0;
+  shake *= Math.exp(-8 * dt);
+  const q = calm ? 0 : shake,
+    j = [sin(t * 38) * q * 0.1, sin(t * 33 + 2) * q * 0.1];
+  let P, L;
+  if (downNow === 2) {
+    const step = calm ? 0 : sin(t * 11) * 0.022 * min(1, hypot(p.vx, p.vz) / 5);
+    P = [X + f[0] * 0.1 + j[0], y0 + 1.3 + step - (p.dash > 0 ? 0.35 : 0) + j[1], Z + f[1] * 0.1];
+    L = [P[0] + f[0] * cp * 6, P[1] + sp * 6 - 0.35, P[2] + f[1] * cp * 6];
+    backD = 0.6;
+  } else {
+    // behind one shoulder, and nearer whenever there is something in the way
+    const want = home ? 2.4 : tall ? 4.6 : 3.7,
+      a = 0.2 - look.pitch * 0.9,
+      top = 1.5 + 0.1;
+    let d = want;
+    const ex = X - f[0] * want * cos(a) + r[0] * 0.5,
+      ez = Z - f[1] * want * cos(a) + r[1] * 0.5;
+    if (!(p.nest >= 0)) {
+      const w = S.sight(s, X, Z, ex, ez, 1.3);
+      if (w) d = max(0.75, min(want, (w.d ?? want) - 0.35));
+    }
+    backD += (d - backD) * (d < backD ? 1 - Math.exp(-22 * dt) : 1 - Math.exp(-5 * dt));
+    const sd = 0.5 * min(1, backD / 1.6);
+    P = [X - f[0] * backD * cos(a) + r[0] * sd + j[0], max(0.35, y0 + top + sin(a) * backD * 1.1 + j[1]), Z - f[1] * backD * cos(a) + r[1] * sd];
+    if (home) P[1] = min(P[1], 1.95);
+    L = [X + r[0] * sd + f[0] * 5, y0 + (tall ? 0.95 : 1.15) + look.pitch * 5, Z + r[1] * sd + f[1] * 5];
+  }
+  C.x = X;
+  C.z = Z;
+  view.track = { p: P, l: L, w: 1 };
+  view.fovR = (downNow === 2 ? (tall ? 78 : 62) : tall ? 70 : 54) + (calm ? 0 : (p.dash > 0 ? 5 : 0) - min(3, q * 4));
+  eyeCam.position.set(...P);
+  eyeCam.lookAt(...L);
+}
+// Your own flippers, and whatever is in them, when looking through your penguin's eyes.
+const hands = new T.Group(),
+  arms = [-1, 1].map(() => {
+    const o = new T.Mesh(new T.SphereGeometry(1, 20, 14).scale(0.068, 0.04, 0.24), new T.MeshStandardMaterial({ color: '#20242c', roughness: 0.75 }));
+    o.frustumCulled = false;
+    hands.add(o);
+    return o;
+  }),
+  held = {},
+  myBall = stand(Q.ballG, Q.M.snow);
+for (const w in Q.HOLD) {
+  hands.add((held[w] = stand(Q.GUNS[w], Q.M.steel)));
+  held[w].visible = false;
+}
+hands.add(myBall);
+track3(hands);
+deck.add(hands);
+hands.visible = false;
+function handsTick(t, dt) {
+  const v = V[me],
+    p = s.P[me];
+  if (hands.visible && downNow !== 2) v.k.p.g.visible = true; // seen from outside again
+  hands.visible = downNow === 2;
+  if (!hands.visible) return;
+  v.k.p.g.visible = v.tag.visible = v.arcC.visible = false;
+  arms[0].material.color.set(tint(me)).multiplyScalar(0.55);
+  arms[1].material.color.copy(arms[0].material.color);
+  hands.position.copy(eyeCam.position);
+  hands.quaternion.copy(eyeCam.quaternion);
+  const go = min(1, hypot(p.vx, p.vz) / 5),
+    b = calm ? 0 : sin(t * 11) * 0.012 * go,
+    asp = min(1, innerWidth / innerHeight),
+    w = min(0.27, 0.27 * (innerWidth / innerHeight)),
+    [L, R] = arms,
+    g = p.gun,
+    c1 = min(1, p.chg / S.TUNE.charge);
+  for (const k in held) held[k].visible = false;
+  L.position.set(-w - 0.06, -0.36 + b, -0.62);
+  L.rotation.set(0.35, -0.25, 0.3);
+  R.position.set(w + 0.06, -0.36 - b, -0.62);
+  R.rotation.set(0.35, 0.25, -0.3);
+  myBall.visible = false;
+  if (g) {
+    const o = held[g],
+      u = clamp(v.sw / 0.2),
+      cut = S.WEAPONS[g].melee && g !== 'saw';
+    o.visible = !(g === 'grenade' && v.th < 0.3);
+    o.scale.setScalar(0.62);
+    o.position.set(w * 0.75, -0.3 - b, -0.62 + v.rec * 0.13);
+    o.rotation.set(v.rec * 0.3, PI, 0, 'YXZ');
+    if (cut) {
+      o.position.x = w * 0.75 - (v.sw < 0.2 ? u * w * 1.3 : 0);
+      o.rotation.set(v.sw < 0.2 ? 0.2 - u * 1.1 : 0.85, PI + (v.sw < 0.2 ? 0.9 - 1.8 * u : 0.15), 0, 'YXZ');
+    }
+    if (g === 'saw' && p.firing > 0) o.rotation.z = r2() * 0.08;
+    R.position.set(o.position.x + 0.05, -0.38, -0.5);
+    L.position.set(cut ? -w : o.position.x - 0.15, -0.4, cut ? -0.6 : -0.72);
+  } else if (p.catchT > 0 || v.rc > 0) {
+    L.position.set(-0.13, -0.16, -0.6);
+    R.position.set(0.13, -0.16, -0.6);
+    L.rotation.set(0.9, -0.5, 0);
+    R.rotation.set(0.9, 0.5, 0);
+  } else if (v.th < 0.32) {
+    const u = v.th / 0.32;
+    R.position.set(w + 0.06 - 0.16 * u, 0.02 - 0.42 * u, -0.62 - 0.2 * sin(u * PI));
+    R.rotation.set(1.1 - 1.5 * u, 0.3, -0.2);
+  } else {
+    myBall.visible = p.ammo > 0 || p.chg > 0 || !!p.hot;
+    const q = (has(p, 'giant') ? 0.1 : 0.062) * (1 + 0.3 * c1);
+    R.position.set(w + 0.05 + r2() * 0.008 * c1, -0.36 + 0.13 * c1 - b, -0.62 + 0.04 * c1);
+    R.rotation.set(0.35 + 0.8 * c1, 0.25, -0.3);
+    myBall.position.set(R.position.x - 0.01, R.position.y + 0.06 + q, R.position.z - 0.17 + 0.08 * c1);
+    myBall.scale.setScalar(q);
+  }
+}
+// The mark in the middle of the screen. It fills as you wind up and turns red on somebody you would hit.
+function crosshair() {
+  const x = $('xh'),
+    p = s?.P[me],
+    on = downNow > 0 && live() && S.active(p) && !s.over && s.wait <= 1 && !(p.nest >= 0) && !p.dug;
+  x.hidden = !on;
+  if (!on || !I.aim) return;
+  const W = S.WEAPONS[p.gun],
+    a = S.assist(s, p, ...I.aim.map(v => v / (hypot(...I.aim) || 1)), 0.1, 0.4, p.gun ? 24 : 19),
+    far = W ? W.range || W.melee || { shotgun: 6, flame: 4 }[p.gun] || 12 : 12,
+    hot = !p.gun && p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1];
+  x.style.setProperty('--u', p.gun ? 0 : clamp(p.chg / S.TUNE.win[0]));
+  x.className = (a && hypot(...a) < far ? 'on ' : '') + (hot ? 'hot' : '');
+}
 const C = { x: 0, z: 0, ax: 0, az: 0, h: 10, b: 8, a: 0 };
 function camera(dt, t) {
+  downNow = 0;
   const asp = innerWidth / innerHeight,
     tall = asp < 1;
   let x,
@@ -2977,6 +3315,7 @@ function camera(dt, t) {
     z = Z;
   }
   const win = s.over > 0 && s.over < 3.9 && !cut;
+  if (look.n && !win && !cut) return groundCam(dt, t, p, X, Z, tall);
   h = tall ? 13 : 10.6;
   b = tall ? 8.4 : 9;
   const la = I.aim && p.i === me ? I.aim : [0, 0],
@@ -3105,6 +3444,9 @@ function hud() {
       p.kills,
       p.hid,
       p.outside,
+      introNow(),
+      p.again > 0 && Math.ceil(p.again),
+      s.bounty,
       p.cap,
       p.out,
       p.dug,
@@ -3126,11 +3468,12 @@ function hud() {
   hudK = k;
   document.body.classList.toggle('solo', solo());
   document.body.classList.toggle('done', solo() && p.out);
+  document.body.classList.toggle('intro', introNow());
   const Zs = solo() && s.zone;
   for (const t of [0, 1])
     if (solo()) {
       $('t' + t).querySelector('span').textContent = t ? 'KOs' : 'Left';
-      $('t' + t).querySelector('.n').textContent = t ? p.kills : s.P.filter(S.active).length;
+      $('t' + t).querySelector('.n').textContent = t ? p.kills : s.P.filter(S.standing).length;
       $('t' + t).querySelector('.pips').innerHTML = '';
     } else {
       $('t' + t).querySelector('span').textContent = TEAM[t];
@@ -3193,13 +3536,50 @@ function hud() {
       : 'Tap to wiggle free!';
   $('pad').style.opacity = p.frozen || p.out ? 0.25 : 1;
   $('spec').hidden = !((p.out || (p.dead && s.mode === 'freeze')) && !s.over && !cut);
-  $('bNew').hidden = !(solo() && p.out && !s.over && !room);
-  $('spec').textContent = solo()
-    ? `Watching ${NAMES[focusOn()]}. Tap for someone else`
-    : p.out
-      ? 'You’re out. Cheer on your team!'
-      : 'Back in ' + Math.max(1, Math.ceil(p.deadT));
+  godly(p);
+  $('bNew').hidden = !(solo() && p.out && !(p.again > 0) && !s.over && !room);
+  if (solo() && p.again > 0) $('spec').textContent = p.out ? `Back in ${Math.max(1, Math.ceil(p.again))}` : 'Second chance coming up';
+  else
+    $('spec').textContent = solo()
+      ? `Watching ${NAMES[focusOn()]}. Tap for someone else`
+      : p.out
+        ? 'You’re out. Cheer on your team!'
+        : 'Back in ' + Math.max(1, Math.ceil(p.deadT));
 }
+// Out for good, but not out of things to do: a vote on the next crate, and two cocoas to give away.
+let godK = '';
+const introNow = () => solo() && !demo && s.wait > 2;
+function godly(p) {
+  const on = solo() && !demo && p.out && !(p.again > 0) && !s.over && !!s.zone,
+    q = s.P[focusOn()],
+    crate = on && s.drops < 2,
+    can = on && X2.canGive(s, p) && S.active(q),
+    k = [on, crate, can, q?.i, s.votes?.[me], p.gifts].join();
+  if (k === godK) return;
+  godK = k;
+  $('gods').hidden = !on;
+  if (!on) return;
+  $('godV').hidden = !crate;
+  [...$('godV').querySelectorAll('button')].forEach((b, i) => b.setAttribute('aria-pressed', s.votes?.[me] === i));
+  $('godC').textContent = (p.gifts || 0) >= X2.GIFTS ? 'No cocoa left' : `Send ${NAMES[q.i]} a cocoa (${X2.GIFTS - (p.gifts || 0)})`;
+  $('godC').disabled = !can;
+}
+['North', 'Middle', 'South'].forEach((n, i) => {
+  const b = document.createElement('button');
+  b.textContent = n;
+  b.onclick = () => {
+    snd.click();
+    X2.give(s, me, 'v', i);
+    if (!s.host) (s.votes ||= {})[me] = i;
+    hudK = godK = '';
+  };
+  $('godV').querySelector('.seg').append(b);
+});
+$('godC').onclick = () => {
+  if (!X2.give(s, me, 'c', focusOn())) return;
+  snd.offer();
+  hudK = godK = '';
+};
 // Teaming up: one button that says whatever makes sense right now.
 let allyK = '',
   allyAt = 0,
@@ -3280,7 +3660,9 @@ function point(d, X, Z, c, always) {
   const p = s.P[me],
     cx = w / 2,
     cy = h * 0.46,
-    a = atan2(Z - p.z, X - p.x),
+    a = downNow
+      ? atan2(-(sin(look.yaw) * (X - p.x) + cos(look.yaw) * (Z - p.z)), sin(look.yaw) * (Z - p.z) - cos(look.yaw) * (X - p.x))
+      : atan2(Z - p.z, X - p.x),
     q = min((w / 2 - 30) / max(0.01, abs(cos(a))), (sin(a) < 0 ? cy - 150 : h - cy - 210) / max(0.01, abs(sin(a))));
   d.style.display = '';
   d.style.color = c;
@@ -3320,7 +3702,9 @@ function arrows() {
     }
     const cx = w / 2,
       cy = h * 0.46,
-      a = atan2(y - cy, x - cx),
+      a = downNow
+        ? atan2(-(sin(look.yaw) * (p.x - C.x) + cos(look.yaw) * (p.z - C.z)), sin(look.yaw) * (p.z - C.z) - cos(look.yaw) * (p.x - C.x))
+        : atan2(y - cy, x - cx),
       q = min(
         (w / 2 - 24) / max(0.01, abs(cos(a))),
         (sin(a) < 0 ? cy - (h < 560 ? 84 : 112) : h - cy - (h < 560 ? 30 : 200)) / max(0.01, abs(sin(a))),
@@ -3391,6 +3775,11 @@ function open(o) {
   }
   down = [];
   two = false;
+  tale = Prize.book();
+  goals = demo || !solo() ? [] : Prize.deal(s.pairs);
+  $('goals').replaceChildren(...goalList());
+  if (!demo && solo() && opt.help && s.P[me] && Prize.rough()) s.P[me].flask = kind = true;
+  else kind = false;
   clearWolves();
   says.forEach(q => q.d.remove());
   says = [];
@@ -3413,6 +3802,7 @@ function open(o) {
   acc = 0;
   endCut();
   focus = null;
+  look.yaw = null;
   hudK = '';
   slow = 0;
   C.x = 0;
@@ -3437,13 +3827,16 @@ function play() {
   screen('hud');
   document.body.classList.toggle('uv', opt.uv);
 }
-let champ = -1;
+let champ = -1,
+  kind = false; // a little more help with aiming this match
 const keepOpts = () => {
   save('mode', opt.mode);
   save('uv', opt.uv ? '1' : '0');
   save('skill', opt.skill);
   save('map', opt.map);
   save('pairs', opt.pairs ? '1' : '0');
+  save('view', opt.view);
+  save('help', opt.help ? '1' : '0');
 };
 function attract() {
   demo = true;
@@ -3498,7 +3891,7 @@ function finish2(e) {
   won ? snd.win() : snd.lose();
 }
 function finish1(e) {
-  slow = max(slow, 0.55);
+  slow = max(slow, 1.3); // the last knockout, slowly
   const w = s.P[e.w];
   if (!w) return;
   setTimeout(() => confetti(w.x, w.z, 110), 500);
@@ -3524,7 +3917,32 @@ function payUp() {
   const p = s.P[me],
     w = solo() ? wonBy(me) : (s.mode === 'freeze' ? (s.wins[0] === s.wins[1] ? -1 : +(s.wins[1] > s.wins[0])) : s.winner) === myT(),
     n = (w ? 40 : solo() ? Math.max(8, 30 - (s.pairs ? 4 : 2) * (p.place || 6)) : 14) + Math.min(20, p.kills * 2),
-    news = Shelf.finish({ game: 'brawl', won: w, kos: p.kills, games: solo(), friends: !!room && G?.slots.filter(Boolean).length > 1, fish: n });
+    done = solo() ? goals.filter(g => g.n >= g.goal).length : 0,
+    news = Shelf.finish({
+      game: 'brawl',
+      won: w,
+      kos: p.kills,
+      games: solo(),
+      friends: !!room && G?.slots.filter(Boolean).length > 1,
+      fish: n + done * Prize.WORTH,
+    });
+  if (solo()) {
+    const r = Prize.score({ place: p.place, kos: p.kills, goals: done, won: w });
+    Prize.felt(p.place || 12, p.kills);
+    $('rank').replaceChildren(
+      Object.assign(document.createElement('b'), { textContent: r.now.i > r.before.i ? `New rank: ${r.now.name}!` : r.now.name }),
+      Object.assign(document.createElement('span'), {
+        textContent: r.prizes.length
+          ? `You unlocked: ${r.prizes.join(', ')}`
+          : r.now.next
+            ? `+${r.got}. ${r.now.left} to ${r.now.next[1]}`
+            : `+${r.got}`,
+      }),
+    );
+    $('rank').style.setProperty('--u', r.now.part);
+    $('rG').replaceChildren(...goalList());
+    $('rA').replaceChildren(...Prize.awards(tale, NAMES).map(t => Object.assign(document.createElement('div'), { textContent: t })));
+  }
   if (room && G) {
     const T = JSON.parse(ss('lf-bw') || '{}');
     s.P.forEach((q, i) => {
@@ -3533,9 +3951,10 @@ function payUp() {
     });
     ss('lf-bw', JSON.stringify(T));
   }
-  return [`+${n} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
+  return [`+${n + done * Prize.WORTH} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
 }
 function results() {
+  for (const id of ['rank', 'rG', 'rA']) $(id).hidden = !solo();
   $('rF').textContent = payUp();
   $('rH').replaceChildren(
     ...(solo() ? ['Penguin', 'Knockouts', 'Place'] : ['Penguin', 'Knockouts', 'Rescues', 'Losses']).map(t =>
@@ -3591,6 +4010,23 @@ function results() {
   paintRoom();
 }
 // ---- fingers and keys --------------------------------------------------------------------------
+let mouseLook = false,
+  canGrab = !!HTMLElement.prototype.requestPointerLock;
+const lookT = { id: null };
+// On a computer the mouse turns the view, so it is held inside the window until Escape or the pause button.
+function grab() {
+  if (!canGrab) return;
+  try {
+    const r = $('view').requestPointerLock();
+    r?.catch?.(() => (canGrab = false));
+  } catch {
+    canGrab = false;
+  }
+}
+document.addEventListener('pointerlockerror', () => (canGrab = false));
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && live() && downAt() && mouseLook && !s.over && S.active(s.P[me])) pause(true);
+});
 const stick = { id: null },
   gunT = { id: null },
   keys = {};
@@ -3626,6 +4062,15 @@ $('hud').addEventListener(
       S.mash(s, p);
       if (e.pointerType !== 'mouse') return;
     }
+    if (e.pointerType === 'mouse' && downAt()) {
+      mouseLook = true;
+      if (document.pointerLockElement !== $('view')) {
+        grab();
+        if (e.button === 0 && canGrab) return;
+      }
+      e.button === 0 ? (I.hold = true) : (I.dash = true);
+      return;
+    }
     if (e.pointerType === 'mouse') {
       if (e.button === 0) {
         I.hold = true;
@@ -3639,6 +4084,11 @@ $('hud').addEventListener(
     }
     if (e.target.closest('#dash')) {
       I.dash = true;
+      return;
+    }
+    mouseLook = false;
+    if (downAt() && !e.target.closest('#fire') && e.clientX > innerWidth * 0.45) {
+      if (lookT.id === null) Object.assign(lookT, { id: e.pointerId, x: e.clientX, y: e.clientY });
       return;
     }
     if (e.target.closest('#fire') || e.clientX > innerWidth * 0.52) {
@@ -3661,7 +4111,16 @@ $('hud').addEventListener(
 );
 addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
-    if (live()) mouse(e);
+    if (live() && downAt()) {
+      if (document.pointerLockElement === $('view') || e.buttons) look.turn(clamp(e.movementX, -160, 160), clamp(e.movementY, -160, 160), 0.0026);
+    } else if (live()) mouse(e);
+    return;
+  }
+  if (e.pointerId === lookT.id || (downAt() && e.pointerId === gunT.id)) {
+    const q = e.pointerId === lookT.id ? lookT : gunT;
+    if (live()) look.turn(e.clientX - q.x, e.clientY - q.y);
+    q.x = e.clientX;
+    q.y = e.clientY;
     return;
   }
   if (e.pointerId === stick.id) {
@@ -3677,6 +4136,8 @@ addEventListener('pointermove', e => {
     }
     knob($('nub'), x * 0.62, y * 0.62);
     const q = l < 7 ? 0 : min(1, l / 42) / l;
+    I.sx = x * q;
+    I.sy = y * q;
     I.mx = x * q * flip();
     I.mz = y * q * flip();
   } else if (e.pointerId === gunT.id) {
@@ -3695,6 +4156,7 @@ addEventListener('pointermove', e => {
   }
 });
 const lift = e => {
+  if (e.pointerId === lookT.id) return (lookT.id = null);
   if (e.pointerType === 'mouse') {
     if (I.block) I.block = false;
     else if (I.hold && e.button === 0 && live()) {
@@ -3706,7 +4168,7 @@ const lift = e => {
   }
   if (e.pointerId === stick.id) {
     stick.id = null;
-    I.mx = I.mz = 0;
+    I.mx = I.mz = I.sx = I.sy = 0;
     knob($('nub'), 0, 0);
     const q = $('pad').style;
     q.left = q.top = q.bottom = '';
@@ -3763,6 +4225,7 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'Escape' || e.code === 'KeyP') pause(true);
   if (e.code === 'KeyC' || e.code === 'KeyR') I.hide = true;
+  if (e.code === 'KeyV') nextView();
   if (e.code === 'KeyF') I.hold = true;
   if (e.code === 'KeyX' || e.code === 'Enter') I.finish = true;
   if (e.code === 'KeyQ' || e.code === 'KeyE') {
@@ -3791,16 +4254,19 @@ function input() {
     W = S.WEAPONS[p.gun],
     auto = W?.auto || has(p, 'rapid'),
     f1 = flip(),
-    o = {
-      mx: kx * f1 || I.mx,
-      mz: kz * f1 || I.mz,
-      dash: I.dash,
-      cancel: I.cancel,
-      finish: I.finish,
-      hide: I.hide,
-      charge: I.hold && !I.block && !p.gun,
-      aim: I.aim && (I.hold || I.exact) ? I.aim : null,
-    };
+    down = downAt() > 0 && look.yaw !== null,
+    [wx, wz] = down ? look.walk(kx || I.sx || 0, kz || I.sy || 0) : [kx * f1 || I.mx, kz * f1 || I.mz];
+  if (down) sightLine(p);
+  const o = {
+    mx: wx,
+    mz: wz,
+    dash: I.dash,
+    cancel: I.cancel,
+    finish: I.finish,
+    hide: I.hide,
+    charge: I.hold && !I.block && !p.gun,
+    aim: I.aim && (down || I.hold || I.exact) ? I.aim : null,
+  };
   if (I.dash && I.hold && p.chg > 0) I.block = true;
   I.dash = I.cancel = I.finish = I.hide = false;
   if ((I.hold && auto) || I.tap) {
@@ -3818,11 +4284,15 @@ function input() {
 }
 const pause = on => {
   paused = on;
+  if (on && document.pointerLockElement) document.exitPointerLock();
+  lookT.id = null;
+  I.sx = I.sy = 0;
   Object.assign(I, { mx: 0, mz: 0, hold: false, aim: null, tap: 0, shot: null });
   stick.id = gunT.id = null;
   knob($('nub'), 0, 0);
   knob($('fire'), 0, 0);
   $('fire').classList.remove('dn');
+  $('pG').replaceChildren(...(solo() ? goalList() : []));
   screen(on ? 'pause' : 'hud');
   snd.click();
 };
@@ -3876,7 +4346,9 @@ const paintOpts = () => {
       b.setAttribute('aria-pressed', b.dataset.v === String(opt[k]));
       b.disabled = lock;
     }
-  $('uv').disabled = lock;
+  $('uv').disabled = $('help').disabled = lock;
+  $('help').setAttribute('aria-checked', opt.help);
+  $('help').hidden = opt.mode !== 'games' || !room;
   $('uv').setAttribute('aria-checked', opt.uv);
   {
     const n = BRAWLS.findIndex(m => m.id === opt.mode),
@@ -3891,6 +4363,13 @@ const paintOpts = () => {
       b.disabled = lock;
     }
     $('duo').hidden = opt.mode !== 'games';
+    look.lock = opt.view >= 0 && opt.view < 3 ? opt.view : null;
+    [...$('vws').children].forEach((b, i) => {
+      b.setAttribute('aria-pressed', i === opt.view + 1);
+      b.disabled = lock;
+    });
+    $('vwW').hidden = !room;
+    viewBtn();
   }
   $('maps').hidden = opt.mode === 'games';
   $('who').classList.toggle('one', opt.mode === 'games');
@@ -3919,7 +4398,31 @@ for (const [id, k] of [
       setOpt({ [k]: k === 'skill' ? +b.dataset.v : b.dataset.v });
       if ((k === 'map' || (k === 'mode' && s && (opt.mode === 'games') !== solo())) && demo) attract();
     };
+$('vws').append(
+  ...['Your choice', ...VIEWS].map((n, i) => {
+    const b = document.createElement('button');
+    b.textContent = n;
+    b.onclick = () => setOpt({ view: i - 1 });
+    return b;
+  }),
+);
+$('bView').onclick = nextView;
+const spdBtns = () => [...$('spd').children].forEach((b, i) => b.setAttribute('aria-pressed', i === speed.n));
+$('spd').append(
+  ...SPEEDS.map((n, i) => {
+    const b = document.createElement('button');
+    b.textContent = n;
+    b.onclick = () => {
+      speed.n = i;
+      spdBtns();
+      snd.click();
+    };
+    return b;
+  }),
+);
+spdBtns();
 for (const b of $('duo').children) b.onclick = () => setOpt({ pairs: b.dataset.v === '1' });
+$('help').onclick = () => setOpt({ help: !opt.help });
 $('uv').onclick = () => {
   wake();
   setOpt({ uv: !opt.uv });
@@ -4361,10 +4864,11 @@ function moveTags() {
             p.dug ||
             p.nest >= 0 ||
             (p.house >= 0 && p.house !== s.P[me].house) ||
-            (hypot(p.x - C.x, p.z - C.z) > 9 && p.team !== s.P[me].team))
+            (hypot(p.x - C.x, p.z - C.z) > (downNow ? 16 : 9) && p.team !== s.P[me].team))
         ) &&
         S.alive(p) &&
         !v.k.hidden &&
+        !(downNow === 2 && i === me) &&
         $('result').hidden;
     if (!on) {
       d.style.opacity = 0;
@@ -4379,7 +4883,9 @@ paintOpts();
 // What the little map marks: the feast, a supply drop, your partner, and rivals while a scout bird is up.
 const mapDots = () => {
   const L = [],
-    p = s.P[me];
+    p = s.P[me],
+    B = s.P[s.bounty];
+  if (B && S.active(B) && B !== p) L.push([B.x, B.z, '#ffc51f', 1]);
   if (s.feastAt && s.feast) L.push([...s.feastAt, '#ffc51f']);
   if (dropAt && s.t - dropAt[2] < 40 && s.t >= dropAt[2]) L.push([dropAt[0], dropAt[1], '#ff7a2f']);
   if (has(p, 'scout')) for (const q of s.P) if (q.team !== p.team && S.active(q) && !(q.nest >= 0)) L.push([q.x, q.z, '#f0382c']);
@@ -4392,7 +4898,7 @@ export function tickBy(dt, t) {
   nowT = t;
   if (!paused || room) {
     slow = max(0, slow - dt);
-    const k = slow > 0 && !calm && !sync ? 0.4 : 1;
+    const k = slow > 0 && !calm && (!sync || s.over > 0) ? (s.over > 0 && solo() ? 0.3 : 0.4) : 1;
     acc += min(dt, 0.1) * k;
     const o = demo ? {} : { [me]: null };
     while (acc >= S.TICK) {
@@ -4434,6 +4940,14 @@ export function tickBy(dt, t) {
     flying(a, d);
     fishes(t);
     Q.liven(t, d, s);
+    if (solo() && !demo && t > taleT) {
+      taleT = t + 1;
+      s.P.forEach((p, i) => {
+        if (!S.active(p) || s.wait > 0) return;
+        if (p.dug || p.nest >= 0) tale[i].hid++;
+        tale[i].walk += min(8, hypot(p.vx, p.vz));
+      });
+    }
     if (solo()) {
       F.tick(s, t, d, s.P[focusOn()], demo);
       wolfTick(s, t, d);
@@ -4465,6 +4979,9 @@ export function tickBy(dt, t) {
   if (sync) wireOut(performance.now());
   drawPops(dt);
   camera(dt, t);
+  if (solo()) F.ground(downNow > 0);
+  handsTick(t, dt);
+  crosshair();
   drawSays(dt);
   moveTags();
   frame(t, paused && !room ? 0 : dt * pace * (slow > 0 && !calm && !sync ? 0.4 : 1));
@@ -4602,6 +5119,8 @@ async function boot() {
         uv: Q.get('u') === '1',
         skill: clamp(+Q.get('s') || 0, 0, 2),
         pairs: Q.get('d') === '1',
+        help: Q.get('hp') !== '0',
+        view: clamp(+Q.get('vw') || 0, 0, 3) - 1,
       });
       paintOpts();
       if (how === 'host') auto = { n: +Q.get('n') || 1, t: Date.now() };
@@ -4622,6 +5141,10 @@ async function boot() {
   }
 }
 window.brawl = {
+  look,
+  S,
+  X2,
+  houses: () => F.VAL,
   __step: () => {
     S.step(s, {});
     s.events.length = 0;

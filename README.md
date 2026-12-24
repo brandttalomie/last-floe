@@ -20,7 +20,7 @@ Snowball battles on their own page, `brawl.html`, picked in a room like the othe
 - Picture, controls and rooms: `js/brawl.js`, with props in `js/brawl-kit.js` and sounds in `js/brawl-sound.js`
 - Build with `sh tools/build-brawl.sh N`. Tests: `tools/tests/brawl.mjs` and `tools/tests/brawl-net.mjs`
 
-The Flipper Games, in more detail: the ground, buildings, hiding places, loot and bots' route-finding are in `js/brawl-maps.js` (add a map there), the storm, hiding, searching and bots in `js/brawl-games.js`, and the look of buildings and hiding places in `js/brawl-camp.js`. Test: `tools/tests/flipper.mjs`. Mode descriptions, for both menus: `BRAWLS` in `js/config.js`; their pictures are `tex/mode0.webp` to `mode3.webp`.
+The Flipper Games, in more detail: the ground, buildings, hiding places, loot and bots' route-finding are in `js/brawl-maps.js` (add a map there), the storm, hiding, searching and bots in `js/brawl-games.js`, and the look of buildings and hiding places in `js/brawl-camp.js`. Second chances, tracks, the bounty, the surprise of each match and what you can do once you are out are in `js/brawl-extra.js`; goals, ranks and awards in `js/brawl-prize.js`. Test: `tools/tests/flipper.mjs`; how fair it is: `tools/tests/balance.mjs`. Mode descriptions, for both menus: `BRAWLS` in `js/config.js`; their pictures are `tex/mode0.webp` to `mode3.webp`.
 
 ## Penguin Party
 Twelve mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
@@ -40,7 +40,7 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
     for t in brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
-    for p in host name rules ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
+    for p in host name rules eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
 
@@ -65,3 +65,7 @@ The host's lobby extras: `g.vo` is the vote before a game (host's phone counts, 
 - `js/chat.js` is what the penguins say. `js/taste.js` decides clean or dirty, `js/hotbox.js` is the emote and its clean twin.
 - Test: `node --experimental-default-type=module tools/tests/jokes.mjs`
 - `say/` has a recording of every line, `g` for Gary or `l` for Linda and then `idOf(line)`. A line without one is only shown. Make them with `tools/say/record.py` (it says how); raise `TAKE` in comic.js if existing lines are recorded again.
+
+## Views
+
+`js/eye.js` keeps which view somebody plays in (far, close, first person), for each game, and turns thumbs and mouse into looking around. Snowbrawl's close and first person cameras are `groundCam()` in `js/brawl.js`, the flippers in front of the camera are `handsTick()`. The host can settle one view for everybody (`cam` in the room's rules, `view` on Snowbrawl's own page). Test: `tools/tests/views.mjs`. In the other games it is `ownCam()` in `js/main.js` (Penguin Slide and Crazy Eights), `watch()` in `js/slope.js` and `partyWatch()` in `js/party.js`; only the mini games where it helps have more than one view.

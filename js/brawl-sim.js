@@ -26,6 +26,7 @@ import {
 } from './brawl-games.js';
 export const AMBUSH = 1.6; // how much harder the first hit from hiding lands
 import { reach as outline } from './sim.js';
+import { chance, pause, dropIn, give } from './brawl-extra.js';
 import { asked, join, split, whack, wolfAt } from './brawl-pack.js';
 export const TICK = 1 / 60,
   G = 15,
@@ -253,6 +254,12 @@ export function round(s) {
     drops: 0,
     feastAt: null,
     zone: null,
+    bounty: -1,
+    votes: {},
+    warned: false,
+    twisted: false,
+    avZ: undefined,
+    rainT: 0,
     stormN: -1,
     feast: 0,
     eager: s.rnd() < 0.35 ? (s.rnd() * 12) | 0 : -1,
@@ -271,6 +278,7 @@ export function round(s) {
     fin: null,
     W: [],
     packN: 0,
+    bigPack: 0,
   });
   s.round++;
   if (s.mode !== 'freeze') s.score = [0, 0];
@@ -282,7 +290,7 @@ export function round(s) {
   if (s.mode === 'games') stock(s);
   else if (s.uv && s.host) for (let i = 0; i < 2; i++) crate(s, i);
 }
-function spawn(s, p) {
+export function spawn(s, p) {
   const n = p.i >> 1,
     f = p.team ? -1 : 1;
   let x = f * [0, -2.6, 2.6][n],
@@ -303,6 +311,13 @@ function spawn(s, p) {
       vest: false,
       cloak: false,
       early: false,
+      back: false,
+      again: 0,
+      chute: false,
+      gifts: 0,
+      giftT: undefined,
+      flask: false,
+      trail: [],
       hid: false,
       loud: 0,
       place: 0,
@@ -381,8 +396,11 @@ const launch = (s, b) => {
   s.B.push(b);
   tell(s, ['b', b.id, b.by, b.k, ...[b.x, b.z, b.y, b.vx, b.vz, b.vy, b.g, b.r, b.chill || 0].map(r2), b.perfect ? 1 : 0, b.lv || 0]);
 };
+// how a knockout goes: 0 for good, 1 a partner can still thaw them, 2 they drop back in
+const fate = (s, p) => (downable(s, p) ? 1 : chance(s, p) ? 2 : 0);
 export const alive = p => !p.dead && !p.out && !p.fell,
-  active = p => alive(p) && !p.frozen;
+  active = p => alive(p) && !p.frozen,
+  standing = p => active(p) || p.again > 0; // still in the match, even if waiting to drop back in
 const foe = (a, b) => a.team !== b.team;
 export function nearest(s, p, f, max = 99) {
   let b = null,
@@ -613,6 +631,17 @@ export function fire(s, p, ax, az) {
   say(s, { k: 'throw', i: p.i, big: !!giant, perfect: !!w.perfect && !rapid, c: r2(w.c), lv: w.lv || 0 });
   return true;
 }
+// Weapon strength in the Flipper Games, against the numbers below: [snow, ultra violence]. Measured with tools/tests/balance.mjs.
+const EVEN = {
+    shotgun: [1.3, 1],
+    mackerel: [1.7, 1.7],
+    katana: [1.3, 1.4],
+    flame: [1.75, 1.05],
+    saw: [1, 0.68],
+    minigun: [0.95, 0.85],
+    blast: [1, 0.8],
+  },
+  even = (s, k) => (s.mode === 'games' && EVEN[k] ? EVEN[k][+!!s.uv] : 1);
 function shoot(s, p, ax, az, ux, uz) {
   const k = p.gun,
     W = WEAPONS[k],
@@ -625,8 +654,8 @@ function shoot(s, p, ax, az, ux, uz) {
     p.vz -= uz * W.kick;
   }
   if (k === 'shotgun') {
-    for (let n = 0; n < 8; n++) bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, 7.5, 13 * A, 2.2);
-  } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + (s.rnd() - 0.5) * 0.13, 13, 6 * A, 0.35);
+    for (let n = 0; n < 8; n++) bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, 7.5, 13 * A * even(s, k), 2.2);
+  } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + (s.rnd() - 0.5) * 0.13, 13, 6 * A * even(s, k), 0.35);
   else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 58 * A, 4);
   else if (k === 'bazooka')
     launch(s, {
@@ -671,7 +700,7 @@ function shoot(s, p, ax, az, ux, uz) {
         q.burn = Math.max(q.burn, 1.6);
         q.burnBy = p.i;
       }
-      hurt(s, q, TICK * 42, p, 'burn', ux * 0.1, uz * 0.1);
+      hurt(s, q, TICK * 42 * even(s, k), p, 'burn', ux * 0.1, uz * 0.1);
     }
   } else {
     const saw = k === 'saw';
@@ -694,7 +723,7 @@ function shoot(s, p, ax, az, ux, uz) {
       hurt(
         s,
         q,
-        (saw ? TICK * 150 : W.dmg || 55) * A,
+        (saw ? TICK * 150 : W.dmg || 55) * A * even(s, k),
         p,
         'slice',
         saw ? 0 : (dx / d) * (W.slap || 6),
@@ -887,7 +916,7 @@ export function chillBy(s, p, n, by = null) {
   stage(p);
   if (p.chill >= 100) {
     const b = by ? by.i : -1,
-      dn = downable(s, p);
+      dn = fate(s, p);
     tell(s, ['F', p.i, b, dn]);
     ice1(s, p.i, b, dn);
   }
@@ -899,11 +928,11 @@ const downable = (s, p) => (s.pairs && !p.saved && s.P.some(q => q !== p && q.te
 // One life each: how many are left standing decides the place.
 export function fallen(s, p, gun) {
   if (s.mode !== 'games' || p.place) return;
-  const teams = new Set(s.P.filter(q => q !== p && active(q)).map(q => side(s, q)));
+  const teams = new Set(s.P.filter(q => q !== p && standing(q)).map(q => side(s, q)));
   p.place = teams.size + (teams.has(side(s, p)) ? 0 : 1);
   if (!teams.has(side(s, p))) for (const q of s.P) if (side(s, q) === side(s, p)) q.place = p.place;
   drops(s, p, gun);
-  s.events.push({ k: 'gone', i: p.i, left: s.P.filter(q => q !== p && active(q)).length, teams: teams.size });
+  s.events.push({ k: 'gone', i: p.i, left: s.P.filter(q => q !== p && standing(q)).length, teams: teams.size });
 }
 function credit(s, by, p) {
   if (!by || by.team === p.team) return 0;
@@ -917,6 +946,7 @@ function point(s, p) {
 }
 export function kill(s, p, by, how, kx = 0, kz = 0) {
   if (p.dead || p.out || !p.mine) return;
+  const again = !p.frozen && !downable(s, p) && chance(s, p);
   if (!p.frozen && downable(s, p)) {
     const b = by ? by.i : -1;
     p.hp = 1;
@@ -924,7 +954,7 @@ export function kill(s, p, by, how, kx = 0, kz = 0) {
     return ice1(s, p.i, b, 1);
   }
   const out = s.mode === 'games' || (s.mode === 'freeze' && s.clock < TUNE.sink),
-    m = ['K', p.i, by ? by.i : -1, how, r2(kx), r2(kz), r2(p.x), r2(p.z), out ? 1 : 0];
+    m = ['K', p.i, by ? by.i : -1, how, r2(kx), r2(kz), r2(p.x), r2(p.z), again || p.again > 0 ? 2 : out ? 1 : 0];
   tell(s, m);
   die(s, ...m.slice(1));
 }
@@ -966,7 +996,12 @@ function die(s, i, b, how, kx, kz, x, z, out) {
   }
   if (by && by.team !== p.team && !(was && !done)) s.last = { v: i, by: b, t: s.t };
   s.events.push({ k: 'kill', i, by: b, how, kx, kz, combo: c, was, x, z });
-  if (!was || was1) fallen(s, p, gun);
+  if (out === 2) {
+    if (!was) {
+      drops(s, p, gun);
+      pause(s, p);
+    }
+  } else if (!was || was1) fallen(s, p, gun);
 }
 const stage = p => {
   p.hits = p.chill >= 60 ? 2 : p.chill >= 12 ? 1 : 0;
@@ -1001,7 +1036,7 @@ function chill(s, p, by, n, perfect, ux = 0, uz = 0, head = false) {
     say(s, { k: 'hit', i: p.i, by: by ? by.i : -1, n: Math.round(n), c: Math.round(p.chill), perfect: !!perfect, head, ux: r2(ux), uz: r2(uz) });
     return;
   }
-  const dn = downable(s, p);
+  const dn = fate(s, p);
   tell(s, ['F', p.i, by ? by.i : -1, dn]);
   ice1(s, p.i, by ? by.i : -1, dn);
 }
@@ -1010,9 +1045,9 @@ function ice1(s, i, b, dn = 0) {
     by = s.P[b] || null;
   if (p.frozen || p.dead) return;
   const gun = p.gun;
-  p.keep = dn ? [p.gun, p.gunN] : null;
+  p.keep = dn === 1 ? [p.gun, p.gunN] : null;
   Object.assign(p, {
-    down: !!dn,
+    down: dn === 1,
     downT: 24,
     nest: -1,
     dug: false,
@@ -1042,7 +1077,10 @@ function ice1(s, i, b, dn = 0) {
   }
   if (by) s.last = { v: i, by: b, t: s.t };
   s.events.push({ k: 'freeze', i, by: b, combo, dn });
-  if (!dn) fallen(s, p, gun);
+  if (dn === 2) {
+    drops(s, p, gun);
+    pause(s, p);
+  } else if (!dn) fallen(s, p, gun);
 }
 // ---- finishing somebody off -------------------------------------------------------
 // Walk up to a frozen rival and tap Finish. The one doing it cannot be hurt, and neither can move, until the blow lands. The
@@ -1113,7 +1151,7 @@ function blast(s, x, z, by, R = 2.7) {
     const f = 1.15 - (d / R) * 0.7;
     dx /= d;
     dz /= d;
-    hurt(s, q, (me ? 28 : 88) * f, by, 'blast', dx * 9 * f, dz * 9 * f, 4.5 * f);
+    hurt(s, q, (me ? 28 : 88 * even(s, 'blast')) * f, by, 'blast', dx * 9 * f, dz * 9 * f, 4.5 * f);
   }
   for (const c of s.C) {
     const d = hyp(c.x - x, c.z - z);
@@ -1266,8 +1304,8 @@ export function step(s, I = {}) {
       }
       continue;
     }
-    let m = I[p.i];
-    if (p.bot && s.wait <= 0 && !s.over) m = think(s, p, dt);
+    let m = p.chute && I[p.i] ? { mx: I[p.i].mx, mz: I[p.i].mz, aim: I[p.i].aim } : I[p.i];
+    if (p.bot && s.wait <= 0 && !s.over) m = p.chute ? null : think(s, p, dt);
     m ||= { mx: 0, mz: 0 };
     if (m.finish && finish(s, p)) m = { mx: 0, mz: 0 };
     if (p.exec > 0) {
@@ -1541,8 +1579,9 @@ function downed(s, p, dt) {
   p.downT -= near ? 0 : dt;
   p.vx *= Math.exp(-5 * dt);
   p.vz *= Math.exp(-5 * dt);
+  if (!near && p.thaw > 0.95) p.thaw = 0.95; // warmed from afar, but it takes somebody next to you to finish the job
   if (p.thaw < 1 && p.downT > 0 && mate) return false;
-  const ok = p.thaw >= 1,
+  const ok = p.thaw >= 1 && !!near,
     m = ['U', p.i, ok ? near.i : -1, r2(p.x), r2(p.z), ok ? 0 : 1];
   tell(s, m);
   burst(s, ...m.slice(1));
@@ -1555,6 +1594,7 @@ function move(s, p, m, dt) {
   }
   if (p.y > 0 || p.vy > 0) {
     p.vy -= G * dt;
+    if (p.chute) p.vy = Math.max(p.vy, -4.2);
     p.y += p.vy * dt;
     if (p.y <= 0) {
       p.y = 0;
@@ -2123,7 +2163,7 @@ function judge(s) {
     if (!up[0] || !up[1]) w = up[0] ? 0 : up[1] ? 1 : -1;
     else if (s.clock <= 0) w = up[0] === up[1] ? -1 : up[0] > up[1] ? 0 : 1;
   } else if (s.mode === 'games') {
-    const up = s.P.filter(active);
+    const up = s.P.filter(standing);
     if (new Set(up.map(p => side(s, p))).size > 1) return;
     w = (up[0] || [...s.P].sort((a, b) => a.place - b.place)[0]).i;
   } else if (s.mode === 'fish') {
@@ -2210,6 +2250,12 @@ export function hear(s, m) {
       break;
     case 'F':
       if (p && !p.mine) ice1(s, m[1], m[2], m[3]);
+      break;
+    case 'Y':
+      if (s.host && p && !p.mine) give(s, m[1], m[2], m[3], true);
+      break;
+    case 'B':
+      if (p && !p.mine && Number.isFinite(m[2]) && Number.isFinite(m[3])) dropIn(s, m[1], m[2], m[3]);
       break;
     case 'P':
       if (p?.mine) flush(s, p);

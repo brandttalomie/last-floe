@@ -273,6 +273,8 @@ const LOOT = [];
     m++;
   }
 }
+// And one snow pouch behind every pedestal, so that turning your back on the pile is worth something too.
+for (let i = 0; i < 12; i++) LOOT.push([...PED(i).map(v => r2((v * (PEDR + 3.4)) / PEDR)), 3]);
 // The forest grows in clumps, with open snow between them.
 const TREES = HIDES.filter(q => q[2] === 'tree').map(([x, z]) => [x, z, 0.42, 1.3]);
 {

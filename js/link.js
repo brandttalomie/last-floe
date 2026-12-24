@@ -12,7 +12,7 @@ const RELAYS = window.__relays || [
 const LIVE = 180_000,
   LOBBY = 600_000,
   EXPIRE = 1800; // ms, ms, seconds
-const base = c => `last-floe/v30/${c}/`;
+const base = c => `last-floe/v31/${c}/`;
 let clients = [],
   sent = {},
   seen = new Map(),

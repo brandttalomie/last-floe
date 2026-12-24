@@ -151,6 +151,7 @@ import {
   slopeMats,
   stand as podiumUp,
   COUNT,
+  watch as raceWatch,
 } from './slope.js';
 import { ITEMS, LENGTHS, LANDS } from './course.js';
 import * as Mini from './minis.js';
@@ -173,7 +174,10 @@ import {
   partyThrow,
   partyReload,
   partyPose,
+  partyWatch,
+  partyViews,
 } from './party.js';
+import { eye as makeEye, icon as eyeIcon, VIEWS } from './eye.js';
 import { placeMats } from './places.js';
 import { TEAMN } from './party2.js';
 import { propMats } from './props.js';
@@ -587,7 +591,7 @@ const leads = () => !!g && (solo || !g.boss || g.boss === pid),
   isIdle = p => !solo && !!p && !p.b && !!saysOf(p.id).idl;
 const SHARED = ['set', 'start', 'room', 'pick', 'map', 'go'],
   RUN = ['lead', 'kick', 'lock', 'end', 'co', 'back', 'nite', 'tally', 'shuffle', 'zero', 'let', 'house', 'mute', 'front', 'trade', 'mini'],
-  ROOM = ['free', 'chat', 'swear', 'pick', 'go', 'rot'], // settings that are the host's alone
+  ROOM = ['free', 'chat', 'swear', 'pick', 'go', 'rot', 'cam'], // settings that are the host's alone
   PICKS = ['game', 'mtn', 'bm', 'bmap']; // what somebody whose turn it is may choose
 let queued = [];
 function rule(k, d) {
@@ -1174,7 +1178,7 @@ function hop(first) {
   keep(sessionStorage, 'lf-led', leads() ? '1' : '');
   keep(sessionStorage, 'lf-hang', JSON.stringify(myPos || []));
   save();
-  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&j=${encodeURIComponent(g.jk || '')}`,
+  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&vw=${g.set.cam}&hp=${g.set.bhp}&j=${encodeURIComponent(g.jk || '')}`,
     to = solo
       ? `brawl.html?${how}&go=1`
       : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${(g.set.bm ? g.pl : everybody().filter(p => !p.sit)).filter(p => !p.b && !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
@@ -3526,6 +3530,12 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   if (pend || g?.ph !== 'aim' || locked || !canAim(mine())) return;
+  const low = mineCam && viewNow() > 0;
+  if (low && e.clientY < innerHeight * 0.4) {
+    spin = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
   const p = toIce(e.clientX, e.clientY);
   if (!p) return;
   const o = mine();
@@ -3541,6 +3551,7 @@ canvas.addEventListener('pointerdown', e => {
       }
     });
   else if (Math.hypot(ballHome(o)[0] - p[0], ballHome(o)[1] - p[1]) < 3) best = 's';
+  if (best === null && low) best = lookFrom() >= 0 ? lookFrom() : null; // down here any touch on the ice aims the penguin you look out from
   if (best === null) return;
   drag = { i: best, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
   canvas.setPointerCapture(e.pointerId);
@@ -3548,6 +3559,12 @@ canvas.addEventListener('pointerdown', e => {
 });
 // Drag to where you want to land: the arrow and its ring show exactly where that launch stops.
 canvas.addEventListener('pointermove', e => {
+  if (spin?.id === e.pointerId) {
+    eyeOf()?.turn(e.clientX - spin.x, e.clientY - spin.y, 0.0062);
+    spin.x = e.clientX;
+    spin.y = e.clientY;
+    return;
+  }
   if (!drag || e.pointerId !== drag.id || g?.ph !== 'aim') return;
   if (!drag.moved) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 9) return;
@@ -3555,7 +3572,11 @@ canvas.addEventListener('pointermove', e => {
     if (!threw) keep(localStorage, 'lf-threw', (threw = '1'));
     if (turnly()) aims = {};
   }
-  const p = toIce(e.clientX, e.clientY);
+  lastXY = [e.clientX, e.clientY];
+  reAim();
+});
+function reAim() {
+  const p = toIce(...lastXY);
   if (!p) return;
   const b = drag.i === 's',
     [x, z] = b ? ballHome(mine()) : [g.P[drag.i][1], g.P[drag.i][2]],
@@ -3566,8 +3587,9 @@ canvas.addEventListener('pointermove', e => {
   aims[drag.i] = d < 0.6 ? [0, 0] : [q3((dx / d) * pw), q3((dz / d) * pw)];
   hint();
   if (now() - sentAt > 0.4) sendAim(); // so running out of time mid-drag still counts
-});
+}
 const drop1 = e => {
+  if (spin?.id === e.pointerId) return (spin = null);
   if (drag && e.pointerId === drag.id) {
     const d = drag;
     drag = null;
@@ -4136,6 +4158,128 @@ function sheet(on) {
 }
 $('bSet').onclick = () => sheet(true);
 $('bSetX').onclick = $('bSetY').onclick = () => sheet(false);
+// ---- far, close or through your penguin's eyes, for each game ---------------------------------------------------
+const EYES = { aim: makeEye('slide'), race: makeEye('dash'), party: makeEye('party'), card: makeEye('cards') };
+EYES.slide = EYES.aim;
+let mineCam = false, // this file is steering the camera down on the ice right now
+  spin = null, // a finger that is looking around, not aiming
+  lastXY = null,
+  eyeK = '';
+const eyeOf = () => (g && !rep ? EYES[g.ph] : null),
+  viewsOf = () => (!eyeOf() || mine() < 0 ? 1 : g.ph === 'party' ? partyViews() : 3);
+function viewNow() {
+  const e = eyeOf();
+  if (!e) return 0;
+  e.lock = g.set.cam && !solo ? g.set.cam - 1 : null;
+  return Math.min(e.n, viewsOf() - 1);
+}
+function eyeBtn() {
+  const n = viewNow(),
+    many = viewsOf(),
+    k = many + '.' + n + '.' + eyeOf()?.lock;
+  raceWatch(g?.ph === 'race' ? n : 0);
+  partyWatch(g?.ph === 'party' ? n : 0);
+  if (k === eyeK) return;
+  eyeK = k;
+  $('bView').hidden = many < 2;
+  $('bView').innerHTML = eyeIcon(n);
+  $('bView').setAttribute('aria-label', `View: ${VIEWS[n]}. Tap to change`);
+  $('bView').classList.toggle('held', eyeOf()?.lock != null);
+}
+$('bView').onclick = () => {
+  const e = eyeOf();
+  if (!e) return;
+  if (!e.next(viewsOf())) return hail(`${bossName()} picked one view for everybody`);
+  snd.tick();
+  e.yaw = null;
+  eyeK = '';
+  const n = viewNow();
+  hail(
+    g.ph === 'aim' && n && !keep(localStorage, 'lf-look1')
+      ? 'Touch the ice to aim. Drag the sky to look around'
+      : ['Far view', 'Close view', 'First person'][n],
+  );
+  if (g.ph === 'aim' && n) keep(localStorage, 'lf-look1', '1');
+};
+addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'v' && !e.repeat && !e.target.closest('input') && !$('bView').hidden) $('bView').click();
+});
+// The penguin you are looking out from: the one being aimed, or the first still on the ice.
+const lookFrom = () => {
+  const o = mine();
+  if (drag && drag.i !== 's' && pens[drag.i] && !pens[drag.i].dead) return drag.i;
+  return g.P.findIndex((p, i) => p[0] === o && pens[i] && !pens[i].dead && !pens[i].riding && p[3]);
+};
+const EC = { p: [0, 0, 0], l: [0, 0, 0] };
+let eyeHid = null;
+function ownCam(t, dt) {
+  const n = viewNow(),
+    ph = g?.ph;
+  if (eyeHid && !eyeHid.hidden) eyeHid.p.g.visible = true;
+  eyeHid = null;
+  const stop = () => {
+    if (mineCam) view.track = null;
+    mineCam = false;
+  };
+  if (!n || (ph !== 'aim' && ph !== 'slide' && ph !== 'card') || (view.track && !mineCam)) return stop();
+  const e = eyeOf(),
+    tall = innerWidth < innerHeight,
+    i = ph === 'card' ? mine() : lookFrom(),
+    k = pens[i];
+  if (!k || k.dead) return stop();
+  if (ph === 'card') {
+    // from your chair: over your shoulder, or straight across the table
+    const a = Math.atan2(k.z, k.x),
+      d = Math.hypot(k.x, k.z) || 1,
+      r = n === 2 ? d + 0.15 : d + (tall ? 4.4 : 3.2),
+      h = n === 2 ? 2.35 : tall ? 4.6 : 3.5;
+    EC.p = [Math.cos(a) * r, h, Math.sin(a) * r];
+    EC.l = n === 2 ? [Math.cos(a) * -0.9, 0.7, Math.sin(a) * -0.9] : [Math.cos(a) * -0.4, 0.8, Math.sin(a) * -0.4];
+    if (n === 2) {
+      k.p.g.visible = false;
+      eyeHid = k;
+    }
+    view.track = { p: EC.p, l: EC.l, w: 1, fov: tall ? 74 : 56 };
+    mineCam = true;
+    return;
+  }
+  if (e.yaw === null) {
+    e.yaw = Math.atan2(-k.x || 0.01, -k.z);
+    e.pitch = 0;
+  }
+  if (ph === 'slide') {
+    // along for the ride: turn slowly toward wherever it is sliding
+    const vx = k.x - (e.ox ?? k.x),
+      vz = k.z - (e.oz ?? k.z);
+    if (Math.hypot(vx, vz) > 0.8 * dt) e.yaw += wrapA(Math.atan2(vx, vz) - e.yaw) * (1 - Math.exp(-(calmly ? 1.2 : 3) * dt));
+  } else if (drag && lastXY && drag.moved) {
+    // aiming at the edge of the screen turns the view that way
+    const u = lastXY[0] / innerWidth,
+      s = u < 0.14 ? 1 : u > 0.86 ? -1 : 0;
+    if (s) {
+      e.yaw += s * dt * 1.1;
+      reAim();
+    }
+  }
+  e.ox = k.x;
+  e.oz = k.z;
+  const f = [Math.sin(e.yaw), Math.cos(e.yaw)],
+    big = k.big || 1,
+    y = Math.max(0, k.y);
+  if (n === 2) {
+    EC.p = [k.x + f[0] * 0.15, y + 1.55 * big, k.z + f[1] * 0.15];
+    EC.l = [k.x + f[0] * 6, y + 0.35 + e.pitch * 5, k.z + f[1] * 6];
+    k.p.g.visible = false;
+    eyeHid = k;
+  } else {
+    EC.p = [k.x - f[0] * (tall ? 5 : 4.2), y + (tall ? 3.3 : 2.7) * (0.6 + 0.4 * big), k.z - f[1] * (tall ? 5 : 4.2)];
+    EC.l = [k.x + f[0] * 3, y + 0.4 + e.pitch * 4, k.z + f[1] * 3];
+  }
+  const q = view.shake * 0.4;
+  view.track = { p: EC.p.map(v => v + (Math.random() - 0.5) * q), l: EC.l, w: 1, fov: tall ? (n === 2 ? 76 : 66) : n === 2 ? 60 : 52 };
+  mineCam = true;
+}
+const wrapA = d => ((((d + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 const calmly = matchMedia('(prefers-reduced-motion:reduce)').matches;
 function tags() {
   [...$('lp').children].forEach((d, i) => {
@@ -4240,6 +4384,8 @@ function lobby() {
     $('binfoF').textContent = (g.set.bpr && m.pairs ? m.factsP : m.facts).join('  ·  ');
   }
   $('bUV').setAttribute('aria-checked', !!g.set.gore);
+  $('bHlp').setAttribute('aria-checked', !!g.set.bhp);
+  $('bHlp').hidden = g.set.bm !== 0;
   tabs();
   [...$('mtns').children].forEach((b, i) => {
     const t = i && +keep(localStorage, `lf-best${i - 1}${g.set.len}`);
@@ -4628,6 +4774,7 @@ function sitOut(on) {
 const RULE = {
   chat: ['Off', 'Quick phrases', 'Typing'],
   pick: ['The host', 'Most votes', 'Take turns'],
+  cam: ['Everyone chooses', 'Far', 'Close', 'First person'],
   go: ['Any time', 'When all are ready', 'By itself when ready'],
 };
 for (const d of $('rul').querySelectorAll('[data-k]'))
@@ -5274,6 +5421,7 @@ for (const [id, k, L] of [
       return b;
     }),
   );
+$('bHlp').onclick = () => tune({ bhp: +!g.set.bhp });
 $('bUV').onclick = () => tune({ gore: g.set.gore ? 0 : 2 });
 function withName(f) {
   // nobody plays as “Player”: ask once, then remember
@@ -6856,6 +7004,8 @@ function racing(t, sdt, dt) {
     $('spd').textContent = r ? (r.fin ? r.fin.toFixed(2) + ' s' : Math.round(r.v * 3.6 * 0.62) + ' mph') : '';
   }
   beastTick(t, sdt);
+  eyeBtn();
+  ownCam(t, dt);
   if ($('set').hidden) frame(t, dt);
   talking(dt);
   fpsTick(t);
@@ -7261,6 +7411,8 @@ function partying(t, sdt, dt) {
     } else if (k < 8 && !$('clock').hidden) $('clock').hidden = true;
   } else if (!$('res').hidden) nextLabel();
   beastTick(t, sdt);
+  eyeBtn();
+  ownCam(t, dt);
   if ($('set').hidden) frame(t, dt);
   talking(dt);
   fpsTick(t);
@@ -8367,6 +8519,8 @@ function draw(t, dt) {
   }
   room(t);
   coach(t);
+  eyeBtn();
+  ownCam(t, dt);
   if ($('set').hidden) frame(t, dt); // no need to draw behind the full-screen settings
   fpsTick(t);
 }
