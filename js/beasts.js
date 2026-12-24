@@ -5,7 +5,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { deck, puff, splash, view, edgeAt, iceHole } from './world.js';
-import { tex } from './assets.js';
+import { tex, PICS } from './assets.js';
 export const LEAD = 1.15; // seconds between the first sign of trouble and the bite
 const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
 const furN = tex('fur_n');
@@ -43,7 +43,7 @@ let models = null;
 async function creature(n, hide, uvk) {
   // reads a sculpted animal; gives back a function that makes as many as you like
 
-  const b = await (await fetch(`tex/${n}.bin?v=${__V__}`)).arrayBuffer(),
+  const b = await (await fetch(`tex/${n}.bin?v=${PICS}`)).arrayBuffer(),
     hl = new DataView(b).getUint32(0, true),
     H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl)));
   let o = 4 + hl;

@@ -146,11 +146,15 @@ export const fave = (h, but) => {
   });
   return n.indexOf(Math.max(...n));
 };
-export function think(C) {
+export function think(C, lvl = 1) {
   // what a bot does: save eights, attack anyone who is nearly out
   const h = C.h[C.t],
     can = playable(C);
   if (!can.length) return C.dr ? { k: 1 } : { d: 1 };
+  if (Math.random() < [0.65, 0.12, 0][lvl]) {
+    const c = can[(Math.random() * can.length) | 0]; // not paying attention
+    return { c, s: fave(h, c) };
+  }
   const f = fave(h),
     low = C.h[step(C)].length < 3;
   const v = c =>

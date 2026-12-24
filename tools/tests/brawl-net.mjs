@@ -9,11 +9,11 @@ const ok = (c, m) => {
     }
   },
   rng = s => () => ((s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x6d2b79f5) | 0), ((s ^ (s >>> 14)) >>> 0) / 4294967296);
-function party({ phones, map, mode, uv, lag, loss, secs = 60, leave }) {
+function party({ phones, map, mode, uv, lag, loss, secs = 60, leave, pairs }) {
   const R = rng(9),
     slots = Array.from({ length: 6 }, (_, i) => (i < phones ? 'p' + i : null)),
     T = Array.from({ length: phones }, (_, n) => {
-      const s = makeBrawl({ map, mode, uv, seed: 0.37, humans: [], rnd: rng(n * 7 + 3), net: true, host: !n, base: (n + 1) * 1e6, best: 9 });
+      const s = makeBrawl({ map, mode, uv, pairs, seed: 0.37, humans: [], rnd: rng(n * 7 + 3), net: true, host: !n, base: (n + 1) * 1e6, best: 9 });
       assign(s, slots, 'p' + n, !n);
       s.P.forEach(p => {
         if (slots[p.i]) p.skill = 1;
@@ -28,6 +28,8 @@ function party({ phones, map, mode, uv, lag, loss, secs = 60, leave }) {
     mism = 0,
     checks = 0,
     froze = 0,
+    hidN = 0,
+    hidBad = 0,
     now = 0;
   const kills = T.map(() => ({}));
   for (let f = 0; f < secs * 60; f++) {
@@ -69,6 +71,8 @@ function party({ phones, map, mode, uv, lag, loss, secs = 60, leave }) {
           const a = own.s.P[i],
             b = t.s.P[i];
           if (alive(a) && alive(b)) {
+            hidN++;
+            if ((a.nest ?? -1) !== (b.nest ?? -1) || !!a.dug !== !!b.dug || !!a.down !== !!b.down) hidBad++;
             off += Math.hypot(a.x - b.x, a.z - b.z);
             offN++;
           }
@@ -94,7 +98,7 @@ function party({ phones, map, mode, uv, lag, loss, secs = 60, leave }) {
     t.s.P.forEach((p, i) => {
       const o = T.find(q => q.s.P[i].mine)?.s.P[i];
       if (o && (o.frozen !== p.frozen || o.dead !== p.dead || o.gun !== p.gun)) mism++;
-      if (mode === 'games' && p.place !== H.P[i].place) {
+      if (mode === 'games' && (p.place !== H.P[i].place || p.team !== H.P[i].team)) {
         mism++;
       }
     });
@@ -102,19 +106,24 @@ function party({ phones, map, mode, uv, lag, loss, secs = 60, leave }) {
     if (t.s.C.some((c, i) => c.h !== H.C[i].h)) mism++;
   }
   console.log(
-    `${phones} phones ${map} ${mode}${uv ? ' ultra' : ''} lag ${lag * 1000}ms loss ${loss * 100}%${leave ? ' host leaves' : ''}: average gap ${(off / offN).toFixed(2)}m, biggest message ${size} bytes, knockouts ${froze}`,
+    `${phones} phones ${map} ${mode}${uv ? ' ultra' : ''}${pairs ? ' pairs' : ''} lag ${lag * 1000}ms loss ${loss * 100}%${leave ? ' host leaves' : ''}: average gap ${(off / offN).toFixed(2)}m, biggest message ${size} bytes, knockouts ${froze}`,
   );
   ok(!mism, 'phones agree at the end, mismatches ' + mism);
   ok(off / offN < 0.9, 'penguins line up');
   ok(size < 2900, 'messages stay small');
   ok(froze > 0, 'a real fight');
+  ok(hidBad / hidN < 0.03, `phones agree on who is hiding (${((100 * hidBad) / hidN).toFixed(1)}% out of step)`);
+  if (mode === 'games' && process.env.V)
+    console.log('   out of step on hiding', ((100 * hidBad) / hidN).toFixed(2) + '%', 'ended', !!H.over, 'at', (360 - H.clock) | 0);
 }
 for (const games of [
   { phones: 2, lag: 0.08, loss: 0.05 },
   { phones: 6, uv: true, lag: 0.12, loss: 0.1 },
   { phones: 3, lag: 0.2, loss: 0.2, leave: true },
+  { phones: 6, pairs: true, lag: 0.12, loss: 0.1 },
+  { phones: 4, pairs: true, uv: true, lag: 0.1, loss: 0.1 },
 ])
-  party({ map: 'valley', mode: 'games', secs: 300, ...games });
+  party({ map: 'valley', mode: 'games', secs: 380, ...games });
 for (const map in MAPS) if (!MAPS[map].only) party({ phones: 2, map, mode: 'freeze', lag: 0.08, loss: 0.05 });
 party({ phones: 6, map: 'bay', mode: 'dm', lag: 0.12, loss: 0.15 });
 party({ phones: 4, map: 'ship', mode: 'dm', uv: true, lag: 0.12, loss: 0.1 });

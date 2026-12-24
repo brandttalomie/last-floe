@@ -3,7 +3,31 @@
 // the host's phone. A phone moves only those, and it alone decides what hits them, so dodging and catching never wait for the
 // network. s.out collects what the other phones need to hear, and hear() acts on what they say.
 // makeBrawl() starts a match, step() moves it on by one tick, and s.events says what just happened for the picture and sound.
-import { VALLEY, GEAR, PED, reach, stock, wear, useful, drops, seen, games, pedestals, plan, FROST } from './brawl-games.js';
+import { inside } from './brawl-maps.js';
+import {
+  VALLEY,
+  GEAR,
+  PED,
+  reach,
+  stock,
+  wear,
+  useful,
+  drops,
+  seen,
+  games,
+  pedestals,
+  plan,
+  lurk,
+  hide,
+  emerge,
+  flush,
+  noise,
+  FROST,
+} from './brawl-games.js';
+export const AMBUSH = 1.6; // how much harder the first hit from hiding lands
+import { reach as outline } from './sim.js';
+import { chance, pause, dropIn, give } from './brawl-extra.js';
+import { asked, join, split, whack, wolfAt } from './brawl-pack.js';
 export const TICK = 1 / 60,
   G = 15,
   BRICK = 0.375,
@@ -53,6 +77,8 @@ export const WEAPONS = {
   saw: { name: 'Chainsaw', n: 7, auto: 1, fuel: 1, melee: 1.7, want: 0.4 },
   katana: { name: 'Katana', n: 7, cool: 0.36, melee: 1.95, want: 0.8 },
   grenade: { name: 'Grenades', n: 4, cool: 0.5, lob: 1, want: 6 },
+  crossbow: { name: 'Crossbow', n: 6, cool: 1.05, kick: 1.5, want: 9, range: 17 },
+  mackerel: { name: 'Frozen mackerel', n: 12, cool: 0.5, melee: 2, dmg: 27, slap: 15, want: 0.8 },
 };
 export const has = (p, k) => p.pows.find(o => o.k === k),
   strip = (p, k) => {
@@ -64,6 +90,8 @@ export const POWERS = {
   rapid: { name: 'Rapid fire', t: 5 },
   shield: { name: 'Snow shield', t: 14 },
   speed: { name: 'Speed boost', t: 8 },
+  goggles: { name: 'Heat goggles', t: 9 },
+  scout: { name: 'Scout bird', t: 8 },
 };
 // Maps. walls: [x, z, turn, bricks long, bricks high, solid]. Everything is repeated on the far side, turned right round, so
 // neither team has the better half. banks: [x, z, size], snow to reload beside. boards: a wall round the edge, so nobody falls off.
@@ -75,6 +103,8 @@ const both = L =>
 export const MAPS = {
   bay: {
     name: 'Glacier Bay',
+    shape: 'waist',
+    spouts: true,
     walls: [
       [-3, 7.1, 0.28, 3, 3],
       [3, 7.1, -0.28, 3, 3],
@@ -82,6 +112,7 @@ export const MAPS = {
       [-5.2, 4, 0.75, 3, 3],
       [5.6, 2.2, -0.5, 3, 2],
       [-2.7, 1.2, 1.2, 2, 2],
+      [-3.4, 10.4, 0.5, 2, 2],
     ],
     banks: [
       [0, 0, 1.25],
@@ -93,6 +124,7 @@ export const MAPS = {
   },
   rink: {
     name: 'Hockey Night',
+    shape: 'rink',
     boards: true,
     zamboni: true,
     walls: [
@@ -101,14 +133,16 @@ export const MAPS = {
       [5.3, 5.2, -0.55, 3, 3],
       [-2.6, 2.1, 0, 2, 3],
       [7.4, 1.6, 1.57, 2, 2],
+      [-6.6, 9.4, -0.7, 2, 2],
     ],
     banks: both([
-      [8.1, 4.4, 0.9],
-      [-3.4, 8.7, 0.8],
+      [7.4, 4.9, 0.9],
+      [-4.4, 10.4, 0.8],
     ]),
   },
   ship: {
     name: 'Shipwreck',
+    shape: 'claw',
     cannons: both([[-3.3, 7.6]]),
     walls: [
       [-3.3, 1, -0.3, 5, 4, 1],
@@ -127,7 +161,7 @@ export const MAPS = {
   }, // looked up late, because the two files need each other
 };
 export const MODES = { freeze: 'Deep Freeze', dm: 'Deathmatch', fish: 'Fish Grab', games: 'The Flipper Games' },
-  LEN = { freeze: 120, dm: 240, fish: 180, games: 240 };
+  LEN = { freeze: 120, dm: 240, fish: 180, games: 360 };
 export { GEAR, FROST, seen };
 export const label = (s, k) => (!s.uv && FROST[k]) || (WEAPONS[k] || POWERS[k] || GEAR[k]).name;
 const hyp = Math.hypot,
@@ -135,7 +169,11 @@ const hyp = Math.hypot,
   wrap = d => ((((d + Math.PI) % 6.28318531) + 6.28318531) % 6.28318531) - Math.PI;
 
 // How far the ground goes from the middle, toward this spot. Round maps have an edge that shrinks; others have a shape of their own.
-export const rim = (s, x, z) => (MAPS[s.map].reach ? reach(x, z) : s.R),
+const round1 = (s, x, z) => {
+  const l = hyp(x, z) || 1;
+  return outline(MAPS[s.map].shape, x / l, z / l);
+};
+export const rim = (s, x, z) => (MAPS[s.map].reach ? reach(x, z) : s.R * round1(s, x, z)),
   onIce = (s, x, z) => hyp(x, z) < rim(s, x, z);
 export function makeBrawl(o = {}) {
   if (o.mode === 'games') o = { ...o, map: 'valley', players: 12 };
@@ -152,6 +190,7 @@ export function makeBrawl(o = {}) {
     humans: o.humans ?? [0],
     best: o.best || 2,
     seed: o.seed ?? (o.rnd || Math.random)(),
+    pairs: o.mode === 'games' && !!o.pairs, // the Flipper Games in twos: 0 with 1, 2 with 3, and so on
     wins: [0, 0],
     score: [0, 0],
     round: 0,
@@ -162,7 +201,7 @@ export function makeBrawl(o = {}) {
   for (let i = 0; i < (o.players || 6); i++)
     s.P.push({
       i,
-      team: s.mode === 'games' ? i : i % 2,
+      team: s.mode !== 'games' ? i % 2 : s.pairs ? i >> 1 : i,
       mine: true,
       fish: 0,
       bot: !s.humans.includes(i),
@@ -203,7 +242,17 @@ export function round(s) {
     C: columns(s.map),
     banks: MAPS[s.map].drifts || MAPS[s.map].banks,
     T: MAPS[s.map].solid || [],
+    wall: MAPS[s.map].boxes || [], // walls of buildings: boxes nothing can break
+    L: [],
+    drops: 0,
+    feastAt: null,
     zone: null,
+    bounty: -1,
+    votes: {},
+    warned: false,
+    twisted: false,
+    avZ: undefined,
+    rainT: 0,
     stormN: -1,
     feast: 0,
     eager: s.rnd() < 0.35 ? (s.rnd() * 12) | 0 : -1,
@@ -216,7 +265,11 @@ export function round(s) {
     hold: 0,
     cn: [0, 0],
     zam: null,
+    spout: null,
     out: [],
+    W: [],
+    packN: 0,
+    bigPack: 0,
   });
   s.round++;
   if (s.mode !== 'freeze') s.score = [0, 0];
@@ -225,21 +278,46 @@ export function round(s) {
     spawn(s, p);
   });
   s.events.push({ k: 'round', n: s.round });
-  if (s.mode === 'games') {
-    if (s.host) stock(s);
-  } else if (s.uv && s.host) for (let i = 0; i < 2; i++) crate(s, i);
+  if (s.mode === 'games') stock(s);
+  else if (s.uv && s.host) for (let i = 0; i < 2; i++) crate(s, i);
 }
-function spawn(s, p) {
+export function spawn(s, p) {
   const n = p.i >> 1,
     f = p.team ? -1 : 1;
   let x = f * [0, -2.6, 2.6][n],
     z = f * 8.6,
-    q = Math.min(1, (s.R - 1) / hyp(x, z));
+    q = Math.min(1, (rim(s, x, z) - 1) / hyp(x, z));
   x *= q;
   z *= q;
   if (s.mode === 'games') {
     [x, z] = p.ped = PED(p.i);
-    Object.assign(p, { cap: 1, boots: false, vest: false, early: false, hid: false, loud: 0, place: 0, outside: false });
+    Object.assign(p, {
+      team: s.pairs ? p.i >> 1 : p.i,
+      askBy: -1,
+      askT: 0,
+      solo: 0,
+      biteT: 0,
+      cap: 1,
+      boots: false,
+      vest: false,
+      cloak: false,
+      early: false,
+      back: false,
+      again: 0,
+      chute: false,
+      gifts: 0,
+      giftT: undefined,
+      flask: false,
+      trail: [],
+      hid: false,
+      loud: 0,
+      place: 0,
+      outside: false,
+      house: -1,
+      still: 0,
+      air: undefined,
+      keep: null,
+    });
   } else p.cap = TUNE.ammo;
   Object.assign(p, {
     x,
@@ -271,6 +349,12 @@ function spawn(s, p) {
     gun: null,
     gunN: 0,
     pows: [],
+    nest: -1,
+    dug: false,
+    look: 0,
+    amb: 0,
+    down: false,
+    saved: false,
     catchT: 0,
     hot: 0,
     hotT: 0,
@@ -300,8 +384,11 @@ const launch = (s, b) => {
   s.B.push(b);
   tell(s, ['b', b.id, b.by, b.k, ...[b.x, b.z, b.y, b.vx, b.vz, b.vy, b.g, b.r, b.chill || 0].map(r2), b.perfect ? 1 : 0, b.lv || 0]);
 };
+// how a knockout goes: 0 for good, 1 a partner can still thaw them, 2 they drop back in
+const fate = (s, p) => (downable(s, p) ? 1 : chance(s, p) ? 2 : 0);
 export const alive = p => !p.dead && !p.out && !p.fell,
-  active = p => alive(p) && !p.frozen;
+  active = p => alive(p) && !p.frozen,
+  standing = p => active(p) || p.again > 0; // still in the match, even if waiting to drop back in
 const foe = (a, b) => a.team !== b.team;
 export function nearest(s, p, f, max = 99) {
   let b = null,
@@ -327,8 +414,8 @@ export function assist(s, p, ax, az, cone = 0.14, k = 0.5, v = TUNE.full.v) {
   let best = null,
     bs = cone;
   const a = Math.atan2(ax, az);
-  for (const q of s.P) {
-    if (!foe(p, q) || !alive(q) || !seen(p, q) || (q.frozen && !p.gun)) continue;
+  for (const q of s.W?.length ? [...s.P, ...s.W.filter(w => w.st !== 2)] : s.P) {
+    if (q.hp !== undefined && q.i !== undefined && (!foe(p, q) || !alive(q) || !seen(p, q) || (q.frozen && !p.gun))) continue;
     const [x, z] = lead(p, q, v, k),
       d = hyp(x, z);
     if (d > 13.5) continue;
@@ -348,6 +435,8 @@ export function autoAim(s, p) {
     q => foe(p, q) && seen(p, q) && (p.gun ? alive(q) : active(q)) && Math.abs(wrap(Math.atan2(q.x - p.x, q.z - p.z) - p.yaw)) < 1.3,
     9,
   );
+  const w = s.W?.length && wolfAt(s, p.x + Math.sin(p.yaw) * 2.2, p.z + Math.cos(p.yaw) * 2.2, 3);
+  if (w && (!q || hyp(w.x - p.x, w.z - p.z) < hyp(q.x - p.x, q.z - p.z))) return [w.x - p.x, w.z - p.z];
   return q ? [q.x - p.x, q.z - p.z] : [Math.sin(p.yaw) * 6, Math.cos(p.yaw) * 6];
 }
 export function sight(s, x, z, X, Z, y = 0.8) {
@@ -374,6 +463,34 @@ export function sight(s, x, z, X, Z, y = 0.8) {
     if (e < r) {
       bd = Math.max(0, u - r);
       best = { x: cx, z: cz, solid: true, h: 9 };
+    }
+  }
+  for (const b of s.wall) {
+    if (b.open || Math.abs(b.x - x) > L + 7 || Math.abs(b.z - z) > L + 7) continue;
+    const co = Math.cos(b.a),
+      si = Math.sin(b.a),
+      px = (x - b.x) * co - (z - b.z) * si,
+      pz = (x - b.x) * si + (z - b.z) * co,
+      vx = (dx * co - dz * si) / L,
+      vz = (dx * si + dz * co) / L;
+    let t0 = 0,
+      t1 = Math.min(L, bd);
+    for (const [q, v, h] of [
+      [px, vx, b.hu],
+      [pz, vz, b.hw],
+    ]) {
+      if (Math.abs(v) < 1e-6) {
+        if (Math.abs(q) > h) t1 = -1;
+        continue;
+      }
+      const m = (-h - q) / v,
+        n = (h - q) / v;
+      t0 = Math.max(t0, Math.min(m, n));
+      t1 = Math.min(t1, Math.max(m, n));
+    }
+    if (t0 <= t1) {
+      bd = t0;
+      best = { x: b.x, z: b.z, solid: true, h: 9 };
     }
   }
   return best && { c: best, d: bd };
@@ -433,7 +550,7 @@ function toss(s, p, a, w, k = 1) {
     g,
     r: 0.2 + w.c * 0.05,
     t: 0,
-    chill: w.chill * k,
+    chill: w.chill * k * (p.amb > 0 ? AMBUSH : 1),
   });
 }
 export function fire(s, p, ax, az) {
@@ -442,6 +559,11 @@ export function fire(s, p, ax, az) {
     ux = ax / L,
     uz = az / L;
   p.yaw = Math.atan2(ux, uz);
+  if (p.nest >= 0 || p.dug) {
+    p.aim = [ux, uz];
+    emerge(s, p);
+    s.events.push({ k: 'ambush', i: p.i });
+  }
   p.safe = 0;
   p.loud = 1.6;
   if (p.gun) return shoot(s, p, ax, az, ux, uz);
@@ -497,9 +619,21 @@ export function fire(s, p, ax, az) {
   say(s, { k: 'throw', i: p.i, big: !!giant, perfect: !!w.perfect && !rapid, c: r2(w.c), lv: w.lv || 0 });
   return true;
 }
+// Weapon strength in the Flipper Games, against the numbers below: [snow, ultra violence]. Measured with tools/tests/balance.mjs.
+const EVEN = {
+    shotgun: [1.3, 1],
+    mackerel: [1.7, 1.7],
+    katana: [1.3, 1.4],
+    flame: [1.75, 1.05],
+    saw: [1, 0.68],
+    minigun: [0.95, 0.85],
+    blast: [1, 0.8],
+  },
+  even = (s, k) => (s.mode === 'games' && EVEN[k] ? EVEN[k][+!!s.uv] : 1);
 function shoot(s, p, ax, az, ux, uz) {
   const k = p.gun,
-    W = WEAPONS[k];
+    W = WEAPONS[k],
+    A = p.amb > 0 ? AMBUSH : 1;
   p.cool = W.cool || 0;
   p.gunN -= W.fuel ? TICK : 1;
   p.firing = 0.12;
@@ -508,8 +642,9 @@ function shoot(s, p, ax, az, ux, uz) {
     p.vz -= uz * W.kick;
   }
   if (k === 'shotgun') {
-    for (let n = 0; n < 8; n++) bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, 7.5, 13, 2.2);
-  } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + (s.rnd() - 0.5) * 0.13, 13, 6, 0.35);
+    for (let n = 0; n < 8; n++) bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, 7.5, 13 * A * even(s, k), 2.2);
+  } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + (s.rnd() - 0.5) * 0.13, 13, 6 * A * even(s, k), 0.35);
+  else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 58 * A, 4);
   else if (k === 'bazooka')
     launch(s, {
       id: nid(s),
@@ -529,6 +664,10 @@ function shoot(s, p, ax, az, ux, uz) {
   else if (k === 'grenade') {
     lob(s, p, ax, az, { k: 'grenade', r: 0.16, v: 11 });
   } else if (k === 'flame') {
+    {
+      const w = s.W?.length && wolfAt(s, p.x + ux * 2, p.z + uz * 2, 1.9);
+      if (w) whack(s, w.id, 1.2, ux * 0.05, uz * 0.05);
+    }
     for (const q of s.P) {
       if (q === p || !alive(q)) continue;
       const dx = q.x - p.x,
@@ -549,11 +688,15 @@ function shoot(s, p, ax, az, ux, uz) {
         q.burn = Math.max(q.burn, 1.6);
         q.burnBy = p.i;
       }
-      hurt(s, q, TICK * 42, p, 'burn', ux * 0.1, uz * 0.1);
+      hurt(s, q, TICK * 42 * even(s, k), p, 'burn', ux * 0.1, uz * 0.1);
     }
   } else {
     const saw = k === 'saw';
     let any = false;
+    {
+      const w = s.W?.length && wolfAt(s, p.x + ux * W.melee * 0.6, p.z + uz * W.melee * 0.6, W.melee * 0.8);
+      if (w) whack(s, w.id, saw ? 2 : 40, ux, uz);
+    }
     if (!saw) {
       p.vx += ux * 6;
       p.vz += uz * 6;
@@ -565,7 +708,16 @@ function shoot(s, p, ax, az, ux, uz) {
         d = hyp(dx, dz) || 1;
       if (d > W.melee + (q.frozen ? 0.3 : 0) || Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)) > (saw ? 0.8 : 1.15)) continue;
       any = true;
-      hurt(s, q, saw ? TICK * 150 : 55, p, 'slice', saw ? 0 : (dx / d) * 6, saw ? 0 : (dz / d) * 6);
+      hurt(
+        s,
+        q,
+        (saw ? TICK * 150 : W.dmg || 55) * A * even(s, k),
+        p,
+        'slice',
+        saw ? 0 : (dx / d) * (W.slap || 6),
+        saw ? 0 : (dz / d) * (W.slap || 6),
+        W.slap ? 3.4 : 0,
+      );
       if (saw) {
         if (q.mine) {
           q.vx *= 0.8;
@@ -614,7 +766,7 @@ function bullet(s, p, a, range, dmg, kick) {
   let d = range,
     hit = null;
   for (const q of s.P) {
-    if (!alive(q) || !foe(p, q)) continue;
+    if (!alive(q) || !foe(p, q) || q.dug || q.nest >= 0) continue;
     const u = (q.x - x0) * ux + (q.z - z0) * uz;
     if (u < -0.3 || u > d) continue;
     if (Math.abs((q.x - x0) * uz - (q.z - z0) * ux) < (q.frozen ? 0.68 : 0.47)) {
@@ -622,13 +774,23 @@ function bullet(s, p, a, range, dmg, kick) {
       hit = q;
     }
   }
+  let beast = null;
+  for (const q of s.W || []) {
+    const u = (q.x - x0) * ux + (q.z - z0) * uz;
+    if (q.st === 2 || u < -0.3 || u > d || Math.abs((q.x - x0) * uz - (q.z - z0) * ux) > 0.55) continue;
+    d = Math.max(0, u - 0.3);
+    hit = null;
+    beast = q;
+  }
   const w = sight(s, x0, z0, x0 + ux * d, z0 + uz * d, 0.8);
   if (w) {
     d = w.d;
-    hit = null;
+    hit = beast = null;
     if (s.rnd() < 0.3) crumble(s, w.c, ux, uz);
+    hit = s.P.find(q => q.nest >= 0 && alive(q) && foe(p, q) && hyp(q.x - w.c.x, q.z - w.c.z) < 0.2) || null; // through the side of whatever they are in
   }
   say(s, { k: 'shot', x: r2(x0), z: r2(z0), X: r2(x0 + ux * d), Z: r2(z0 + uz * d), hit: hit ? hit.i : -1, wall: !!w });
+  if (beast) whack(s, beast.id, dmg, ux * 0.3, uz * 0.3);
   if (hit) hurt(s, hit, dmg, p, 'shot', ux * kick, uz * kick);
 }
 function crumble(s, c, ux = 0, uz = 0, n = 1) {
@@ -675,7 +837,7 @@ function warm(s, p, n, by) {
   p.thaw += n;
   if (by) p.thawBy = by.i;
 }
-function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
+export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
   if (!alive(p) || s.over) return;
   if (!p.mine) {
     const m = s.out.find(m => m[0] === 'h' && m[1] === p.i && m[3] === (by ? by.i : -1) && m[4] === how);
@@ -687,6 +849,7 @@ function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
     } else tell(s, ['h', p.i, r2(n), by ? by.i : -1, how, r2(kx), r2(kz), r2(up)]);
     return;
   }
+  if (by) flush(s, p);
   if (shielded(s, p, n / 40)) return;
   n *= hard(s, p);
   if (!s.uv && !p.frozen) {
@@ -734,17 +897,24 @@ export function chillBy(s, p, n, by = null) {
   p.chill += n;
   stage(p);
   if (p.chill >= 100) {
-    const b = by ? by.i : -1;
-    tell(s, ['F', p.i, b]);
-    ice1(s, p.i, b);
+    const b = by ? by.i : -1,
+      dn = fate(s, p);
+    tell(s, ['F', p.i, b, dn]);
+    ice1(s, p.i, b, dn);
   }
 }
+// In pairs, the first time down is not the end: a partner still standing can thaw you out.
+// Who places together in the Flipper Games: fixed pairs do. Allies who met along the way don't, since only one can win.
+const side = (s, p) => (s.pairs ? p.team : p.i);
+const downable = (s, p) => (s.pairs && !p.saved && s.P.some(q => q !== p && q.team === p.team && active(q)) ? 1 : 0);
 // One life each: how many are left standing decides the place.
 export function fallen(s, p, gun) {
   if (s.mode !== 'games' || p.place) return;
-  p.place = s.P.filter(q => q !== p && active(q)).length + 1;
+  const teams = new Set(s.P.filter(q => q !== p && standing(q)).map(q => side(s, q)));
+  p.place = teams.size + (teams.has(side(s, p)) ? 0 : 1);
+  if (!teams.has(side(s, p))) for (const q of s.P) if (side(s, q) === side(s, p)) q.place = p.place;
   drops(s, p, gun);
-  s.events.push({ k: 'gone', i: p.i, left: p.place - 1 });
+  s.events.push({ k: 'gone', i: p.i, left: s.P.filter(q => q !== p && standing(q)).length, teams: teams.size });
 }
 function credit(s, by, p) {
   if (!by || by.team === p.team) return 0;
@@ -758,8 +928,15 @@ function point(s, p) {
 }
 export function kill(s, p, by, how, kx = 0, kz = 0) {
   if (p.dead || p.out || !p.mine) return;
+  const again = !p.frozen && !downable(s, p) && chance(s, p);
+  if (!p.frozen && downable(s, p)) {
+    const b = by ? by.i : -1;
+    p.hp = 1;
+    tell(s, ['F', p.i, b, 1]);
+    return ice1(s, p.i, b, 1);
+  }
   const out = s.mode === 'games' || (s.mode === 'freeze' && s.clock < TUNE.sink),
-    m = ['K', p.i, by ? by.i : -1, how, r2(kx), r2(kz), r2(p.x), r2(p.z), out ? 1 : 0];
+    m = ['K', p.i, by ? by.i : -1, how, r2(kx), r2(kz), r2(p.x), r2(p.z), again || p.again > 0 ? 2 : out ? 1 : 0];
   tell(s, m);
   die(s, ...m.slice(1));
 }
@@ -770,7 +947,8 @@ function die(s, i, b, how, kx, kz, x, z, out) {
   if (p.dead) return;
   const c = was && s.mode !== 'freeze' && how !== 'shatter' ? 0 : credit(s, by, p);
   if (!(was && p.paid)) point(s, p);
-  const gun = p.gun;
+  const gun = p.gun || p.keep?.[0],
+    was1 = p.down;
   Object.assign(p, {
     dead: true,
     deadT: s.mode === 'freeze' ? TUNE.back : TUNE.respawn,
@@ -785,10 +963,18 @@ function die(s, i, b, how, kx, kz, x, z, out) {
     catchT: 0,
     flat: 0,
     out: !!out,
+    nest: -1,
+    dug: false,
+    down: false,
   });
   p.deaths++;
   s.events.push({ k: 'kill', i, by: b, how, kx, kz, combo: c, was, x, z });
-  if (!was) fallen(s, p, gun);
+  if (out === 2) {
+    if (!was) {
+      drops(s, p, gun);
+      pause(s, p);
+    }
+  } else if (!was || was1) fallen(s, p, gun);
 }
 const stage = p => {
   p.hits = p.chill >= 60 ? 2 : p.chill >= 12 ? 1 : 0;
@@ -801,6 +987,7 @@ function cool(s, p, n, by) {
 }
 function chill(s, p, by, n, perfect, ux = 0, uz = 0) {
   if (!active(p) || s.over) return;
+  flush(s, p);
   if (shielded(s, p)) return;
   n *= hard(s, p);
   p.loud = 1;
@@ -813,15 +1000,21 @@ function chill(s, p, by, n, perfect, ux = 0, uz = 0) {
     say(s, { k: 'hit', i: p.i, by: by ? by.i : -1, n: Math.round(n), c: Math.round(p.chill), perfect: !!perfect, ux: r2(ux), uz: r2(uz) });
     return;
   }
-  tell(s, ['F', p.i, by ? by.i : -1]);
-  ice1(s, p.i, by ? by.i : -1);
+  const dn = fate(s, p);
+  tell(s, ['F', p.i, by ? by.i : -1, dn]);
+  ice1(s, p.i, by ? by.i : -1, dn);
 }
-function ice1(s, i, b) {
+function ice1(s, i, b, dn = 0) {
   const p = s.P[i],
     by = s.P[b] || null;
   if (p.frozen || p.dead) return;
   const gun = p.gun;
+  p.keep = dn === 1 ? [p.gun, p.gunN] : null;
   Object.assign(p, {
+    down: dn === 1,
+    downT: 24,
+    nest: -1,
+    dug: false,
     chill: 100,
     hits: 2,
     frozen: true,
@@ -843,11 +1036,15 @@ function ice1(s, i, b) {
     point(s, p);
     p.deaths++;
   }
-  s.events.push({ k: 'freeze', i, by: b, combo });
-  fallen(s, p, gun);
+  s.events.push({ k: 'freeze', i, by: b, combo, dn });
+  if (dn === 2) {
+    drops(s, p, gun);
+    pause(s, p);
+  } else if (!dn) fallen(s, p, gun);
 }
 function blast(s, x, z, by, R = 2.7) {
   s.events.push({ k: 'boom', x, z, R });
+  if (by?.mine) for (const w of s.W || []) if (hyp(w.x - x, w.z - z) < R + 0.4) whack(s, w.id, 60, (w.x - x) / R, (w.z - z) / R);
   for (const q of s.P) {
     if (!alive(q) || !q.mine) continue;
     const mate = q.team === by.team,
@@ -860,7 +1057,7 @@ function blast(s, x, z, by, R = 2.7) {
     const f = 1.15 - (d / R) * 0.7;
     dx /= d;
     dz /= d;
-    hurt(s, q, (me ? 28 : 88) * f, by, 'blast', dx * 9 * f, dz * 9 * f, 4.5 * f);
+    hurt(s, q, (me ? 28 : 88 * even(s, 'blast')) * f, by, 'blast', dx * 9 * f, dz * 9 * f, 4.5 * f);
   }
   for (const c of s.C) {
     const d = hyp(c.x - x, c.z - z);
@@ -877,7 +1074,7 @@ function crate(s, side) {
   if (s.uv && s.rnd() < 0.12) k = 'shield';
   for (let n = 0; n < 40; n++) {
     const a = s.rnd() * 6.283,
-      r = s.rnd() ** 0.6 * (s.R - 1.6),
+      r = s.rnd() ** 0.6 * (rim(s, Math.cos(a), Math.sin(a)) - 1.6),
       x = Math.round(Math.cos(a) * r * 10) / 10,
       z = side === undefined ? Math.round(Math.sin(a) * r * 10) / 10 : (side % 2 ? 1 : -1) * (1.2 + s.rnd() * 2.6);
     if (
@@ -885,7 +1082,7 @@ function crate(s, side) {
       s.X.some(c => hyp(c.x - x, c.z - z) < 2.4) ||
       s.banks.some(([X, Z, q]) => hyp(X - x, Z - z) < q + 0.5) ||
       MAPS[s.map].cannons?.some(([X, Z]) => hyp(X - x, Z - z) < 1.6) ||
-      hyp(x, z) > s.R - 1.3
+      hyp(x, z) > rim(s, x, z) - 1.3
     )
       continue;
     s.X.push({ k, x, z, t: 0 });
@@ -1006,10 +1203,13 @@ export function step(s, I = {}) {
       }
       continue;
     }
-    let m = I[p.i];
-    if (p.bot && s.wait <= 0 && !s.over) m = think(s, p, dt);
+    let m = p.chute && I[p.i] ? { mx: I[p.i].mx, mz: I[p.i].mz, aim: I[p.i].aim } : I[p.i];
+    if (p.bot && s.wait <= 0 && !s.over) m = p.chute ? null : think(s, p, dt);
     m ||= { mx: 0, mz: 0 };
     if (s.wait > 0 || s.over) m = (s.mode === 'games' && s.wait > 0 && pedestals(s, p, m)) || { mx: 0, mz: 0 };
+    if (p.nest >= 0 || p.look > 0) m = { ...m, mx: 0, mz: 0 };
+    if (m.hide && s.mode === 'games') hide(s, p);
+    if (m.dash && (p.nest >= 0 || p.dug)) emerge(s, p);
     if (m.cancel) fake(s, p);
     if (m.dash) dash(s, p, m.mx, m.mz);
     if (
@@ -1067,14 +1267,14 @@ function ice(s, dt) {
     s.sunk++;
     s.warn = 0;
     for (const c of s.C)
-      if (c.h && hyp(c.x, c.z) > s.R - 0.3) {
+      if (c.h && hyp(c.x, c.z) > rim(s, c.x, c.z) - 0.3) {
         c.h = 0;
         s.events.push({ k: 'sink', x: c.x, z: c.z });
       }
-    s.X = s.X.filter(c => hyp(c.x, c.z) < s.R - 0.5 || (s.events.push({ k: 'lost', x: c.x, z: c.z }), false));
+    s.X = s.X.filter(c => hyp(c.x, c.z) < rim(s, c.x, c.z) - 0.5 || (s.events.push({ k: 'lost', x: c.x, z: c.z }), false));
     s.events.push({ k: 'break', R: s.R });
     for (const p of s.P)
-      if (p.mine && alive(p) && hyp(p.x, p.z) > s.R) {
+      if (p.mine && alive(p) && hyp(p.x, p.z) > rim(s, p.x, p.z)) {
         p.kb = 1;
         p.lastBy = -1;
       }
@@ -1092,7 +1292,44 @@ export function zamboni(s) {
   const m = n + 1;
   return u > 13.6 && m >= 0 ? { soon: 16 - u, z: [0, 4.3, -4.3][m % 3], dir: m % 2 ? -1 : 1, n: m } : null;
 }
+// Glacier Bay's blowholes: the whale underneath breathes out, and up you go. Worked out from the clock alone, like the Zamboni.
+const HOLES = [
+  [5.2, 1.4],
+  [-5.2, -1.4],
+  [-1.6, 3],
+  [1.6, -3],
+  [0.4, 9.9],
+  [-0.4, -9.9],
+];
+export function spout(s) {
+  if (!MAPS[s.map].spouts || s.wait > 0) return null;
+  const e = LEN[s.mode] - s.clock - 7,
+    n = Math.floor(e / 9),
+    u = e - n * 9;
+  if (n < 0 || u > 3) return null;
+  const [x, z] = HOLES[(n * 5 + (n >> 2)) % 6];
+  return hyp(x, z) > rim(s, x, z) - 1 ? null : { x, z, n, soon: Math.max(0, 2.4 - u), on: u >= 2.4 };
+}
+function spouts(s) {
+  const was = s.spout,
+    S = (s.spout = spout(s));
+  if (S && !was) s.events.push({ k: 'rumble', x: S.x, z: S.z });
+  if (!S?.on || was?.on) return;
+  s.events.push({ k: 'spout', x: S.x, z: S.z });
+  for (const c of s.C) if (c.h && hyp(c.x - S.x, c.z - S.z) < 1.4) crumble(s, c, 0, 0, 9);
+  for (const p of s.P) {
+    if (!p.mine || !alive(p)) continue;
+    const dx = p.x - S.x,
+      dz = p.z - S.z,
+      d = hyp(dx, dz) || 0.01;
+    if (d > 1.75) continue;
+    knock(p, (dx / d) * 3.4, (dz / d) * 3.4, 10.5, 1.5);
+    say(s, { k: 'whoosh', i: p.i });
+    if (!p.frozen && !shielded(s, p)) s.uv ? hurt(s, p, 24, null, 'spout') : chillBy(s, p, 22);
+  }
+}
 function hazards(s, dt) {
+  spouts(s);
   for (const n of [0, 1]) if (s.cn[n] > 0) s.cn[n] -= dt;
   const C = MAPS[s.map].cannons;
   if (C) for (const p of s.P) p.cannon = !p.gun && active(p) ? C.findIndex(([x, z], n) => s.cn[n] <= 0 && hyp(x - p.x, z - p.z) < 1.45) : -1;
@@ -1130,7 +1367,7 @@ function fishing(s, dt) {
   }
   const f = (x, z) => {
     const r = hyp(x, z),
-      q = Math.min(1, (s.R - 1) / (r || 1));
+      q = Math.min(1, (rim(s, x, z) - 1) / (r || 1));
     s.fish.push({ id: ++s.id, x: r2(x * q), z: r2(z * q), t: 0 });
   };
   for (const o of s.fish) o.t += dt;
@@ -1206,22 +1443,50 @@ function ghost(s, p, dt) {
   p.yaw = wrap(p.yaw + wrap(p.tyaw - p.yaw) * (1 - Math.exp(-16 * dt)));
 }
 function burst(s, i, b, x, z, gone) {
-  const p = s.P[i];
-  if (!p.frozen) return;
-  p.frozen = false;
+  const p = s.P[i],
+    dn = p.down;
+  if (!p.frozen && !dn) return;
+  p.frozen = p.down = false;
   if (gone) {
     p.dead = true;
     p.deadT = 0.5;
     if (s.mode === 'games') p.out = true;
+    if (dn) fallen(s, p, p.keep?.[0]);
   } else {
     Object.assign(p, { chill: 30, hits: 1, hp: Math.max(p.hp, 60), safe: 1.2, ammo: p.cap });
     if (s.P[b]) s.P[b].saves++;
+    if (dn) {
+      p.saved = true;
+      p.chill = 45;
+      if (p.keep?.[0]) [p.gun, p.gunN] = p.keep;
+    }
   }
   s.events.push({ k: 'burst', i, by: b, x, z, gone: !!gone });
 }
+function downed(s, p, dt) {
+  const mate = nearest(s, p, q => q.team === p.team && active(q)),
+    near = mate && hyp(mate.x - p.x, mate.z - p.z) < 1.8 && mate;
+  p.saver = near ? near.i : -1;
+  p.thaw = Math.max(0, p.thaw + (near ? dt / 2.8 : -dt * 0.15));
+  p.downT -= near ? 0 : dt;
+  p.vx *= Math.exp(-5 * dt);
+  p.vz *= Math.exp(-5 * dt);
+  if (!near && p.thaw > 0.95) p.thaw = 0.95; // warmed from afar, but it takes somebody next to you to finish the job
+  if (p.thaw < 1 && p.downT > 0 && mate) return false;
+  const ok = p.thaw >= 1 && !!near,
+    m = ['U', p.i, ok ? near.i : -1, r2(p.x), r2(p.z), ok ? 0 : 1];
+  tell(s, m);
+  burst(s, ...m.slice(1));
+  return true;
+}
 function move(s, p, m, dt) {
+  if (p.nest >= 0) {
+    p.vx = p.vz = 0;
+    return tick1(s, p, dt);
+  }
   if (p.y > 0 || p.vy > 0) {
     p.vy -= G * dt;
+    if (p.chute) p.vy = Math.max(p.vy, -4.2);
     p.y += p.vy * dt;
     if (p.y <= 0) {
       p.y = 0;
@@ -1234,10 +1499,11 @@ function move(s, p, m, dt) {
     const f = Math.exp(-0.75 * dt);
     p.vx *= f;
     p.vz *= f;
+    if (p.down && downed(s, p, dt)) return;
     const mate = s.mode === 'freeze' && nearest(s, p, q => q.team === p.team && active(q), 1.75);
-    p.saver = mate ? mate.i : -1;
-    p.thaw += dt * (s.mode !== 'freeze' ? 1 / 2.2 : mate ? (s.cold ? 0.45 : 1) / TUNE.thaw : s.cold ? 0 : 1 / TUNE.selfThaw);
-    if (p.thaw >= 1) {
+    if (!p.down) p.saver = mate ? mate.i : -1;
+    if (!p.down) p.thaw += dt * (s.mode !== 'freeze' ? 1 / 2.2 : mate ? (s.cold ? 0.45 : 1) / TUNE.thaw : s.cold ? 0 : 1 / TUNE.selfThaw);
+    if (p.thaw >= 1 && !p.down) {
       if (s.mode !== 'freeze') {
         tell(s, ['U', p.i, -1, r2(p.x), r2(p.z), 1]);
         burst(s, p.i, -1, p.x, p.z, 1);
@@ -1267,6 +1533,7 @@ function move(s, p, m, dt) {
         (1 - Math.min(0.3, p.fish * 0.035)) *
         (wild ? 1.2 : 1) *
         (p.gun === 'saw' ? 1.28 : p.gun === 'minigun' && p.firing > 0 ? 0.45 : 1) *
+        (p.dug ? 0.4 : 1) *
         (p.stun > 0 || p.flat > 0 ? 0 : 1),
       k = p.kb > 0 ? 1.6 : TUNE.accel,
       e = 1 - Math.exp(-k * dt);
@@ -1324,7 +1591,44 @@ function move(s, p, m, dt) {
       p.vz += dz * v * b;
     }
   }
+  for (const b of s.wall) {
+    const X = p.x - b.x,
+      Z = p.z - b.z,
+      R = b.hu + 0.8;
+    if (X * X + Z * Z > R * R) continue;
+    const co = Math.cos(b.a),
+      si = Math.sin(b.a),
+      u = X * co - Z * si,
+      w = X * si + Z * co;
+    let du = u - clamp(u, -b.hu, b.hu),
+      dw = w - clamp(w, -b.hw, b.hw),
+      d = hyp(du, dw),
+      deep = r - d;
+    if (deep <= 0) continue;
+    if (d < 1e-5) {
+      du = 0;
+      dw = w < 0 ? -1 : 1;
+      deep = r + b.hw - Math.abs(w);
+      d = 1;
+    }
+    du /= d;
+    dw /= d;
+    const dx = du * co + dw * si,
+      dz = -du * si + dw * co,
+      v = -(p.vx * dx + p.vz * dz);
+    p.x += dx * deep;
+    p.z += dz * deep;
+    if (v > 0) {
+      p.vx += dx * v;
+      p.vz += dz * v;
+      if (v > 7) {
+        s.events.push({ k: 'crash', i: p.i, x: p.x, z: p.z, tree: 1 });
+        if (p.dash > 0) p.dash = Math.min(p.dash, 0.05);
+      }
+    }
+  }
   for (const [x, z, q] of s.T) {
+    if (Math.abs(p.x - x) > 2.4 || Math.abs(p.z - z) > 2.4) continue;
     let dx = p.x - x,
       dz = p.z - z;
     const d = hyp(dx, dz) || 0.01,
@@ -1345,23 +1649,25 @@ function move(s, p, m, dt) {
       }
     }
   }
-  if (!p.frozen) {
-    p.bank = s.banks.some(([x, z, q]) => hyp(x - p.x, z - p.z) < q + (s.T.length ? 0 : 0.75) && onIce(s, x, z));
-    if (p.ammo < p.cap && !p.gun) {
-      p.rl += dt;
-      if (p.rl >= (p.bank ? TUNE.bankReload : TUNE.reload)) {
-        p.rl = 0;
-        p.ammo++;
-        s.events.push({ k: 'load', i: p.i });
-      }
+  if (!p.frozen) tick1(s, p, dt);
+}
+// what goes on by itself: reloading, warming up, powers running out
+function tick1(s, p, dt) {
+  p.bank = s.banks.some(([x, z, q]) => hyp(x - p.x, z - p.z) < q + (s.T.length ? 0 : 0.75) && onIce(s, x, z));
+  if (p.ammo < p.cap && !p.gun) {
+    p.rl += dt;
+    if (p.rl >= (p.bank ? TUNE.bankReload : TUNE.reload)) {
+      p.rl = 0;
+      p.ammo++;
+      s.events.push({ k: 'load', i: p.i });
     }
-    if (p.chill > 0 && (p.warm = (p.warm || 0) + dt) > 3.5) {
-      p.chill = Math.max(0, p.chill - dt * 9);
-      stage(p);
-    }
-    for (const o of p.pows) if (o.t > 0 && (o.t -= dt) <= 0) o.off = true;
-    if (p.pows.some(o => o.off)) p.pows = p.pows.filter(o => !o.off);
   }
+  if (p.chill > 0 && (p.warm = (p.warm || 0) + dt) > 3.5) {
+    p.chill = Math.max(0, p.chill - dt * 9);
+    stage(p);
+  }
+  for (const o of p.pows) if (o.t > 0 && (o.t -= dt) <= 0) o.off = true;
+  if (p.pows.some(o => o.off)) p.pows = p.pows.filter(o => !o.off);
 }
 function shove(s, q, vx, vz, by, k) {
   if (!q.mine) {
@@ -1383,7 +1689,7 @@ function bump(s) {
     for (let j = i + 1; j < s.P.length; j++) {
       const a = s.P[i],
         b = s.P[j];
-      if (!alive(a) || !alive(b) || Math.abs(a.y - b.y) > 1) continue;
+      if (!alive(a) || !alive(b) || a.nest >= 0 || b.nest >= 0 || a.dug || b.dug || Math.abs(a.y - b.y) > 1) continue;
       let dx = b.x - a.x,
         dz = b.z - a.z;
       const rr = (a.frozen ? BLOCK : PR) + (b.frozen ? BLOCK : PR),
@@ -1471,7 +1777,7 @@ function balls(s, dt) {
     b.y += b.vy * dt;
     b.z += b.vz * dt;
     const by = s.P[b.by];
-    let gone = b.t > 5 || hyp(b.x, b.z) > (s.T.length ? 48 : 24);
+    let gone = b.t > 5 || hyp(b.x, b.z) > (s.T.length ? 90 : 24);
     const boomy = b.k === 'rocket' || b.k === 'grenade' || (b.k === 'cannon' && s.uv),
       big = b.k === 'giant' || b.k === 'cannon',
       on = onIce(s, b.x, b.z);
@@ -1495,8 +1801,52 @@ function balls(s, dt) {
       if (boomy) blast(s, b.x, b.z, by);
       else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
     }
+    if (!gone && s.wall.length) {
+      const h = b.y < 2.3 && b.y - b.vy * dt >= 2.1 && b.vy < 0 && inside(MAPS[s.map], b.x, b.z) >= 0; // onto a roof
+      let hit = h;
+      if (!hit && b.y < 2.1)
+        for (const w of s.wall) {
+          if (w.open && b.y > 0.5) continue;
+          const X = b.x - w.x,
+            Z = b.z - w.z;
+          if (Math.abs(X) > w.hu + 1 || Math.abs(Z) > w.hu + 1) continue;
+          const co = Math.cos(w.a),
+            si = Math.sin(w.a),
+            u = X * co - Z * si,
+            v = X * si + Z * co;
+          if (Math.abs(u) > w.hu + b.r * 0.4 || Math.abs(v) > w.hw + b.r * 0.6) continue;
+          if (b.k === 'grenade') {
+            const n = Math.sign(v) || 1,
+              q = (b.vx * si + b.vz * co) * n;
+            if (q < 0) {
+              b.vx -= 1.5 * q * si * n;
+              b.vz -= 1.5 * q * co * n;
+            }
+            continue;
+          }
+          hit = true;
+          break;
+        }
+      if (hit) {
+        gone = true;
+        if (boomy) blast(s, b.x, b.z, by);
+        else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
+      }
+    }
+    if (!gone && s.mode === 'games' && b.k !== 'grenade')
+      for (const p of s.P) {
+        if (!(p.nest >= 0) || !alive(p) || p.team === b.team || b.y > 2.4 || hyp(p.x - b.x, p.z - b.z) > 0.75 + b.r) continue;
+        gone = true;
+        if (boomy) blast(s, b.x, b.z, by);
+        else {
+          s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
+          if (p.mine) chill(s, p, by, b.chill, b.perfect, 0, 0);
+        }
+        break;
+      }
     if (!gone)
       for (const [x, z, r] of s.T) {
+        if (Math.abs(b.x - x) > 2.4 || Math.abs(b.z - z) > 2.4) continue;
         const dx = b.x - x,
           dz = b.z - z,
           d = hyp(dx, dz) || 1;
@@ -1514,9 +1864,22 @@ function balls(s, dt) {
         else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
         break;
       }
+    if (!gone && s.W?.length && b.y < 1.25) {
+      const w = wolfAt(s, b.x, b.z, 0.62 + b.r);
+      if (w && !(b.hitW === w.id)) {
+        b.hitW = w.id;
+        if (boomy) blast(s, b.x, b.z, by);
+        else {
+          const l = hyp(b.vx, b.vz) || 1;
+          if (by.mine) whack(s, w.id, big ? 60 : b.perfect ? 40 : 22, b.vx / l, b.vz / l);
+          s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
+        }
+        gone = !big || boomy;
+      }
+    }
     if (!gone)
       for (const p of s.P) {
-        if (!alive(p) || p.team === b.team || p.y - 0.1 > b.y + b.r || b.y - b.r > p.y + (p.frozen ? 1.85 : 1.5)) continue;
+        if (!alive(p) || p.team === b.team || p.y - 0.1 > b.y + b.r || b.y - b.r > p.y + (p.frozen ? 1.85 : p.dug ? 0.3 : 1.5)) continue;
         const D = hyp(p.x - b.x, p.z - b.z);
         if (p.dash > 0 && !boomy && D < 1.15) continue;
         if (p.mine && p.catchT > 0 && b.k === 'snow' && D < 1.05) {
@@ -1599,7 +1962,7 @@ function balls(s, dt) {
 function edge(s, p) {
   if (!alive(p) || !p.mine) return;
   const r = hyp(p.x, p.z),
-    S = MAPS[s.map].reach,
+    S = MAPS[s.map].reach || ((x, z) => rim(s, x, z)),
     lim = rim(s, p.x, p.z) - 0.28;
   if (r <= lim) return;
   let ux = p.x / r,
@@ -1634,7 +1997,7 @@ function edge(s, p) {
     if (p.dash > 0) p.dash = Math.min(p.dash, 0.05);
     return;
   }
-  if (r > s.R + 0.12) {
+  if (r > lim + 0.4) {
     p.fell = true;
     p.vy = Math.max(p.vy, 2.6);
     p.vx += ux * 1.6;
@@ -1647,7 +2010,16 @@ function take(s) {
     const c = s.X[n];
     c.t += TICK;
     if (c.t < 0.5) continue;
-    const p = s.P.find(p => active(p) && p.y < 1 && (s.mode !== 'games' || useful(s, p, c.k)) && hyp(p.x - c.x, p.z - c.z) < 0.95);
+    const p = s.P.find(
+      p =>
+        Math.abs(p.x - c.x) < 0.95 &&
+        active(p) &&
+        p.y < 1 &&
+        hyp(p.x - c.x, p.z - c.z) < 0.95 &&
+        !(p.nest >= 0) &&
+        !p.dug &&
+        (s.mode !== 'games' || useful(s, p, c.k)),
+    );
     if (!p) continue;
     s.X.splice(n, 1);
     tell(s, ['k', p.i, c.k, c.x, c.z]);
@@ -1679,11 +2051,9 @@ function judge(s) {
     if (!up[0] || !up[1]) w = up[0] ? 0 : up[1] ? 1 : -1;
     else if (s.clock <= 0) w = up[0] === up[1] ? -1 : up[0] > up[1] ? 0 : 1;
   } else if (s.mode === 'games') {
-    const up = s.P.filter(active);
-    if (up.length > 1) return;
-    const q = up[0] || [...s.P].sort((a, b) => a.place - b.place)[0];
-    q.place = 1;
-    w = q.i;
+    const up = s.P.filter(standing);
+    if (new Set(up.map(p => side(s, p))).size > 1) return;
+    w = (up[0] || [...s.P].sort((a, b) => a.place - b.place)[0]).i;
   } else if (s.mode === 'fish') {
     if (s.lead >= 0 && s.hold <= 0) w = s.lead;
     else if (s.clock <= 0) w = s.score[0] === s.score[1] ? -1 : s.score[0] > s.score[1] ? 0 : 1;
@@ -1696,7 +2066,9 @@ function judge(s) {
 export function end(s, w, match) {
   if (s.over) return;
   s.winner = w;
-  if (s.mode === 'games' && s.P[w]) s.P[w].place = 1;
+  if (s.mode === 'games' && !s.pairs) for (const p of s.P) p.team = p.i; // alliances end with the match
+  s.won = s.mode === 'games' && s.P[w] ? s.P[w].team : w; // the winning team
+  if (s.mode === 'games') for (const p of s.P) if (p.i === w || (s.pairs && p.team === s.won)) p.place = 1;
   s.over = 4.2;
   s.match = match;
   s.events.push({ k: 'over', w, match });
@@ -1709,6 +2081,7 @@ export function hear(s, m) {
     case 'e':
       if (m[1] && s.P[m[1].i ?? 0]) {
         s.events.push(m[1]);
+        if (m[1].k === 'rattle') noise(s, m[1].n);
         if (m[1].k === 'throw' || m[1].k === 'fire') s.P[m[1].i].loud = 1.6;
         if (m[1].k === 'fake' && s.host) bait(s, s.P[m[1].i]);
         if (m[1].k === 'dash') {
@@ -1757,10 +2130,28 @@ export function hear(s, m) {
       if (p && !p.mine) die(s, ...m.slice(1));
       break;
     case 'F':
-      if (p && !p.mine) ice1(s, m[1], m[2]);
+      if (p && !p.mine) ice1(s, m[1], m[2], m[3]);
+      break;
+    case 'Y':
+      if (s.host && p && !p.mine) give(s, m[1], m[2], m[3], true);
+      break;
+    case 'B':
+      if (p && !p.mine && Number.isFinite(m[2]) && Number.isFinite(m[3])) dropIn(s, m[1], m[2], m[3]);
+      break;
+    case 'P':
+      if (p?.mine) flush(s, p);
       break;
     case 'U':
       if (p && !p.mine) burst(s, ...m.slice(1));
+      break;
+    case 'A':
+      if (p && s.P[m[2]]) asked(s, p, s.P[m[2]]);
+      break;
+    case 'T':
+      if (p && s.P[m[2]]) m[3] ? join(s, m[1], m[2]) : split(s, m[1], m[2]);
+      break;
+    case 'W':
+      if (s.host) whack(s, m[1], m[2], m[3], m[4]);
       break;
     case 'G':
       s.cn[m[1]] = 9;
@@ -1785,6 +2176,11 @@ function think(s, p, dt) {
   b.shot = (b.shot || 0) - dt;
   const o = { mx: b.mx, mz: b.mz };
   if (p.frozen || p.stun > 0) return { mx: 0, mz: 0 };
+  if (s.mode === 'games') {
+    const h = lurk(s, p);
+    if (h) return h;
+    if (p.look > 0) return { mx: 0, mz: 0 };
+  }
   // duck out of the way of anything about to land
   if (p.dashC <= 0 && !b.dodge)
     for (const q of s.B) {
@@ -1816,11 +2212,22 @@ function think(s, p, dt) {
     b.sz = 0;
     return { mx: 0, mz: p.z >= Zm.z ? 1 : -1 };
   }
+  if (s.spout && !s.spout.on && hyp(p.x - s.spout.x, p.z - s.spout.z) < 2.1 && r() < [0.4, 0.8, 1][lv]) {
+    b.sx = b.sz = 0;
+    return { mx: p.x - s.spout.x || 0.1, mz: p.z - s.spout.z };
+  }
   const W = p.gun && WEAPONS[p.gun],
     mate = s.mode === 'freeze' && nearest(s, p, q => q.team === p.team && q.frozen && alive(q)),
     wild = s.mode === 'games',
-    foes = s.P.filter(q => foe(p, q) && alive(q) && (!wild || (seen(p, q) && hyp(q.x - p.x, q.z - p.z) < 13))),
+    foes = s.P.filter(
+      q => foe(p, q) && alive(q) && !(b.truce > s.t && b.truceI === q.i) && (!wild || (seen(p, q) && hyp(q.x - p.x, q.z - p.z) < 13)),
+    ),
     hot = foes.filter(q => !q.frozen);
+  let beast = null;
+  if (wild && s.W?.length) {
+    const w = wolfAt(s, p.x, p.z, 7);
+    if (w) beast = { x: w.x, z: w.z, vx: w.vx || 0, vz: w.vz || 0, st: w.st, d: hyp(w.x - p.x, w.z - p.z) || 1 };
+  }
   let T = b.target !== undefined && s.P[b.target];
   if (!T || !alive(T) || T.frozen || b.t <= 0 || (wild && !foes.includes(T))) {
     T = hot
@@ -1848,6 +2255,10 @@ function think(s, p, dt) {
     if (wild) {
       go = plan(s, p, T || null);
       if (go) near = go.near;
+      if (go?.hide && hyp(go.x - p.x, go.z - p.z) < near + 0.15) {
+        p.brain.go = null;
+        return { mx: 0, mz: 0, hide: true };
+      }
     } else if (helper) {
       go = mate;
       near = 1.25;
@@ -1898,7 +2309,12 @@ function think(s, p, dt) {
       if (p.gun === 'saw' && d < 5 && p.dashC <= 0 && d > 2 && r() < 0.25) return { mx: dx, mz: dz, dash: true };
       if (!p.gun && d < 2.3 && p.dashC <= 0 && r() < [0.02, 0.06, 0.13][lv]) return { mx: dx, mz: dz, dash: true };
     }
-    const R = s.warn || rim(s, p.x, p.z),
+    if (beast && beast.d < 3.6 && p.chg <= 0) {
+      gx = (p.x - beast.x) / beast.d + (p.z - beast.z) * 0.12 * b.side;
+      gz = (p.z - beast.z) / beast.d - (p.x - beast.x) * 0.12 * b.side;
+      if (beast.st === 1 && beast.d < 2.4 && p.dashC <= 0 && r() < sk) return { mx: gz, mz: -gx, dash: true };
+    }
+    const R = rim(s, p.x, p.z) * (s.warn ? s.warn / s.R : 1),
       l0 = hyp(p.x, p.z);
     if (l0 > R - 1.7) {
       const f = (l0 - R + 1.7) * 1.8;
@@ -1913,6 +2329,7 @@ function think(s, p, dt) {
     l = Math.min(1, l);
     if (l > 0.1 && wild)
       for (const [x, z, q] of s.T) {
+        if (Math.abs(x - p.x) > 3.2 || Math.abs(z - p.z) > 3.2) continue;
         const dx = x - p.x,
           dz = z - p.z,
           d = hyp(dx, dz),
@@ -1967,7 +2384,8 @@ function think(s, p, dt) {
   o.mx = b.sx;
   o.mz = b.sz;
   // Shooting. Snowballs are wound up in plain sight, so a rival who is watching has time to move.
-  const aimAt = T && active(T) ? T : p.gun ? nearest(s, p, q => foe(p, q) && alive(q), 6) : null,
+  const aimAt =
+      beast && beast.d < 6 ? beast : T && active(T) ? T : p.gun ? nearest(s, p, q => foe(p, q) && alive(q) && (!wild || seen(p, q)), 6) : null,
     slop = [0.3, 0.17, 0.07][lv];
   if (!aimAt || b.st < 0.8) return o;
   const wait = [1.5, 0.85, 0.4][lv],
@@ -1992,7 +2410,7 @@ function think(s, p, dt) {
     }
     return o;
   }
-  const max = !W ? 8.5 : p.gun === 'shotgun' ? 5 : p.gun === 'flame' ? 3.7 : W.melee ? W.melee + 0.1 : 10;
+  const max = !W ? 8.5 : p.gun === 'shotgun' ? 5 : p.gun === 'flame' ? 3.7 : W.melee ? W.melee + 0.1 : W.range ? 12.5 : 10;
   if (b.shot <= 0 && p.cool <= 0 && d < max && clear) {
     const a = Math.atan2(x, z) + (r() + r() - 1) * slop * (W?.auto ? 1.6 : 1.2),
       D = d * (1 + (r() - 0.5) * slop);

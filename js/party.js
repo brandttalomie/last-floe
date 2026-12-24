@@ -1,5 +1,6 @@
 // Penguin Party: eight tiny games on one floe. The rules are in minis.js and the props in props.js; this file runs them.
 // Each phone moves its own penguin, the host moves the bots, and everything else is worked out the same way everywhere.
+import * as Shelf from './shelf.js';
 import * as T from 'three';
 import {
   deck,
@@ -27,6 +28,8 @@ import { COLORS } from './config.js';
 import * as M from './minis.js';
 import * as P from './props.js';
 import './places2.js';
+import './places3.js';
+import { evenMore } from './party3.js';
 import { moreGames } from './party2.js';
 const { HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY, INTRO } = M;
 const rn = () => Math.random() - 0.5,
@@ -111,7 +114,7 @@ for (const [n, f] of Object.entries({
   inp: () => inp,
 }))
   Object.defineProperty(E, n, { get: f });
-const MORE = moreGames(E);
+const MORE = Object.assign(moreGames(E), evenMore(E));
 export const partyDone = () => !!MORE[kind]?.finished?.(); // a game that knows for itself when it's over
 
 // ---- Hot Herring keeps its fish in S.F: who has each one, and how many times it has changed hands ----
@@ -168,7 +171,7 @@ export function openParty(k, sd, pl, mine, wears, hooks) {
       cd: 0,
       a: 0,
       mv: 0,
-      skill: 0.8 + M.rng(sd + o * 31)() * 0.35,
+      skill: [0.62, 0.8, 0.95][H.lvl()] + M.rng(sd + o * 31)() * 0.35,
       lag: 0.3,
       flat: 0,
       mt: 9,
@@ -273,7 +276,15 @@ export function partyPacket(key) {
     ++seq,
     L,
     evs,
-    host ? [Math.round(clock * 100), Math.round((S.p ?? 0) * 1000), S.won ?? -1, ...(S.F || []).flatMap(f => [f.hold, f.hop, f.booms]), ...(MORE[kind]?.pack?.() || [])] : 0,
+    host
+      ? [
+          Math.round(clock * 100),
+          Math.round((S.p ?? 0) * 1000),
+          S.won ?? -1,
+          ...(S.F || []).flatMap(f => [f.hold, f.hop, f.booms]),
+          ...(MORE[kind]?.pack?.() || []),
+        ]
+      : 0,
   ];
 }
 export function partyHear(from, d, key, boss) {
@@ -320,7 +331,7 @@ function happen(e) {
   const [, k, a, b, , x, y] = e,
     r = Rs[a],
     z = Rs[b];
-  if (!r || MORE[kind]?.happen?.(k, r, b, x, y)) return;
+  if (!r || MORE[kind]?.happen?.(k, r, b, x, y, e[7] / 10)) return;
   if (k === 'pass' && z) {
     const f = S.F[y];
     if (f && x > f.hop) {
@@ -498,7 +509,7 @@ function knocked(r, at) {
   H.redraw();
   if (mineOut && kind !== STATUE) {
     try {
-      navigator.vibrate?.([80, 40, 120]);
+      Shelf.buzz([80, 40, 120]);
     } catch {}
   }
   if (MORE[kind]?.knock) MORE[kind].knock(r, k, g, mineOut);
@@ -884,6 +895,9 @@ const go = (r, x, z, near = 0.15) => {
   return d < near ? [0, 0] : [(dx / d) * Math.min(1, d * 2), (dz / d) * Math.min(1, d * 2)];
 };
 // ---- what the bots do -------------------------------------------------------------------
+// easy, normal, hard: how often they blunder, and how slow they are to react
+const oops = () => [2.2, 1, 0.35][H.lvl()],
+  slow = () => [1.7, 1, 0.65][H.lvl()];
 const BRAIN = {
   [HERRING](r) {
     const F = holding(r.o);
@@ -927,7 +941,7 @@ const BRAIN = {
         : ((r.idle = clock + 0.5 + Math.random()), (r.iv = Math.random() < 0.5 ? [0, 0] : go(r, rn() * safe, rn() * safe).map(v => v * 0.5)));
     }
     if (r.plan?.i !== S.wi) {
-      r.lag = Math.random() < 0.07 + clock * 0.004 ? w.w * 0.8 : 0.15 + Math.random() * 0.45;
+      r.lag = Math.random() < (0.07 + clock * 0.004) * oops() ? w.w * 0.8 : (0.15 + Math.random() * 0.45) * slow();
       let b = [r.x, r.z],
         bd = 99;
       const m = { ...w, D: w.D?.map(d => [d[0], d[1], d[2] + 0.35]), safe: w.big ? [w.safe[0], w.safe[1], w.safe[2] * 0.6] : 0 };
@@ -992,7 +1006,7 @@ const BRAIN = {
 // ---- out, but not finished: a seat at the side and a pile of snowballs --------------------------
 const LINE = (n, i) => i - (n - 1) / 2;
 const BENCH = {
-  [M.ZAM]: MORE[M.ZAM].bench,
+  ...Object.fromEntries(Object.keys(MORE).filter(k => MORE[k].bench).map(k => [k, MORE[k].bench])),
   [HERRING]: (i, n) => {
     const a = -1.571 + LINE(n, i) * 0.3;
     return [Math.cos(a) * (M.MINIS[HERRING].R + 0.62), 0.57, Math.sin(a) * (M.MINIS[HERRING].R + 0.62)];
@@ -1017,7 +1031,7 @@ function bench(r, k, t, dt) {
     k.bare(false);
     k.show(true);
     r.next = clock + 1 + Math.random() * 3;
-    if (kind === WHALE) r.raft = add(P.seat());
+    if (kind === WHALE || MORE[kind]?.float) r.raft = add(P.seat());
     if (r.chick) r.chick.visible = false;
     r.bits?.forEach(m => {
       m.visible = false;
@@ -1025,7 +1039,7 @@ function bench(r, k, t, dt) {
     if (r.o === me) H.out();
   }
   const [x, y, z] = BENCH[kind](r.bi, Rs.length, r),
-    bob = kind === WHALE ? 0.07 * Math.sin(t * 1.7 + r.bi) : 0;
+    bob = r.raft ? 0.07 * Math.sin(t * 1.7 + r.bi) : 0;
   r.jump = Math.min(1, r.jump + dt * 2.2);
   const u = r.jump;
   k.x = x;
@@ -1568,14 +1582,14 @@ const TICK = {
       if (!mineNow) {
         if (q && q !== r.q) {
           r.q = q;
-          r.lag = Math.random() < 0.13 ? 0.7 + Math.random() * 0.5 : 0.08 + Math.random() * 0.42;
+          r.lag = Math.random() < 0.13 * oops() ? 0.7 + Math.random() * 0.5 : (0.08 + Math.random() * 0.42) * slow();
         }
         r.hold = !q || clock < q.a + r.lag * (q.b ? 1 : 0.8) || clock > q.c + 0.1;
         if (on && r.posed !== q.a && !r.back) {
           if (r.plan !== q.a) {
             r.plan = q.a;
             r.pat = Math.random() < 0.45 ? clock + 0.25 + Math.random() * 0.8 : 1e9;
-            r.rash = Math.random() < 0.14;
+            r.rash = Math.random() < 0.14 * oops();
           }
           if (clock > r.pat && (r.rash || !M.inBeam(r.x, r.z, clock - q.b))) strike(r);
         }
@@ -1617,7 +1631,7 @@ const TICK = {
         const i = S.bi,
           id = r.o + '.' + i;
         if (B[i] !== undefined && !(id in S.plan)) {
-          const m = Math.random() < 0.06 + u * 0.4;
+          const m = Math.random() < (0.06 + u * 0.4) * oops();
           S.plan[id] = m ? 1e9 : B[i] + rn() * (0.16 + u * 0.16);
         }
         if (clock > S.plan[id]) {
@@ -1803,7 +1817,7 @@ const TICK = {
         else {
           if (!(r.next > clock)) {
             r.next = clock + 0.8 + Math.random() * 2;
-            r.slip = Math.random() < 0.1 + clock * 0.009 ? 0.35 + Math.random() * 0.3 : 0;
+            r.slip = Math.random() < (0.1 + clock * 0.009) * oops() ? 0.35 + Math.random() * 0.3 : 0;
             r.bias = rn() * 0.5;
           }
           if (r.slip > 0) r.slip -= dt;
@@ -1876,7 +1890,7 @@ const TICK = {
           H.redraw();
           if (r.o === me)
             try {
-              navigator.vibrate?.(200);
+              Shelf.buzz(200);
             } catch {}
         }
     S.rope.position.z = S.q * 0.95 + (lost ? (s ? -1 : 1) * Math.min(3, (clock - S.wonAt) * 2.4) : 0) + Math.sin(t * 31) * 0.012;
@@ -1917,7 +1931,10 @@ const TICK = {
         for (const r of alive())
           if (drives(r.o) && !hand(r)) {
             const k = r.o + '.' + S.ri;
-            S.plan[k] ??= { bad: Math.random() < 0.05 + S.ri * 0.075 ? (Math.random() * q.M.length) | 0 : -1, t: q.go + 0.3 + Math.random() * 0.4 };
+            S.plan[k] ??= {
+              bad: Math.random() < (0.05 + S.ri * 0.075) * oops() ? (Math.random() * q.M.length) | 0 : -1,
+              t: q.go + 0.3 + Math.random() * 0.4,
+            };
             const p = S.plan[k];
             if (S.got[r.o] < q.M.length && clock > p.t) {
               p.t = clock + 0.28 + Math.random() * 0.24;
@@ -2046,7 +2063,7 @@ export function partyTap() {
   const r = Rs[me];
   if (!r || r.out || clock < 0 || stage3) return;
   if (ROAM(kind)) r.want = 1;
-  else if (MORE[kind]) return;
+  else if (MORE[kind]) MORE[kind].tap?.(r);
   else if (kind !== STATUE && kind !== EGG && kind !== COPY) tapped(r);
 }
 export function partyMove(m) {
@@ -2246,6 +2263,10 @@ function draw(r, t, dt) {
   const s = r.o === me ? 0.66 + 0.03 * Math.sin(t * 5) : 0.6;
   k.ring.scale.setScalar(s);
 }
+// Close: right behind your own penguin. The camera never turns, so the thumb stick keeps meaning the same thing.
+let picked = 0;
+export const partyWatch = n => (picked = n);
+export const partyViews = () => (stage3 || kind === null || kind === undefined ? 1 : kind === STATUE ? 3 : ROAM(kind) && !MORE[kind]?.aim ? 2 : 1);
 function aim(dt, snap) {
   // the camera
   const asp = innerWidth / innerHeight,
@@ -2256,7 +2277,16 @@ function aim(dt, snap) {
   let p,
     l,
     fov = 50;
-  if (MORE[kind]?.aim) ({ p, l, fov } = MORE[kind].aim());
+  const own = live && picked && partyViews() > 1 ? Math.min(picked, partyViews() - 1) : 0;
+  if (own && ROAM(kind)) {
+    p = [m.x * 0.94, tall ? 4.3 : 3.5, m.z + (tall ? 6.4 : 5.4)];
+    l = [m.x * 0.94, 0.4, m.z - (tall ? 1.4 : 2.2)];
+    fov = 56;
+  } else if (own) {
+    p = own === 2 ? [m.x, 1.45, m.z - 0.25] : [m.x + 0.5, 2.5, m.z + (tall ? 4 : 3.3)];
+    l = own === 2 ? [m.x * 0.8, 1.2, m.z - 7] : [m.x * 0.7, 1.1, m.z - 5];
+    fov = own === 2 ? 66 : 58;
+  } else if (MORE[kind]?.aim) ({ p, l, fov } = MORE[kind].aim());
   else if (ROAM(kind)) {
     const w = tall ? (live ? 4 : 5) : 0,
       d = tall ? w / half : 13.5,
@@ -2296,6 +2326,7 @@ function aim(dt, snap) {
   view.mode = 'race';
   view.fovR = fov;
   view.track = { p: eye.p.map(x => x + rn() * s), l: eye.l, w: 1 };
+  if (pens[me] && !pens[me].hidden && kind === STATUE) pens[me].p.g.visible = own !== 2;
 }
 // ---- afterwards: everybody lines up, best in front --------------------------------------------
 const MARK = [

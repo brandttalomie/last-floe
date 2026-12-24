@@ -135,6 +135,14 @@ export const EMOTES = [
   ['Backflip', 3],
   ['Worm', 6],
   ['Moonwalk', 10],
+  ['Headspin', 14],
+  ['Swimmer', 18],
+  // new dances go at the end: phones tell each other the number, not the name
+  ['Belly laugh', 2],
+  ['Snow angel', 4],
+  ['Robot', 8],
+  ['Play dead', 12],
+  ['Blast off', 22],
 ];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
@@ -143,7 +151,7 @@ export const GORE = ['Off', 'Rare', 'Some', 'Lots'],
   GORE_ODDS = [0, 0.14, 0.28, 0.55],
   GORE_CARDS = [0, 2, 4, 6]; // how often a slide is hunted; attack cards in the deck
 export const SPY = ['Everyone', 'Only you', 'Mixed'];
-// Outfits: need = matches won on this phone to unlock it.
+// Outfits: what it is called in the code, its name, and need: it costs need x 20 fish.
 export const HATS = [
   ['none', 'No hat', 0],
   ['beanie', 'Beanie', 0],
@@ -151,34 +159,68 @@ export const HATS = [
   ['bow', 'Bow', 0],
   ['party', 'Party hat', 1],
   ['prop', 'Propeller cap', 2],
+  ['trapper', 'Trapper hat', 2],
   ['phones', 'Headphones', 3],
+  ['cone', 'Road cone', 3],
   ['chef', 'Chef hat', 4],
   ['top', 'Top hat', 5],
+  ['frog', 'Frog beanie', 5],
+  ['pan', 'Sunny side up', 6],
+  ['duck', 'Rubber duck', 6],
   ['cowboy', 'Cowboy hat', 7],
   ['viking', 'Viking', 8],
+  ['freeze', 'Brain freeze', 8],
+  ['antlers', 'Party antlers', 9],
   ['pirate', 'Pirate', 10],
+  ['igloo', 'Igloo', 11],
   ['crown', 'Crown', 12],
+  ['cake', 'Birthday cake', 13],
   ['wizard', 'Wizard', 14],
+  ['octo', 'Octopus', 15],
+  ['cactus', 'Cactus', 16],
   ['shark', 'Shark bite', 18],
+  ['knight', 'Knight', 19],
   ['halo', 'Halo', 22],
+  ['space', 'Space helmet', 26],
+  ['ufo', 'Tiny saucer', 30],
 ];
 export const SCARVES = [
-  ['solid', 'Plain', 0],
-  ['stripe', 'Stripes', 1],
-  ['dots', 'Dots', 3],
-  ['check', 'Checks', 6],
-  ['zig', 'Zigzag', 9],
-  ['candy', 'Candy cane', 13],
-  ['race', 'Racing stripe', 17],
+  ['solid', 'Classic scarf', 0],
+  ['stripe', 'Team scarf', 1],
+  ['bowtie', 'Bow tie', 2],
+  ['dots', 'Bandana', 3],
+  ['fair', 'Nordic cowl', 5],
+  ['check', 'Plaid snood', 6],
+  ['lei', 'Flower lei', 8],
+  ['zig', 'Poncho', 9],
+  ['leo', 'Leopard stole', 11],
+  ['candy', 'Candy canes', 13],
+  ['race', 'Racing scarf', 17],
+  ['medal', 'Golden herring', 20],
+];
+export const FACES = [
+  ['none', 'Nothing', 0],
+  ['shades', 'Sunglasses', 2],
+  ['carrot', 'Carrot nose', 3],
+  ['tache', 'Moustache', 5],
+  ['goggles', 'Ski goggles', 8],
+  ['monocle', 'Monocle', 14],
 ];
 export const GEAR = [
   ['none', 'Nothing', 0],
-  ['shades', 'Sunglasses', 2],
   ['pack', 'Backpack', 4],
+  ['surf', 'Surfboard', 6],
   ['cape', 'Cape', 7],
+  ['balloons', 'Balloons', 9],
+  ['tube', 'Pool ring', 9],
   ['shell', 'Turtle shell', 11],
+  ['guitar', 'Electric guitar', 12],
+  ['key', 'Wind-up key', 14],
   ['jet', 'Jetpack', 16],
+  ['sushi', 'Salmon nigiri', 18],
+  ['fish', 'Giant fish', 20],
   ['wings', 'Wings', 25],
+  ['chick', 'Baby on board', 28],
 ];
 
 // turns: 1 = one player at a time, 0 = everyone at once. pow: superpowers on or off.
@@ -205,10 +247,23 @@ export const DEFAULTS = {
   mtn: 0,
   cup: 4,
   len: 1,
-  minis: 4095,
+  minis: 131071,
   pn: 5,
+  prac: 1, // a practice go first: 0 never, 1 when the host's phone has not played that mini game yet, 2 always
   game: 0,
   free: 0,
+  // the room's own rules, which only the host can change
+  chat: 2, // 0 off, 1 quick phrases only, 2 typing too
+  swear: 0, // 1: the filter is off
+  pick: 0, // next game: 0 the host picks, 1 most votes, 2 everybody takes a turn
+  go: 0, // start: 0 any time, 1 once everyone is ready, 2 by itself once everyone is ready
+  rot: 1, // whoever is waiting swaps in after every game
+  lvl: 1, // bots: easy, normal, hard
+  bm: 0, // Snowbrawl's mode and map
+  bhp: 1, // the Flipper Games: a little help after a rough match
+  cam: 0, // which view: 0 everybody chooses, 1 far, 2 close, 3 through the eyes
+  bpr: 0, // the Flipper Games: alone or in pairs
+  bmap: 3,
 };
 export const LIMITS = {
   map: [0, MAPS.length - 1],
@@ -231,10 +286,22 @@ export const LIMITS = {
   mtn: [0, 4],
   cup: [1, 8],
   len: [0, 2],
-  minis: [1, 4095],
+  minis: [1, 131071],
   pn: [3, 12],
+  prac: [0, 2],
   game: [0, 4],
   free: [0, 1],
+  chat: [0, 2],
+  swear: [0, 1],
+  pick: [0, 2],
+  go: [0, 2],
+  rot: [0, 1],
+  lvl: [0, 2],
+  bm: [0, 3],
+  bhp: [0, 1],
+  cam: [0, 3],
+  bpr: [0, 1],
+  bmap: [0, 3],
 };
 
 export const RULES = {
@@ -265,3 +332,36 @@ export const RULES = {
 // Tuned with simulated matches: at 50 and 50, about 3 launches in 10 knock someone off and very few launchers slide off themselves.
 export const friction = s => 8.6 - s.slip * 0.056; // m/s², higher stops sooner
 export const bounce = s => 0.4 + (s.bnc ?? 50) * 0.006; // how much speed a bump keeps
+
+// Sunglasses were gear until faces got a slot of their own. An outfit saved or sent before that is put right here.
+export const newLook = f => (f && f.x === 'shades' ? { ...f, x: 'none', e: f.e && f.e !== 'none' ? f.e : 'shades' } : f);
+
+// Snowbrawl's modes, as explained on its menu and in the lobby. The order matters: a room sends the number.
+export const BRAWLS = [
+  {
+    id: 'games',
+    n: 'The Flipper Games',
+    line: 'Twelve penguins, one winner. Grab gear, hide, hunt and outrun the storm.',
+    pairs: 'Six pairs, and you win together. Gear up, hide and outrun the storm. Thaw your partner out once if they fall.',
+    facts: ['Up to 6 friends', 'About 5 min', 'Second chance'],
+    factsP: ['Up to 6 friends', 'About 5 min', 'One rescue each'],
+  },
+  {
+    id: 'freeze',
+    n: 'Deep Freeze',
+    line: 'Three against three. Freeze all three rivals to take the round. Stand by a frozen teammate to thaw them.',
+    facts: ['3 against 3', 'About 4 min', 'First to 3 rounds'],
+  },
+  {
+    id: 'dm',
+    n: 'Deathmatch',
+    line: 'Three against three. Every knockout scores a point, and everyone comes right back.',
+    facts: ['3 against 3', 'Up to 4 min', 'First to 15'],
+  },
+  {
+    id: 'fish',
+    n: 'Fish Grab',
+    line: 'Grab fish from the middle. Hold ten between you for twelve seconds. Get frozen and you drop the lot.',
+    facts: ['3 against 3', 'Up to 3 min', 'Hold 10 fish'],
+  },
+];

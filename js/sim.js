@@ -8,6 +8,18 @@ export function reach(shape, x, z) {
     const m = Math.max(Math.abs(x), Math.abs(z));
     return Math.min(0.88 / m, 1.12);
   }
+  // Snowbrawl's floes: two bays with a waist, a real hockey rink, and a four-armed pinwheel of wreckage
+  if (shape === 'waist') return 1 + 0.2 * (z * z - x * x);
+  if (shape === 'rink') {
+    const a = (x * x) / 0.64,
+      b = (z * z) / 1.44;
+    return 1 / Math.sqrt(Math.sqrt(a * a + b * b));
+  }
+  if (shape === 'claw') {
+    const c = z * z - x * x,
+      s = 2 * x * z;
+    return 1.02 + 0.06 * (c * c - s * s) + 0.16 * c * s + 0.05 * c;
+  }
   if (shape === 'trefoil') return 0.98 + 0.13 * (4 * z * z * z - 3 * z);
   return 1;
 }

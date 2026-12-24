@@ -1,4 +1,9 @@
 // Snowbrawl on screen: penguins, effects, controls and menus. The rules are in brawl-sim.js; this only shows them.
+import * as Shelf from './shelf.js';
+import * as X2 from './brawl-extra.js';
+import * as Prize from './brawl-prize.js';
+import { chute as chute3 } from './brawl-camp.js';
+import { eye, paint as paintView, speed, SPEEDS, VIEWS } from './eye.js';
 import * as T from 'three';
 import {
   renderer,
@@ -25,7 +30,7 @@ import {
   burst,
   phone,
 } from './world.js';
-import { MAPS, COLORS } from './config.js';
+import { MAPS, COLORS, BRAWLS, newLook } from './config.js';
 import * as F from './brawl-valley.js';
 import { Penguin, wrapAng } from './penguin.js';
 import { gore, bones, feathers, beastTick } from './beasts.js';
@@ -33,6 +38,8 @@ import { stand, track3, drop3 } from './batch.js';
 import { jobs } from './assets.js';
 import * as S from './brawl-sim.js';
 import * as Q from './brawl-kit.js';
+import * as P2 from './brawl-pack.js';
+import { wolfTick, clearWolves, sample as wolfSample } from './brawl-wolf.js';
 import { snd, music, wake, hush, audio } from './brawl-sound.js';
 import { net } from './link.js';
 import { makeSync, assign } from './brawl-net.js';
@@ -51,8 +58,9 @@ const save = (k, v) => {
     }
   },
   calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape: 'circle', hole: 0, rocks: [], sky: 'day' });
-const MAP = MAPS.length - 1,
+const MAP0 = MAPS.length;
+for (const shape of ['waist', 'rink', 'claw']) MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape, hole: 0, rocks: [], sky: 'day' });
+const floeOf = () => MAP0 + max(0, ['bay', 'rink', 'ship'].indexOf(s.map)),
   SKIES = ['day', 'dusk', 'night'];
 const BOTS = [
     'Captain Cod',
@@ -104,7 +112,9 @@ let dyes = [];
 const colorOf = i => dyes[i] ?? i % 6,
   solo = () => s.mode === 'games',
   tint = i => (solo() ? COLORS[colorOf(i)] : TC[i % 2]),
-  onIce = (x, z) => S.onIce(s, x, z);
+  onIce = (x, z) => S.onIce(s, x, z),
+  mateOf = i => (s.pairs ? i ^ 1 : -1),
+  wonBy = i => s.winner >= 0 && s.won === s.P[i].team;
 const FIRE = ['#fff3b0', '#ffc53a', '#ff8a1f', '#f2541b', '#5a4a44'].map(c => new T.Color(c)),
   SMOKE = ['#3a3a40', '#6b6b72', '#8d8f96'].map(c => new T.Color(c)),
   ICY = new T.Color('#a5ecff'),
@@ -114,7 +124,15 @@ const FIRE = ['#fff3b0', '#ffc53a', '#ff8a1f', '#f2541b', '#5a4a44'].map(c => ne
 let s = null,
   V = [],
   me = 0,
-  opt = { mode: save('mode') || 'freeze', uv: save('uv') === '1', skill: +(save('skill') ?? 1), map: save('map') || 'bay' },
+  opt = {
+    mode: save('mode') || 'freeze',
+    uv: save('uv') === '1',
+    skill: +(save('skill') ?? 1),
+    map: save('map') || 'bay',
+    pairs: save('pairs') === '1',
+    help: save('help') !== '0', // a small hand for whoever had a rough match
+    view: +(save('view') ?? -1), // -1: everybody chooses for themselves
+  },
   demo = true,
   paused = false,
   T0 = 0,
@@ -127,7 +145,10 @@ let s = null,
   focus = null;
 const flip = () => (!demo && !solo() && s.P[me]?.team === 1 ? -1 : 1),
   has = S.has; // Ember players see the rink from their own end
-const I = { mx: 0, mz: 0, dash: false, hold: false, aim: null, tap: 0 };
+// The three views. Far is from above; Close and Eyes are down on the ice, turned with the right thumb.
+const look = eye('brawl'),
+  downAt = () => (demo || !s ? 0 : look.n);
+const I = { mx: 0, mz: 0, dash: false, hide: false, hold: false, aim: null, tap: 0 };
 
 // ---- one penguin on screen ---------------------------------------------------------
 const ringG = new T.RingGeometry(0.5, 0.6, 40).rotateX(-PI / 2),
@@ -136,6 +157,7 @@ const ringG = new T.RingGeometry(0.5, 0.6, 40).rotateX(-PI / 2),
   fillG = new T.PlaneGeometry(0.9, 0.075).translate(0.45, 0, 0),
   teamM = TC.map(c => Q.M.basic(c)),
   meM = Q.M.basic('#ffffff'),
+  mateM = Q.M.basic('#5df08a'),
   barM = Q.M.basic('#0b2b3c'),
   hpM = ['#4fdc6a', '#ffc53a', '#f0382c'].map(c => Q.M.basic(c)),
   flashM = Q.M.basic('#ffe27a'),
@@ -151,7 +173,7 @@ const chgM = Q.M.basic('#ffffff'),
   coldM = Q.M.basic('#7be8ff');
 function penguin(i, look) {
   const team = solo() ? 1 : i % 2,
-    k = new Penguin(solo() ? colorOf(i) : team ? 5 : 1, { h: look.h, p: look.p, x: look.x, f: solo() && !look.f ? 0 : 1 }),
+    k = new Penguin(solo() ? colorOf(i) : team ? 5 : 1, { h: look.h, p: look.p, x: look.x, e: look.e, f: solo() && !look.f ? 0 : 1 }),
     v = { i, team, k, blob: blob(), ph: rnd() * 6, th: 9, rec: 0, x: 0, z: 0, px: 0, pz: 0, tum: 0, die: null, ice: 0, sw: 9, hop: 0 };
   k.fx = '';
   {
@@ -257,15 +279,20 @@ function fresh(v) {
   k.p.head.position.set(0, 0.925, 0);
   k.show(true);
   v.blob.visible = true;
-  if (v.hat) v.hat.visible = true;
+  hatOn(v, true);
   v.hatT = 0;
   k.floating = false;
   k.y = 0;
   v.sqz = 0;
 }
+// a space helmet's glass comes and goes with it
+function hatOn(v, on) {
+  if (v.hat) v.hat.visible = on;
+  if (v.k.p.bowl) v.k.p.bowl.visible = on;
+}
 function flyHat(v, ux = 0, uz = 0) {
   if (!v.hat || !v.hat.visible) return;
-  v.hat.visible = false;
+  hatOn(v, false);
   v.hatT = 5;
   const o = track3(stand(v.hat.geo, v.hat.mat, { cast: true, mirror: true }));
   o.position.set(v.k.x, v.k.y + 1, v.k.z);
@@ -285,7 +312,7 @@ function flyHat(v, ux = 0, uz = 0) {
 }
 const charred = v =>
   v.k.p.all.forEach(m => {
-    m.mat = Q.M.char;
+    if (m !== v.k.p.bowl) m.mat = Q.M.char;
   });
 
 // ---- loose bits: bricks, ice, bones, brass, hats --------------------------------------
@@ -416,7 +443,8 @@ function fireball(x, z, R) {
 const v3 = new T.Vector3();
 const shown = (x, y, z) => {
   v3.set(x, y, z).project(cam);
-  return [((v3.x + 1) / 2) * innerWidth, ((1 - v3.y) / 2) * innerHeight, v3.z < 1];
+  const back = v3.z > 1;
+  return back ? [-9999, -9999, false] : [((v3.x + 1) / 2) * innerWidth, ((1 - v3.y) / 2) * innerHeight, true];
 };
 function pop(t, x, y, z, c = '#fff', size = 26) {
   if (demo) return;
@@ -435,7 +463,13 @@ function drawPops(dt) {
       return false;
     }
     const [x, y] = shown(p.x, p.y + p.t * 0.9, p.z),
-      q = p.t < 0.14 ? 0.3 + p.t * 7.5 : 1 + 0.35 * Math.exp(-(p.t - 0.14) * 16);
+      q =
+        (p.t < 0.14 ? 0.3 + p.t * 7.5 : 1 + 0.35 * Math.exp(-(p.t - 0.14) * 16)) *
+        (downNow ? clamp(9 / max(1, hypot(p.x - cam.position.x, p.z - cam.position.z)), 0.4, 1) : 1);
+    if (x < -999) {
+      p.d.style.opacity = 0;
+      return true;
+    }
     p.d.style.transform = `translate(${clamp(x, 60, innerWidth - 60)}px,${clamp(y, 130, innerHeight - 40)}px) translate(-50%,-50%) rotate(${p.tilt}deg) scale(${q})`;
     p.d.style.opacity = min(1, (0.95 - p.t) * 4);
     return true;
@@ -459,6 +493,8 @@ const LINES = {
     freeze: ['{b} chilled {a}', '{b} put {a} on ice', '{a} is a {b} popsicle'],
   },
   SELF = {
+    spout: 'The whale sneezed {a} into orbit',
+    wolf: 'The wolves got {a}',
     cold: 'The storm took {a}',
     flat: '{a} lost to the Zamboni',
     freeze: '{a} froze solid',
@@ -488,6 +524,43 @@ function feed(kind, a, b) {
   while ($('feed').children.length > 3) $('feed').firstChild.remove();
   setTimeout(() => d.remove(), 3400);
 }
+// Something everybody should know, in the same place as the knockouts.
+function news(t) {
+  const d = document.createElement('div');
+  d.textContent = t;
+  d.style.borderColor = '#8dffa0';
+  $('feed').append(d);
+  while ($('feed').children.length > 3) $('feed').firstChild.remove();
+  setTimeout(() => d.remove(), 3400);
+}
+// Speech bubbles, and the short things there is time to say in a fight.
+const QUICK = ['Help!', 'Over here!', 'Nice shot!', 'Behind you!', 'Truce?', 'Ha ha!', 'Run!', 'Sorry!'];
+let says = [],
+  quiet = false;
+function bubble(i, t, sec) {
+  if (demo || !V[i]) return;
+  says = says.filter(q => q.i !== i || (q.d.remove(), false));
+  const d = document.createElement('b');
+  d.className = 'say';
+  d.textContent = t;
+  $('tags').append(d);
+  says.push({ i, d, t: sec });
+}
+function drawSays(dt) {
+  says = says.filter(q => {
+    const v = V[q.i],
+      p = s.P[q.i];
+    q.t -= dt;
+    if (demo || q.t < 0 || !v || !S.alive(p) || v.k.hidden) {
+      q.d.remove();
+      return false;
+    }
+    const [x, y] = shown(v.k.x, v.k.y + 3.1, v.k.z),
+      w = q.d.offsetWidth / 2 + 10;
+    q.d.style.transform = `translate(${clamp(x, w, innerWidth - w)}px,${clamp(y, 150, innerHeight - 220)}px) translate(-50%,-100%)`;
+    return true;
+  });
+}
 let intro = -1,
   banT = 0;
 function banner(t, sub = '', c = '#fff', sec = 1.4) {
@@ -511,13 +584,35 @@ function banner(t, sub = '', c = '#fff', sec = 1.4) {
 const buzz = p => {
     if (!demo)
       try {
-        navigator.vibrate?.(p);
+        Shelf.buzz(p);
       } catch {}
   },
   jolt = (n, x, z) => {
     if (!calm) shake = max(shake, n * (demo ? 0.5 : near(x, z)));
   };
+let goals = [],
+  tale = Prize.book(),
+  taleT = 0;
+const goalList = () =>
+  goals.map(g => {
+    const d = document.createElement('div');
+    d.textContent = g.text + (g.goal > 1 ? ` (${Math.min(g.n, g.goal)}/${g.goal})` : '');
+    if (g.n >= g.goal) d.className = 'ok';
+    return d;
+  });
+// Goals, and what everybody gets up to, for the awards at the end.
+function keepScore(e) {
+  if (demo || !solo()) return;
+  Prize.note(tale, e);
+  const c = { me, s, mine: e.i === me, tier: e.k === 'take' ? F.TIER[e.w] : 0 };
+  for (const g of Prize.count(goals, e, c)) {
+    snd.ding();
+    buzz([20, 40, 20]);
+    news(`Goal done: ${g.text}. +${Prize.WORTH} fish`);
+  }
+}
 function happen(e) {
+  keepScore(e);
   if (!demo && tip < TIPS.length && e.k === TIPS[tip][1] && (e.i === me || e.by === me) && TIPS[tip][2](e)) learned();
   const p = s.P[e.i],
     v = V[e.i],
@@ -627,20 +722,104 @@ function happen(e) {
       if (mine) {
         save('crown', '0');
         banner('Out!', 'You finished ' + nth(n + 1), '#9fe8ff', 2.6);
-      } else if (n > 1) toll(`${NAMES[e.i]} is out`, `${n} left`);
-      if (n === 2)
+      } else if (n > 1) toll(`${NAMES[e.i]} is out`, s.pairs ? `${e.teams} pairs left` : `${n} left`);
+      if (s.pairs ? e.teams === 2 && !two : n === 2) {
+        two = true;
         setTimeout(() => {
           if (solo() && !s.over) {
-            banner('Final two!', '', '#ffd83d', 1.6);
+            banner(s.pairs ? 'Two pairs left!' : 'Final two!', '', '#ffd83d', 1.6);
             snd.warn();
           }
         }, 1300);
+      }
       break;
     }
+    case 'again':
+      if (demo) break;
+      snd.cannon(0.5);
+      if (mine) banner('Second chance!', 'You drop back in, but without your gear', '#ffd83d', 2.6);
+      else toll(`${NAMES[e.i]} is down`, 'but not out yet');
+      labels();
+      break;
+    case 'dropin':
+      fresh(v);
+      if (demo) break;
+      if (mine) {
+        focus = null;
+        look.yaw = null;
+        hudK = '';
+        hint('Steer while you fall');
+        snd.boing(0.8);
+      } else if (L > 0.5) news(`${NAMES[e.i]} is back`);
+      break;
+    case 'bounty':
+      if (demo || !p) break;
+      snd.horn();
+      if (mine) banner('You have the bounty!', 'Everybody can see you on the map', '#ffd83d', 2.4);
+      else toll(`Bounty on ${NAMES[e.i]}`, 'See the map. Great loot for whoever gets them');
+      break;
+    case 'paid':
+      if (demo) break;
+      if (e.by === me) {
+        banner('Bounty claimed!', 'Grab the loot', '#ffd83d', 1.8);
+        snd.lead(true);
+      }
+      break;
+    case 'omen': {
+      if (demo) break;
+      const T1 = {
+        avalanche: ['Avalanche coming!', 'Leave the red strip, dig in or get indoors'],
+        whiteout: ['Whiteout coming!', 'Nobody will see further than a few steps'],
+        fish: ['Something smells fishy…', 'Look up'],
+        pack: ['Howling in the hills…', 'A big pack is coming'],
+      }[e.t];
+      snd.warn();
+      banner(...T1, '#ffd83d', 2.8);
+      break;
+    }
+    case 'twist':
+      if (demo) break;
+      if (e.t === 'pack') {
+        snd.howl(1);
+        banner('The whole pack!', 'Stay indoors or stick together', '#ff8a4c', 2);
+      } else if (e.t === 'fish') {
+        snd.fishup(1);
+        banner('It’s raining fish!', 'Each one warms you up', '#9fe8ff', 2);
+      } else if (e.t === 'whiteout') {
+        snd.horn();
+        banner('Whiteout!', '', '#fff', 1.6);
+      } else {
+        snd.rumble(1);
+        jolt(0.5, s.P[me].x, s.P[me].z);
+      }
+      break;
+    case 'swept':
+      snowPop(p.x, 0.8, p.z, 40, 6);
+      snd.squeal(L);
+      jolt(0.7, p.x, p.z);
+      v.tum = 0.001;
+      flyHat(v);
+      if (mine) buzz([120, 40, 160]);
+      pop('Whoosh!', p.x, 2.4, p.z, '#fff', 34);
+      break;
+    case 'gift':
+      if (demo) break;
+      F.fall(e.x, e.z, now0());
+      if (e.to === me) {
+        snd.offer();
+        banner('A cocoa for you!', `Sent by ${NAMES[e.i]}`, '#8dffa0', 2);
+      }
+      break;
+    case 'sip':
+      if (mine) {
+        snd.ding();
+        pop('Cocoa!', p.x, 2.3, p.z, '#ffb27a', 28);
+      }
+      break;
     case 'storm':
       if (demo) break;
       snd.warn();
-      banner('The storm is closing', 'Follow the dotted ring on the map', '#9fe8ff', 2);
+      banner('The storm is closing', 'Follow the arrow to the safe ring', '#9fe8ff', 2);
       F.time(skyNow());
       setSky(skyNow());
       renderer.toneMappingExposure = skyNow() === 'night' ? 1.3 : 0.95;
@@ -648,14 +827,150 @@ function happen(e) {
     case 'calm':
       fallenSky();
       break;
+    case 'offer': {
+      if (demo) break;
+      if (e.to === me) {
+        snd.offer();
+        buzz([30, 40, 30]);
+        bubble(e.i, 'Team up?', 6);
+      } else if (e.i === me) bubble(me, 'Team up?', 2);
+      break;
+    }
+    case 'refuse':
+      if (e.to === me && !demo) bubble(e.i, pick(['No chance!', 'I work alone.', 'Nope!']), 2);
+      break;
+    case 'pact':
+      if (demo) break;
+      if (e.i === me || e.j === me) {
+        snd.pact();
+        const o = e.i === me ? e.j : e.i;
+        banner('Allies!', `You and ${NAMES[o]} can’t hurt each other`, '#8dffa0', 2.2);
+        bubble(o, 'Deal!', 2);
+        labels();
+      } else news(`${NAMES[e.i]} and ${NAMES[e.j]} teamed up`);
+      break;
+    case 'split': {
+      if (demo) break;
+      const o = e.i === me ? e.j : e.i;
+      if (e.end) {
+        if (e.i === me || e.j === me) {
+          snd.warn();
+          banner('It’s over, partner', 'Only one of you can win', '#ff8a4c', 2.2);
+        }
+      } else if (e.j === me) {
+        snd.betray();
+        buzz([80, 40, 80]);
+        banner('Betrayed!', `${NAMES[e.i]} turned on you`, '#ff6a5a', 2.2);
+      } else if (e.i === me) banner('Every bird for itself', `${NAMES[o]} is fair game`, '#ff8a4c', 1.6);
+      else news(`${NAMES[e.i]} turned on ${NAMES[e.j]}!`);
+      labels();
+      break;
+    }
+    case 'wolves':
+      if (demo) break;
+      snd.howl(1);
+      jolt(0.12, e.x, e.z);
+      setTimeout(() => !s.over && solo() && banner('Wolves!', 'Two snowballs scare one off', '#ffd83d', 2.2), 500);
+      break;
+    case 'bite':
+      snd.growl(L);
+      snd.squeal(L);
+      snowPop(p.x, 0.7, p.z, 12, 4);
+      feathers(p.x, 0.9, p.z, 6);
+      if (mine) {
+        buzz([60, 30, 60]);
+        jolt(0.35, p.x, p.z);
+      }
+      break;
+    case 'yelp':
+      snd.yelp(near(e.x, e.z));
+      snowPop(e.x, 0.6, e.z, 12, 3.5);
+      if (e.off) pop(pick(['Shoo!', 'Bad dog!', 'Go home!']), e.x, 1.7, e.z, '#ffd83d', 28);
+      break;
+    case 'chat':
+      if (QUICK[e.n] && !quiet) {
+        bubble(e.i, QUICK[e.n], 2.6);
+        snd.chat(L);
+      }
+      break;
     case 'feastsoon':
-      banner('Feast at the wreck', 'Golden loot lands in 18 seconds', '#ffd83d', 2.6);
+      banner('A feast is coming', 'Golden loot lands in 20 seconds. See the map', '#ffd83d', 2.6);
       snd.horn();
       break;
     case 'feast':
-      banner('Feast!', 'Golden loot at the wreck', '#ffd83d', 1.6);
+      banner('Feast!', 'Golden loot, coming down on parachutes', '#ffd83d', 1.8);
       snd.lead(true);
-      for (const x of [-1, 0, 1]) snowPop(x, 0.5, x, 20, 4);
+      if (s.feastAt) F.fall(...s.feastAt, now0());
+      break;
+    case 'drop':
+      if (demo) break;
+      banner('Supply drop!', 'Marked on your map', '#ffd83d', 1.8);
+      snd.horn();
+      F.fall(e.x, e.z, now0());
+      dropAt = [e.x, e.z, s.t];
+      break;
+    case 'dig':
+      snowPop(p.x, 0.3, p.z, 18, 3);
+      if (mine || L > 0.6) snd.brick(L * 0.7);
+      flat(v);
+      if (mine) hint('Under the snow. Move slowly, or throw to burst out');
+      break;
+    case 'emerge':
+      fresh(v);
+      snowPop(e.x, 0.5, e.z, 26, 4.5);
+      snd.boing(L * 0.6);
+      v.hop = e.own ? 0.6 : 0.3;
+      break;
+    case 'look':
+      snd.click();
+      F.rattle(e.n, 0.7);
+      break;
+    case 'climb':
+      if (mine) {
+        snd.crate(1);
+        hint('Hidden. Throw to jump out and hit harder');
+      }
+      F.rattle(e.n, 0.5);
+      break;
+    case 'rattle':
+      F.rattle(e.n, 1);
+      {
+        const [x, z] = F.spot(e.n),
+          k = near(x, z);
+        if (k > 0.45) snd.board(k * 0.8);
+        if (s.P[me].nest === e.n) buzz(15);
+      }
+      break;
+    case 'found':
+      snd.ding();
+      pop('Found you!', e.x, 2.2, e.z, '#ffd83d', 30);
+      jolt(0.2, e.x, e.z);
+      if (e.by === me && !demo) {
+        banner('Found!', 'Run or fight', '#ff8a4c', 1);
+        buzz([40, 30, 40]);
+      }
+      break;
+    case 'gasp':
+      if (mine) banner('Out of breath!', '', '#9fe8ff', 1);
+      break;
+    case 'ambush':
+      if (mine) pop('Ambush!', p.x, 2.2, p.z, '#ffd83d', 32);
+      break;
+    case 'rumble':
+      snd.rumble(near(e.x, e.z));
+      break;
+    case 'spout':
+      snd.spout(near(e.x, e.z));
+      jolt(0.5, e.x, e.z);
+      splash(e.x, e.z);
+      for (let i = 0; i < 70; i++)
+        puff(e.x + r2() * 1.3, 0.2 + rnd() * 1.4, e.z + r2() * 1.3, r2() * 3, 7 + rnd() * 8, r2() * 3, 0.3 + rnd() * 0.3, 1.1 + rnd() * 0.6);
+      if (!demo) pop(pick(['Thar she blows!', 'Whale sneeze!', 'Splooosh!']), e.x, 2.6, e.z, '#9fe8ff', 32);
+      break;
+    case 'whoosh':
+      v.tum = 0.001;
+      snd.squeal(L);
+      if (mine) buzz([70, 30, 110]);
       break;
     case 'horn':
       snd.horn();
@@ -750,7 +1065,12 @@ function happen(e) {
       if (mine) {
         buzz([60, 30, 60]);
         if (!solo()) banner('Frozen!', s.mode === 'freeze' ? 'Tap fast to break out' : 'Back in a moment', '#9fe8ff', 2);
+        else if (e.dn) banner('Frozen!', `${NAMES[mateOf(me)]} can still thaw you out`, '#9fe8ff', 2.6);
       } else pop('Frozen!', p.x, 2.2, p.z, '#9fe8ff', 30);
+      if (e.dn && e.i === mateOf(me) && !demo) {
+        banner('Your partner is down!', 'Stand beside them to thaw them out', '#5df08a', 2.4);
+        snd.warn();
+      }
       scored(e, e.combo);
       taunt(e.by);
       break;
@@ -839,7 +1159,7 @@ function happen(e) {
       break;
     case 'break':
       showWarn(0);
-      buildFloe(MAP, S.TUNE.R, e.R, true);
+      buildFloe(floeOf(), S.TUNE.R, e.R, true);
       setSky(skyNow());
       Q.shrink(e.R);
       setItems(s.X.map(c => [0, c.x, c.z]));
@@ -1008,13 +1328,43 @@ function gunfire(e, p, v, L) {
       if (s.uv) gore(X - ux * 0.2, 0.8, Z - uz * 0.2, 2, 0.8);
       jolt(0.12, p.x, p.z);
     } else if (rnd() < 0.3) puff(p.x, 1, p.z, r2(), 1, r2(), 0.2, 0.4, SMOKE[2], 0);
-  } else if (w === 'katana') {
+  } else if (w === 'crossbow') {
+    v.rec = 0.6;
+    snd.reach(L);
+    snd.katana(L * 0.5);
+  } else if (w === 'katana' || w === 'mackerel') {
     v.sw = 0;
     v.th = 0;
-    snd.katana(L);
+    w === 'katana' ? snd.katana(L) : e.any ? snd.squish(L) : snd.throw(L);
   }
 }
-const GEARSAY = { pouch: 'Hold three snowballs', boots: 'You run faster', vest: 'Hits hurt less', cocoa: 'Warmed right up' },
+let nowT = 0;
+const now0 = () => nowT;
+let dropAt = null,
+  hintT = 0;
+const seenHint = {};
+// A line of help the first couple of times something new happens.
+function hint(t) {
+  if (demo || (seenHint[t] = (seenHint[t] || +(save('h' + t.length) || 0)) + 1) > 2) return;
+  save('h' + t.length, seenHint[t]);
+  $('tip').textContent = t;
+  hintT = 4;
+}
+const flat = v => {
+  v.k.show(false);
+  v.blob.visible = false;
+};
+const GEARSAY = {
+    cloak: 'Hold still and nobody can see you',
+    goggles: 'See hidden rivals for a while',
+    scout: 'Rivals show on your map',
+    crossbow: 'Reaches further than you can see',
+    mackerel: 'Sends them flying',
+    pouch: 'Hold three snowballs',
+    boots: 'You run faster',
+    vest: 'Hits hurt less',
+    cocoa: 'Warmed right up',
+  },
   nth = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
 const paints = new WeakMap(),
   dress = v =>
@@ -1023,6 +1373,7 @@ const paints = new WeakMap(),
       if (q) m.mat = q;
     });
 let down = [],
+  two = false, // the last two have been announced
   tollT = 0;
 function toll(a, b) {
   const d = $('toll');
@@ -1165,7 +1516,7 @@ function dying(v, dt, t) {
     v.blob.visible = false;
   };
   if (k.hidden) return;
-  const on = () => solo() || hypot(d.x, d.z) < s.R - 0.1;
+  const on = () => solo() || hypot(d.x, d.z) < S.rim(s, d.x, d.z) - 0.1;
   if (d.how === 'sea') {
     const u = d.t;
     if (u > 2.4) return gone();
@@ -1362,6 +1713,14 @@ const flames = (x, z, dt, f = 1) => {
   if (rnd() < dt * 12 * f) puff(x, 1.5, z, r2(), 2, r2(), 0.4, 0.7, SMOKE[0], -1);
 };
 
+const crownM = new T.MeshStandardMaterial({ color: '#ffc21f', metalness: 0.7, roughness: 0.3, emissive: '#7a4a00', side: T.DoubleSide }),
+  crownG = (() => {
+    const g = new T.CylinderGeometry(0.3, 0.24, 0.28, 30, 1, true),
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, 0.02 + 0.2 * abs(sin((atan2(p.getZ(i), p.getX(i)) * 5) / 2)));
+    g.computeVertexNormals();
+    return g;
+  })();
 function draw1(v, p, a, t, dt) {
   const k = v.k,
     P = k.p;
@@ -1376,8 +1735,34 @@ function draw1(v, p, a, t, dt) {
     const m = s.P[focusOn()],
       see = demo || p === m || !solo() || S.seen(m, p);
     v.hid = p.hid;
-    if (!see) {
+    const dropping = !!p.chute && p.y > 0.3;
+    if (dropping && !v.brolly) {
+      v.brolly = track3(chute3());
+      v.brolly.scale.setScalar(1.25);
+    }
+    if (v.brolly) {
+      v.brolly.visible = dropping;
+      v.brolly.position.set(k.x, k.y + 2.7, k.z);
+      v.brolly.rotation.z = 0.12 * sin(t * 2.4);
+    }
+    const prize = !demo && solo() && s.bounty === p.i && see && !p.dug && !(p.nest >= 0);
+    if (prize && !v.crown) v.crown = track3(stand(crownG, crownM, { cast: true }));
+    if (v.crown) {
+      v.crown.visible = prize && !(downNow === 2 && v.i === me);
+      v.crown.position.set(k.x, k.y + 2.45 + 0.08 * sin(t * 3), k.z);
+      v.crown.rotation.y = t * 2;
+    }
+    if (!see || p.dug || p.nest >= 0) {
       v.tag.visible = v.blob.visible = v.arcC.visible = v.arcT.visible = false;
+      k.x = v.px + (p.x - v.px) * a;
+      k.z = v.pz + (p.z - v.pz) * a;
+      if (v.i === me && !demo) {
+        // a ring, so you know where you are
+        v.tag.visible = v.ring.visible = true;
+        v.bar.visible = v.am.visible = v.fish.visible = false;
+        v.ring.mat = meM;
+        v.tag.position.set(k.x, 0.04, k.z);
+      }
       if (!v.gone && !k.hidden) {
         v.gone = true;
         k.show(false);
@@ -1410,7 +1795,7 @@ function draw1(v, p, a, t, dt) {
   const y0 = k.yaw;
   const foe = !p.frozen && s.P.find(q => q.team !== p.team && S.active(q) && hypot(q.x - p.x, q.z - p.z) < 7 && S.seen(p, q));
   k.look = foe ? [foe.x, foe.z] : null;
-  const party = s.over > 0 && s.winner === p.team && s.over < 3.8;
+  const party = s.over > 0 && (solo() ? wonBy(p.i) : s.winner === p.team) && s.over < 3.8;
   k.cheer = party ? 1 : 0;
   if (party) {
     k.face = 0;
@@ -1484,7 +1869,7 @@ function draw1(v, p, a, t, dt) {
     FL.z -= 0.9 * v.shk;
     FR.z += 0.9 * v.shk;
   }
-  if (v.hatT > 0 && (v.hatT -= dt) <= 0 && v.hat) v.hat.visible = true;
+  if (v.hatT > 0 && (v.hatT -= dt) <= 0) hatOn(v, true);
   if (p.flat > 0 || v.sqz > 0) {
     v.sqz = max(0, v.sqz - dt);
     const u = v.sqz > 0.25 ? 1 : v.sqz / 0.25,
@@ -1519,7 +1904,7 @@ function draw1(v, p, a, t, dt) {
     FL.set(-1.25 - v.rec * 0.3, 0.3, -0.1);
     FR.set(-1.25 - v.rec * 0.3, -0.3, 0.1);
     P.tilt.rotation.x -= v.rec * 0.28;
-    if (gun === 'katana') {
+    if (gun === 'katana' || gun === 'mackerel') {
       const u = clamp(v.sw / 0.2);
       v.hand.rotation.set(v.sw < 0.3 ? 0 : -0.7, v.sw < 0.3 ? 1.5 - 3 * ease(u) : 0.3, v.sw < 0.3 ? 1.4 : 0);
       if (v.sw < 0.2) P.g.rotation.y += 0.7 - 1.4 * u;
@@ -1610,7 +1995,7 @@ function draw1(v, p, a, t, dt) {
     v.block.rotation.z = P.tilt.rotation.z = r2() * j;
     if (p.y > 0.02 || sp > 3) spray(x, z, p.vx, p.vz, 1, 0.5);
     if (p.saver >= 0 && rnd() < dt * 22) puff(x + r2() * 1.3, rnd() * 1.7, z + r2() * 1.3, 0, 0.8, 0, 0.11, 0.6, ICY, -1);
-    const u = s.mode === 'freeze' ? clamp(p.thaw) : 0;
+    const u = s.mode === 'freeze' || p.down ? clamp(p.thaw) : 0;
     v.arcT.visible = u > 0.02 || p.saver >= 0;
     v.arcT.position.x = x;
     v.arcT.position.z = z;
@@ -1627,20 +2012,22 @@ function draw1(v, p, a, t, dt) {
     v.ring.mat = meM;
     const q = 1.05 + 0.05 * sin(t * 5);
     v.ring.scale.set(q, 1, q);
-  } else v.ring.mat = teamM[v.team];
+  } else v.ring.mat = !demo && solo() && v.i !== me && p.team === s.P[me].team ? mateM : teamM[v.team];
   v.arcC.visible &&= !p.fell;
   const cold = !(s.uv && p.hp < S.TUNE.hp),
     h0 = cold ? p.chill / 100 : p.hp / S.TUNE.hp;
   v.bar.visible = !p.frozen && (cold ? p.chill > 2 : true);
   if (v.bar.visible) {
     v.bar.position.set(0, k.y + 2.05, 0);
-    v.bar.rotation.set(-0.72, flip() < 0 ? PI : 0, 0, 'YXZ');
+    if (downNow) v.bar.rotation.set(0, look.yaw + PI, 0, 'YXZ');
+    else v.bar.rotation.set(-0.72, flip() < 0 ? PI : 0, 0, 'YXZ');
     const h = clamp(h0);
     v.fill.scale.x = max(0.01, h);
     v.fill.mat = v.pain > 0 ? meM : cold ? coldM : hpM[h > 0.55 ? 0 : h > 0.28 ? 1 : 2];
   }
   v.am.visible = !solo() && !p.frozen && !p.gun && !demo && v.i !== me && !up;
   v.am.position.set(0, k.y + 2.28, 0);
+  v.am.rotation.y = downNow ? look.yaw + PI : 0;
   v.am.children.forEach((o, n) => {
     o.visible = n < p.ammo;
   });
@@ -1755,7 +2142,7 @@ for (const o of [lane, laneTip]) {
 }
 function aimMarks(p) {
   lane.visible = laneTip.visible = false;
-  const on = I.aim && (I.hold || I.exact) && S.active(p) && !demo && !s.over;
+  const on = I.aim && (I.hold || I.exact) && S.active(p) && !demo && !s.over && !(downNow === 2 && !S.WEAPONS[p.gun]?.lob);
   dots.forEach(d => {
     d.visible = false;
   });
@@ -1815,18 +2202,215 @@ function aimNow(p) {
     x = I.aim[0] / l,
     z = I.aim[1] / l;
   const w = p.gun ? 24 : S.power(p.chg).v;
-  return S.assist(s, p, x, z, I.exact ? 0.05 : p.gun ? 0.16 : 0.13, p.gun ? 0.8 : 0.5, w) || [x * d, z * d];
+  return (
+    S.assist(s, p, x, z, (kind ? 1.5 : 1) * (downNow ? (mouseLook ? 0.06 : 0.15) : I.exact ? 0.05 : p.gun ? 0.16 : 0.13), p.gun ? 0.8 : 0.5, w) || [
+      x * d,
+      z * d,
+    ]
+  );
 }
 // ---- camera ------------------------------------------------------------------------------
 const focusOn = () => {
   const p = s.P[me];
   if (!p.out || (V[me]?.die && V[me].die.t < 1.7)) return me;
   if (focus === null || focus < 0 || s.P[focus].out || s.P[focus].dead)
-    focus = solo() ? (S.active(s.P[p.lastBy] || p) ? p.lastBy : s.P.findIndex(S.active)) : s.P.findIndex(q => q.team === p.team && S.alive(q));
+    focus =
+      s.pairs && S.alive(s.P[mateOf(me)])
+        ? mateOf(me)
+        : solo()
+          ? S.active(s.P[p.lastBy] || p)
+            ? p.lastBy
+            : s.P.findIndex(S.active)
+          : s.P.findIndex(q => q.team === p.team && S.alive(q));
   return focus < 0 ? me : focus;
 };
+// ---- down on the ice: from behind, or through its eyes ------------------------------------------------
+let downNow = 0, // the view on screen this frame: 0 far, 1 close, 2 eyes
+  backD = 3.2;
+const eyeCam = new T.PerspectiveCamera(),
+  E3 = { q: new T.Vector3(), l: new T.Vector3() };
+function nextView() {
+  if (!look.next()) return hint('The host has picked one view for everybody.');
+  snd.click();
+  viewBtn();
+  I.aim = I.exact = null;
+  mouseLook = false;
+  if (document.pointerLockElement && !look.n) document.exitPointerLock();
+  look.yaw = null;
+  if (look.n)
+    hint(
+      matchMedia('(pointer:fine)').matches
+        ? 'Click to look around with the mouse. Escape lets go.'
+        : 'Drag on the right to look around. Hold Throw and drag to aim.',
+    );
+}
+const viewBtn = () => paintView($('bView'), look.n, look.lock !== null);
+// Where the middle of the screen points, as a direction from the penguin itself. Close up the camera sits to one side,
+// so this is worked out from whatever the middle of the screen is resting on.
+function sightLine(p) {
+  const f = [sin(look.yaw), cos(look.yaw)];
+  let D = 9,
+    ox = 0,
+    oz = 0;
+  if (downNow === 1) {
+    ox = -f[1] * 0.5;
+    oz = f[0] * 0.5;
+    let best = 1.1;
+    for (const q of s.P) {
+      if (q.team === p.team || !S.alive(q) || !S.seen(p, q)) continue;
+      const dx = q.x - p.x - ox,
+        dz = q.z - p.z - oz,
+        d = dx * f[0] + dz * f[1],
+        e = abs(dx * f[1] - dz * f[0]);
+      if (d > 0.8 && d < 16 && e < best) {
+        best = e;
+        D = d;
+      }
+    }
+  }
+  const x = ox + f[0] * D,
+    z = oz + f[1] * D,
+    l = hypot(x, z) || 1,
+    m = clamp(0.42 + look.pitch * 1.5, 0.02, 1); // looking up throws grenades further
+  I.exact = null;
+  I.aim = [(x / l) * m, (z / l) * m];
+}
+function groundCam(dt, t, p, X, Z, tall) {
+  const mine = p.i === me && !p.out;
+  if (look.yaw === null) look.yaw = s.wait > 0 || !(p.vx || p.vz) ? atan2(-X || 0.01, -Z) : p.yaw;
+  if (!mine) look.yaw += wrapAng(p.yaw - look.yaw) * (1 - Math.exp(-3 * dt));
+  downNow = look.n === 2 && mine && S.active(p) && !V[me].die && !(p.nest >= 0) && !p.dug && !p.frozen && !p.fell ? 2 : 1;
+  const y0 = max(0, V[p.i].die ? 0 : V[p.i].k.y),
+    f = [sin(look.yaw), cos(look.yaw)],
+    r = [-f[1], f[0]],
+    cp = cos(look.pitch),
+    sp = sin(look.pitch),
+    home = p.house >= 0;
+  shake *= Math.exp(-8 * dt);
+  const q = calm ? 0 : shake,
+    j = [sin(t * 38) * q * 0.1, sin(t * 33 + 2) * q * 0.1];
+  let P, L;
+  if (downNow === 2) {
+    const step = calm ? 0 : sin(t * 11) * 0.022 * min(1, hypot(p.vx, p.vz) / 5);
+    P = [X + f[0] * 0.1 + j[0], y0 + 1.3 + step - (p.dash > 0 ? 0.35 : 0) + j[1], Z + f[1] * 0.1];
+    L = [P[0] + f[0] * cp * 6, P[1] + sp * 6 - 0.35, P[2] + f[1] * cp * 6];
+    backD = 0.6;
+  } else {
+    // behind one shoulder, and nearer whenever there is something in the way
+    const want = home ? 2.4 : tall ? 4.6 : 3.7,
+      a = 0.2 - look.pitch * 0.9,
+      top = 1.5 + 0.1;
+    let d = want;
+    const ex = X - f[0] * want * cos(a) + r[0] * 0.5,
+      ez = Z - f[1] * want * cos(a) + r[1] * 0.5;
+    if (!(p.nest >= 0)) {
+      const w = S.sight(s, X, Z, ex, ez, 1.3);
+      if (w) d = max(0.75, min(want, (w.d ?? want) - 0.35));
+    }
+    backD += (d - backD) * (d < backD ? 1 - Math.exp(-22 * dt) : 1 - Math.exp(-5 * dt));
+    const sd = 0.5 * min(1, backD / 1.6);
+    P = [X - f[0] * backD * cos(a) + r[0] * sd + j[0], max(0.35, y0 + top + sin(a) * backD * 1.1 + j[1]), Z - f[1] * backD * cos(a) + r[1] * sd];
+    if (home) P[1] = min(P[1], 1.95);
+    L = [X + r[0] * sd + f[0] * 5, y0 + (tall ? 0.95 : 1.15) + look.pitch * 5, Z + r[1] * sd + f[1] * 5];
+  }
+  C.x = X;
+  C.z = Z;
+  view.track = { p: P, l: L, w: 1 };
+  view.fovR = (downNow === 2 ? (tall ? 78 : 62) : tall ? 70 : 54) + (calm ? 0 : (p.dash > 0 ? 5 : 0) - min(3, q * 4));
+  eyeCam.position.set(...P);
+  eyeCam.lookAt(...L);
+}
+// Your own flippers, and whatever is in them, when looking through your penguin's eyes.
+const hands = new T.Group(),
+  arms = [-1, 1].map(() => {
+    const o = new T.Mesh(new T.SphereGeometry(1, 20, 14).scale(0.068, 0.04, 0.24), new T.MeshStandardMaterial({ color: '#20242c', roughness: 0.75 }));
+    o.frustumCulled = false;
+    hands.add(o);
+    return o;
+  }),
+  held = {},
+  myBall = stand(Q.ballG, Q.M.snow);
+for (const w in Q.HOLD) {
+  hands.add((held[w] = stand(Q.GUNS[w], Q.M.steel)));
+  held[w].visible = false;
+}
+hands.add(myBall);
+track3(hands);
+deck.add(hands);
+hands.visible = false;
+function handsTick(t, dt) {
+  const v = V[me],
+    p = s.P[me];
+  hands.visible = downNow === 2;
+  if (!hands.visible) return;
+  v.k.p.g.visible = v.tag.visible = v.arcC.visible = false;
+  arms[0].material.color.set(tint(me)).multiplyScalar(0.55);
+  arms[1].material.color.copy(arms[0].material.color);
+  hands.position.copy(eyeCam.position);
+  hands.quaternion.copy(eyeCam.quaternion);
+  const go = min(1, hypot(p.vx, p.vz) / 5),
+    b = calm ? 0 : sin(t * 11) * 0.012 * go,
+    asp = min(1, innerWidth / innerHeight),
+    w = min(0.27, 0.27 * (innerWidth / innerHeight)),
+    [L, R] = arms,
+    g = p.gun,
+    c1 = min(1, p.chg / S.TUNE.charge);
+  for (const k in held) held[k].visible = false;
+  L.position.set(-w - 0.06, -0.36 + b, -0.62);
+  L.rotation.set(0.35, -0.25, 0.3);
+  R.position.set(w + 0.06, -0.36 - b, -0.62);
+  R.rotation.set(0.35, 0.25, -0.3);
+  myBall.visible = false;
+  if (g) {
+    const o = held[g],
+      u = clamp(v.sw / 0.2),
+      cut = S.WEAPONS[g].melee && g !== 'saw';
+    o.visible = !(g === 'grenade' && v.th < 0.3);
+    o.scale.setScalar(0.62);
+    o.position.set(w * 0.75, -0.3 - b, -0.62 + v.rec * 0.13);
+    o.rotation.set(v.rec * 0.3, PI, 0, 'YXZ');
+    if (cut) {
+      o.position.x = w * 0.75 - (v.sw < 0.2 ? u * w * 1.3 : 0);
+      o.rotation.set(v.sw < 0.2 ? 0.2 - u * 1.1 : 0.85, PI + (v.sw < 0.2 ? 0.9 - 1.8 * u : 0.15), 0, 'YXZ');
+    }
+    if (g === 'saw' && p.firing > 0) o.rotation.z = r2() * 0.08;
+    R.position.set(o.position.x + 0.05, -0.38, -0.5);
+    L.position.set(cut ? -w : o.position.x - 0.15, -0.4, cut ? -0.6 : -0.72);
+  } else if (p.catchT > 0 || v.rc > 0) {
+    L.position.set(-0.13, -0.16, -0.6);
+    R.position.set(0.13, -0.16, -0.6);
+    L.rotation.set(0.9, -0.5, 0);
+    R.rotation.set(0.9, 0.5, 0);
+  } else if (v.th < 0.32) {
+    const u = v.th / 0.32;
+    R.position.set(w + 0.06 - 0.16 * u, 0.02 - 0.42 * u, -0.62 - 0.2 * sin(u * PI));
+    R.rotation.set(1.1 - 1.5 * u, 0.3, -0.2);
+  } else {
+    myBall.visible = p.ammo > 0 || p.chg > 0 || !!p.hot;
+    const q = (has(p, 'giant') ? 0.1 : 0.062) * (1 + 0.3 * c1);
+    R.position.set(w + 0.05 + r2() * 0.008 * c1, -0.36 + 0.13 * c1 - b, -0.62 + 0.04 * c1);
+    R.rotation.set(0.35 + 0.8 * c1, 0.25, -0.3);
+    myBall.position.set(R.position.x - 0.01, R.position.y + 0.06 + q, R.position.z - 0.17 + 0.08 * c1);
+    myBall.scale.setScalar(q);
+  }
+}
+// The mark in the middle of the screen. It fills as you wind up and turns red on somebody you would hit.
+function crosshair() {
+  const x = $('xh'),
+    p = s?.P[me],
+    on = downNow > 0 && live() && S.active(p) && !s.over && s.wait <= 1 && !(p.nest >= 0) && !p.dug;
+  x.hidden = !on;
+  if (!on || !I.aim) return;
+  const W = S.WEAPONS[p.gun],
+    a = S.assist(s, p, ...I.aim.map(v => v / (hypot(...I.aim) || 1)), 0.1, 0.4, p.gun ? 24 : 19),
+    far = W ? W.range || W.melee || { shotgun: 6, flame: 4 }[p.gun] || 12 : 12,
+    hot = !p.gun && p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1];
+  x.style.setProperty('--u', p.gun ? 0 : clamp(p.chg / S.TUNE.win[0]));
+  x.className = (a && hypot(...a) < far ? 'on ' : '') + (hot ? 'hot' : '');
+}
 const C = { x: 0, z: 0, ax: 0, az: 0, h: 10, b: 8, a: 0 };
 function camera(dt, t) {
+  downNow = 0;
   const asp = innerWidth / innerHeight,
     tall = asp < 1;
   let x,
@@ -1870,18 +2454,20 @@ function camera(dt, t) {
     Z = d ? d.z : V[p.i].k.z;
   x = clamp(X, -7.6, 7.6) * 0.92;
   const f1 = flip();
-  z = f1 * clamp(Z * f1, -8.4, tall ? 6.2 : 7.6);
+  const long = s.map === 'ship' ? 1 : 1.24;
+  z = f1 * clamp(Z * f1, -8.4 * long, (tall ? 6.2 : 7.6) * long);
   if (solo()) {
     x = X;
     z = Z;
   }
   const win = s.over > 0 && s.over < 3.9;
+  if (look.n && !win) return groundCam(dt, t, p, X, Z, tall);
   h = tall ? 13 : 10.6;
   b = tall ? 8.4 : 9;
   const la = I.aim && p.i === me ? I.aim : [0, 0],
     e = 1 - Math.exp(-9 * dt);
   if (win) {
-    const q = s.P.filter(p => p.team === s.winner && !p.out && !p.dead);
+    const q = s.P.filter(p => p.team === (solo() ? s.won : s.winner) && !p.out && !p.dead);
     if (q.length) {
       x = q.reduce((a, p) => a + p.x, 0) / q.length;
       z = q.reduce((a, p) => a + p.z, 0) / q.length;
@@ -1890,8 +2476,9 @@ function camera(dt, t) {
     b = 7.2;
   }
   if (solo() && !win) {
-    h += 1.6;
-    b += 1;
+    const home = p.house >= 0;
+    h += home ? 0.4 : 1.6;
+    b += home ? -0.8 : 1;
   } else if (s.wait > 1.2) {
     h += 2;
     b += 2;
@@ -1924,12 +2511,36 @@ const TIPS = [
 let tip = +(save('tip') || 0),
   tipT = 0;
 function coach(dt) {
+  if (hintT > 0 || (solo() && !tour(dt))) {
+    hintT = max(0, hintT - dt);
+    $('tip').hidden = !(hintT > 0) || s.over > 0;
+    $('feed').classList.toggle('low', !$('tip').hidden);
+    return;
+  }
+  if (solo()) return;
   const on = !solo() && tip < TIPS.length && s.wait <= 0 && !s.over && S.active(s.P[me]) && (tip < 3 || s.P.some(p => p.team && p.frozen));
   $('tip').hidden = !on;
   $('feed').classList.toggle('low', on);
   if (!on) return;
   $('tip').textContent = TIPS[tip][0];
   if ((tipT += dt) > 16) learned();
+}
+// The first time in the Flipper Games: what matters, when it matters.
+const TOUR = [
+  [5, 'Grab loot. The best is in the middle, but so is everybody else.'],
+  [22, 'Tap Hide to dig into the snow, or to climb into something with a gold ring.'],
+  [45, 'Go indoors to search for gear. Nobody outside can see you.'],
+  [64, 'The storm closes soon. Follow the arrow to the safe ring.'],
+];
+let tour1 = +(save('tour') || 0);
+function tour() {
+  if (demo || s.wait > 0 || tour1 >= TOUR.length || s.P[me].out) return false;
+  if (S.LEN.games - s.clock >= TOUR[tour1][0]) {
+    $('tip').textContent = TOUR[tour1][1];
+    hintT = 6;
+    save('tour', ++tour1);
+  }
+  return false;
 }
 function learned() {
   tip++;
@@ -1978,8 +2589,18 @@ function hud() {
       p.kills,
       p.hid,
       p.outside,
+      introNow(),
+      p.again > 0 && Math.ceil(p.again),
+      s.bounty,
       p.cap,
       p.out,
+      p.dug,
+      p.nest,
+      p.house,
+      p.down,
+      p.look > 0,
+      p.dug && Math.ceil(p.air),
+      solo() && !p.dug && !(p.nest >= 0) && s.wait <= 0 ? F.nook(p) + (F.diggable(p) ? 'd' : '') : '',
       focus,
       solo() && stormSay(),
     ].join();
@@ -1990,11 +2611,12 @@ function hud() {
   hudK = k;
   document.body.classList.toggle('solo', solo());
   document.body.classList.toggle('done', solo() && p.out);
+  document.body.classList.toggle('intro', introNow());
   const Zs = solo() && s.zone;
   for (const t of [0, 1])
     if (solo()) {
       $('t' + t).querySelector('span').textContent = t ? 'KOs' : 'Left';
-      $('t' + t).querySelector('.n').textContent = t ? p.kills : s.P.filter(S.active).length;
+      $('t' + t).querySelector('.n').textContent = t ? p.kills : s.P.filter(S.standing).length;
       $('t' + t).querySelector('.pips').innerHTML = '';
     } else {
       $('t' + t).querySelector('span').textContent = TEAM[t];
@@ -2014,38 +2636,151 @@ function hud() {
   am.className = W || has(p, 'rapid') ? 'bar' : '';
   $('what').textContent = p.outside
     ? 'Get out of the storm!'
-    : p.hid
-      ? 'Hidden'
-      : p.cannon >= 0
-        ? 'Cannon ready'
-        : W
-          ? S.label(s, p.gun)
-          : p.pows.length
-            ? p.pows.map(o => S.POWERS[o.k].name).join(' + ')
-            : p.bank && !solo()
-              ? 'Fast reload'
-              : '';
+    : p.dug
+      ? `Breath: ${Math.ceil(p.air)}`
+      : p.hid || p.nest >= 0
+        ? 'Hidden'
+        : p.cannon >= 0
+          ? 'Cannon ready'
+          : W
+            ? S.label(s, p.gun)
+            : p.pows.length
+              ? p.pows.map(o => S.POWERS[o.k].name).join(' + ')
+              : p.house >= 0
+                ? 'Indoors'
+                : p.bank && !solo()
+                  ? 'Fast reload'
+                  : '';
   $('fireN').textContent = W
-    ? { katana: 'Slice', saw: 'Hold', flame: 'Hold', minigun: 'Hold', grenade: 'Lob' }[p.gun] || 'Fire'
+    ? { mackerel: 'Slap', katana: 'Slice', saw: 'Hold', flame: 'Hold', minigun: 'Hold', grenade: 'Lob' }[p.gun] || 'Fire'
     : p.cannon >= 0
       ? 'Fire!'
       : 'Throw';
   $('dash').firstChild.nodeValue = hypot(I.mx, I.mz) || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD ? 'Slide' : 'Catch';
+  {
+    const n = solo() && s.wait <= 0 && !p.out && !p.frozen && !s.over ? (p.dug || p.nest >= 0 ? -2 : F.nook(p)) : -3,
+      dig = n === -1 && F.diggable(p);
+    $('hide').hidden = n === -3;
+    $('hide').textContent = n === -2 ? 'Get out' : p.look > 0 ? 'Looking' : n >= 0 ? 'Look in' : 'Hide';
+    $('hide').classList.toggle('no', n === -1 && !dig);
+    $('hide').classList.toggle('hot', n >= 0);
+  }
   $('holdN').hidden = !(s.mode === 'fish' && s.lead >= 0 && !s.over);
   $('holdN').textContent =
     s.lead === myT() ? `Keep your fish! ${Math.max(0, Math.ceil(s.hold))}` : `Freeze a fish carrier! ${Math.max(0, Math.ceil(s.hold))}`;
   $('fire').className = W || p.cannon >= 0 ? 'gun' : '';
-  $('mash').hidden = !(p.frozen && s.mode === 'freeze' && !s.over);
-  $('mash').textContent = s.cold ? 'Wait for a teammate!' : 'Tap to wiggle free!';
+  $('mash').hidden = !(p.frozen && (s.mode === 'freeze' || p.down) && !s.over);
+  $('mash').textContent = p.down
+    ? p.saver >= 0
+      ? 'Thawing out!'
+      : 'Waiting for your partner'
+    : s.cold
+      ? 'Wait for a teammate!'
+      : 'Tap to wiggle free!';
   $('pad').style.opacity = p.frozen || p.out ? 0.25 : 1;
   $('spec').hidden = !((p.out || (p.dead && s.mode === 'freeze')) && !s.over);
-  $('bNew').hidden = !(solo() && p.out && !s.over && !room);
-  $('spec').textContent = solo()
-    ? `Watching ${NAMES[focusOn()]}. Tap for someone else`
-    : p.out
-      ? 'You’re out. Cheer on your team!'
-      : 'Back in ' + Math.max(1, Math.ceil(p.deadT));
+  godly(p);
+  $('bNew').hidden = !(solo() && p.out && !(p.again > 0) && !s.over && !room);
+  if (solo() && p.again > 0) $('spec').textContent = p.out ? `Back in ${Math.max(1, Math.ceil(p.again))}` : 'Second chance coming up';
+  else
+    $('spec').textContent = solo()
+      ? `Watching ${NAMES[focusOn()]}. Tap for someone else`
+      : p.out
+        ? 'You’re out. Cheer on your team!'
+        : 'Back in ' + Math.max(1, Math.ceil(p.deadT));
 }
+// Out for good, but not out of things to do: a vote on the next crate, and two cocoas to give away.
+let godK = '';
+const introNow = () => solo() && !demo && s.wait > 2;
+function godly(p) {
+  const on = solo() && !demo && p.out && !(p.again > 0) && !s.over && !!s.zone,
+    q = s.P[focusOn()],
+    crate = on && s.drops < 2,
+    can = on && X2.canGive(s, p) && S.active(q),
+    k = [on, crate, can, q?.i, s.votes?.[me], p.gifts].join();
+  if (k === godK) return;
+  godK = k;
+  $('gods').hidden = !on;
+  if (!on) return;
+  $('godV').hidden = !crate;
+  [...$('godV').querySelectorAll('button')].forEach((b, i) => b.setAttribute('aria-pressed', s.votes?.[me] === i));
+  $('godC').textContent = (p.gifts || 0) >= X2.GIFTS ? 'No cocoa left' : `Send ${NAMES[q.i]} a cocoa (${X2.GIFTS - (p.gifts || 0)})`;
+  $('godC').disabled = !can;
+}
+['North', 'Middle', 'South'].forEach((n, i) => {
+  const b = document.createElement('button');
+  b.textContent = n;
+  b.onclick = () => {
+    snd.click();
+    X2.give(s, me, 'v', i);
+    if (!s.host) (s.votes ||= {})[me] = i;
+    hudK = godK = '';
+  };
+  $('godV').querySelector('.seg').append(b);
+});
+$('godC').onclick = () => {
+  if (!X2.give(s, me, 'c', focusOn())) return;
+  snd.offer();
+  hudK = godK = '';
+};
+// Teaming up: one button that says whatever makes sense right now.
+let allyK = '',
+  allyAt = 0,
+  sure = 0;
+function allyNow() {
+  const p = s.P[me];
+  if (!solo() || s.pairs || s.wait > 0 || s.over || !S.active(p) || p.nest >= 0 || p.dug) return null;
+  const pal = P2.palOf(s, p);
+  if (pal) return S.active(pal) ? { k: 'part', q: pal, t: sure > performance.now() ? 'Really? Tap again' : `Turn on ${NAMES[pal.i]}` } : null;
+  if (p.askT > 0 && P2.canAsk(s, s.P[p.askBy], p, 12)) return { k: 'yes', q: s.P[p.askBy], t: `Team up with ${NAMES[p.askBy]}` };
+  const q = s.P.filter(q => P2.canAsk(s, p, q) && S.seen(p, q)).sort((a, b) => hypot(a.x - p.x, a.z - p.z) - hypot(b.x - p.x, b.z - p.z))[0];
+  return q ? (q.askT > 0 && q.askBy === me ? { k: 'wait', q, t: `Asked ${NAMES[q.i]}…` } : { k: 'ask', q, t: `Team up with ${NAMES[q.i]}?` }) : null;
+}
+function allyBtn() {
+  const n = performance.now();
+  if (n < allyAt) return;
+  allyAt = n + 180;
+  const a = allyNow(),
+    k = a ? a.k + a.q.i + a.t : '';
+  if (k === allyK) return;
+  allyK = k;
+  $('ally').hidden = !a;
+  if (!a) return;
+  $('ally').textContent = a.t;
+  $('ally').className = 'ui ' + a.k;
+  $('ally').disabled = a.k === 'wait';
+}
+$('ally').onclick = () => {
+  const a = allyNow(),
+    p = s.P[me];
+  if (!a) return;
+  if (a.k === 'yes') P2.accept(s, p);
+  else if (a.k === 'ask') P2.propose(s, p, a.q);
+  else if (a.k === 'part') {
+    if (sure > performance.now()) {
+      sure = 0;
+      P2.part(s, me);
+    } else sure = performance.now() + 2500;
+  }
+  snd.click();
+  allyAt = 0;
+};
+$('talk').replaceChildren(
+  ...QUICK.map((t, n) => {
+    const b = document.createElement('button');
+    b.textContent = t;
+    b.className = 'ui';
+    b.onclick = () => {
+      $('talk').hidden = true;
+      if (demo || !S.alive(s.P[me])) return;
+      S.say(s, { k: 'chat', i: me, n });
+    };
+    return b;
+  }),
+);
+$('bTalk').onclick = () => {
+  $('talk').hidden = !$('talk').hidden;
+};
 const stormSay = () => {
   const Z = s.zone;
   if (s.wait > 0) return 'Ready';
@@ -2059,11 +2794,42 @@ const AR = Array.from({ length: 5 }, () => {
   $('arrows').append(d);
   return d;
 });
+// Puts an arrow at the edge of the screen toward somewhere out of sight.
+function point(d, X, Z, c, always) {
+  let [x, y] = shown(X, 0.8, Z);
+  const w = innerWidth,
+    h = innerHeight;
+  if (!always && x > 8 && x < w - 8 && y > 90 && y < h - 8) return;
+  const p = s.P[me],
+    cx = w / 2,
+    cy = h * 0.46,
+    a = downNow
+      ? atan2(-(sin(look.yaw) * (X - p.x) + cos(look.yaw) * (Z - p.z)), sin(look.yaw) * (Z - p.z) - cos(look.yaw) * (X - p.x))
+      : atan2(Z - p.z, X - p.x),
+    q = min((w / 2 - 30) / max(0.01, abs(cos(a))), (sin(a) < 0 ? cy - 150 : h - cy - 210) / max(0.01, abs(sin(a))));
+  d.style.display = '';
+  d.style.color = c;
+  d.style.transform = `translate(${cx + cos(a) * q - 13}px,${cy + sin(a) * q - 13}px) rotate(${a + PI / 2}rad) scale(1.25)`;
+}
 function arrows() {
   if (solo()) {
     AR.forEach(d => {
       d.style.display = 'none';
     });
+    const p = s.P[me],
+      Z = s.zone,
+      m = s.P[mateOf(me)];
+    if (s.over || s.wait > 0 || p.out || demo) return ($('safe').hidden = true);
+    if (m && S.alive(m)) point(AR[0], m.x, m.z, m.down ? '#9fe8ff' : '#5df08a');
+    // which way to the next ring, and how far
+    const N = Z && ((Z.next !== null && Z.next < 40) || Z.moving || p.outside) ? Z.to : null,
+      far = N ? hypot(p.x - N.x, p.z - N.z) - N.r : 0;
+    $('safe').hidden = !(far > 0.5);
+    if (far > 0.5) {
+      $('safe').textContent = `Safe ring ${Math.ceil(far)} m`;
+      $('safe').classList.toggle('hot', p.outside);
+      point(AR[1], N.x, N.z, '#ffffff', true);
+    }
     return;
   }
   s.P.filter(p => p.i !== me).forEach((p, n) => {
@@ -2079,7 +2845,9 @@ function arrows() {
     }
     const cx = w / 2,
       cy = h * 0.46,
-      a = atan2(y - cy, x - cx),
+      a = downNow
+        ? atan2(-(sin(look.yaw) * (p.x - C.x) + cos(look.yaw) * (p.z - C.z)), sin(look.yaw) * (p.z - C.z) - cos(look.yaw) * (p.x - C.x))
+        : atan2(y - cy, x - cx),
       q = min(
         (w / 2 - 24) / max(0.01, abs(cos(a))),
         (sin(a) < 0 ? cy - (h < 560 ? 84 : 112) : h - cy - (h < 560 ? 30 : 200)) / max(0.01, abs(sin(a))),
@@ -2142,10 +2910,19 @@ function open(o) {
     if (solo()) F.enter(skyNow());
   }
   down = [];
+  two = false;
+  tale = Prize.book();
+  goals = demo || !solo() ? [] : Prize.deal(s.pairs);
+  $('goals').replaceChildren(...goalList());
+  if (!demo && solo() && opt.help && s.P[me] && Prize.rough()) s.P[me].flask = kind = true;
+  else kind = false;
+  clearWolves();
+  says.forEach(q => q.d.remove());
+  says = [];
   intro = -1;
   $('sky').className = $('toll').className = '';
   showWarn(0);
-  if (!solo()) buildFloe(MAP, s.R, s.R);
+  if (!solo()) buildFloe(floeOf(), s.R, s.R);
   setSky(skyNow());
   if (!solo()) view.sunAt = null;
   renderer.toneMappingExposure = skyNow() === 'night' ? 1.3 : 0.95;
@@ -2160,6 +2937,7 @@ function open(o) {
   });
   acc = 0;
   focus = null;
+  look.yaw = null;
   hudK = '';
   slow = 0;
   C.x = 0;
@@ -2180,16 +2958,20 @@ function play() {
   NAMES = ['You', ...BOTS.slice(1)];
   looks = [fitNow()];
   if (opt.mode === 'games' && champ > 0) looks[champ] = { ...LOOKS[champ], h: 'crown' };
-  open({ mode: opt.mode, uv: opt.uv, skill: opt.skill, map: pickMap(opt.map), best: 3 });
+  open({ mode: opt.mode, uv: opt.uv, skill: opt.skill, map: pickMap(opt.map), pairs: opt.pairs, best: 3 });
   screen('hud');
   document.body.classList.toggle('uv', opt.uv);
 }
-let champ = -1;
+let champ = -1,
+  kind = false; // a little more help with aiming this match
 const keepOpts = () => {
   save('mode', opt.mode);
   save('uv', opt.uv ? '1' : '0');
   save('skill', opt.skill);
   save('map', opt.map);
+  save('pairs', opt.pairs ? '1' : '0');
+  save('view', opt.view);
+  save('help', opt.help ? '1' : '0');
 };
 function attract() {
   demo = true;
@@ -2204,6 +2986,7 @@ function attract() {
   paintRoom();
 }
 const screen = id => {
+  Shelf.awake(id === 'hud' && !demo);
   for (const x of ['menu', 'hud', 'result', 'pause']) $(x).hidden = x !== id && !(x === 'hud' && id !== 'menu');
 };
 function finish2(e) {
@@ -2225,23 +3008,71 @@ function finish2(e) {
 }
 function finish(e) {
   if (!solo()) return finish2(e);
-  slow = max(slow, 0.55);
+  slow = max(slow, 1.3); // the last knockout, slowly
   const w = s.P[e.w];
   if (!w) return;
   setTimeout(() => confetti(w.x, w.z, 110), 500);
   if (demo) return;
-  const won = e.w === me;
+  const won = wonBy(me),
+    m = s.pairs && s.P[e.w ^ 1];
   champ = e.w;
   save('crown', won ? '1' : '0');
   banner(
-    won ? 'You win the Games!' : NAMES[e.w] + ' wins!',
-    won ? 'Last penguin standing' : 'You finished ' + nth(s.P[me].place || 2),
+    won ? (m ? 'You two win the Games!' : 'You win the Games!') : m ? `${NAMES[e.w]} and ${NAMES[e.w ^ 1]} win!` : NAMES[e.w] + ' wins!',
+    won ? (m ? 'Last pair standing' : 'Last penguin standing') : 'You finished ' + nth(s.P[me].place || 2),
     '#ffd83d',
     3.4,
   );
   won ? snd.win() : snd.lose();
 }
+// What the match was worth: fish, trophies and today's challenges, the same as every other game.
+let paid = '';
+function payUp() {
+  const id = match || String(s.seed) + s.t;
+  if (demo || paid === id) return $('rF').textContent;
+  paid = id;
+  const p = s.P[me],
+    w = solo() ? wonBy(me) : (s.mode === 'freeze' ? (s.wins[0] === s.wins[1] ? -1 : +(s.wins[1] > s.wins[0])) : s.winner) === myT(),
+    n = (w ? 40 : solo() ? Math.max(8, 30 - (s.pairs ? 4 : 2) * (p.place || 6)) : 14) + Math.min(20, p.kills * 2),
+    done = solo() ? goals.filter(g => g.n >= g.goal).length : 0,
+    news = Shelf.finish({
+      game: 'brawl',
+      won: w,
+      kos: p.kills,
+      games: solo(),
+      friends: !!room && G?.slots.filter(Boolean).length > 1,
+      fish: n + done * Prize.WORTH,
+    });
+  if (solo()) {
+    const r = Prize.score({ place: p.place, kos: p.kills, goals: done, won: w });
+    Prize.felt(p.place || 12, p.kills);
+    $('rank').replaceChildren(
+      Object.assign(document.createElement('b'), { textContent: r.now.i > r.before.i ? `New rank: ${r.now.name}!` : r.now.name }),
+      Object.assign(document.createElement('span'), {
+        textContent: r.prizes.length
+          ? `You unlocked: ${r.prizes.join(', ')}`
+          : r.now.next
+            ? `+${r.got}. ${r.now.left} to ${r.now.next[1]}`
+            : `+${r.got}`,
+      }),
+    );
+    $('rank').style.setProperty('--u', r.now.part);
+    $('rG').replaceChildren(...goalList());
+    $('rA').replaceChildren(...Prize.awards(tale, NAMES).map(t => Object.assign(document.createElement('div'), { textContent: t })));
+  }
+  if (room && G) {
+    const T = JSON.parse(ss('lf-bw') || '{}');
+    s.P.forEach((q, i) => {
+      const id = G.slots[i];
+      if (id && (solo() ? wonBy(i) : q.team === (s.mode === 'freeze' ? +(s.wins[1] > s.wins[0]) : s.winner))) T[id] = (T[id] || 0) + 1;
+    });
+    ss('lf-bw', JSON.stringify(T));
+  }
+  return [`+${n + done * Prize.WORTH} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
+}
 function results() {
+  for (const id of ['rank', 'rG', 'rA']) $(id).hidden = !solo();
+  $('rF').textContent = payUp();
   $('rH').replaceChildren(
     ...(solo() ? ['Penguin', 'Knockouts', 'Place'] : ['Penguin', 'Knockouts', 'Rescues', 'Losses']).map(t =>
       Object.assign(document.createElement('th'), { textContent: t }),
@@ -2251,10 +3082,11 @@ function results() {
     const w = s.winner,
       L = [...s.P].sort((a, b) => (a.place || 13) - (b.place || 13)),
       top = [...s.P].sort((a, b) => b.kills - a.kills)[0];
-    if (w === me) save('wins', +(save('wins') || 0) + 1);
-    $('rT').textContent = w === me ? 'You won the Games!' : NAMES[w] + ' won the Games';
-    $('rS').textContent =
-      w === me ? 'You wear the crown next time.' : `${top.i === me ? 'You had' : NAMES[top.i] + ' had'} the most knockouts: ${top.kills}`;
+    if (wonBy(me)) save('wins', +(save('wins') || 0) + 1);
+    $('rT').textContent = wonBy(me) ? 'You won the Games!' : s.pairs ? `${NAMES[w]} and ${NAMES[w ^ 1]} won` : NAMES[w] + ' won the Games';
+    $('rS').textContent = wonBy(me)
+      ? 'You wear the crown next time.'
+      : `${top.i === me ? 'You had' : NAMES[top.i] + ' had'} the most knockouts: ${top.kills}`;
     const at = L.findIndex(p => p.i === me),
       show = L.filter((p, n) => n < 5 || p.i === me);
     $('rB').replaceChildren(
@@ -2292,6 +3124,23 @@ function results() {
   paintRoom();
 }
 // ---- fingers and keys --------------------------------------------------------------------------
+let mouseLook = false,
+  canGrab = !!HTMLElement.prototype.requestPointerLock;
+const lookT = { id: null };
+// On a computer the mouse turns the view, so it is held inside the window until Escape or the pause button.
+function grab() {
+  if (!canGrab) return;
+  try {
+    const r = $('view').requestPointerLock();
+    r?.catch?.(() => (canGrab = false));
+  } catch {
+    canGrab = false;
+  }
+}
+document.addEventListener('pointerlockerror', () => (canGrab = false));
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && live() && downAt() && mouseLook && !s.over && S.active(s.P[me])) pause(true);
+});
 const stick = { id: null },
   gunT = { id: null },
   keys = {};
@@ -2303,6 +3152,7 @@ $('hud').addEventListener(
   'pointerdown',
   e => {
     if (e.target.closest('.ui')) return;
+    $('talk').hidden = true;
     wake();
     if (!live()) return;
     e.preventDefault();
@@ -2317,9 +3167,22 @@ $('hud').addEventListener(
       hudK = '';
       return;
     }
+    if (e.pointerType === 'mouse' && e.target.closest('#hide')) {
+      I.hide = true;
+      return;
+    }
     if (p.frozen) {
       S.mash(s, p);
       if (e.pointerType !== 'mouse') return;
+    }
+    if (e.pointerType === 'mouse' && downAt()) {
+      mouseLook = true;
+      if (document.pointerLockElement !== $('view')) {
+        grab();
+        if (e.button === 0 && canGrab) return;
+      }
+      e.button === 0 ? (I.hold = true) : (I.dash = true);
+      return;
     }
     if (e.pointerType === 'mouse') {
       if (e.button === 0) {
@@ -2328,8 +3191,17 @@ $('hud').addEventListener(
       } else I.dash = true;
       return;
     }
+    if (e.target.closest('#hide')) {
+      I.hide = true;
+      return;
+    }
     if (e.target.closest('#dash')) {
       I.dash = true;
+      return;
+    }
+    mouseLook = false;
+    if (downAt() && !e.target.closest('#fire') && e.clientX > innerWidth * 0.45) {
+      if (lookT.id === null) Object.assign(lookT, { id: e.pointerId, x: e.clientX, y: e.clientY });
       return;
     }
     if (e.target.closest('#fire') || e.clientX > innerWidth * 0.52) {
@@ -2352,7 +3224,16 @@ $('hud').addEventListener(
 );
 addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
-    if (live()) mouse(e);
+    if (live() && downAt()) {
+      if (document.pointerLockElement === $('view') || e.buttons) look.turn(clamp(e.movementX, -160, 160), clamp(e.movementY, -160, 160), 0.0026);
+    } else if (live()) mouse(e);
+    return;
+  }
+  if (e.pointerId === lookT.id || (downAt() && e.pointerId === gunT.id)) {
+    const q = e.pointerId === lookT.id ? lookT : gunT;
+    if (live()) look.turn(e.clientX - q.x, e.clientY - q.y);
+    q.x = e.clientX;
+    q.y = e.clientY;
     return;
   }
   if (e.pointerId === stick.id) {
@@ -2368,6 +3249,8 @@ addEventListener('pointermove', e => {
     }
     knob($('nub'), x * 0.62, y * 0.62);
     const q = l < 7 ? 0 : min(1, l / 42) / l;
+    I.sx = x * q;
+    I.sy = y * q;
     I.mx = x * q * flip();
     I.mz = y * q * flip();
   } else if (e.pointerId === gunT.id) {
@@ -2386,6 +3269,7 @@ addEventListener('pointermove', e => {
   }
 });
 const lift = e => {
+  if (e.pointerId === lookT.id) return (lookT.id = null);
   if (e.pointerType === 'mouse') {
     if (I.block) I.block = false;
     else if (I.hold && e.button === 0 && live()) {
@@ -2397,7 +3281,7 @@ const lift = e => {
   }
   if (e.pointerId === stick.id) {
     stick.id = null;
-    I.mx = I.mz = 0;
+    I.mx = I.mz = I.sx = I.sy = 0;
     knob($('nub'), 0, 0);
     const q = $('pad').style;
     q.left = q.top = q.bottom = '';
@@ -2453,6 +3337,8 @@ addEventListener('keydown', e => {
     s.P[me].frozen ? S.mash(s, s.P[me]) : (I.dash = true);
   }
   if (e.code === 'Escape' || e.code === 'KeyP') pause(true);
+  if (e.code === 'KeyC' || e.code === 'KeyR') I.hide = true;
+  if (e.code === 'KeyV') nextView();
   if (e.code === 'KeyF') I.hold = true;
   if (e.code === 'KeyQ' || e.code === 'KeyE') {
     I.cancel = true;
@@ -2476,16 +3362,20 @@ function input() {
     W = S.WEAPONS[p.gun],
     auto = W?.auto || has(p, 'rapid'),
     f1 = flip(),
-    o = {
-      mx: kx * f1 || I.mx,
-      mz: kz * f1 || I.mz,
-      dash: I.dash,
-      cancel: I.cancel,
-      charge: I.hold && !I.block && !p.gun,
-      aim: I.aim && (I.hold || I.exact) ? I.aim : null,
-    };
+    down = downAt() > 0 && look.yaw !== null,
+    [wx, wz] = down ? look.walk(kx || I.sx || 0, kz || I.sy || 0) : [kx * f1 || I.mx, kz * f1 || I.mz];
+  if (down) sightLine(p);
+  const o = {
+    mx: wx,
+    mz: wz,
+    dash: I.dash,
+    cancel: I.cancel,
+    hide: I.hide,
+    charge: I.hold && !I.block && !p.gun,
+    aim: I.aim && (down || I.hold || I.exact) ? I.aim : null,
+  };
   if (I.dash && I.hold && p.chg > 0) I.block = true;
-  I.dash = I.cancel = false;
+  I.dash = I.cancel = I.hide = false;
   if ((I.hold && auto) || I.tap) {
     if (p.cool <= 0 || W?.fuel) {
       o.fire = I.shot || (I.aim ? aimNow(p) : S.autoAim(s, p));
@@ -2501,11 +3391,15 @@ function input() {
 }
 const pause = on => {
   paused = on;
+  if (on && document.pointerLockElement) document.exitPointerLock();
+  lookT.id = null;
+  I.sx = I.sy = 0;
   Object.assign(I, { mx: 0, mz: 0, hold: false, aim: null, tap: 0, shot: null });
   stick.id = gunT.id = null;
   knob($('nub'), 0, 0);
   knob($('fire'), 0, 0);
   $('fire').classList.remove('dn');
+  $('pG').replaceChildren(...(solo() ? goalList() : []));
   screen(on ? 'pause' : 'hud');
   snd.click();
 };
@@ -2530,14 +3424,14 @@ $('bEnd').onclick = () => {
 $('bIsle').onclick = $('bIsle2').onclick = allHome;
 $('bAgain').onclick = play;
 $('bMenu').onclick = () => (!room ? attract() : G?.host === pid ? change({ ph: 'lobby' }) : leaveRoom());
-$('bPlay').onclick = play;
+$('bPlay').onclick = () => Shelf.askName(play);
 $('bNew').onclick = play;
 $('dash').addEventListener('click', () => {
   if (live()) I.dash = true;
 });
 const sound = m => {
   hush(m);
-  save('mute', m ? '1' : '0');
+  Shelf.set('lf-mute', m ? '1' : '0');
   for (const b of document.querySelectorAll('.snd')) {
     b.setAttribute('aria-checked', !m);
   }
@@ -2548,12 +3442,6 @@ for (const b of document.querySelectorAll('.snd'))
     sound(!audio.mute);
     snd.click();
   };
-const HOW = {
-  games: 'Twelve penguins, one life each. Grab loot from the wreck, hide in snowdrifts, keep ahead of the storm. Last one standing wears the crown.',
-  freeze: 'Have all three rivals frozen or out of play at once. Stand by a frozen teammate to thaw them. First to three rounds.',
-  dm: `First team to ${S.TUNE.target} knockouts. Everyone comes right back.`,
-  fish: 'Grab fish from the middle. Hold ten between you for twelve seconds. Get frozen and you drop the lot.',
-};
 const paintOpts = () => {
   const lock = !!room && G?.host !== pid;
   for (const [id, k] of [
@@ -2565,9 +3453,31 @@ const paintOpts = () => {
       b.setAttribute('aria-pressed', b.dataset.v === String(opt[k]));
       b.disabled = lock;
     }
-  $('uv').disabled = lock;
+  $('uv').disabled = $('help').disabled = lock;
+  $('help').setAttribute('aria-checked', opt.help);
+  $('help').hidden = opt.mode !== 'games' || !room;
   $('uv').setAttribute('aria-checked', opt.uv);
-  $('how').textContent = HOW[opt.mode];
+  {
+    const n = BRAWLS.findIndex(m => m.id === opt.mode),
+      m = BRAWLS[n];
+    $('howP').src = `tex/mode${n}.webp?v=${__V__}`;
+    $('howT').textContent = opt.pairs && m.pairs ? m.pairs : m.line;
+    $('howF').replaceChildren(
+      ...(opt.pairs && m.pairs ? m.factsP : m.facts).map(t => Object.assign(document.createElement('span'), { textContent: t })),
+    );
+    for (const b of $('duo').children) {
+      b.setAttribute('aria-pressed', String(+opt.pairs) === b.dataset.v);
+      b.disabled = lock;
+    }
+    $('duo').hidden = opt.mode !== 'games';
+    look.lock = opt.view >= 0 && opt.view < 3 ? opt.view : null;
+    [...$('vws').children].forEach((b, i) => {
+      b.setAttribute('aria-pressed', i === opt.view + 1);
+      b.disabled = lock;
+    });
+    $('vwW').hidden = !room;
+    viewBtn();
+  }
   $('maps').hidden = opt.mode === 'games';
   $('who').classList.toggle('one', opt.mode === 'games');
   $('uvN').textContent = opt.uv ? 'Real weapons. Cartoon gore. No manners.' : 'Snowballs only';
@@ -2591,6 +3501,31 @@ for (const [id, k] of [
       setOpt({ [k]: k === 'skill' ? +b.dataset.v : b.dataset.v });
       if ((k === 'map' || (k === 'mode' && s && (opt.mode === 'games') !== solo())) && demo) attract();
     };
+$('vws').append(
+  ...['Your choice', ...VIEWS].map((n, i) => {
+    const b = document.createElement('button');
+    b.textContent = n;
+    b.onclick = () => setOpt({ view: i - 1 });
+    return b;
+  }),
+);
+$('bView').onclick = nextView;
+const spdBtns = () => [...$('spd').children].forEach((b, i) => b.setAttribute('aria-pressed', i === speed.n));
+$('spd').append(
+  ...SPEEDS.map((n, i) => {
+    const b = document.createElement('button');
+    b.textContent = n;
+    b.onclick = () => {
+      speed.n = i;
+      spdBtns();
+      snd.click();
+    };
+    return b;
+  }),
+);
+spdBtns();
+for (const b of $('duo').children) b.onclick = () => setOpt({ pairs: b.dataset.v === '1' });
+$('help').onclick = () => setOpt({ help: !opt.help });
 $('uv').onclick = () => {
   wake();
   setOpt({ uv: !opt.uv });
@@ -2613,7 +3548,7 @@ const id8 = n => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[(rnd
       return null;
     }
   };
-const pid = ss('pi-brawl-pid') || id8(10);
+const pid = ss('lf-pid') || ss('pi-brawl-pid') || id8(10); // the same name tag as in the room you came from, so wins there count here
 ss('pi-brawl-pid', pid);
 const born = Date.now(),
   fastAt = {};
@@ -2632,8 +3567,8 @@ const fitNow = () => {
   },
   fit0 = () => {
     try {
-      const f = JSON.parse(ls('lf-fit') || 'null');
-      return f && f.h ? { h: String(f.h), p: String(f.p), x: String(f.x || 'none'), c: f.c, f: f.f ? 1 : 0 } : LOOKS[0];
+      const f = newLook(JSON.parse(ls('lf-fit') || 'null'));
+      return f && f.h ? { h: String(f.h), p: String(f.p), x: String(f.x || 'none'), e: String(f.e || 'none'), c: f.c, f: f.f ? 1 : 0 } : LOOKS[0];
     } catch {
       return LOOKS[0];
     }
@@ -2660,6 +3595,7 @@ function change(o) {
   follow();
   shout();
 }
+let auto = null; // coming from a Pen Island room: how many to wait for, and since when
 function hostStart() {
   if (!G || G.host !== pid) return;
   change({ ph: 'play', id: id8(6), map: pickMap(opt.map), set: { ...opt } });
@@ -2683,6 +3619,7 @@ const partyOn = () => !!room && !!(party || G?.party),
     }, ms);
   };
 function joinRoom(code, mk = false) {
+  if (!Shelf.named()) return Shelf.askName(() => joinRoom(code, mk));
   wake();
   room = code;
   made = mk;
@@ -2756,7 +3693,14 @@ function follow() {
     }
     looks = G.who.map(w =>
       w?.f && typeof w.f === 'object'
-        ? { h: String(w.f.h || 'none'), p: String(w.f.p || 'solid'), x: String(w.f.x || 'none'), c: w.f.c, f: w.f.f ? 1 : 0 }
+        ? {
+            h: String(w.f.h || 'none'),
+            p: String(w.f.p || 'solid'),
+            x: String(w.f.x || 'none'),
+            e: String(newLook(w.f).e || 'none'),
+            c: w.f.c,
+            f: w.f.f ? 1 : 0,
+          }
         : null,
     );
     if (match !== G.id) {
@@ -2771,6 +3715,7 @@ function follow() {
         uv: !!G.set.uv,
         skill: G.set.skill,
         map: G.map,
+        pairs: !!G.set.pairs,
         best: 3,
         humans: [],
         seed: [...G.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7) / 9973,
@@ -2856,6 +3801,13 @@ setInterval(() => {
     }
   }
   if (G?.host === pid) seat();
+  if (auto && G?.host === pid && G.ph === 'lobby') {
+    const here = G.slots.filter(Boolean).length;
+    if (here >= auto.n || Date.now() - auto.t > 20000) {
+      auto = null;
+      setTimeout(hostStart, 900);
+    }
+  }
   paintRoom();
 }, 350);
 function wireOut(now) {
@@ -2900,9 +3852,27 @@ function paintRoom() {
       : G?.ph === 'play' && !match
         ? 'Joining the match…'
         : 'Send your friends the link. Bots fill the empty spots.';
-  const K = JSON.stringify([G?.slots, G?.who, G?.host]);
+  const K = JSON.stringify([G?.slots, G?.who, G?.host, opt.mode, opt.pairs]);
   if (paintRoom.k === K) return;
   paintRoom.k = K;
+  if (opt.mode === 'games' && opt.pairs) {
+    // who is with whom: the first two in are a pair, then the next two
+    $('who').replaceChildren(
+      ...[0, 1, 2].flatMap(n =>
+        [0, 1].map(t => {
+          const i = n * 2 + t,
+            w = G?.who[i],
+            c = document.createElement('div'),
+            d = document.createElement('span');
+          d.textContent = `Pair ${n + 1}: ${w ? w.n : 'Bot'}`;
+          d.className = !w ? 'bot' : G.slots[i] === pid ? 'mine' : '';
+          c.append(d);
+          return c;
+        }),
+      ),
+    );
+    return;
+  }
   $('who').replaceChildren(
     ...[0, 1].map(t => {
       const c = document.createElement('div'),
@@ -2968,7 +3938,7 @@ function labels() {
   TAGS.forEach((d, i) => {
     const w = room && G?.who[i];
     d.textContent = i === me ? '' : w ? w.n : solo() ? NAMES[i] : '';
-    d.style.color = solo() ? (w ? '#ffe28a' : '#fff') : TC[i % 2];
+    d.style.color = solo() ? (me >= 0 && s.P[i] && i !== me && s.P[i].team === s.P[me]?.team ? '#7dffa6' : w ? '#ffe28a' : '#fff') : TC[i % 2];
   });
 }
 function moveTags() {
@@ -2980,9 +3950,18 @@ function moveTags() {
         v &&
         (room || solo()) &&
         !demo &&
-        !(solo() && (s.wait > 5 || v.gone || hypot(p.x - C.x, p.z - C.z) > 9)) &&
+        !(
+          solo() &&
+          (s.wait > 5 ||
+            v.gone ||
+            p.dug ||
+            p.nest >= 0 ||
+            (p.house >= 0 && p.house !== s.P[me].house) ||
+            (hypot(p.x - C.x, p.z - C.z) > (downNow ? 16 : 9) && p.team !== s.P[me].team))
+        ) &&
         S.alive(p) &&
         !v.k.hidden &&
+        !(downNow === 2 && i === me) &&
         $('result').hidden;
     if (!on) {
       d.style.opacity = 0;
@@ -2994,11 +3973,25 @@ function moveTags() {
   });
 }
 paintOpts();
+// What the little map marks: the feast, a supply drop, your partner, and rivals while a scout bird is up.
+const mapDots = () => {
+  const L = [],
+    p = s.P[me],
+    B = s.P[s.bounty];
+  if (B && S.active(B) && B !== p) L.push([B.x, B.z, '#ffc51f', 1]);
+  if (s.feastAt && s.feast) L.push([...s.feastAt, '#ffc51f']);
+  if (dropAt && s.t - dropAt[2] < 40 && s.t >= dropAt[2]) L.push([dropAt[0], dropAt[1], '#ff7a2f']);
+  if (has(p, 'scout')) for (const q of s.P) if (q.team !== p.team && S.active(q) && !(q.nest >= 0)) L.push([q.x, q.z, '#f0382c']);
+  for (const w of s.W || []) if (w.st !== 2) L.push([w.x, w.z, '#e0301e']);
+  for (const m of s.P) if (m !== p && m.team === p.team && S.alive(m)) L.push([m.x, m.z, '#25b35b']);
+  return L;
+};
 // ---- the loop ---------------------------------------------------------------------------------
 export function tickBy(dt, t) {
+  nowT = t;
   if (!paused || room) {
     slow = max(0, slow - dt);
-    const k = slow > 0 && !calm && !sync ? 0.4 : 1;
+    const k = slow > 0 && !calm && (!sync || s.over > 0) ? (s.over > 0 && solo() ? 0.3 : 0.4) : 1;
     acc += min(dt, 0.1) * k;
     const o = demo ? {} : { [me]: null };
     while (acc >= S.TICK) {
@@ -3038,11 +4031,20 @@ export function tickBy(dt, t) {
     flying(a, d);
     fishes(t);
     Q.liven(t, d, s);
+    if (solo() && !demo && t > taleT) {
+      taleT = t + 1;
+      s.P.forEach((p, i) => {
+        if (!S.active(p) || s.wait > 0) return;
+        if (p.dug || p.nest >= 0) tale[i].hid++;
+        tale[i].walk += min(8, hypot(p.vx, p.vz));
+      });
+    }
     if (solo()) {
       F.tick(s, t, d, s.P[focusOn()], demo);
+      wolfTick(s, t, d);
       if (!demo && t > chartT) {
         chartT = t + 0.12;
-        F.chart($('map'), s, S.active(s.P[me]) ? s.P[me] : s.P[focusOn()], s.feast ? [[0, 0, '#ffc51f']] : []);
+        F.chart($('map'), s, S.active(s.P[me]) ? s.P[me] : s.P[focusOn()], mapDots());
       }
       if (!demo && s.P[me].outside && t > stormT) {
         stormT = t + 0.7;
@@ -3057,6 +4059,7 @@ export function tickBy(dt, t) {
       aimMarks(s.P[me]);
       hud();
       coach(dt);
+      allyBtn();
     }
     bits.forEach(b => {
       if (b.steam && rnd() < d * 9) puff(b.o.position.x, 0.7, b.o.position.z, r2() * 0.4, 1, r2() * 0.4, 0.25, 0.8, undefined, -1);
@@ -3067,6 +4070,10 @@ export function tickBy(dt, t) {
   if (sync) wireOut(performance.now());
   drawPops(dt);
   camera(dt, t);
+  if (solo()) F.ground(downNow > 0);
+  handsTick(t, dt);
+  crosshair();
+  drawSays(dt);
   moveTags();
   frame(t, paused && !room ? 0 : dt * (slow > 0 && !calm && !sync ? 0.4 : 1));
 }
@@ -3099,6 +4106,7 @@ async function warm() {
   add(barG, barM, { order: 7 });
   add(Q.fishG, Q.M.prop);
   add(Q.ballG, Q.M.iron);
+  const wolf1 = wolfSample();
   G1.add(Q.iceBlock(), Q.iceWaist(), Q.lumps());
   track3(G1);
   const X = [chgM, hotM, lateM, thawM].map(m => {
@@ -3124,8 +4132,8 @@ async function warm() {
   setItems([[0, 1, 1]]);
   lane.visible = laneTip.visible = true;
   showWarn(8);
-  buildFloe(MAP, 11, 11);
-  buildFloe(MAP, 11, 9.4, true);
+  buildFloe(MAP0, 11, 11);
+  buildFloe(MAP0, 11, 9.4, true);
   renderer.shadowMap.needsUpdate = true;
   F.enter('day');
   {
@@ -3153,6 +4161,7 @@ async function warm() {
   await renderer.compileAsync?.(scene, cam).catch(() => {});
   frame(2, 4);
   drop3(G1);
+  drop3(wolf1);
   lane.visible = laneTip.visible = false;
   X.forEach(o => deck.remove(o));
   [a, b].forEach(k => k.dispose());
@@ -3164,8 +4173,8 @@ async function boot() {
   };
   view.mode = 'race';
   view.fovR = 50;
-  sunReach(12.5);
-  setTile(23.5);
+  sunReach(14);
+  setTile(28);
   setGraphics('auto', phone ? 3 : 0);
   attract();
   let k = 0;
@@ -3180,13 +4189,38 @@ async function boot() {
   last = performance.now() / 1000;
   tickBy(0.016, last);
   bar(1);
-  sound(save('mute') === '1');
+  sound(Shelf.get('lf-mute') === '1');
   requestAnimationFrame(loop);
   setTimeout(() => $('load').classList.add('go'), 60);
   setTimeout(() => $('load').remove(), 700);
   {
     const c = (location.hash.slice(1) || ss('pi-brawl-room') || '').toUpperCase();
-    const how = new URLSearchParams(location.search).get('room');
+    const Q = new URLSearchParams(location.search),
+      how = Q.get('room');
+    if (Q.get('c') === '0') {
+      quiet = true;
+      $('bTalk').hidden = true;
+    } // the room has chat switched off
+    if (Q.has('m')) {
+      // set up in the room already, so it starts by itself once everyone is here
+      Object.assign(opt, {
+        mode: ['games', 'freeze', 'dm', 'fish'][+Q.get('m')] || 'games',
+        map: ['bay', 'rink', 'ship', 'random'][+Q.get('p')] || 'random',
+        uv: Q.get('u') === '1',
+        skill: clamp(+Q.get('s') || 0, 0, 2),
+        pairs: Q.get('d') === '1',
+        help: Q.get('hp') !== '0',
+        view: clamp(+Q.get('vw') || 0, 0, 3) - 1,
+      });
+      paintOpts();
+      if (how === 'host') auto = { n: +Q.get('n') || 1, t: Date.now() };
+      if (Q.get('go')) {
+        try {
+          history.replaceState(null, '', location.pathname);
+        } catch {}
+        setTimeout(() => Shelf.askName(play), 700);
+      }
+    }
     if (how) {
       party = how === 'host' ? 1 : 2;
       try {
@@ -3197,6 +4231,10 @@ async function boot() {
   }
 }
 window.brawl = {
+  look,
+  S,
+  X2,
+  houses: () => F.VAL,
   __step: () => {
     S.step(s, {});
     s.events.length = 0;
