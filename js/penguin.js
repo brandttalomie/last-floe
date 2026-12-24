@@ -4,6 +4,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { COLORS } from './config.js';
 import { stand, track3, drop3 } from './batch.js';
+import { taste } from './taste.js';
+import { HOT, COLD, LONG, moves, ride } from './hotbox.js';
 import {
   HAT_IDS,
   SOFT,
@@ -1184,7 +1186,8 @@ const FACE = {
   smug: { a: 0.12, y: 0.004, lid: 0.55 },
   ko: { a: -0.3, y: 0.02, m: 0.55 },
 }; // a: tilt of the brows, y: their height, lid: how far the eyes close, m: how wide the mouth
-export const DANCE = 3.5;
+export const DANCE = 3.5,
+  lasts = m => (m >= HOT ? LONG : DANCE);
 function dance(m, d) {
   const o = {
     flip: 0,
@@ -1205,6 +1208,7 @@ function dance(m, d) {
     eye: 1,
     smile: false,
   };
+  if (m >= HOT) return moves(m, o, d);
   if (m === 0) {
     // bouncing on the beat, flippers up, with a jumping spin
     const b = d * 2.2 * Math.PI,
@@ -1527,8 +1531,9 @@ export class Penguin {
     if (f > 4) this.dizzy = Math.min(2.2, f * 0.22);
   }
   emote(m, face) {
+    if (m === HOT && !taste.dirty) m = COLD;
     this.mood = m;
-    this.moodT = DANCE;
+    this.moodT = lasts(m);
     if (face !== undefined) this.face = face;
   }
   pose(t, dt, vx = 0, vz = 0) {
@@ -1545,7 +1550,7 @@ export class Penguin {
       flail = this.spin > 0 || this.scared > 0.5;
     this.moodT = Math.max(0, this.moodT - dt);
     const on = (this.moodT > 0 || this.cheer) && !stone && !slide && !this.spin ? 1 : 0,
-      D = this.moodT > 0 || (!this.cheer && this.dk > 0.004) ? dance(this.mood, DANCE - this.moodT) : dance(0, t % 2.7273);
+      D = this.moodT > 0 || (!this.cheer && this.dk > 0.004) ? dance(this.mood, lasts(this.mood) - this.moodT) : dance(0, t % 2.7273);
     this.dk += ((this.moodT > 0.25 || (this.cheer && on) ? on : 0) - this.dk) * Math.min(1, dt * 11);
     const k = this.dk < 0.004 ? 0 : this.dk > 0.97 ? 1 : this.dk;
     if (k < 1) {
@@ -1662,6 +1667,11 @@ export class Penguin {
       p.fl[1].rotation.z = f + wave + D.fr * k;
       p.fl[0].rotation.x = p.fl[1].rotation.x = this.lie * 0.35;
       p.fl[1].rotation.x += (D.swing || 0) * k;
+      p.fl[0].rotation.x += (D.swingL || 0) * k;
+      const puffed = (D.puff || 0) * k;
+      p.head.scale.set(HS * (1 + 0.2 * puffed), HS * (1 - 0.03 * puffed), HS * (1 + 0.1 * puffed));
+      const hot = this.moodT > 0 && this.mood >= HOT && k > 0.02;
+      if (hot || this.buzz > 0 || p.hot) ride(this, hot ? LONG - this.moodT : -1, dt, EA, EY - NECK * H, this.wear.f === 0 && COLORS[this.wear.ci]);
       p.ring.visible = (this.ringOn || this.floating) && !this.spook;
       if (p.prop) p.prop.rotation.y = t * (6 + v * 5);
       if (p.key) p.key.rotation.z = -t * (1.6 + v * 2) - 0.5 * Math.sin(t * 6);
@@ -1679,6 +1689,7 @@ export class Penguin {
     if (this.dk < 0.5 || this.hidden) return -1;
     const d = DANCE - this.moodT,
       m = this.mood;
+    if (m >= HOT) return -1; // sees to its own smoke
     if (!this.moodT) return this.cheer ? 0 : -1;
     return m < 2
       ? m

@@ -53,7 +53,9 @@ export async function unseal(s, pk) {
 // ---- manners -----------------------------------------------------------------------------------
 // The word list is kept turned by 13 letters, so nobody reading the code has to look at it.
 const rot = s => s.replace(/[a-z]/g, c => String.fromCharCode(((c.charCodeAt(0) - 84) % 26) + 97)),
-  ROOTS = rot('shpx,fuvg,ovgpu,avttre,avttn,snttbg,ergneq,fyhg,chffl,pbpxfhpxre,nffubyr,onfgneq,qvpxurnq,gjng,fcnfgvp,xvxr,puvax,genaal,qlxr,cbea').split(','),
+  ROOTS = rot(
+    'shpx,fuvg,ovgpu,avttre,avttn,snttbg,ergneq,fyhg,chffl,pbpxfhpxre,nffubyr,onfgneq,qvpxurnq,gjng,fcnfgvp,xvxr,puvax,genaal,qlxr,cbea',
+  ).split(','),
   WHOLE = rot('nff,qvpx,pbpx,snt,encr,fcvp,avt,gvgf,phz,ubr,phag,juber,jnax,jnaxre,encvfg').split(','),
   LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' },
   plain = w =>
@@ -65,7 +67,9 @@ export function polite(t) {
   return t.replace(/\S+/g, w => {
     const p = plain(w),
       q = p.replace(/(.)\1+/g, '$1');
-    return ROOTS.some(r => p.includes(r) || q.includes(r)) || WHOLE.includes(p) || WHOLE.includes(p.replace(/s$/, '')) ? '*'.repeat(Math.min(6, w.length)) : w;
+    return ROOTS.some(r => p.includes(r) || q.includes(r)) || WHOLE.includes(p) || WHOLE.includes(p.replace(/s$/, ''))
+      ? '*'.repeat(Math.min(6, w.length))
+      : w;
   });
 }
 // One line, no links, not too long. Every phone tidies what it receives too, whatever the sender's phone did.

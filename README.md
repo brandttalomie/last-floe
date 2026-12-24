@@ -57,3 +57,10 @@ Up to twelve people: `g.pl` holds the six seats, `g.bench` the rest, next in lin
 Changes the host makes in the middle of a game (chat, mutes, the door) go through `slip()`: the state is pushed with `so` set to its own version, and phones take it in without restarting the turn.
 
 The host's lobby extras: `g.vo` is the vote before a game (host's phone counts, `votePanel()` shows it), `ga` is the Gather up message (sealed like chat), `g.mg` is a lobby mini game (`miniTick()` on the host's phone, `mini()` in `js/hangout.js` on every phone). Saved house rules stay on the host's own phone (`lf-house`).
+
+## Jokes
+- `js/jokes.js` has everything Gary and Linda say. Small letters are clean, capitals come out with ultra violence. Nobody is named in a line, so all of them can be recorded.
+- `js/comic.js` deals them out: the same line on every phone in a room, nothing twice until the pile is empty, lines marked Funny twice as often, lines marked Cut it never again.
+- `jokes-new.json` is fetched fresh each day and added on top, in the shape of `JOKES`: `{ "tree": { "l": ["..."], "L": ["..."] } }`. New material needs no rebuild.
+- `js/chat.js` is what the penguins say. `js/taste.js` decides clean or dirty, `js/hotbox.js` is the emote and its clean twin.
+- Test: `node --experimental-default-type=module tools/tests/jokes.mjs`

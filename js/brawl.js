@@ -1,4 +1,7 @@
 // Snowbrawl on screen: penguins, effects, controls and menus. The rules are in brawl-sim.js; this only shows them.
+import * as Comic from './comic.js';
+import { taste, setTaste, keepClean } from './taste.js';
+import { lineFor } from './chat.js';
 import * as Shelf from './shelf.js';
 import * as T from 'three';
 import {
@@ -488,20 +491,22 @@ const LINES = {
     xflame: ['{b} defrosted {a}. Thoroughly', '{b} cooked {a} from frozen'],
     xsaw: ['{b} carved an ice sculpture of {a}', '{b} sawed {a} down to size'],
     xkatana: ['{b} served {a} as sashimi', '{a} never saw {b} draw'],
-    xgrenade: ['{b} left {a} a parting gift', '{b} never looked back at {a}'],
+    xgrenade: ['{b} left {a} a parting gift. It was ticking', '{b} never looked back at {a}'],
+    xcrossbow: ['{b} pinned {a} to the scenery', '{a} got {b}’s point'],
+    xmackerel: ['{b} hit {a} for a home run. With a fish', '{b} slapped {a} into the cheap seats'],
     freeze: ['{b} chilled {a}', '{b} put {a} on ice', '{a} is a popsicle now. Blame {b}'],
   },
   SELF = {
-    spout: 'The whale sneezed {a} into orbit',
-    wolf: 'The wolves got {a}',
-    cold: 'The storm took {a}',
-    flat: '{a} lost to the Zamboni',
-    freeze: '{a} froze solid',
-    sea: '{a} slipped into the sea',
-    blast: '{a} blew up',
-    burn: '{a} overcooked it',
+    spout: 'A whale sneezed {a} into orbit. Nobody said bless you',
+    wolf: '{a} went to pet the wolves',
+    cold: '{a} thought the storm was a suggestion',
+    flat: '{a} played chicken with a Zamboni',
+    freeze: '{a} is a popsicle now',
+    sea: '{a} lost a fight with the floor',
+    blast: '{a} held on a bit too long',
+    burn: '{a} is extra crispy',
   };
-const COMBO = ['', '', 'Double trouble!', 'Triple chill!', 'Ice cold!', 'Unstoppable!'],
+const COMBO = ['', '', 'Double trouble!', 'Triple chill!', 'Absolute zero!', 'Penguin apocalypse!'],
   COMBOU = ['', '', 'Double kill!', 'Triple kill!', 'Fowl play!', 'Birdemic!'];
 function feed(kind, a, b) {
   if (demo) return;
@@ -522,6 +527,36 @@ function feed(kind, a, b) {
   $('feed').append(d);
   while ($('feed').children.length > 3) $('feed').firstChild.remove();
   setTimeout(() => d.remove(), 3400);
+}
+// Gary and Linda do this one too. big: it was about you, so it is worth cutting in for.
+const booth = {
+  show: x => {
+    const d = document.createElement('div');
+    d.className = x.who;
+    d.append(Object.assign(document.createElement('b'), { textContent: x.who }), x.t);
+    $('feed').append(d);
+    while ($('feed').children.length > 3) $('feed').firstChild.remove();
+    setTimeout(() => d.remove(), 3400 + x.t.length * 22);
+  },
+  get voice() {
+    return !audio.mute && Shelf.get('lf-voice') !== '0';
+  },
+  get vol() {
+    return 0.95 * Shelf.vol('voice');
+  },
+};
+function gag(what, big) {
+  if (demo || (Comic.busy() && !big)) return;
+  Comic.perform(Comic.next(what), booth, big);
+}
+Comic.restock('jokes-new.json?d=' + new Date().toISOString().slice(0, 10));
+const jokeKey = new URLSearchParams(location.search).get('j') || Comic.pack();
+let quipT = 0;
+function quip(i, what, p = 0.4) {
+  // one of the others has something to say for themselves
+  if (demo || i < 0 || i === me || !s.P[i].bot || quipT > s.t || rnd() > p) return;
+  quipT = s.t + 2.2;
+  bubble(i, lineFor(NAMES[i], what), 2.4);
 }
 // Something everybody should know, in the same place as the knockouts.
 function news(t) {
@@ -943,7 +978,10 @@ function happen(e) {
         v.fvx += (e.ux || 0) * q;
         v.fvz += (e.uz || 0) * q;
       }
-      if (e.perfect || e.head) flyHat(v, e.ux, e.uz);
+      if (e.perfect || e.head) {
+        flyHat(v, e.ux, e.uz);
+        quip(e.i, 'ouch', 0.35);
+      }
       if (e.by === me && !demo) snd.tag(e.c ?? p.chill);
       snd.hurt(L);
       if (mine) {
@@ -980,6 +1018,7 @@ function happen(e) {
       }
       scored(e, e.combo);
       taunt(e.by);
+      comment('freeze', e);
       if (mine && s.mode !== 'freeze') filmMe(e, 'freeze');
       break;
     case 'burst':
@@ -1175,6 +1214,7 @@ function happen(e) {
       if (demo || (solo() && e.n > 5)) break;
       snd.count(e.n);
       banner(e.n ? String(e.n) : solo() ? 'Run!' : s.uv ? 'Get ’em!' : 'Snowball fight!', '', e.n ? '#fff' : '#ffd83d', 0.8);
+      if (!e.n && s.round === 1) setTimeout(() => gag('start', true), 900);
       break;
     case 'over':
       finish(e);
@@ -1329,6 +1369,15 @@ function scored(e, combo) {
     snd.ko(combo);
   } else snd.ko(0);
 }
+// What the booth makes of a knockout, and what the one who did it has to say
+function comment(how, e) {
+  if (demo) return;
+  const kind = how[0] === 'x' ? how : how === 'shatter' ? 'shatter' : how,
+    near1 = e.i === me || e.by === me || how[0] === 'x';
+  const k = Comic.notice(Comic.kindOf(kind) ? kind : 'kick', e.by, e.i);
+  setTimeout(() => s && !demo && gag(k, near1 && !Comic.busy()), how[0] === 'x' ? 500 : 250);
+  if (e.by >= 0 && e.by !== e.i) quip(e.by, 'mean', e.i === me ? 0.8 : 0.35);
+}
 function taunt(i) {
   const v = V[i];
   if (!v || (i === me && !demo) || rnd() > 0.45) return;
@@ -1426,6 +1475,7 @@ function death(e, p, v, L, mine) {
   if (s.uv || e.how === 'sea' || e.how === 'flat' || e.how[0] === 'x' || (solo() && !was2(e))) feed(e.how, e.i, e.by);
   scored(e, e.combo);
   if (e.by >= 0) taunt(e.by);
+  if (!was2(e) || e.how[0] === 'x') comment(e.how, e);
   if (mine) buzz([90, 40, 140]);
   if (mine) filmMe(e, e.how);
   if (e.how[0] === 'x') return executed(e, v, L);
@@ -2339,6 +2389,28 @@ function strike(v, k, P, x, z, t, dt) {
       FR.set(0.3, 0, 0.3);
       if (once('in', 0.95)) snd.tink(L);
     }
+  } else if (w === 'mackerel') {
+    // points at the stands, winds up, and swings for them
+    const wind = part(0.3, 0.7),
+      hit = part(0.84, 1);
+    if (u < 0.28) {
+      v.hand.rotation.set(-1.1, 0, 0.3);
+      FR.set(-2.4, 0, 0.2);
+    } else {
+      v.hand.position.set(0.34 - 0.5 * hit, 0.95 - 0.1 * hit, 0.1 + 0.3 * hit);
+      v.hand.rotation.set(-0.5, 1.9 * wind - 3.6 * hit, 0.9);
+      P.g.rotation.y += 1.15 * wind - 2.5 * hit;
+      FL.set(-1.5, 0.4, 0);
+      FR.set(-1.5, -0.4, 0);
+      P.tilt.rotation.x += 0.12 * wind;
+    }
+    if (once('sw', 0.86)) snd.katana(L);
+  } else if (w === 'crossbow') {
+    v.hand.position.z += 0.05;
+    v.hand.rotation.x = 0.5 - 0.62 * part(0.35, 0.75);
+    if (u > 0.55 && u < 0.95) P.tilt.rotation.z += 0.12;
+    if (once('ck', 0.2)) snd.cock(L);
+    if (once('s1', 0.98)) gunfire({ w, i: v.i }, p, v, L);
   } else if (w === 'grenade') {
     if (u < 0.3) {
       v.hand.position.set(0.1, 0.8 - 0.4 * part(0, 0.3), 0.35 + 0.45 * part(0, 0.3));
@@ -2401,7 +2473,7 @@ function suffer(v, P, x, z, dt) {
 const SAID = {
   xkick: ['Hi-yah!', 'Foot delivery!', 'Booted!'],
   xpunch: ['Uppercut!', 'Heads up!', 'Lights out!'],
-  xball: ['Snowed under!', 'Do you wanna?', 'Avalanche!'],
+  xball: ['Snowed under!', 'Now with carrot!', 'Avalanche!'],
   xshotgun: ['Both barrels!', 'Point blank!'],
   xminigun: ['Snow cone!', 'Shaved ice!'],
   xbazooka: ['Liftoff!', 'To the moon!'],
@@ -2409,6 +2481,8 @@ const SAID = {
   xsaw: ['Ice sculpture!', 'Timber!'],
   xkatana: ['Sashimi!', 'Already dead.'],
   xgrenade: ['Return to sender!', 'Cool birds don’t look!'],
+  xmackerel: ['Home run!', 'Fish slap!'],
+  xcrossbow: ['Bullseye!', 'Nailed it!'],
 };
 function executed(e, v, L) {
   const k = v.k,
@@ -2457,6 +2531,16 @@ function executed(e, v, L) {
     return d({ how: 'launch', vx: ux * 7, vz: uz * 7, vy: 11, y: 0.2 });
   }
   feathers(e.x, 0.9, e.z, 16);
+  if (w === 'mackerel') {
+    // out of the park
+    const c = cutUp(k, ['head']);
+    k.p.head.visible = false;
+    loose(c.head, { v: [ux * 15, 9, uz * 15], low: 0.24, spurt: 1.2, life: 5, r: [-18, 3, 2] });
+    gore(e.x, 1.1, e.z, 40, 1);
+    snd.bowl(L);
+    snd.slice(L);
+    return d({ how: 'stand' });
+  }
   if (w === 'punch') {
     const c = cutUp(k, ['head']);
     k.p.head.visible = false;
@@ -2486,6 +2570,12 @@ function executed(e, v, L) {
     c.fins.forEach((G, i) => loose(G, { v: [ux * 4 + (i ? 3 : -3) * uz, 5, uz * 4 - (i ? 3 : -3) * ux], low: 0.06 }));
     gore(e.x + ux * 0.4, 0.9, e.z + uz * 0.4, 60, 1.4);
     bones(e.x, 0.9, e.z, 3, 1);
+  } else if (w === 'crossbow') {
+    const c = cutUp(k, ['top', 'legs']);
+    loose(c.legs, still);
+    loose(c.top, { v: [ux * 13, 2.4, uz * 13], low: 0.28, spurt: 1.4, r: [1, 0, 7], land: () => snd.bowl(L * 0.5) });
+    gore(e.x, 0.8, e.z, 46, 1.2);
+    snd.slice(L);
   } else if (w === 'saw') {
     ripHalf(k, [-uz * 3.2, ux * 3.2], S1);
     gore(e.x, 0.9, e.z, 60, 1.2);
@@ -2533,6 +2623,8 @@ const CREDIT = {
   xsaw: ['Finished', 'Ice sculpting'],
   xkatana: ['Finished', 'Three quick cuts'],
   xgrenade: ['Finished', 'A parting gift'],
+  xmackerel: ['Finished', 'Slapped with a fish'],
+  xcrossbow: ['Finished', 'One very pointy arrow'],
 };
 function filmMe(e, how) {
   if (demo) return;
@@ -3280,6 +3372,11 @@ function open(o) {
     V = [];
     dye();
     s = S.makeBrawl(o);
+    setTaste(o.uv);
+    if (!demo) {
+      Comic.hush();
+      Comic.open('brawl' + jokeKey, jokeKey);
+    }
     solo() ? F.enter(skyNow()) : F.leave();
     V = s.P.map((p, i) => penguin(i, looks[i] || LOOKS[i]));
   } else {
@@ -3358,7 +3455,13 @@ const screen = id => {
   Shelf.awake(id === 'hud' && !demo);
   for (const x of ['menu', 'hud', 'result', 'pause']) $(x).hidden = x !== id && !(x === 'hud' && id !== 'menu');
 };
-const crown = e => (solo() ? finish1(e) : finish2(e));
+const crown = e => {
+  if (s.match || solo()) {
+    setTimeout(() => gag('win', true), 700);
+    if (s.P[e.w]) quip(solo() ? e.w : s.P.findIndex(p => p.team === e.w && p.i !== me), 'win', 1);
+  }
+  return solo() ? finish1(e) : finish2(e);
+};
 function finish(e) {
   const f = s.fin;
   if (demo || !f || !V[f.v]) return crown(e);
@@ -3785,7 +3888,11 @@ const paintOpts = () => {
   }
   $('maps').hidden = opt.mode === 'games';
   $('who').classList.toggle('one', opt.mode === 'games');
-  $('uvN').textContent = opt.uv ? 'Real weapons. Cartoon gore. No manners.' : 'Snowballs only';
+  $('uvN').textContent = opt.uv
+    ? taste.clean
+      ? 'Real weapons. Cartoon gore. Clean jokes'
+      : 'Real weapons. Cartoon gore. Dirty jokes'
+    : 'Snowballs only';
   document.body.classList.toggle('uv', opt.uv);
 };
 const setOpt = o => {
@@ -4541,3 +4648,19 @@ boot().catch(e => {
   console.error(e);
   $('loadT').textContent = 'Couldn’t load the island. Check your connection and reload.';
 });
+
+for (const b of document.querySelectorAll('.clean')) {
+  const paint = () => b.setAttribute('aria-checked', taste.clean);
+  b.addEventListener('click', () => {
+    keepClean(!taste.clean);
+    if (s && !demo) setTaste(s.uv);
+    Comic.hush();
+    document.querySelectorAll('.clean').forEach(x => x.setAttribute('aria-checked', taste.clean));
+    $('uvN').textContent = opt.uv
+      ? taste.clean
+        ? 'Real weapons. Cartoon gore. Clean jokes'
+        : 'Real weapons. Cartoon gore. Dirty jokes'
+      : 'Snowballs only';
+  });
+  paint();
+}

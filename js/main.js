@@ -178,7 +178,10 @@ import { placeMats } from './places.js';
 import { TEAMN } from './party2.js';
 import { propMats } from './props.js';
 import { tune as music } from './music.js';
-import { QUICK, lineFor, story, chance, roll } from './chat.js';
+import { QUICK, lineFor, chance, roll, HIGH, BRAIN } from './chat.js';
+import * as Comic from './comic.js';
+import { taste, setTaste, keepClean } from './taste.js';
+import { HOT } from './hotbox.js';
 const $ = id => document.getElementById(id),
   now = () => performance.now() / 1000;
 const keep = (s, k, v) => {
@@ -520,6 +523,7 @@ function me() {
     sit: mineSays.sit,
     idl: mineSays.idl,
     dip: mineSays.dip,
+    jv: Comic.mine(),
     nick: nick(),
     code: solo ? null : code,
     born,
@@ -1169,7 +1173,7 @@ function hop(first) {
   keep(sessionStorage, 'lf-led', leads() ? '1' : '');
   keep(sessionStorage, 'lf-hang', JSON.stringify(myPos || []));
   save();
-  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}`,
+  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&j=${encodeURIComponent(g.jk || '')}`,
     to = solo
       ? `brawl.html?${how}&go=1`
       : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${(g.set.bm ? g.pl : everybody().filter(p => !p.sit)).filter(p => !p.b && !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
@@ -1359,13 +1363,19 @@ function miniSync() {
 function startMatch() {
   g = { ...g, cd: undefined, vo: undefined, mg: undefined };
   if (g.set.game === 4) {
-    if (!solo) push({ go: Date.now() });
+    if (!solo) push({ go: Date.now(), jk: Comic.pack(away().map(p => p.jv)) });
     return hop(true);
   }
   if (g.ph === 'over') wrap();
   g = { ...g, ...seats() };
   if (g.pl.length < 2) return;
-  push({ id: uid(5), rd: 0, pl: g.pl.map(p => ({ ...p, s: 0, k: 0 })), ...(g.set.game ? nextRound(1, g.pl.length) : round(1)) });
+  push({
+    id: uid(5),
+    jk: Comic.pack(away().map(p => p.jv)),
+    rd: 0,
+    pl: g.pl.map(p => ({ ...p, s: 0, k: 0 })),
+    ...(g.set.game ? nextRound(1, g.pl.length) : round(1)),
+  });
 }
 const gust = () => {
   const a = Math.random() * 6.283;
@@ -2221,6 +2231,11 @@ const haunt = k => {
 let pend = 0;
 const wipeOn = () => !document.hidden && !calmly && view.intro >= 1;
 function enter(prev) {
+  {
+    const was = taste.dirty;
+    if (setTaste(g.set.gore) !== was) trays();
+    if (g.ph !== 'lobby') Comic.open(g.id, g.jk);
+  }
   if (!prev) whySeen = mwSeen = null; // old news in a room this phone has only just walked into
   if (!solo && !prev && !letIn(pid) && g.kn && !g.out?.includes(pid) && !g.out?.includes(Shelf.did)) {
     // knock, and wait outside until the host opens the door
@@ -2826,12 +2841,16 @@ function banner(h, p, s, again) {
   clearTimeout(banT);
   if (s) banT = setTimeout(() => ($('ban').hidden = true), s * 1000);
 }
-function feed(t) {
+function feed(t, who) {
   const d = document.createElement('div');
   d.textContent = t;
+  if (who) {
+    d.className = who;
+    d.prepend(Object.assign(document.createElement('b'), { textContent: who }));
+  }
   $('feed').append(d);
-  setTimeout(() => d.remove(), 3600);
-  while ($('feed').children.length > 3) $('feed').firstChild.remove();
+  setTimeout(() => d.remove(), who ? 3600 + t.length * 22 : 3600);
+  while ($('feed').children.length > (who ? 3 : 4)) $('feed').firstChild.remove();
 }
 // ---- rivalries: who dunks whom, remembered on this phone ------------------------------
 let riv = {};
@@ -2989,31 +3008,28 @@ const botSay = (o, what, key, p = 1) => {
     if (g && g.id + g.rd === id) talk(o, line);
   }, 350);
 };
-// The announcer: dry captions, and a spoken voice for the big moments if the phone has one.
-let voiceOn = keep(localStorage, 'lf-voice') !== '0',
-  spokeAt = -99,
-  voice = null;
-const synth = window.speechSynthesis;
-function speak(x, big) {
-  if (!voiceOn || mute || !synth || document.hidden || now() - spokeAt < (big ? 2.5 : 7)) return;
-  spokeAt = now();
-  try {
-    voice ||=
-      synth.getVoices().find(v => /en-GB/i.test(v.lang) && /daniel|arthur|male/i.test(v.name)) || synth.getVoices().find(v => /^en/i.test(v.lang));
-    const u = new SpeechSynthesisUtterance(x);
-    if (voice) u.voice = voice;
-    u.rate = 1.04;
-    u.pitch = 0.82;
-    u.volume = 0.9 * Shelf.vol('voice');
-    synth.cancel();
-    synth.speak(u);
-    music.duck(1.6 + x.length * 0.055);
-  } catch {}
+Comic.restock('jokes-new.json?d=' + new Date().toISOString().slice(0, 10)); // new material, fetched fresh each day
+// Gary and Linda, up in the box: captions, and voices if the phone has any. What they say comes from comic.js.
+let voiceOn = keep(localStorage, 'lf-voice') !== '0';
+const booth = {
+  show: x => feed(x.t, x.who),
+  get voice() {
+    return voiceOn && !mute;
+  },
+  get vol() {
+    return 0.95 * Shelf.vol('voice');
+  },
+  duck: s => voiceOn && !mute && music.duck(s + 0.4),
+};
+function gag(what, big) {
+  if (Comic.busy() && !big) return;
+  Comic.perform(Comic.next(what), booth, big);
 }
+// Something happened to somebody: one plain line saying what, and then the two of them.
 function tell(what, a, b, key, big) {
-  const x = story(what, g?.pl[a]?.n, g?.pl[b]?.n, key);
-  feed(x);
-  speak(x, big);
+  const x = Comic.fact(what, g?.pl[a]?.n, g?.pl[b]?.n);
+  if (x) feed(x);
+  gag(Comic.notice(what, a, b), big);
   return x;
 }
 function emote(o, i) {
@@ -3025,7 +3041,14 @@ function emote(o, i) {
   if (lob && o < everybody().length) danceOn(everybody()[o].id, i);
   if (!set[0]) return;
   if (!lob) (up.length ? up : set).forEach(k => k.emote(i, face));
-  snd.dance(i);
+  snd.dance(i >= HOT ? 2 : i);
+  if (i === HOT) {
+    const dirty = taste.dirty;
+    setTimeout(() => {
+      if (g) talk(o, pick(dirty ? HIGH : BRAIN), 3);
+    }, 4700);
+    if (dirty) setTimeout(() => g && gag('high', true), 5600);
+  }
 }
 function readEmotes() {
   if (!g || solo) return;
@@ -3045,21 +3068,23 @@ function readEmotes() {
 const canTypeNow = () => !solo && !!g && Talk.can && g.set.chat === 2 && !mutedByHost(pid);
 function trays() {
   $('tray').replaceChildren(
-    ...EMOTES.map(([name, need], i) => {
-      const b = document.createElement('button'),
+    ...EMOTES.map(([name0, need], i) => {
+      const cold = i === HOT && !taste.dirty,
+        name = cold ? 'Brain freeze' : name0,
+        b = document.createElement('button'),
         m = document.createElement('img'),
         n = document.createElement('span'),
-        lock = !has('d', name, need);
+        lock = !has('d', name0, need);
       m.loading = 'lazy';
-      m.src = `tex/dance${i}.webp?v=${PICS}`;
+      m.src = `tex/dance${cold ? i + 1 : i}.webp?v=${PICS}`;
       m.alt = '';
-      n.textContent = lock ? (asked === idOf('d', name) ? 'Buy it?' : price(need) + ' fish') : name;
+      n.textContent = lock ? (asked === idOf('d', name0) ? 'Buy it?' : price(need) + ' fish') : name;
       b.append(m, n);
       b.className = lock ? 'lock' : '';
       b.setAttribute('aria-label', lock ? `${name}, ${price(need)} fish` : name);
       b.onclick = () => {
         if (lock) {
-          if (buy('d', name, need, b) !== false) trays();
+          if (buy('d', name0, need, b) !== false) trays();
           return;
         }
         $('tray').hidden = true;
@@ -3977,7 +4002,7 @@ function wardrobe() {
           if (g?.ph === 'lobby' && mine() >= 0) g.pl[mine()] = { ...g.pl[mine()], ...wears(fit), c: g.pl[mine()].c };
           redemo();
           wardrobe();
-          const k = demos[meDemo()];
+          const k = demos[g?.ph === 'lobby' ? meAt() : meDemo()];
           k?.bonk(4);
           k?.emote(key === 'x' && v !== 'none' ? 2 : 0, 0);
           snd.box();
@@ -4220,7 +4245,7 @@ function lobby() {
       (n => (n === Mini.MINIS.length ? 'shuffled' : n === 1 ? 'one kind' : `from ${n} kinds`))(
         Mini.MINIS.filter((_, i) => (g.set.minis >> i) & 1).length,
       ),
-      g.set.gore ? 'ultra violence' : '',
+      g.set.gore ? 'ultra violence and dirty jokes' : '',
     ]
       .filter(Boolean)
       .join(', ');
@@ -4228,7 +4253,7 @@ function lobby() {
     $('sum').textContent = [
       g.set.cup > 1 ? `cup of ${g.set.cup} races` : 'one race',
       ['short', 'medium', 'long'][g.set.len] + ' course',
-      g.set.gore ? 'ultra violence' : '',
+      g.set.gore ? 'ultra violence and dirty jokes' : '',
     ]
       .filter(Boolean)
       .join(', ');
@@ -4236,7 +4261,7 @@ function lobby() {
     $('sum').textContent = [
       `first to ${g.set.win} ${g.set.win > 1 ? 'wins' : 'win'}`,
       `${g.set.time} seconds a turn`,
-      g.set.gore ? 'ultra violence' : '',
+      g.set.gore ? 'ultra violence and dirty jokes' : '',
     ]
       .filter(Boolean)
       .join(', ');
@@ -5645,7 +5670,9 @@ function menu(on) {
   $('tSnd').setAttribute('aria-checked', !mute);
   $('tMus').setAttribute('aria-checked', music.on);
   $('tVox').setAttribute('aria-checked', voiceOn);
-  $('tVox').hidden = !synth;
+  $('tVox').hidden = !Comic.hasVoice;
+  $('tClean').setAttribute('aria-checked', taste.clean);
+  jokeList();
   for (const k of ['sfx', 'music', 'voice']) $('v-' + k).value = Shelf.vol(k) * 100;
   $('tBuzz').setAttribute('aria-checked', Shelf.get('lf-buzz') !== '0');
   $('tBuzz').hidden = !navigator.vibrate;
@@ -5745,11 +5772,52 @@ $('tVox').onclick = () => {
   voiceOn = !voiceOn;
   keep(localStorage, 'lf-voice', voiceOn ? '1' : '0');
   if (voiceOn) {
-    spokeAt = -99;
-    speak('Oh good. I’m back.', true);
-  } else synth?.cancel();
+    Comic.hush();
+    Comic.perform(
+      [
+        { who: 'Gary', t: 'We’re back!' },
+        { who: 'Linda', t: 'Oh good.' },
+      ],
+      booth,
+      true,
+    );
+  } else Comic.hush();
   menu(true);
 };
+$('tClean').onclick = () => {
+  keepClean(!taste.clean);
+  setTaste(g?.set.gore);
+  Comic.hush();
+  trays();
+  menu(true);
+};
+// The last few lines, to laugh at or be rid of. Everybody's verdicts go into the next match in this room.
+function jokeList() {
+  $('jokW').hidden = !Comic.heard.length;
+  $('jokL').replaceChildren(
+    ...Comic.heard.slice(0, 5).map(({ id, t }) => {
+      const li = document.createElement('li'),
+        v = Comic.verdict(id);
+      li.append(Object.assign(document.createElement('span'), { textContent: t }));
+      for (const [name, n] of [
+        ['Funny', 1],
+        ['Cut it', -1],
+      ]) {
+        const b = document.createElement('button');
+        b.textContent = name;
+        b.setAttribute('aria-pressed', v === n);
+        b.onclick = () => {
+          Comic.judge(id, n);
+          snd.tick();
+          if (!solo) net.publish({ jv: Comic.mine() });
+          jokeList();
+        };
+        li.append(b);
+      }
+      return li;
+    }),
+  );
+}
 $('tMus').onclick = () => {
   music.on = !music.on;
   keep(localStorage, 'lf-music', music.on ? '1' : '0');
@@ -7033,7 +7101,6 @@ function partyUp() {
       if (roleS) $('cardH').textContent = roleS;
       $('cardI').src = `tex/mini${g.X.k}.webp?v=${PICS}`;
       snd.box();
-      speak(m.name, true);
       if (mine() < 0) feed('You’ll join the next game.');
     }
   }
@@ -8457,6 +8524,14 @@ window.__lf = {
     },
   },
   race: racers,
+  self() {
+    // where this phone's own penguin is on the screen, 0 to 1
+    const k = demos[g?.ph === 'lobby' ? meAt() : meDemo()];
+    if (!k) return null;
+    const v = new T.Vector3(k.x, k.y + 0.8, k.z);
+    deck.localToWorld(v).project(cam);
+    return [v.x * 0.5 + 0.5, -v.y * 0.5 + 0.5, k.mood, k.moodT, k.buzz];
+  },
   chat: chatL,
   hush,
   ask,
@@ -8474,10 +8549,6 @@ window.__lf = {
   },
   nap: () => (actAt = now() - 100),
   where: crowdOf,
-  walk: (x, z) => {
-    hangGo(pid, x, z);
-    hangSay('at', pid);
-  },
   move,
   think,
   get pid() {
