@@ -2374,6 +2374,11 @@ const soft = (s, x) => {
   O.h = h;
   return O;
 }; // the snow is made of flat two-metre facets; the camera glides over them
+// Which view the rider has picked: 0 far, 1 close, 2 through the eyes. near eases between them; seat is how much of it is eyes.
+let picked = 0,
+  near3 = 0,
+  seat3 = 0;
+export const watch = n => (picked = n);
 function shoot(t, dt) {
   // the chase camera: behind and above, swinging a little late through the bends
   let r = Rc[me];
@@ -2385,7 +2390,11 @@ function shoot(t, dt) {
   if (!r) return;
   const asp = innerWidth / innerHeight,
     fast = clamp(r.v / 34),
-    back = (asp < 1 ? 8.2 : 6.8) + fast * 1.6,
+    steady = r === Rc[me] && !r.fin && !(r.tum > 0) && !(r.flat > 0) && !r.ride,
+    eyes = picked === 2 && steady ? 1 : 0;
+  near3 += ((picked ? 1 : 0) - near3) * Math.min(1, dt * 5);
+  seat3 += (eyes - seat3) * Math.min(1, dt * (eyes ? 6 : 12));
+  const back = ((asp < 1 ? 8.2 : 6.8) + fast * 1.6) * (1 - 0.45 * near3) * (1 - seat3) - 0.35 * seat3,
     first = !cam;
   cam ||= { x: r.x, up: 0, h: head(C, r.s), s: r.s, p: [0, 0, 0], l: [0, 0, 0], f: 60 };
   const e = first ? 1 : Math.min(1, dt * 5);
@@ -2412,7 +2421,7 @@ function shoot(t, dt) {
     ox = m.x + Math.sin(an) * rad,
     oz = m.z + Math.cos(an) * rad,
     w = Math.max(intro > 0 ? Math.min(1, intro * 3) : 0, clamp(fin * 5)),
-    h = 4.3 + fast * 0.5 + cam.up * 0.62;
+    h = (4.3 + fast * 0.5) * (1 - 0.46 * near3) * (1 - seat3) + 1.12 * seat3 + cam.up * (0.62 + 0.38 * seat3);
   const px = bx + (ox - bx) * w,
     pz = bz + (oz - bz) * w,
     py = Math.max(by, m.y - 0.5 * w) + h - w * 0.9;
@@ -2420,7 +2429,7 @@ function shoot(t, dt) {
     const k = view.shake * 0.42;
     cam.p = [px + k * (Math.sin(t * 47) + 0.6 * Math.sin(t * 71 + 1)), py + k * (Math.sin(t * 53 + 2) + 0.6 * Math.sin(t * 83)), pz];
   }
-  cam.l = [lx + (m.x - lx) * w, ly + 0.9 + cam.up * 0.5 + (m.y - ly) * w, lz + (m.z - lz) * w];
+  cam.l = [lx + (m.x - lx) * w, ly + 0.9 + cam.up * (0.5 + 0.5 * seat3) + (m.y - ly) * w, lz + (m.z - lz) * w];
   if (clock < -3.3) {
     const u = clamp((clock + COUNT) / (COUNT - 3.4)),
       e = 1 - (1 - u) ** 2.2,
@@ -2434,8 +2443,10 @@ function shoot(t, dt) {
     cam.l = [mix(0, z.x, 'l'), mix(1, z.y + 1, 'l'), mix(2, z.z, 'l')];
   }
   /* first a flight up the course to the start line */ view.track = { p: cam.p, l: cam.l, w: 1 };
-  view.fovR = cam.f;
+  view.fovR = cam.f + 8 * seat3 * (1 - w);
   view.sunAt = [m.x, m.y, m.z];
+  // your own penguin is out of the picture while you look through its eyes
+  if (pens[me] && !pens[me].hidden) pens[me].p.g.visible = !(seat3 > 0.75 && w < 0.4);
 }
 export const map = () => Rc.map(r => clamp(r.s / C.L));
 export const pilot = u => {

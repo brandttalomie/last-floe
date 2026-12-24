@@ -1,5 +1,8 @@
 // Snowbrawl on screen: penguins, effects, controls and menus. The rules are in brawl-sim.js; this only shows them.
 import * as Shelf from './shelf.js';
+import * as X2 from './brawl-extra.js';
+import * as Prize from './brawl-prize.js';
+import { chute as chute3 } from './brawl-camp.js';
 import { eye, paint as paintView, speed, SPEEDS, VIEWS } from './eye.js';
 import * as T from 'three';
 import {
@@ -127,6 +130,7 @@ let s = null,
     skill: +(save('skill') ?? 1),
     map: save('map') || 'bay',
     pairs: save('pairs') === '1',
+    help: save('help') !== '0', // a small hand for whoever had a rough match
     view: +(save('view') ?? -1), // -1: everybody chooses for themselves
   },
   demo = true,
@@ -586,7 +590,29 @@ const buzz = p => {
   jolt = (n, x, z) => {
     if (!calm) shake = max(shake, n * (demo ? 0.5 : near(x, z)));
   };
+let goals = [],
+  tale = Prize.book(),
+  taleT = 0;
+const goalList = () =>
+  goals.map(g => {
+    const d = document.createElement('div');
+    d.textContent = g.text + (g.goal > 1 ? ` (${Math.min(g.n, g.goal)}/${g.goal})` : '');
+    if (g.n >= g.goal) d.className = 'ok';
+    return d;
+  });
+// Goals, and what everybody gets up to, for the awards at the end.
+function keepScore(e) {
+  if (demo || !solo()) return;
+  Prize.note(tale, e);
+  const c = { me, s, mine: e.i === me, tier: e.k === 'take' ? F.TIER[e.w] : 0 };
+  for (const g of Prize.count(goals, e, c)) {
+    snd.ding();
+    buzz([20, 40, 20]);
+    news(`Goal done: ${g.text}. +${Prize.WORTH} fish`);
+  }
+}
 function happen(e) {
+  keepScore(e);
   if (!demo && tip < TIPS.length && e.k === TIPS[tip][1] && (e.i === me || e.by === me) && TIPS[tip][2](e)) learned();
   const p = s.P[e.i],
     v = V[e.i],
@@ -708,6 +734,88 @@ function happen(e) {
       }
       break;
     }
+    case 'again':
+      if (demo) break;
+      snd.cannon(0.5);
+      if (mine) banner('Second chance!', 'You drop back in, but without your gear', '#ffd83d', 2.6);
+      else toll(`${NAMES[e.i]} is down`, 'but not out yet');
+      labels();
+      break;
+    case 'dropin':
+      fresh(v);
+      if (demo) break;
+      if (mine) {
+        focus = null;
+        look.yaw = null;
+        hudK = '';
+        hint('Steer while you fall');
+        snd.boing(0.8);
+      } else if (L > 0.5) news(`${NAMES[e.i]} is back`);
+      break;
+    case 'bounty':
+      if (demo || !p) break;
+      snd.horn();
+      if (mine) banner('You have the bounty!', 'Everybody can see you on the map', '#ffd83d', 2.4);
+      else toll(`Bounty on ${NAMES[e.i]}`, 'See the map. Great loot for whoever gets them');
+      break;
+    case 'paid':
+      if (demo) break;
+      if (e.by === me) {
+        banner('Bounty claimed!', 'Grab the loot', '#ffd83d', 1.8);
+        snd.lead(true);
+      }
+      break;
+    case 'omen': {
+      if (demo) break;
+      const T1 = {
+        avalanche: ['Avalanche coming!', 'Leave the red strip, dig in or get indoors'],
+        whiteout: ['Whiteout coming!', 'Nobody will see further than a few steps'],
+        fish: ['Something smells fishy…', 'Look up'],
+        pack: ['Howling in the hills…', 'A big pack is coming'],
+      }[e.t];
+      snd.warn();
+      banner(...T1, '#ffd83d', 2.8);
+      break;
+    }
+    case 'twist':
+      if (demo) break;
+      if (e.t === 'pack') {
+        snd.howl(1);
+        banner('The whole pack!', 'Stay indoors or stick together', '#ff8a4c', 2);
+      } else if (e.t === 'fish') {
+        snd.fishup(1);
+        banner('It’s raining fish!', 'Each one warms you up', '#9fe8ff', 2);
+      } else if (e.t === 'whiteout') {
+        snd.horn();
+        banner('Whiteout!', '', '#fff', 1.6);
+      } else {
+        snd.rumble(1);
+        jolt(0.5, s.P[me].x, s.P[me].z);
+      }
+      break;
+    case 'swept':
+      snowPop(p.x, 0.8, p.z, 40, 6);
+      snd.squeal(L);
+      jolt(0.7, p.x, p.z);
+      v.tum = 0.001;
+      flyHat(v);
+      if (mine) buzz([120, 40, 160]);
+      pop('Whoosh!', p.x, 2.4, p.z, '#fff', 34);
+      break;
+    case 'gift':
+      if (demo) break;
+      F.fall(e.x, e.z, now0());
+      if (e.to === me) {
+        snd.offer();
+        banner('A cocoa for you!', `Sent by ${NAMES[e.i]}`, '#8dffa0', 2);
+      }
+      break;
+    case 'sip':
+      if (mine) {
+        snd.ding();
+        pop('Cocoa!', p.x, 2.3, p.z, '#ffb27a', 28);
+      }
+      break;
     case 'storm':
       if (demo) break;
       snd.warn();
@@ -1605,6 +1713,14 @@ const flames = (x, z, dt, f = 1) => {
   if (rnd() < dt * 12 * f) puff(x, 1.5, z, r2(), 2, r2(), 0.4, 0.7, SMOKE[0], -1);
 };
 
+const crownM = new T.MeshStandardMaterial({ color: '#ffc21f', metalness: 0.7, roughness: 0.3, emissive: '#7a4a00', side: T.DoubleSide }),
+  crownG = (() => {
+    const g = new T.CylinderGeometry(0.3, 0.24, 0.28, 30, 1, true),
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, 0.02 + 0.2 * abs(sin((atan2(p.getZ(i), p.getX(i)) * 5) / 2)));
+    g.computeVertexNormals();
+    return g;
+  })();
 function draw1(v, p, a, t, dt) {
   const k = v.k,
     P = k.p;
@@ -1619,6 +1735,23 @@ function draw1(v, p, a, t, dt) {
     const m = s.P[focusOn()],
       see = demo || p === m || !solo() || S.seen(m, p);
     v.hid = p.hid;
+    const dropping = !!p.chute && p.y > 0.3;
+    if (dropping && !v.brolly) {
+      v.brolly = track3(chute3());
+      v.brolly.scale.setScalar(1.25);
+    }
+    if (v.brolly) {
+      v.brolly.visible = dropping;
+      v.brolly.position.set(k.x, k.y + 2.7, k.z);
+      v.brolly.rotation.z = 0.12 * sin(t * 2.4);
+    }
+    const prize = !demo && solo() && s.bounty === p.i && see && !p.dug && !(p.nest >= 0);
+    if (prize && !v.crown) v.crown = track3(stand(crownG, crownM, { cast: true }));
+    if (v.crown) {
+      v.crown.visible = prize && !(downNow === 2 && v.i === me);
+      v.crown.position.set(k.x, k.y + 2.45 + 0.08 * sin(t * 3), k.z);
+      v.crown.rotation.y = t * 2;
+    }
     if (!see || p.dug || p.nest >= 0) {
       v.tag.visible = v.blob.visible = v.arcC.visible = v.arcT.visible = false;
       k.x = v.px + (p.x - v.px) * a;
@@ -2069,7 +2202,12 @@ function aimNow(p) {
     x = I.aim[0] / l,
     z = I.aim[1] / l;
   const w = p.gun ? 24 : S.power(p.chg).v;
-  return S.assist(s, p, x, z, downNow ? (mouseLook ? 0.06 : 0.15) : I.exact ? 0.05 : p.gun ? 0.16 : 0.13, p.gun ? 0.8 : 0.5, w) || [x * d, z * d];
+  return (
+    S.assist(s, p, x, z, (kind ? 1.5 : 1) * (downNow ? (mouseLook ? 0.06 : 0.15) : I.exact ? 0.05 : p.gun ? 0.16 : 0.13), p.gun ? 0.8 : 0.5, w) || [
+      x * d,
+      z * d,
+    ]
+  );
 }
 // ---- camera ------------------------------------------------------------------------------
 const focusOn = () => {
@@ -2185,10 +2323,7 @@ function groundCam(dt, t, p, X, Z, tall) {
 // Your own flippers, and whatever is in them, when looking through your penguin's eyes.
 const hands = new T.Group(),
   arms = [-1, 1].map(() => {
-    const o = new T.Mesh(
-      new T.SphereGeometry(1, 20, 14).scale(0.068, 0.04, 0.24),
-      new T.MeshStandardMaterial({ color: '#20242c', roughness: 0.75 }),
-    );
+    const o = new T.Mesh(new T.SphereGeometry(1, 20, 14).scale(0.068, 0.04, 0.24), new T.MeshStandardMaterial({ color: '#20242c', roughness: 0.75 }));
     o.frustumCulled = false;
     hands.add(o);
     return o;
@@ -2454,6 +2589,9 @@ function hud() {
       p.kills,
       p.hid,
       p.outside,
+      introNow(),
+      p.again > 0 && Math.ceil(p.again),
+      s.bounty,
       p.cap,
       p.out,
       p.dug,
@@ -2473,11 +2611,12 @@ function hud() {
   hudK = k;
   document.body.classList.toggle('solo', solo());
   document.body.classList.toggle('done', solo() && p.out);
+  document.body.classList.toggle('intro', introNow());
   const Zs = solo() && s.zone;
   for (const t of [0, 1])
     if (solo()) {
       $('t' + t).querySelector('span').textContent = t ? 'KOs' : 'Left';
-      $('t' + t).querySelector('.n').textContent = t ? p.kills : s.P.filter(S.active).length;
+      $('t' + t).querySelector('.n').textContent = t ? p.kills : s.P.filter(S.standing).length;
       $('t' + t).querySelector('.pips').innerHTML = '';
     } else {
       $('t' + t).querySelector('span').textContent = TEAM[t];
@@ -2540,13 +2679,50 @@ function hud() {
       : 'Tap to wiggle free!';
   $('pad').style.opacity = p.frozen || p.out ? 0.25 : 1;
   $('spec').hidden = !((p.out || (p.dead && s.mode === 'freeze')) && !s.over);
-  $('bNew').hidden = !(solo() && p.out && !s.over && !room);
-  $('spec').textContent = solo()
-    ? `Watching ${NAMES[focusOn()]}. Tap for someone else`
-    : p.out
-      ? 'You’re out. Cheer on your team!'
-      : 'Back in ' + Math.max(1, Math.ceil(p.deadT));
+  godly(p);
+  $('bNew').hidden = !(solo() && p.out && !(p.again > 0) && !s.over && !room);
+  if (solo() && p.again > 0) $('spec').textContent = p.out ? `Back in ${Math.max(1, Math.ceil(p.again))}` : 'Second chance coming up';
+  else
+    $('spec').textContent = solo()
+      ? `Watching ${NAMES[focusOn()]}. Tap for someone else`
+      : p.out
+        ? 'You’re out. Cheer on your team!'
+        : 'Back in ' + Math.max(1, Math.ceil(p.deadT));
 }
+// Out for good, but not out of things to do: a vote on the next crate, and two cocoas to give away.
+let godK = '';
+const introNow = () => solo() && !demo && s.wait > 2;
+function godly(p) {
+  const on = solo() && !demo && p.out && !(p.again > 0) && !s.over && !!s.zone,
+    q = s.P[focusOn()],
+    crate = on && s.drops < 2,
+    can = on && X2.canGive(s, p) && S.active(q),
+    k = [on, crate, can, q?.i, s.votes?.[me], p.gifts].join();
+  if (k === godK) return;
+  godK = k;
+  $('gods').hidden = !on;
+  if (!on) return;
+  $('godV').hidden = !crate;
+  [...$('godV').querySelectorAll('button')].forEach((b, i) => b.setAttribute('aria-pressed', s.votes?.[me] === i));
+  $('godC').textContent = (p.gifts || 0) >= X2.GIFTS ? 'No cocoa left' : `Send ${NAMES[q.i]} a cocoa (${X2.GIFTS - (p.gifts || 0)})`;
+  $('godC').disabled = !can;
+}
+['North', 'Middle', 'South'].forEach((n, i) => {
+  const b = document.createElement('button');
+  b.textContent = n;
+  b.onclick = () => {
+    snd.click();
+    X2.give(s, me, 'v', i);
+    if (!s.host) (s.votes ||= {})[me] = i;
+    hudK = godK = '';
+  };
+  $('godV').querySelector('.seg').append(b);
+});
+$('godC').onclick = () => {
+  if (!X2.give(s, me, 'c', focusOn())) return;
+  snd.offer();
+  hudK = godK = '';
+};
 // Teaming up: one button that says whatever makes sense right now.
 let allyK = '',
   allyAt = 0,
@@ -2735,6 +2911,11 @@ function open(o) {
   }
   down = [];
   two = false;
+  tale = Prize.book();
+  goals = demo || !solo() ? [] : Prize.deal(s.pairs);
+  $('goals').replaceChildren(...goalList());
+  if (!demo && solo() && opt.help && s.P[me] && Prize.rough()) s.P[me].flask = kind = true;
+  else kind = false;
   clearWolves();
   says.forEach(q => q.d.remove());
   says = [];
@@ -2781,7 +2962,8 @@ function play() {
   screen('hud');
   document.body.classList.toggle('uv', opt.uv);
 }
-let champ = -1;
+let champ = -1,
+  kind = false; // a little more help with aiming this match
 const keepOpts = () => {
   save('mode', opt.mode);
   save('uv', opt.uv ? '1' : '0');
@@ -2789,6 +2971,7 @@ const keepOpts = () => {
   save('map', opt.map);
   save('pairs', opt.pairs ? '1' : '0');
   save('view', opt.view);
+  save('help', opt.help ? '1' : '0');
 };
 function attract() {
   demo = true;
@@ -2825,7 +3008,7 @@ function finish2(e) {
 }
 function finish(e) {
   if (!solo()) return finish2(e);
-  slow = max(slow, 0.55);
+  slow = max(slow, 1.3); // the last knockout, slowly
   const w = s.P[e.w];
   if (!w) return;
   setTimeout(() => confetti(w.x, w.z, 110), 500);
@@ -2851,7 +3034,32 @@ function payUp() {
   const p = s.P[me],
     w = solo() ? wonBy(me) : (s.mode === 'freeze' ? (s.wins[0] === s.wins[1] ? -1 : +(s.wins[1] > s.wins[0])) : s.winner) === myT(),
     n = (w ? 40 : solo() ? Math.max(8, 30 - (s.pairs ? 4 : 2) * (p.place || 6)) : 14) + Math.min(20, p.kills * 2),
-    news = Shelf.finish({ game: 'brawl', won: w, kos: p.kills, games: solo(), friends: !!room && G?.slots.filter(Boolean).length > 1, fish: n });
+    done = solo() ? goals.filter(g => g.n >= g.goal).length : 0,
+    news = Shelf.finish({
+      game: 'brawl',
+      won: w,
+      kos: p.kills,
+      games: solo(),
+      friends: !!room && G?.slots.filter(Boolean).length > 1,
+      fish: n + done * Prize.WORTH,
+    });
+  if (solo()) {
+    const r = Prize.score({ place: p.place, kos: p.kills, goals: done, won: w });
+    Prize.felt(p.place || 12, p.kills);
+    $('rank').replaceChildren(
+      Object.assign(document.createElement('b'), { textContent: r.now.i > r.before.i ? `New rank: ${r.now.name}!` : r.now.name }),
+      Object.assign(document.createElement('span'), {
+        textContent: r.prizes.length
+          ? `You unlocked: ${r.prizes.join(', ')}`
+          : r.now.next
+            ? `+${r.got}. ${r.now.left} to ${r.now.next[1]}`
+            : `+${r.got}`,
+      }),
+    );
+    $('rank').style.setProperty('--u', r.now.part);
+    $('rG').replaceChildren(...goalList());
+    $('rA').replaceChildren(...Prize.awards(tale, NAMES).map(t => Object.assign(document.createElement('div'), { textContent: t })));
+  }
   if (room && G) {
     const T = JSON.parse(ss('lf-bw') || '{}');
     s.P.forEach((q, i) => {
@@ -2860,9 +3068,10 @@ function payUp() {
     });
     ss('lf-bw', JSON.stringify(T));
   }
-  return [`+${n} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
+  return [`+${n + done * Prize.WORTH} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
 }
 function results() {
+  for (const id of ['rank', 'rG', 'rA']) $(id).hidden = !solo();
   $('rF').textContent = payUp();
   $('rH').replaceChildren(
     ...(solo() ? ['Penguin', 'Knockouts', 'Place'] : ['Penguin', 'Knockouts', 'Rescues', 'Losses']).map(t =>
@@ -3190,6 +3399,7 @@ const pause = on => {
   knob($('nub'), 0, 0);
   knob($('fire'), 0, 0);
   $('fire').classList.remove('dn');
+  $('pG').replaceChildren(...(solo() ? goalList() : []));
   screen(on ? 'pause' : 'hud');
   snd.click();
 };
@@ -3243,7 +3453,9 @@ const paintOpts = () => {
       b.setAttribute('aria-pressed', b.dataset.v === String(opt[k]));
       b.disabled = lock;
     }
-  $('uv').disabled = lock;
+  $('uv').disabled = $('help').disabled = lock;
+  $('help').setAttribute('aria-checked', opt.help);
+  $('help').hidden = opt.mode !== 'games' || !room;
   $('uv').setAttribute('aria-checked', opt.uv);
   {
     const n = BRAWLS.findIndex(m => m.id === opt.mode),
@@ -3313,6 +3525,7 @@ $('spd').append(
 );
 spdBtns();
 for (const b of $('duo').children) b.onclick = () => setOpt({ pairs: b.dataset.v === '1' });
+$('help').onclick = () => setOpt({ help: !opt.help });
 $('uv').onclick = () => {
   wake();
   setOpt({ uv: !opt.uv });
@@ -3763,7 +3976,9 @@ paintOpts();
 // What the little map marks: the feast, a supply drop, your partner, and rivals while a scout bird is up.
 const mapDots = () => {
   const L = [],
-    p = s.P[me];
+    p = s.P[me],
+    B = s.P[s.bounty];
+  if (B && S.active(B) && B !== p) L.push([B.x, B.z, '#ffc51f', 1]);
   if (s.feastAt && s.feast) L.push([...s.feastAt, '#ffc51f']);
   if (dropAt && s.t - dropAt[2] < 40 && s.t >= dropAt[2]) L.push([dropAt[0], dropAt[1], '#ff7a2f']);
   if (has(p, 'scout')) for (const q of s.P) if (q.team !== p.team && S.active(q) && !(q.nest >= 0)) L.push([q.x, q.z, '#f0382c']);
@@ -3776,7 +3991,7 @@ export function tickBy(dt, t) {
   nowT = t;
   if (!paused || room) {
     slow = max(0, slow - dt);
-    const k = slow > 0 && !calm && !sync ? 0.4 : 1;
+    const k = slow > 0 && !calm && (!sync || s.over > 0) ? (s.over > 0 && solo() ? 0.3 : 0.4) : 1;
     acc += min(dt, 0.1) * k;
     const o = demo ? {} : { [me]: null };
     while (acc >= S.TICK) {
@@ -3816,6 +4031,14 @@ export function tickBy(dt, t) {
     flying(a, d);
     fishes(t);
     Q.liven(t, d, s);
+    if (solo() && !demo && t > taleT) {
+      taleT = t + 1;
+      s.P.forEach((p, i) => {
+        if (!S.active(p) || s.wait > 0) return;
+        if (p.dug || p.nest >= 0) tale[i].hid++;
+        tale[i].walk += min(8, hypot(p.vx, p.vz));
+      });
+    }
     if (solo()) {
       F.tick(s, t, d, s.P[focusOn()], demo);
       wolfTick(s, t, d);
@@ -3986,6 +4209,7 @@ async function boot() {
         uv: Q.get('u') === '1',
         skill: clamp(+Q.get('s') || 0, 0, 2),
         pairs: Q.get('d') === '1',
+        help: Q.get('hp') !== '0',
         view: clamp(+Q.get('vw') || 0, 0, 3) - 1,
       });
       paintOpts();
@@ -4008,6 +4232,8 @@ async function boot() {
 }
 window.brawl = {
   look,
+  S,
+  X2,
   houses: () => F.VAL,
   __step: () => {
     S.step(s, {});

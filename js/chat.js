@@ -87,6 +87,12 @@ export const TALK = {
   flat: ['{b} is now a rug.', 'Smooth ice. Smooth {b}.', '{b} has been resurfaced.', '{b} is two-dimensional.', 'That’ll buff out, {b}.'],
   goal: ['{b} scores! The fish did not consent.', 'What a hit from {b}!', '{b} buries it. In fish.'],
   own: ['{b}! Wrong net!', '{b} is playing for the other team now.', 'An own goal. Brave, {b}.'],
+  shot: ['{b} was told about the cannon.', 'Direct hit. Goodbye, {b}.', '{b} has gone to look at the seabed.', 'The raft has lost some planks. And {b}.'],
+  cart: ['{b} forgot to duck. Or jump. Or both.', '{b} would like to speak to the mine’s owner.', 'That sign was for you, {b}.'],
+  slap: ['{b} got the wet end of a trout.', 'That’s going to smell, {b}.', '{b} was slower than the fish.', 'This town ain’t big enough for {b}.'],
+  early: ['{b} slapped too soon. {b} slapped {b}.', 'Patience, {b}.', '{b} can’t read.'],
+  tub: ['{b} pulled the plug.', 'Rub a dub dub, {b} left the tub.', '{b} is having a much bigger bath.'],
+  zap: ['{b} is now a night light.', '{b} smells like toast.', 'You can see right through {b}.', 'Shocking work, {b}.'],
   bear: ['{b} woke the landlord.', 'Greedy, {b}. Very greedy.', '{b} was returned to sender.', 'He was having a lovely dream, {b}.'],
   blast: ['{b} has left the planet.', '{b} was holding it. Was.', 'Herring one, {b} nil.', '{b} can see the whole island from up there.'],
   burp: [

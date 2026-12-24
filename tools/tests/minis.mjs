@@ -87,7 +87,13 @@ for (let i = 0; i < 200; i++) {
 }
 assert.equal(M.deal(0, 3).length, 3);
 // ---- the four newer games
-const Z = L => M.rank(M.ZAM, L.map(([out, cap], o) => ({ o, out, cap: !!cap, score: 0 }))).sort((a, b) => a.o - b.o).map(r => r.pts);
+const Z = L =>
+  M.rank(
+    M.ZAM,
+    L.map(([out, cap], o) => ({ o, out, cap: !!cap, score: 0 })),
+  )
+    .sort((a, b) => a.o - b.o)
+    .map(r => r.pts);
 assert.deepEqual(Z([[0, 1], [3], [5], [9]]), [10, 3, 4, 5]); // he got everybody
 assert.deepEqual(Z([[0, 1], [0], [0]]), [2, 9, 9]); // he got nobody
 assert.equal(M.done(M.ZAM, [{ cap: true, out: 0 }, { out: 4 }, { out: 6 }], 7), 8.6);
@@ -113,4 +119,35 @@ assert(Math.abs(M.shares(W, 2, RR)[0] - 1000) < 15); // the whole floor is a hun
 M.dab(W, RR, 1, 1, 1.5, 2);
 const [s1, s2] = M.shares(W, 2, RR);
 assert(s2 > 60 && Math.abs(s1 + s2 - 1000) < 16);
+// ---- Cannon Captain, Minecart Mayhem, High Noon, Bumper Tubs, Eel Rope
+{
+  const raft = new Uint8Array(M.RAFT ** 2);
+  for (let c = 0; c < raft.length; c++) assert.equal(M.cellOf(...M.cellAt(c)), c);
+  assert.equal(M.cellOf(3.1, 0), -1);
+  const g = M.smash(raft, 0.6, 0.5);
+  assert.deepEqual(g, [M.cellOf(0.6, 0.5)]);
+  assert.equal(raft.filter(v => v === 1).length, 1);
+  assert.deepEqual(M.smash(raft, 9, 9), []);
+  assert.deepEqual(M.rank(M.CANNON, [{ o: 0, cap: true, out: 0 }, { o: 1, out: 3 }]).map(r => [r.o, r.pts]), [[0, 10], [1, 3]]);
+}
+for (let s = 1; s < 300; s++) {
+  const L = M.track(s);
+  assert(L.length > 15 && L.length < 32);
+  L.forEach((q, i) => assert(q.s < M.TRACK - 10 && (!i || (q.s - L[i - 1].s) / M.cartTop(q.s) > 0.6 && q.k !== L[i - 1].k), 'time to make the next move'));
+  const N = M.noons(s);
+  N.forEach((r, i) => {
+    assert(r.bell > r.a + 1.4 && r.end > r.bell && (!i || r.a >= N[i - 1].end - 1e-9));
+    r.fakes.forEach(f => assert(f[0] > r.a && f[0] < r.bell - 0.9 && M.FAKES[f[1]] && M.FAKES[f[1]] !== 'SLAP!'));
+  });
+  assert(N.at(-1).end < M.MINIS[M.DUEL].T);
+  const E = M.sweeps(s);
+  E.forEach((t, i) => i && assert(t - E[i - 1] > M.HOP + 0.1, 'always time to land and jump again'));
+}
+assert(M.cleared(M.GAP, 1, 0.3, false) && !M.cleared(M.GAP, 1, 0.7, false) && !M.cleared(M.GAP, 2, 0.3, true));
+assert(M.cleared(M.HOOKL, 4, 2, true) && !M.cleared(M.HOOKL, 3, 0.1, true) && !M.cleared(M.BEAM, 2, 0.9, false));
+assert.deepEqual(M.slaps({ 0: 300, 1: 200, 2: 400 }, 3), { pts: [2, 3, 0], hit: [2], best: 1 });
+assert.deepEqual(M.slaps({ 0: 300, 1: -1 }, 3), { pts: [3, 0, 0], hit: [1, 2], best: 0 });
+assert.deepEqual(M.slaps({}, 2), { pts: [0, 0], hit: [0, 1], best: -1 });
+assert(M.dock(0) === 5 && M.dock(60) < 2);
+assert.deepEqual(M.rank(M.CART, [{ o: 0, out: 30, score: 999 }, { o: 1, out: 0, score: 700 }, { o: 2, out: 28, score: 999 }]).map(r => r.o), [2, 0, 1]);
 console.log('mini games ok');

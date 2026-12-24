@@ -2,6 +2,8 @@
 import { makeBrawl, step, alive, active, seen, LEN, WEAPONS } from '../../js/brawl-sim.js';
 import { zone, VALLEY, hide, elapsed } from '../../js/brawl-games.js';
 import { inside, turn } from '../../js/brawl-maps.js';
+import * as X from '../../js/brawl-extra.js';
+import { chillBy, standing } from '../../js/brawl-sim.js';
 const GAMES = +(process.env.N || 5); // matches of each kind
 let bad = 0;
 const ok = (c, m) => {
@@ -28,6 +30,73 @@ const ok = (c, m) => {
     return E;
   },
   press = (s, i) => step(s, { [i]: { mx: 0, mz: 0, hide: true } });
+{
+  // knocked out early: one more go, without the gear. After that, out is out
+  const s = quiet(),
+    a = s.P[0];
+  a.gun = 'minigun';
+  chillBy(s, a, 200);
+  ok(a.again > 0 && standing(a) && !a.place, 'an early knockout is not the end');
+  const E = run(s, 13);
+  ok(E.some(e => e.k === 'dropin') && active(a) && !a.gun && a.back, 'you drop back in with nothing');
+  ok(a.y < 0.1 && inside(VALLEY, a.x, a.z) < 0, 'and land in the open');
+  a.safe = 0;
+  chillBy(s, a, 200);
+  ok(!(a.again > 0) && a.place > 0, 'the second time counts');
+  ok(!X.give(s, 1, 'c', 2) && !X.give(s, 0, 'c', 0), 'only somebody who is out can send cocoa, and only to somebody standing');
+  run(s, 3);
+  const n = s.X.length;
+  ok(X.give(s, 0, 'c', 1) && s.X.length === n + 1 && !X.give(s, 0, 'c', 1), 'one cocoa at a time');
+  X.give(s, 0, 'v', 2);
+  ok(X.wanted(s, { z: 0, r: 20 }, 12) && !X.wanted(s, { z: 0, r: 20 }, -12), 'the crate goes where the votes are');
+}
+{
+  const s = quiet();
+  s.clock = LEN.games - 95;
+  chillBy(s, s.P[3], 200);
+  ok(!(s.P[3].again > 0) && s.P[3].place > 0, 'no second chance after a minute and a half');
+  s.P[5].kills = 3;
+  const E = run(s, 0.1);
+  ok(s.bounty === 5 && E.some(e => e.k === 'bounty' && e.i === 5), 'the leader has a price on their head');
+  s.P[5].safe = 0;
+  chillBy(s, s.P[5], 200);
+  ok(
+    s.X.some(c => c.k === 'vest'),
+    'and pays out when they fall',
+  );
+}
+for (const [k, f] of [
+  [
+    'avalanche',
+    s => {
+      const z = X.slide(s).z,
+        [a, b, c] = s.P;
+      Object.assign(a, { x: 0, z, chill: 0 });
+      Object.assign(b, { x: 3, z, chill: 0, dug: true, air: 14 });
+      Object.assign(c, { x: 0, z: z + X.BAND + 4, chill: 0 });
+      run(s, 9);
+      return a.chill > 5 && b.chill < 1 && c.chill < 1;
+    },
+  ],
+  [
+    'whiteout',
+    s => {
+      run(s, 0.1);
+      Object.assign(s.P[0], { x: 20, z: 20 });
+      Object.assign(s.P[1], { x: 20, z: 28 });
+      const far = seen(s.P[0], s.P[1]);
+      s.P[1].z = 24;
+      return !far && seen(s.P[0], s.P[1]);
+    },
+  ],
+  ['fish', s => run(s, 10) && s.X.some(c => c.k === 'herring')],
+  ['pack', s => run(s, 1) && s.W.length === 6],
+]) {
+  const s = quiet({ seed: Array.from({ length: 400 }, (_, i) => i / 400).find(q => X.twistOf({ seed: q, round: 1 }) === k) });
+  s.packN = 2;
+  s.clock = LEN.games - X.TWIST - 0.01;
+  ok(f(s), `surprise: ${k}`);
+}
 {
   // the storm: rings inside rings, in play, and not always in the same place
   const ends = [];
@@ -231,10 +300,24 @@ for (const [uv, pairs, skill] of [
     '   ',
     JSON.stringify(
       Object.fromEntries(
-        ['dig', 'climb', 'found', 'rattle', 'ambush', 'gasp', 'take', 'drop', 'freeze', 'kill', 'burst', 'bite', 'yelp', 'pact', 'split', 'wolves'].map(k => [
-          k,
-          +((n[k] || 0) / GAMES).toFixed(1),
-        ]),
+        [
+          'dig',
+          'climb',
+          'found',
+          'rattle',
+          'ambush',
+          'gasp',
+          'take',
+          'drop',
+          'freeze',
+          'kill',
+          'burst',
+          'bite',
+          'yelp',
+          'pact',
+          'split',
+          'wolves',
+        ].map(k => [k, +((n[k] || 0) / GAMES).toFixed(1)]),
       ),
     ),
     JSON.stringify(how),
