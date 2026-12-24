@@ -57,7 +57,9 @@ export function wander(s, p, T) {
       near = H.reduce((m, q) => Math.min(m, hyp(q.x - p.x, q.z - p.z)), 99);
     if (T && near < 6 && e > COUNT) return { x: p.x + (p.x - T.x) * 2, z: p.z + (p.z - T.z) * 2, near: 0 };
     if (!b.den || (b.goT || 0) < e) {
-      const L = inHides(s).filter(i => !s.P.some(q => q !== p && (q.nest === i || q.brain?.den === i)) && hyp(LAND.hides[i][0], LAND.hides[i][1]) > 15);
+      const L = inHides(s).filter(
+        i => !s.P.some(q => q !== p && (q.nest === i || q.brain?.den === i)) && hyp(LAND.hides[i][0], LAND.hides[i][1]) > 15,
+      );
       b.den = L.length ? L[(r() * L.length) | 0] : undefined;
       b.goT = e + 40;
     }

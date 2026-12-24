@@ -7229,7 +7229,7 @@ function partying(t, sdt, dt) {
       if (C > -2.6) {
         const s = `Practice: ${Math.max(0, Math.ceil(PRAC - C))}`;
         if ($('hint').textContent !== s) $('hint').textContent = s;
-        $("bSkip").hidden = !(leads() && (solo || isHost()));
+        $('bSkip').hidden = !(leads() && (solo || isHost()));
       }
       if (C >= PRAC || !g.X.pr) forReal();
     }
@@ -7264,7 +7264,14 @@ function partyEnd() {
     S = partyState(),
     rows = partyRows().map(r => ({ o: r.o, out: r.out, score: r.score, bonus: r.bonus, cap: S.cap === r.o })),
     won = S.won ?? -1;
-  if (Mini.teams(k) ? !(won >= 0 && C > S.wonAt + 3.4) : k === Mini.BEAR || k === Mini.DUEL ? !partyDone() && C < Mini.MINIS[k].T : C < Mini.done(k, rows, C)) return;
+  if (
+    Mini.teams(k)
+      ? !(won >= 0 && C > S.wonAt + 3.4)
+      : k === Mini.BEAR || k === Mini.DUEL
+        ? !partyDone() && C < Mini.MINIS[k].T
+        : C < Mini.done(k, rows, C)
+  )
+    return;
   const res = Mini.rank(k, rows, won).map(r => [
       r.o,
       r.at,
@@ -7308,17 +7315,17 @@ function partyRes() {
             ? `${v} fish`
             : k === Mini.DUEL
               ? `${v} point${v === 1 ? '' : 's'}`
-            : k === Mini.STATUE || k === Mini.CART
-              ? v > 1000
-                ? (v / 1000).toFixed(1) + ' s'
-                : `${Math.round(v / 10)}% there`
-              : k === Mini.TUG
-                ? at
-                  ? 'eaten'
-                  : 'pulled through'
-                : !v
-                  ? 'survived'
-                  : `${(v / 1000).toFixed(1)} s`);
+              : k === Mini.STATUE || k === Mini.CART
+                ? v > 1000
+                  ? (v / 1000).toFixed(1) + ' s'
+                  : `${Math.round(v / 10)}% there`
+                : k === Mini.TUG
+                  ? at
+                    ? 'eaten'
+                    : 'pulled through'
+                  : !v
+                    ? 'survived'
+                    : `${(v / 1000).toFixed(1)} s`);
   const show = () => {
     if (resKey !== id || !g?.X) return;
     partyStand(over ? [...res.map(x => x[0])].sort((a, b) => g.pl[b].s - g.pl[a].s) : res.map(x => x[0]), over);

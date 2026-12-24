@@ -272,7 +272,16 @@ export function grow(o) {
       on = turn(h, w.u - n[0] * 0.8, w.w - n[1] * 0.8).map(r2),
       at = turn(h, w.u + n[0] * 0.3, w.w + n[1] * 0.3).map(r2);
     h.ladder = { at, a: h.a + (w.t ? Math.PI / 2 : 0) + (n[0] + n[1] < 0 ? Math.PI : 0) };
-    rides.push({ k: 'ladder', T: 0.85, pts: [[...out, 0], [...at, 0.9], [...at, RH + 0.3], [...on, RH + 0.05]] });
+    rides.push({
+      k: 'ladder',
+      T: 0.85,
+      pts: [
+        [...out, 0],
+        [...at, 0.9],
+        [...at, RH + 0.3],
+        [...on, RH + 0.05],
+      ],
+    });
   }
   // planks from roof to roof
   for (const [i, j] of o.planks || []) {
@@ -285,7 +294,9 @@ export function grow(o) {
     ...(o.keep || []),
     ...(o.holes || []).map(q => [...q, 1.6]),
     ...(o.thin || []).map(q => [q[0], q[1], q[2] + 0.4]),
-    ...rides.flatMap(q => (q.loop ? q.pts.map(p => [p[0], p[1], 2.3]) : [q.pts[0], q.pts[q.pts.length - 1]].filter(p => p[2] < 0.5).map(p => [p[0], p[1], 1.5]))),
+    ...rides.flatMap(q =>
+      q.loop ? q.pts.map(p => [p[0], p[1], 2.3]) : [q.pts[0], q.pts[q.pts.length - 1]].filter(p => p[2] < 0.5).map(p => [p[0], p[1], 1.5]),
+    ),
     ...(o.button ? [[...o.button, 1]] : []),
   ];
   const free = (x, z, q = {}) =>
@@ -339,7 +350,9 @@ export function grow(o) {
         m++;
       }
     HOUSES.forEach((h, n) => {
-      h.P.loot.forEach(([u, w], i) => LOOT.push([...turn(h, u, w).map(r2), (h.kind === 'lodge' || h.kind === 'hull' || h.kind === 'lab') && !i ? 2 : 1, 0]));
+      h.P.loot.forEach(([u, w], i) =>
+        LOOT.push([...turn(h, u, w).map(r2), (h.kind === 'lodge' || h.kind === 'hull' || h.kind === 'lab') && !i ? 2 : 1, 0]),
+      );
       if (h.flat && n % 2 === 0) LOOT.push([...turn(h, h.hu * 0.3, h.hw * 0.25).map(r2), n % 4 ? 1 : 2, RH]);
     });
     for (let k = 0, m = 0; k < 9000 && m < o.nLoot; k++) {
@@ -551,4 +564,14 @@ export function route(M, x, z, X, Z) {
 // Does the straight line from here miss this one building?
 function clearOf(h, n, X, Z) {
   return open({ boxes: h.walls }, n.x, n.z, X, Z, 0.4);
+}
+// ---- the vote for a map -----------------------------------------------------------------------------------
+// tally: { choice: votes }. The most votes win; a tie, or a win for the surprise, is settled by lot.
+export function decide(votes, rnd = Math.random) {
+  const n = {};
+  for (const v of votes) if (v === 'random' || LANDS.includes(v)) n[v] = (n[v] || 0) + 1;
+  const top = Math.max(0, ...Object.values(n)),
+    L = Object.keys(n).filter(k => n[k] === top);
+  const k = L.length ? L[(rnd() * L.length) | 0] : 'random';
+  return k === 'random' ? LANDS[(rnd() * LANDS.length) | 0] : k;
 }

@@ -509,12 +509,16 @@ const LINES = {
     slice: ['{b} took a little off the top of {a}', '{a} lost their head over {b}', '{b} julienned {a}'],
     shatter: ['{b} made {a} into crushed ice', '{a} went to pieces. Blame {b}', '{b} dropped {a} on the rocks'],
     cold: ['{b} left {a} out in the storm'],
+    hook: ['{b} reeled {a} in', '{a} was {b}’s catch of the day'],
+    mine: ['{a} stepped on {b}’s mine', '{b} left {a} a surprise in the snow'],
+    out: ['{b} knocked {a} out'],
     flat: ['{b} fed {a} to the Zamboni', '{a} got resurfaced. Nice work, {b}', '{b} left {a} in the driver’s path'],
     freeze: ['{b} chilled {a}', '{b} put {a} on ice', '{a} is a {b} popsicle'],
   },
   SELF = {
     spout: 'The whale sneezed {a} into orbit',
     wolf: 'The wolves got {a}',
+    yeti: 'The Yeti flattened {a}',
     cold: 'The storm took {a}',
     flat: '{a} lost to the Zamboni',
     freeze: '{a} froze solid',
@@ -530,7 +534,7 @@ function feed(kind, a, b) {
     up = t => t[0].toUpperCase() + t.slice(1),
     d = document.createElement('div');
   d.textContent = up(
-    (b < 0 ? SELF[kind] || '{a} is out' : pick(LINES[kind]))
+    (b < 0 ? SELF[kind] || '{a} is out' : pick(LINES[kind] || LINES.out))
       .replace('{a}’s', n(a) + '’s')
       .replace('{a}', n(a))
       .replace('{b}’s', b === me ? 'your' : n(b) + '’s')
@@ -538,6 +542,7 @@ function feed(kind, a, b) {
   )
     .replace('you is', 'you are')
     .replace('You is', 'You are')
+    .replace('Zamboni', solo() ? 'snowcat' : 'Zamboni')
     .replace('You was', 'You were');
   d.style.borderColor = solo() ? tint(b < 0 ? a : b) : TC[b < 0 ? 1 - (a % 2) : b % 2];
   $('feed').append(d);

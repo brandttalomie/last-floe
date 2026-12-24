@@ -286,7 +286,8 @@ export function whack(s, id, n, ux = 0, uz = 0) {
   }
 }
 export const beasts = s => (s.anyWolf ? [...(s.W || []), ...packed(s)] : s.W || []);
-export const wolfAt = (s, x, z, r) => (s.W?.length || s.anyWolf ? beasts(s).find(w => w.st !== 2 && hyp(w.x - x, w.z - z) < r + (w.big ? 0.65 : 0)) : undefined);
+export const wolfAt = (s, x, z, r) =>
+  s.W?.length || s.anyWolf ? beasts(s).find(w => w.st !== 2 && hyp(w.x - x, w.z - z) < r + (w.big ? 0.65 : 0)) : undefined;
 export const pack = s => s.W?.map(w => [w.id, Math.round(w.x * 100), Math.round(w.z * 100), Math.round(w.yaw * 100), w.st]);
 export function unpack(s, L) {
   s.W = (Array.isArray(L) ? L : [])

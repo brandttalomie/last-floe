@@ -79,7 +79,7 @@ export function hook(s, p, ux, uz, A) {
   const X = x0 + ux * d,
     Z = z0 + uz * d;
   say(s, { k: 'hook', i: p.i, X: r2(X), Z: r2(Z), hit: hit ? hit.i : -1, wall: !!w });
-  if (hit) return hurt(s, hit, 20 * A, p, 'hook', -ux * Math.min(17, 5 + d * 1.25), -uz * Math.min(17, 5 + d * 1.25), 3.2);
+  if (hit) return hurt(s, hit, 24 * A, p, 'hook', -ux * Math.min(17, 5 + d * 1.25), -uz * Math.min(17, 5 + d * 1.25), 3.2);
   if (!w || d < 1.6) return;
   const rx = X + ux * 1.3,
     rz = Z + uz * 1.3,
@@ -125,7 +125,8 @@ export function gadget(s, p) {
   const f = k === 'wallkit' ? 1.35 : 0,
     a = p.aim ? Math.atan2(...p.aim) : p.yaw,
     m = ['g', p.i, s.base + ++s.id, k, r2(p.x + Math.sin(a) * f), r2(p.z + Math.cos(a) * f), r2(a)];
-  if (k === 'wallkit' && (sight(s, p.x, p.z, m[4], m[5], 0.8) || s.P.some(q => q !== p && active(q) && hyp(q.x - m[4], q.z - m[5]) < 0.7))) return false;
+  if (k === 'wallkit' && (sight(s, p.x, p.z, m[4], m[5], 0.8) || s.P.some(q => q !== p && active(q) && hyp(q.x - m[4], q.z - m[5]) < 0.7)))
+    return false;
   tell(s, m);
   lay(s, ...m.slice(1));
   return true;
@@ -172,7 +173,9 @@ export function devices(s, dt) {
     }
     if (d.k !== 'mine' || d.t < 0.9) continue;
     const by = s.P[d.by],
-      p = s.P.find(p => p.mine && active(p) && p.team !== by.team && p !== by && p.y < 0.4 && !p.trip && !(p.nest >= 0) && hyp(p.x - d.x, p.z - d.z) < 0.95);
+      p = s.P.find(
+        p => p.mine && active(p) && p.team !== by.team && p !== by && p.y < 0.4 && !p.trip && !(p.nest >= 0) && hyp(p.x - d.x, p.z - d.z) < 0.95,
+      );
     if (!p) continue;
     away(s, d.id, 'boom');
     const a = Math.atan2(p.x - d.x, p.z - d.z);

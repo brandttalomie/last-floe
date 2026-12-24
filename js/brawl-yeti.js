@@ -123,7 +123,16 @@ export function slam(s, x, z) {
 }
 // ---- coming back as a wolf ---------------------------------------------------------------------------------
 export const canHowl = (s, p) =>
-  s.mode === 'games' && !s.seek && p.out && !(p.again > 0) && !(p.wolf > 0) && !(p.wolfC > 0) && !s.over && s.zone && s.zone.r > 5 && elapsed(s) < 285;
+  s.mode === 'games' &&
+  !s.seek &&
+  p.out &&
+  !(p.again > 0) &&
+  !(p.wolf > 0) &&
+  !(p.wolfC > 0) &&
+  !s.over &&
+  s.zone &&
+  s.zone.r > 5 &&
+  elapsed(s) < 285;
 export function howl(s, p) {
   if (!canHowl(s, p)) return false;
   const Z = s.zone,
@@ -171,7 +180,8 @@ export function prowl(s, p, m, dt) {
   return true;
 }
 // Player wolves, seen as members of the pack by whatever is aiming at them.
-export const packed = s => (s.anyWolf ? s.P.filter(p => p.wolf > 0).map(p => ({ id: 1000 + p.i, x: p.x, z: p.z, vx: p.vx, vz: p.vz, st: p.lunge > 0 ? 1 : 0, own: p })) : []);
+export const packed = s =>
+  s.anyWolf ? s.P.filter(p => p.wolf > 0).map(p => ({ id: 1000 + p.i, x: p.x, z: p.z, vx: p.vx, vz: p.vz, st: p.lunge > 0 ? 1 : 0, own: p })) : [];
 export function shoo(s, i, n) {
   const p = s.P[i];
   if (!p) return;

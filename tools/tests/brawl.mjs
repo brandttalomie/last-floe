@@ -370,7 +370,7 @@ if (!process.argv.includes('quick'))
         for (const e of g.events.splice(0)) if (e.k === 'gone' && !first) first = g.t;
         for (const p of g.P) {
           if (!Number.isFinite(p.x)) out++;
-          else if (Math.hypot(p.x, p.z) > F.reach(p.x, p.z) + 0.2) out++;
+          else if (!p.trip && Math.hypot(p.x, p.z) > F.reach(p.x, p.z) + 0.2) out++;
         }
         if (g.t < 14 && g.P.some(p => !S.active(p))) early++;
       }

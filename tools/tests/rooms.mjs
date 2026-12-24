@@ -518,6 +518,29 @@ if (run('brawl')) {
   ok('if the host vanishes, the next player takes over', true);
   await close([B]);
 }
+if (run('vote')) {
+  // Hide and Seek from the room: everybody votes for a map, and both phones end up on the same one
+  const { all } = await room('Brandt', 'Tyler');
+  const [A, B] = all;
+  await A.game(4);
+  await wait(1000);
+  await A.see("[...document.querySelectorAll('#bms button')].find(b=>/Hide and Seek/.test(b.textContent)).click()");
+  await wait(1000);
+  await A.tap('bStart');
+  for (const p of all) await p.on("location.pathname.endsWith('brawl.html')&&window.brawl?.G?.ph==='vote'&&!document.getElementById('vote').hidden");
+  ok('everybody gets to vote for a map', true);
+  for (const p of all) await p.see("document.querySelector('#voteL [data-v=village]').click()");
+  for (const p of all) await p.on("window.brawl.G.ph==='play'&&brawl.s.seek");
+  ok(
+    'the winning map is played on every phone',
+    (await A.see('brawl.s.map')) === 'village' && (await B.see('brawl.s.map')) === 'village',
+    await B.see('brawl.s.map'),
+  );
+  await wait(9000);
+  const T = 'JSON.stringify(brawl.s.P.map(p=>p.team))';
+  ok('and both agree who hunts', (await A.see(T)) === (await B.see(T)), (await A.see(T)) + (await B.see(T)));
+  await close(all);
+}
 if (run('games')) {
   const { all } = await room('Brandt', 'Tyler');
   const [A, B] = all;

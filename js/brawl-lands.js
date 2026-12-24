@@ -220,9 +220,7 @@ export const SPOTS = {
       [-30, 22, 1.8],
       [30, 0, 2],
     ],
-    rides: [
-      { k: 'crane', T: 5.2, pts: CRANE },
-    ],
+    rides: [{ k: 'crane', T: 5.2, pts: CRANE }],
   },
   // A research base: six labs in a ring, joined by tunnels and pipes, a drill in the middle, and a snowcat doing its rounds.
   station: {

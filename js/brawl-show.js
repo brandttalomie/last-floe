@@ -5,17 +5,7 @@ import { stand, track3 } from './batch.js';
 import { paint, M } from './brawl-kit.js';
 import { SPOTS } from './brawl-lands.js';
 const { sin, cos, min, max, hypot, atan2, PI } = Math;
-export const PLACES = Object.keys(SPOTS);
-// ---- the vote --------------------------------------------------------------------------------------------------------------------
-// tally: { choice: votes }. The most votes win; a tie, or a win for the surprise, is settled by lot.
-export function decide(votes, rnd = Math.random) {
-  const n = {};
-  for (const v of votes) if (v === 'random' || PLACES.includes(v)) n[v] = (n[v] || 0) + 1;
-  const top = max(0, ...Object.values(n)),
-    L = Object.keys(n).filter(k => n[k] === top);
-  const k = L.length ? L[(rnd() * L.length) | 0] : 'random';
-  return k === 'random' ? PLACES[(rnd() * PLACES.length) | 0] : k;
-}
+export { LANDS as PLACES, decide } from './brawl-maps.js';
 export const VOTE = 9; // seconds
 // ---- the replay ------------------------------------------------------------------------------------------------------------------
 const KEEP = [
