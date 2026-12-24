@@ -12,7 +12,11 @@ const GK = Object.keys(WEAPONS),
   TIMES = ['stun', 'burn', 'safe', 'catchT', 'firing', 'dash', 'flat', 'sledT', 'wolf', 'lunge'],
   TK = Object.keys(GAD);
 const extra = p =>
-  (p.gunR || 0) + 3 * (p.gun2 ? GK.indexOf(p.gun2) + 1 : 0) + 48 * (p.gun2R || 0) + 144 * (p.gad ? TK.indexOf(p.gad) + 1 : 0) + 864 * (p.gad ? p.gadN : 0);
+  (p.gunR || 0) +
+  3 * (p.gun2 ? GK.indexOf(p.gun2) + 1 : 0) +
+  48 * (p.gun2R || 0) +
+  144 * (p.gad ? TK.indexOf(p.gad) + 1 : 0) +
+  864 * (p.gad ? p.gadN : 0);
 const ROOM = 2650;
 // Which of the loot everyone started with is still there: four items to a letter.
 const left = s => {
@@ -73,10 +77,19 @@ export function makeSync(s) {
           ...(s.mode !== 'games'
             ? { x: s.X.map(c => [c.k, c.x, c.z]) }
             : q % 6 === 0
-              ? { l: left(s), x: s.X.filter(c => c.n === undefined).map(c => [KINDS.indexOf(c.k), c.x, c.z, ...(c.r || c.u ? [(c.r || 0) + (c.u ? 3 : 0)] : [])]) }
+              ? {
+                  l: left(s),
+                  x: s.X.filter(c => c.n === undefined).map(c => [KINDS.indexOf(c.k), c.x, c.z, ...(c.r || c.u ? [(c.r || 0) + (c.u ? 3 : 0)] : [])]),
+                }
               : {}),
           ...(s.mode === 'fish' ? { f: s.fish.map(o => [o.id, o.x, o.z]), pf: s.P.map(p => p.fish), ld: s.lead, hd: n2(s.hold) } : {}),
-          ...(s.mode === 'games' && q % 6 === 3 ? { bo: s.bounty ?? -1, ...(s.den ? { dn: [s.den.x, s.den.z, s.den.open] } : {}), ...(s.seek ? { hu: s.P.reduce((a, p, i) => a | (p.team === 0 ? 1 << i : 0), 0) } : {}) } : {}),
+          ...(s.mode === 'games' && q % 6 === 3
+            ? {
+                bo: s.bounty ?? -1,
+                ...(s.den ? { dn: [s.den.x, s.den.z, s.den.open] } : {}),
+                ...(s.seek ? { hu: s.P.reduce((a, p, i) => a | (p.team === 0 ? 1 << i : 0), 0) } : {}),
+              }
+            : {}),
           ...(s.W?.length ? { wf: pack(s) } : {}),
           ...(q % 10 === 0 ? { st: s.P.map(p => [p.kills, p.saves, p.deaths, p.place || 0]) } : {}),
         };

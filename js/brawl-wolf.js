@@ -65,8 +65,10 @@ const parts = () =>
     const tail = paint(new T.CapsuleGeometry(0.066, 0.27, 6, 14).translate(0, -0.2, 0), (x, y) => (y < -0.3 ? PALE : GREY));
     return { body, head, leg, tail };
   })());
-const H = 0.46;
-function wolf() {
+const H = 0.46,
+  scarfG = paint(new T.TorusGeometry(0.2, 0.06, 8, 20).translate(0, 0.17, 0.46), '#ffffff'),
+  scarfM = new Map();
+function wolf(own) {
   const K = parts(),
     g = track3(new T.Group()),
     o = { cast: true },
@@ -86,6 +88,12 @@ function wolf() {
   head.position.set(0, 0.24, 0.6);
   tail.position.set(0, 0.1, -0.42);
   b.add(stand(K.body, M.prop, o), head, tail, ...legs);
+  if (own) {
+    // somebody who was knocked out is running this one: it wears their colour
+    if (!scarfM.has(own)) scarfM.set(own, new T.MeshStandardMaterial({ color: own, roughness: 0.8 }));
+    b.add(stand(scarfG, scarfM.get(own), o));
+    g.scale.setScalar(1.18);
+  }
   b.position.y = H;
   g.add(b);
   return { g, b, head, tail, legs, ph: Math.random() * 6, x: 0, z: 0, v: 0 };
@@ -97,8 +105,11 @@ export const sample = () => {
   for (const k in K) g.add(stand(K[k], M.prop, { cast: true }));
   return g;
 };
-export function wolfTick(s, t, dt) {
-  const L = s.W || [];
+export function wolfTick(s, t, dt, tint) {
+  const L = [
+    ...(s.W || []).filter(w => !w.big),
+    ...s.P.filter(p => p.wolf > 0 && p.out).map(p => ({ id: 1000 + p.i, x: p.x, z: p.z, yaw: p.yaw, st: p.lunge > 0 ? 1 : 0, own: tint(p.i) })),
+  ];
   for (const [id, w] of seen)
     if (!L.some(q => q.id === id)) {
       drop3(w.g);
@@ -107,7 +118,7 @@ export function wolfTick(s, t, dt) {
   for (const q of L) {
     let w = seen.get(q.id);
     if (!w) {
-      seen.set(q.id, (w = wolf()));
+      seen.set(q.id, (w = wolf(q.own)));
       w.x = q.x;
       w.z = q.z;
     }

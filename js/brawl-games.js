@@ -67,7 +67,23 @@ export const TIER = {
 };
 const POOL = [
   ['pouch', 'pouch', 'pouch', 'cocoa', 'cocoa', 'boots', 'boots', 'rapid', 'grenade', 'mackerel', 'scout', 'mine', 'wallkit', 'sled'],
-  ['shotgun', 'shotgun', 'katana', 'grenade', 'vest', 'vest', 'crossbow', 'crossbow', 'cloak', 'goggles', 'triple', 'shield', 'harpoon', 'decoy', 'mine'],
+  [
+    'shotgun',
+    'shotgun',
+    'katana',
+    'grenade',
+    'vest',
+    'vest',
+    'crossbow',
+    'crossbow',
+    'cloak',
+    'goggles',
+    'triple',
+    'shield',
+    'harpoon',
+    'decoy',
+    'mine',
+  ],
   ['bazooka', 'minigun', 'flame', 'giant', 'minigun'],
   ['pouch'],
 ];
@@ -538,7 +554,13 @@ function unstick(s, p) {
       q = 4 + s.rnd() * 7,
       x = p.x + Math.cos(a) * q,
       z = p.z + Math.sin(a) * q;
-    if (hyp(x, z) > reach(x, z) - 1.5 || inside(LAND, x, z) >= 0 || s.T.some(([X, Z, r]) => hyp(X - x, Z - z) < r + 0.6) || (N.r > 4 && !inZone(s, N, x, z, 1))) continue;
+    if (
+      hyp(x, z) > reach(x, z) - 1.5 ||
+      inside(LAND, x, z) >= 0 ||
+      s.T.some(([X, Z, r]) => hyp(X - x, Z - z) < r + 0.6) ||
+      (N.r > 4 && !inZone(s, N, x, z, 1))
+    )
+      continue;
     b.away = { x, z, near: 0.8 };
     b.awayT = s.t + 3;
     b.spotT = s.t;
@@ -622,7 +644,10 @@ function scheme(s, p, T) {
   // now and then, take the lift, the zip line or a ladder that happens to be close by, or put the lights out
   if (!T && !(b.jaunt > e) && e > 12 && e < SHOW) {
     b.jaunt = e + 9 + r() * 10;
-    const R = [...LAND.rides.filter(q => !q.loop && !(q.pts[0][2] > 1)).map(q => [q.pts[0], q.pts[q.pts.length - 1]]), ...(LAND.button && !(s.darkC > s.t) ? [[LAND.button, LAND.button]] : [])]
+    const R = [
+      ...LAND.rides.filter(q => !q.loop && !(q.pts[0][2] > 1)).map(q => [q.pts[0], q.pts[q.pts.length - 1]]),
+      ...(LAND.button && !(s.darkC > s.t) ? [[LAND.button, LAND.button]] : []),
+    ]
       .filter(([a, z]) => hyp(a[0] - p.x, a[1] - p.z) < 9 && inZ(a[0], a[1]) && inZ(z[0], z[1], 3))
       .sort(() => r() - 0.5)[0];
     if (R && r() < 0.6) {

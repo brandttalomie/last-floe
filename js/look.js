@@ -134,6 +134,13 @@ export function ink(m) {
   m.add(o);
   return m;
 }
+// Outlines of things that are about to be thrown away.
+export function unink(root) {
+  root.traverse(o => {
+    const i = o.isInk ? inked.indexOf(o) : -1;
+    if (i >= 0) inked.splice(i, 1);
+  });
+}
 export function inkOn(k) {
   on = k;
   for (const o of inked) o.visible = k;

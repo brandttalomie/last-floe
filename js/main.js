@@ -4168,7 +4168,7 @@ function lobby() {
   [...$('lvls').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.lvl));
   [...$('bms').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.bm));
   [...$('bmaps').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.bmap));
-  $('bmaps').hidden = g.set.bm === 0;
+  $('bmaps').hidden = g.set.bm === 0 || g.set.bm === 4;
   $('bduo').hidden = g.set.bm !== 0;
   [...$('bduo').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.bpr));
   {
@@ -4178,6 +4178,7 @@ function lobby() {
     $('binfoF').textContent = (g.set.bpr && m.pairs ? m.factsP : m.facts).join('  ·  ');
   }
   $('bUV').setAttribute('aria-checked', !!g.set.gore);
+  $('bUV').hidden = g.set.bm === 4;
   $('bHlp').setAttribute('aria-checked', !!g.set.bhp);
   $('bHlp').hidden = g.set.bm !== 0;
   tabs();
@@ -4306,7 +4307,7 @@ function lobby() {
         ? 'Your turn to choose'
         : `${nameOf(g.tp) || 'Somebody'} is choosing`
       : g.set.game === 4
-        ? ['The Flipper Games', 'Deep Freeze', 'Deathmatch', 'Fish Grab'][g.set.bm]
+        ? BRAWLS[g.set.bm].n
         : $('sum').textContent;
   $('nowA').textContent = byVote ? 'Vote' : mayGame() ? 'Change' : 'Rules';
   $('drwT').textContent = byVote ? 'Vote' : 'What’s next?';

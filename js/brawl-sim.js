@@ -180,7 +180,8 @@ export const rim = (s, x, z) => (MAPS[s.map].reach ? reach(x, z) : s.R * round1(
   onIce = (s, x, z) => hyp(x, z) < rim(s, x, z);
 export function makeBrawl(o = {}) {
   const seek = o.mode === 'seek';
-  if (o.mode === 'games' || seek) o = { ...o, mode: 'games', map: LANDS.includes(o.map) ? o.map : 'valley', players: 12, ...(seek ? { pairs: false, uv: false } : {}) };
+  if (o.mode === 'games' || seek)
+    o = { ...o, mode: 'games', map: LANDS.includes(o.map) ? o.map : 'valley', players: 12, ...(seek ? { pairs: false, uv: false } : {}) };
   if (o.mode === 'games') useLand(o.map);
   const s = {
     mode: o.mode || 'freeze',
@@ -196,6 +197,7 @@ export function makeBrawl(o = {}) {
     best: o.best || 2,
     seed: o.seed ?? (o.rnd || Math.random)(),
     seek,
+    humansIn: o.humansIn,
     pairs: o.mode === 'games' && !!o.pairs, // the Flipper Games in twos: 0 with 1, 2 with 3, and so on
     wins: [0, 0],
     score: [0, 0],
@@ -716,7 +718,13 @@ function shoot(s, p, ax, az, ux, uz) {
       const dx = q.x - p.x,
         dz = q.z - p.z,
         d = hyp(dx, dz);
-      if (d > 4 || Math.abs(q.y - p.y) > 1.6 || Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)) > 0.42 + 0.3 / Math.max(0.5, d) || sight(s, p.x, p.z, q.x, q.z, 0.9)) continue;
+      if (
+        d > 4 ||
+        Math.abs(q.y - p.y) > 1.6 ||
+        Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)) > 0.42 + 0.3 / Math.max(0.5, d) ||
+        sight(s, p.x, p.z, q.x, q.z, 0.9)
+      )
+        continue;
       if (!foe(p, q)) {
         if (q.frozen) {
           warm(s, q, TICK * 1.6, p);
@@ -749,7 +757,8 @@ function shoot(s, p, ax, az, ux, uz) {
       const dx = q.x - p.x,
         dz = q.z - p.z,
         d = hyp(dx, dz) || 1;
-      if (d > W.melee + (q.frozen ? 0.3 : 0) || Math.abs(q.y - p.y) > 1.5 || Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)) > (saw ? 0.8 : 1.15)) continue;
+      if (d > W.melee + (q.frozen ? 0.3 : 0) || Math.abs(q.y - p.y) > 1.5 || Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)) > (saw ? 0.8 : 1.15))
+        continue;
       any = true;
       hurt(
         s,
@@ -834,7 +843,13 @@ function bullet(s, p, a, range, dmg, kick) {
     hit = s.P.find(q => q.nest >= 0 && alive(q) && foe(p, q) && hyp(q.x - w.c.x, q.z - w.c.z) < 0.2) || null; // through the side of whatever they are in
   }
   if (!hit && !w) {
-    const f = s.D.find(q => q.k === 'decoy' && Math.abs((q.x - x0) * uz - (q.z - z0) * ux) < 0.5 && (q.x - x0) * ux + (q.z - z0) * uz > 0 && (q.x - x0) * ux + (q.z - z0) * uz < d);
+    const f = s.D.find(
+      q =>
+        q.k === 'decoy' &&
+        Math.abs((q.x - x0) * uz - (q.z - z0) * ux) < 0.5 &&
+        (q.x - x0) * ux + (q.z - z0) * uz > 0 &&
+        (q.x - x0) * ux + (q.z - z0) * uz < d,
+    );
     if (f) dent(s, f.id, 9);
   }
   say(s, { k: 'shot', x: r2(x0), z: r2(z0), X: r2(x0 + ux * d), Z: r2(z0 + uz * d), hit: hit ? hit.i : -1, wall: !!w });
@@ -2323,7 +2338,10 @@ function think(s, p, dt) {
   b.shot = (b.shot || 0) - dt;
   const o = { mx: b.mx, mz: b.mz };
   if (p.frozen || p.stun > 0) return { mx: 0, mz: 0 };
-  if (p.trip) return p.trip.n !== undefined && landOf(s.map).rides[p.trip.n]?.loop && r() < 0.004 ? { mx: r() - 0.5, mz: r() - 0.5, dash: true } : { mx: 0, mz: 0 };
+  if (p.trip)
+    return p.trip.n !== undefined && landOf(s.map).rides[p.trip.n]?.loop && r() < 0.004
+      ? { mx: r() - 0.5, mz: r() - 0.5, dash: true }
+      : { mx: 0, mz: 0 };
   if (counting(s) && p.team === 0) return { mx: 0, mz: 0 };
   if (s.mode === 'games') {
     const h = lurk(s, p);
@@ -2377,7 +2395,8 @@ function think(s, p, dt) {
     const w = wolfAt(s, p.x, p.z, 7);
     if (w) beast = { x: w.x, z: w.z, y: 0, vx: w.vx || 0, vz: w.vz || 0, st: w.st, big: w.big, d: hyp(w.x - p.x, w.z - p.z) || 1 };
     const f = !beast && fakeAt(s, p.x, p.z, 8);
-    if (f && f.team !== p.team && (b.duped !== f.id ? r() < 0.03 && (b.duped = f.id) : true)) beast = { x: f.x, z: f.z, y: 0, vx: 0, vz: 0, st: 3, d: hyp(f.x - p.x, f.z - p.z) + 4 };
+    if (f && f.team !== p.team && (b.duped !== f.id ? r() < 0.03 && (b.duped = f.id) : true))
+      beast = { x: f.x, z: f.z, y: 0, vx: 0, vz: 0, st: 3, d: hyp(f.x - p.x, f.z - p.z) + 4 };
   }
   let T = b.target !== undefined && s.P[b.target];
   if (!T || !alive(T) || T.frozen || b.t <= 0 || (wild && !foes.includes(T))) {

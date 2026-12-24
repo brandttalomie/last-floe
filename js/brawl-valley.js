@@ -1,18 +1,20 @@
 // Crash Valley on screen: snow, forest, the wreck, loot on the ground, footprints, pedestals and the storm wall.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { story } from './look.js';
+import { story, unink } from './look.js';
 import { deck, scene, cam, view, renderer, alps, puff, snowM } from './world.js';
 import { stand, track3, drop3, quality } from './batch.js';
 import { tex } from './assets.js';
-import { paint, ballG, fishG, GUNS, DEBRIS, M } from './brawl-kit.js';
+import { paint, ballG, fishG, GUNS, DEBRIS, M, RARM } from './brawl-kit.js';
+import { KIT, denTick, clear as clearDen } from './brawl-den.js';
+import { isDark } from './brawl-ride.js';
 import { PED, TIER, zone, elapsed } from './brawl-games.js';
 export { nook, diggable, TIER } from './brawl-games.js';
 import { LAND } from './brawl-maps.js';
 import { twistOn, twistOf, slide, BAND, TWIST } from './brawl-extra.js';
-import { camp, campTick, show, chute, lowView } from './brawl-camp.js';
+import { camp, uncamp, campTick, show, chute, lowView } from './brawl-camp.js';
+import { DYE } from './brawl-town.js';
 export { rattle } from './brawl-camp.js';
-const { reach, trees: TREES, drifts: DRIFTS, wreck, houses: HOUSES, wide: WIDE, size: SIZE } = LAND;
 const { sin, cos, abs, min, max, PI, hypot } = Math,
   N = tex('ice_n'),
   rnd = Math.random,
@@ -133,6 +135,8 @@ const rise = (d, x, z) =>
     : (sm(0, 3.2, d) * 2.4 + max(0, d - 2) * 0.62) * (1 + 0.28 * sin(x * 0.33 + z * 0.21) * cos(z * 0.27 - x * 0.12)) +
       0.3 * sin(x * 1.1) * sin(z * 0.9) * sm(0.6, 3, d);
 function land() {
+  const { reach, wreck } = LAND,
+    dye = DYE[LAND.id];
   const NA = 220,
     K = [0, 0.05, 0.1, 0.15, 0.2, 0.26, 0.32, 0.39, 0.46, 0.53, 0.6, 0.67, 0.74, 0.81, 0.88, 0.95, 1],
     D = [0.35, 0.8, 1.4, 2.1, 3, 4.2, 6, 9, 13, 20, 32, 55],
@@ -141,9 +145,10 @@ function land() {
     U = [],
     I = [],
     c = new T.Color(),
-    snow = C('#f2f7fb'),
-    shade = C('#d3e4f0'),
-    rock = C('#6d7f8f'),
+    snow = C(dye.snow),
+    shade = C(dye.shade),
+    rock = C(dye.rock),
+    other = new T.Color(),
     soot = C('#59616a'),
     rows = K.length + D.length;
   for (let j = 0; j < rows; j++)
@@ -154,15 +159,19 @@ function land() {
         x = cos(a) * r,
         z = sin(a) * r,
         d = r - R,
-        y = rise(d, x, z);
+        y = rise(d, x, z) * dye.hill;
       P.push(x, y, z);
       U.push(x / 7, z / 7);
       const n = sin(x * 0.55 + 1) * sin(z * 0.47) * 0.5 + 0.5;
       c.copy(snow).lerp(shade, n * 0.75);
+      const o = dye.spot && d < 1 && dye.spot(x, z);
+      if (o) c.lerp(other.set(o[0]), o[1]);
       if (d > 0.2 && d < 7) c.lerp(rock, min(0.85, max(0, sin(x * 1.3 + z * 0.7) * sin(z * 1.9 - x * 0.4) * 1.5 - 0.1)) * sm(0.2, 1, d));
       const near = (X, Z, q) => c.lerp(soot, 0.62 * (1 - sm(q * 0.45, q, hypot(x - X, z - Z))) * (0.6 + 0.4 * sin(x * 5 + z * 4)));
-      near(0, 0, 5);
-      near(wreck.ENGINE[0][0], wreck.ENGINE[0][1], 3);
+      if (wreck) {
+        near(0, 0, 5);
+        near(wreck.ENGINE[0][0], wreck.ENGINE[0][1], 3);
+      }
       L.push(c.r, c.g, c.b);
     }
   for (let j = 0; j < rows - 1; j++)
@@ -326,9 +335,13 @@ printM.onBeforeCompile = q => {
 export const inside = () => !!G?.parent,
   spot = n => LAND.hides[n];
 export function enter(sky) {
+  if (inside() && built !== LAND.id) leave();
   if (!inside()) {
     alps(true, LOOK[sky]);
-    if (!G) build();
+    if (built !== LAND.id) {
+      raze();
+      build();
+    }
     deck.add(G);
     show(true);
     look = '';
@@ -345,10 +358,12 @@ export function enter(sky) {
   prints.geometry.attributes.born.needsUpdate = true;
   moved.clear();
   clear();
+  clearDen();
 }
 export function leave() {
   if (!inside()) return;
   clear();
+  clearDen();
   show(false);
   deck.remove(G);
   alps(false);
@@ -362,7 +377,21 @@ export function time(sky) {
   scene.fog.near = L.near;
   scene.fog.far = L.far;
 }
+let built = '';
+// Only one place is kept at a time: phones do not have the room for four.
+function raze() {
+  if (!G) return;
+  uncamp();
+  for (const o of [wall, peds, prints]) G.remove(o);
+  unink(G);
+  G.traverse(o => o.geometry && o.geometry.dispose());
+  G.traverse(o => o.isInstancedMesh && o.dispose());
+  G = null;
+}
 function build() {
+  const { reach, trees: TREES, drifts: DRIFTS, wreck } = LAND,
+    hill = DYE[LAND.id].hill;
+  built = LAND.id;
   G = new T.Group();
   const ground = new T.Mesh(land(), groundM);
   ground.receiveShadow = true;
@@ -376,9 +405,14 @@ function build() {
     const x = (r() - 0.5) * 130,
       z = (r() - 0.5) * 182,
       d = hypot(x, z) - reach(x, z);
-    if (d < 1.6 || d > 24 || (abs(z) < 12 && d < 5 && r() < 0.8) || hypot(x + 29.5, z + 19.5) < 4 || out.some(o => hypot(o[0] - x, o[1] - z) < 1.7))
+    if (
+      d < 1.6 ||
+      d > 24 ||
+      (wreck && ((abs(z) < 12 && d < 5 && r() < 0.8) || hypot(x + 29.5, z + 19.5) < 4)) ||
+      out.some(o => hypot(o[0] - x, o[1] - z) < 1.7)
+    )
       continue;
-    out.push([x, z, rise(d, x, z) - 0.15, 1 + r() * 0.7]);
+    out.push([x, z, rise(d, x, z) * hill - 0.15, 1 + r() * 0.7]);
   }
   // in strips from north to south, so that only what is near you gets drawn
   const strips = (L, g, m, put, sh, cut = 14) => {
@@ -482,21 +516,23 @@ function build() {
   D.castShadow = D.receiveShadow = true;
   D.frustumCulled = false;
   G.add(D);
-  const pond = new T.Mesh(
-    new T.CircleGeometry(wreck.POND[2], 40).rotateX(-PI / 2),
-    new T.MeshStandardMaterial({
-      color: '#7fc4de',
-      roughness: 0.12,
-      normalMap: N,
-      normalScale: new T.Vector2(0.35, 0.35),
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    }),
-  );
-  pond.position.set(wreck.POND[0], 0.012, wreck.POND[1]);
-  pond.receiveShadow = true;
-  G.add(pond);
-  plane(G);
+  if (wreck) {
+    const pond = new T.Mesh(
+      new T.CircleGeometry(wreck.POND[2], 40).rotateX(-PI / 2),
+      new T.MeshStandardMaterial({
+        color: '#7fc4de',
+        roughness: 0.12,
+        normalMap: N,
+        normalScale: new T.Vector2(0.35, 0.35),
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      }),
+    );
+    pond.position.set(wreck.POND[0], 0.012, wreck.POND[1]);
+    pond.receiveShadow = true;
+    G.add(pond);
+    plane(G);
+  }
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * 6.283 + 0.2,
       R = 122 + 16 * sin(i * 5),
@@ -516,11 +552,11 @@ function build() {
     m.rotation.y = i;
     G.add(m);
   }
-  wall = new T.Mesh(new T.CylinderGeometry(1, 1, 7, 96, 1, true).translate(0, 3.5, 0), wallM);
+  wall ||= new T.Mesh(new T.CylinderGeometry(1, 1, 7, 96, 1, true).translate(0, 3.5, 0), wallM);
   wall.frustumCulled = false;
   wall.renderOrder = 4;
   G.add(wall);
-  peds = new T.InstancedMesh(
+  peds ||= new T.InstancedMesh(
     mergeGeometries([
       upc('#a9e2f4', 0.98, 0.34, 0, -0.17, 0, 0.86, 28),
       upc('#ffffff', 0.86, 0.02, 0, 0.005, 0, 0.82, 28),
@@ -539,8 +575,8 @@ function build() {
   peds.frustumCulled = false;
   G.add(peds);
   camp(G, wreckM);
-  prints = new T.InstancedMesh(printG, printM, PRINTS);
-  prints.geometry.setAttribute('born', new T.InstancedBufferAttribute(new Float32Array(PRINTS).fill(-999), 1));
+  prints ||= new T.InstancedMesh(printG, printM, PRINTS);
+  if (!prints.geometry.attributes.born) prints.geometry.setAttribute('born', new T.InstancedBufferAttribute(new Float32Array(PRINTS).fill(-999), 1));
   prints.frustumCulled = false;
   prints.renderOrder = 1;
   G.add(prints);
@@ -610,16 +646,17 @@ const kitG = {
     toneMapped: false,
     blending: T.AdditiveBlending,
   });
-function thing(k) {
+Object.assign(kitG, KIT);
+function thing(k, r = 0) {
   const g = new T.Group(),
     gun = GUNS[k],
-    o = stand(gun || kitG[k], gun ? M.steel : M.prop, { cast: true }),
-    r = stand(ringG, tierM[TIER[k] ?? 0], { order: 2 });
-  r.position.y = 0.03;
+    o = stand(gun || kitG[k], gun ? RARM[r] : M.prop, { cast: true }),
+    q = stand(ringG, tierM[gun ? r : (TIER[k] ?? 0)], { order: 2 });
+  q.position.y = 0.03;
   if (gun) o.scale.setScalar(k === 'grenade' ? 1.9 : 1.25);
-  g.add(o, r);
+  g.add(o, q);
   g.o = o;
-  if (TIER[k] === 2) g.add(stand(beamG, beamM, { order: 4 }));
+  if (r === 2 || (TIER[k] === 2 && (!gun || r))) g.add(stand(beamG, beamM, { order: 4 }));
   return track3(g);
 }
 let low = false;
@@ -648,9 +685,9 @@ function goods(s, t, me, demo) {
     live.add(c);
     let g = loot.get(c);
     if (!g) {
-      g = thing(c.k);
+      g = thing(c.k, c.r);
       g.t0 = t;
-      g.position.set(c.x, 0, c.z);
+      g.position.set(c.x, c.y || 0, c.z);
       loot.set(c, g);
       if (c.k === 'herring') {
         g.fish = true;
@@ -699,14 +736,22 @@ function goods(s, t, me, demo) {
     }
 }
 // ---- the surprise of the match, as it looks ------------------------------------------------------------
+export let black = 0;
 let mist = 0,
   front = null;
 function weather(s, t, dt, me, demo) {
   // a whiteout closes in to an arm's length and lifts again
+  // somebody threw the switch: the lamps go out and you see a few steps
+  black += ((isDark(s) && !demo ? 1 : 0) - black) * (1 - Math.exp(-5 * dt));
   const L = LOOK[look] || LOOK.day,
     want = !demo && twistOn(s, 'whiteout') ? 1 : 0;
   mist += (want - mist) * (1 - Math.exp(-1.6 * dt));
-  if (mist > 0.004) {
+  if (black > 0.004) {
+    const d = me ? cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) : 12;
+    scene.fog.near = L.near + (max(0.1, d - 2) - L.near) * black;
+    scene.fog.far = L.far + (d + 9 - L.far) * black;
+    scene.fog.color.set(L.fog).lerp(NIGHT, black);
+  } else if (mist > 0.004) {
     const d = me ? cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) : 12;
     scene.fog.near = L.near + (max(0.1, d - 3) - L.near) * mist;
     scene.fog.far = L.far + (d + 7 - L.far) * mist;
@@ -714,8 +759,8 @@ function weather(s, t, dt, me, demo) {
     if (me)
       for (let i = 0; i < 3; i++)
         puff(me.x + (rnd() - 0.5) * 16, rnd() * 4, me.z + (rnd() - 0.5) * 16, 11, -1 + rnd(), 3, 0.08 + rnd() * 0.16, 0.7, undefined, 0.4);
-  } else if (mist > 0) {
-    mist = 0;
+  } else if (mist > 0 || black > 0) {
+    mist = black = 0;
     scene.fog.color.set(L.fog);
     scene.fog.near = L.near;
     scene.fog.far = L.far;
@@ -757,17 +802,19 @@ function weather(s, t, dt, me, demo) {
         1,
       );
 }
-const WHITE = new T.Color('#f3f8fb');
+const WHITE = new T.Color('#f3f8fb'),
+  NIGHT = new T.Color('#0a1d33');
 // Where the pedestals stand: up out of the snow for the countdown, then away again.
 export const lift = s => (s.wait > 0 ? 0.34 * min(1, max(0, (14.6 - s.wait) / 1.3)) : 0);
 let sinkT = 9;
 export function tick(s, t, dt, me, demo) {
   uT.value = t;
+  denTick(s, t, dt, demo ? null : me);
   const Z = zone(s),
     k = 1 - Math.exp(-6 * dt);
   weather(s, t, dt, me, demo);
-  uZ.value.set(Z.x, Z.z, uZ.value.z + (Z.r - uZ.value.z) * (abs(Z.r - uZ.value.z) > 12 ? 1 : k), Z.r < WIDE - 1 ? 1 : 0);
-  wall.visible = Z.r < WIDE - 1 && Z.r > 0.05;
+  uZ.value.set(Z.x, Z.z, uZ.value.z + (Z.r - uZ.value.z) * (abs(Z.r - uZ.value.z) > 12 ? 1 : k), Z.r < LAND.wide - 1 ? 1 : 0);
+  wall.visible = Z.r < LAND.wide - 1 && Z.r > 0.05;
   goods(s, t, me, demo);
   campTick(s, t, dt, me, demo);
   sinkT = s.wait > 0 ? 0 : sinkT + dt;
@@ -799,7 +846,7 @@ export function tick(s, t, dt, me, demo) {
     A.needsUpdate = B.needsUpdate = true;
   }
   O.rotation.set(0, 0, 0);
-  if (rnd() < dt * 14)
+  if (LAND.wreck && rnd() < dt * 14)
     puff(
       -6.6 + (rnd() - 0.5) * 0.6,
       1.2,
@@ -812,9 +859,9 @@ export function tick(s, t, dt, me, demo) {
       SMOKE[(rnd() * 2) | 0],
       -0.3,
     );
-  if (rnd() < dt * 16)
+  if (LAND.wreck && rnd() < dt * 16)
     puff(-6.9 + (rnd() - 0.5) * 0.7, 0.8, -13.4 + (rnd() - 0.5) * 0.5, 0, 1.6 + rnd(), 0, 0.35 + rnd() * 0.3, 0.4, FIRE[(rnd() * 2) | 0], -1);
-  if (Z.r < WIDE - 1 && !demo && me) {
+  if (Z.r < LAND.wide - 1 && !demo && me) {
     const d = hypot(me.x - Z.x, me.z - Z.z);
     if (d > Z.r - 9)
       for (let i = 0; i < 2; i++) {
@@ -824,10 +871,15 @@ export function tick(s, t, dt, me, demo) {
       }
   }
   if (me && !demo) {
-    V.set(me.x, 0.8, me.z).project(cam);
+    V.set(me.x, 0.8 + max(0, me.y), me.z).project(cam);
     const w = renderer.domElement.width,
       h = renderer.domElement.height;
-    uMe.value.set(((V.x + 1) / 2) * w, ((V.y + 1) / 2) * h, h * (low ? 0.3 : 0.085), cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) + 0.9);
+    uMe.value.set(
+      ((V.x + 1) / 2) * w,
+      ((V.y + 1) / 2) * h,
+      h * (low ? 0.34 : 0.085),
+      cam.position.distanceTo(V2.set(me.x, 0.8 + max(0, me.y), me.z)) + (low ? 3.4 : 0.9),
+    );
     view.sunAt = [me.x, 0, me.z - 2];
   } else {
     uMe.value.w = 0;
@@ -839,52 +891,78 @@ const V = new T.Vector3(),
   SMOKE = ['#2f3338', '#55595f'].map(C),
   FIRE = ['#ffb53a', '#f2541b'].map(C);
 // ---- the little map in the corner ------------------------------------------------------------------------------
-let base = null;
+let base = null,
+  baseOf = '';
+const PAPER = { valley: '#eef6fa', harbor: '#b9e2f0', station: '#e6edf2', village: '#f1e9e2' },
+  ROOFS = { container: '#c8432b', hull: '#27415c', lab: '#ff7a2f', tunnel: '#7f93a3', inn: '#a8472c', stall: '#e09a26' };
 export function chart(c, s, p, dots) {
+  const { reach, trees, houses, wreck, size, core, thin, hides, rides, tops, id } = LAND;
+  if (baseOf !== id) {
+    // as tall as the place needs, and no wider than it was
+    baseOf = id;
+    base = null;
+    const q = size[1] / size[0];
+    c.width = 172;
+    c.height = Math.round(172 * q);
+    c.style.height = Math.round(86 * q) + 'px';
+    document.documentElement.style.setProperty('--mh', Math.round(86 * q) + 'px'); // what sits under it moves along
+  }
   const x = c.getContext('2d'),
     w = c.width,
     h = c.height,
-    k = min(w / SIZE[0], h / SIZE[1]),
+    k = min(w / size[0], h / size[1]),
     X = v => w / 2 + v * k,
     Y = v => h / 2 + v * k;
   if (!base) {
     base = document.createElement('canvas');
     base.width = w;
     base.height = h;
-    const b = base.getContext('2d');
+    const b = base.getContext('2d'),
+      disc = (col, a, z, r) => {
+        b.fillStyle = col;
+        b.beginPath();
+        b.arc(X(a), Y(z), r, 0, 7);
+        b.fill();
+      },
+      box = (col, q, hu = q.hu, hw = q.hw) => {
+        b.fillStyle = col;
+        b.save();
+        b.translate(X(q.x), Y(q.z));
+        b.rotate(-q.a);
+        b.fillRect(-hu * k, -hw * k, hu * 2 * k, hw * 2 * k);
+        b.restore();
+      };
     b.beginPath();
     for (let i = 0; i <= 90; i++) {
       const a = (i / 90) * 6.2832,
         r = reach(cos(a), sin(a));
       b.lineTo(X(cos(a) * r), Y(sin(a) * r));
     }
-    b.fillStyle = '#eef6fa';
+    b.fillStyle = PAPER[id];
     b.fill();
-    b.fillStyle = '#4f8565';
-    for (const [a, z] of TREES) {
+    for (const [a, z] of trees) disc('#4f8565', a, z, k * 0.95);
+    if (wreck) disc('#8cc7e0', wreck.POND[0], wreck.POND[1], wreck.POND[2] * k);
+    for (const [a, z, r] of thin) disc('#6db4d6', a, z, r * k);
+    for (const q of hides) if (q[2] === 'hole') disc('#0c3a5c', q[0], q[1], 1.3 * k);
+    for (const r of rides) {
+      if (r.k === 'ladder') continue;
+      b.strokeStyle = r.loop ? 'rgba(90,110,125,.45)' : '#0b2b3c';
+      b.lineWidth = r.loop ? 3 * k : 2;
       b.beginPath();
-      b.arc(X(a), Y(z), k * 0.95, 0, 7);
-      b.fill();
+      r.pts.forEach(q => b.lineTo(X(q[0]), Y(q[1])));
+      b.stroke();
     }
-    b.fillStyle = '#8cc7e0';
-    b.beginPath();
-    b.arc(X(wreck.POND[0]), Y(wreck.POND[1]), wreck.POND[2] * k, 0, 7);
-    b.fill();
-    b.fillStyle = '#7a4a2a';
-    for (const q of HOUSES) {
+    for (const q of houses) box(ROOFS[q.kind] || '#7a4a2a', q);
+    for (const q of tops) if (q.plank) box('#c79a68', q, q.hu - 3, 0.6);
+    if (wreck) {
+      b.fillStyle = '#d8481e';
       b.save();
-      b.translate(X(q.x), Y(q.z));
-      b.rotate(-q.a);
-      b.fillRect(-q.hu * k, -q.hw * k, q.hu * 2 * k, q.hw * 2 * k);
+      b.translate(X(0.3), Y(0.1));
+      b.rotate(0.46);
+      b.fillRect(-6.5 * k, -1.8 * k, 5.4 * k, 3.6 * k);
+      b.fillRect(1.6 * k, -1.8 * k, 5.4 * k, 3.6 * k);
       b.restore();
-    }
-    b.fillStyle = '#d8481e';
-    b.save();
-    b.translate(X(0.3), Y(0.1));
-    b.rotate(0.46);
-    b.fillRect(-6.5 * k, -1.8 * k, 5.4 * k, 3.6 * k);
-    b.fillRect(1.6 * k, -1.8 * k, 5.4 * k, 3.6 * k);
-    b.restore();
+    } else for (const [a, z, r] of core) disc('#d8481e', a, z, r * k);
   }
   x.clearRect(0, 0, w, h);
   x.drawImage(base, 0, 0);

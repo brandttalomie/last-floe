@@ -297,7 +297,7 @@ export const LIMITS = {
   go: [0, 2],
   rot: [0, 1],
   lvl: [0, 2],
-  bm: [0, 3],
+  bm: [0, 4],
   bhp: [0, 1],
   cam: [0, 3],
   bpr: [0, 1],
@@ -363,5 +363,11 @@ export const BRAWLS = [
     n: 'Fish Grab',
     line: 'Grab fish from the middle. Hold ten between you for twelve seconds. Get frozen and you drop the lot.',
     facts: ['3 against 3', 'Up to 3 min', 'Hold 10 fish'],
+  },
+  {
+    id: 'seek',
+    n: 'Hide and Seek',
+    line: 'Two hunters count while ten hide. Whoever they catch hunts too. Stay hidden to the end and you win.',
+    facts: ['Up to 6 friends', '3 min', 'On the big maps'],
   },
 ];
