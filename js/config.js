@@ -250,6 +250,8 @@ export const DEFAULTS = {
   len: 1,
   minis: 1048575,
   pn: 5,
+  bd: 1, // Penguin Party: 1 on the board, 0 just the mini games
+  bt: 0, // how many turns on the board: 5, 10 or 15
   prac: 1, // a practice go first: 0 never, 1 when the host's phone has not played that mini game yet, 2 always
   game: 0,
   free: 0,
@@ -289,6 +291,8 @@ export const LIMITS = {
   len: [0, 2],
   minis: [1, 1048575],
   pn: [3, 12],
+  bd: [0, 1],
+  bt: [0, 2],
   prac: [0, 2],
   game: [0, 4],
   free: [0, 1],
