@@ -32,7 +32,7 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
     for t in brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
-    for p in host name rules ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
+    for p in host name rules eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
 
@@ -52,4 +52,4 @@ The host's lobby extras: `g.vo` is the vote before a game (host's phone counts, 
 
 ## Views
 
-`js/eye.js` keeps which view somebody plays in (far, close, first person), for each game, and turns thumbs and mouse into looking around. Snowbrawl's close and first person cameras are `groundCam()` in `js/brawl.js`, the flippers in front of the camera are `handsTick()`. The host can settle one view for everybody (`cam` in the room's rules, `view` on Snowbrawl's own page). Test: `tools/tests/views.mjs`.
+`js/eye.js` keeps which view somebody plays in (far, close, first person), for each game, and turns thumbs and mouse into looking around. Snowbrawl's close and first person cameras are `groundCam()` in `js/brawl.js`, the flippers in front of the camera are `handsTick()`. The host can settle one view for everybody (`cam` in the room's rules, `view` on Snowbrawl's own page). Test: `tools/tests/views.mjs`. In the other games it is `ownCam()` in `js/main.js` (Penguin Slide and Crazy Eights), `watch()` in `js/slope.js` and `partyWatch()` in `js/party.js`; only the mini games where it helps have more than one view.

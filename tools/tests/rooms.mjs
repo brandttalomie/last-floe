@@ -276,6 +276,36 @@ if (run('rules')) {
   ok('somebody who has wandered off is marked idle', true);
   await close([A, B, C, D]);
 }
+if (run('eyes')) {
+  // the view button in Penguin Slide, aiming from down on the ice, and the host settling one view for everybody
+  const { all } = await room('Brandt', 'Mia');
+  const [A, B] = all;
+  await A.see("__lf.ask('set',{time:40,turns:0})");
+  await B.tap('bStart');
+  await A.tap('bStart');
+  await A.on("__lf.g.ph==='aim'");
+  await A.on("!document.getElementById('bView').hidden");
+  await A.tap('bView');
+  await A.tap('bView');
+  await wait(1500);
+  const label = p => p.see("document.getElementById('bView').getAttribute('aria-label')");
+  ok('each player picks their own view', /1st/.test(await label(A)) && /Far/.test(await label(B)), [await label(A), await label(B)].join(' / '));
+  const box = await A.see('[innerWidth,innerHeight]');
+  await A.g.touchscreen.touchStart(box[0] * 0.5, box[1] * 0.72);
+  await A.g.touchscreen.touchMove(box[0] * 0.55, box[1] * 0.62);
+  await A.g.touchscreen.touchMove(box[0] * 0.6, box[1] * 0.56);
+  await wait(500);
+  await A.g.touchscreen.touchEnd();
+  const a = await A.see('JSON.stringify(__lf.aims)');
+  ok('and aims by touching the ice', a.length > 4, a);
+  await A.see("document.querySelector('#rul [data-k=cam]').children[1].click()");
+  await B.on('__lf.g.set.cam===1');
+  await A.on("/Far/.test(document.getElementById('bView').getAttribute('aria-label'))");
+  await A.tap('bView');
+  await wait(300);
+  ok('the host can settle one view for everybody', /Far/.test(await label(A)) && /Far/.test(await label(B)));
+  await close(all);
+}
 if (run('ice')) {
   // what the host can start between games: the vote, gathering up, the mini games, saved rules
   const { all } = await room('Brandt', 'Mia', 'Tyler');
