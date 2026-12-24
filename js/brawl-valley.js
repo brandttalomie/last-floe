@@ -8,11 +8,11 @@ import { tex } from './assets.js';
 import { paint, ballG, fishG, GUNS, DEBRIS, M } from './brawl-kit.js';
 import { PED, TIER, zone, elapsed } from './brawl-games.js';
 export { nook, diggable, TIER } from './brawl-games.js';
-import { VALLEY } from './brawl-maps.js';
+import { LAND } from './brawl-maps.js';
 import { twistOn, twistOf, slide, BAND, TWIST } from './brawl-extra.js';
 import { camp, campTick, show, chute, lowView } from './brawl-camp.js';
 export { rattle } from './brawl-camp.js';
-const { reach, trees: TREES, drifts: DRIFTS, wreck, houses: HOUSES, wide: WIDE, size: SIZE } = VALLEY;
+const { reach, trees: TREES, drifts: DRIFTS, wreck, houses: HOUSES, wide: WIDE, size: SIZE } = LAND;
 const { sin, cos, abs, min, max, PI, hypot } = Math,
   N = tex('ice_n'),
   rnd = Math.random,
@@ -324,7 +324,7 @@ printM.onBeforeCompile = q => {
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= (1. - vAge) * (.45 + .55 * step(vAge, .3));');
 };
 export const inside = () => !!G?.parent,
-  spot = n => VALLEY.hides[n];
+  spot = n => LAND.hides[n];
 export function enter(sky) {
   if (!inside()) {
     alps(true, LOOK[sky]);
@@ -624,7 +624,7 @@ function thing(k) {
 }
 let low = false;
 const BEAM = beamM.color.clone();
-export const VAL = VALLEY;
+export const VAL = LAND;
 export const ground = on => {
   if (low !== on) beamM.color.setScalar(on ? 0.3 : 1).multiply(BEAM);
   low = on;

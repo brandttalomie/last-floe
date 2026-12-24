@@ -1,6 +1,6 @@
 // The Flipper Games: hiding, searching, pairs, the storm, and whole matches with bots. Run: node tools/tests/flipper.mjs
 import { makeBrawl, step, alive, active, seen, LEN, WEAPONS } from '../../js/brawl-sim.js';
-import { zone, VALLEY, hide, elapsed } from '../../js/brawl-games.js';
+import { zone, LAND, hide, elapsed } from '../../js/brawl-games.js';
 import { inside, turn } from '../../js/brawl-maps.js';
 import * as X from '../../js/brawl-extra.js';
 import { chillBy, standing } from '../../js/brawl-sim.js';
@@ -39,7 +39,7 @@ const ok = (c, m) => {
   ok(a.again > 0 && standing(a) && !a.place, 'an early knockout is not the end');
   const E = run(s, 13);
   ok(E.some(e => e.k === 'dropin') && active(a) && !a.gun && a.back, 'you drop back in with nothing');
-  ok(a.y < 0.1 && inside(VALLEY, a.x, a.z) < 0, 'and land in the open');
+  ok(a.y < 0.1 && inside(LAND, a.x, a.z) < 0, 'and land in the open');
   a.safe = 0;
   chillBy(s, a, 200);
   ok(!(a.again > 0) && a.place > 0, 'the second time counts');
@@ -108,7 +108,7 @@ for (const [k, f] of [
     for (const e of [0, 113, 181, 241, 291, 335]) {
       const Z = zone(s, e);
       if (last && hyp(Z.x - last.x, Z.z - last.z) > last.r - Z.r + 0.01) nested = false;
-      if (hyp(Z.x, Z.z) > VALLEY.reach(Z.x, Z.z) - 4) land = false;
+      if (hyp(Z.x, Z.z) > LAND.reach(Z.x, Z.z) - 4) land = false;
       last = Z;
     }
     ends.push(last);
@@ -153,8 +153,8 @@ for (const [k, f] of [
 {
   const s = quiet(),
     [a, b, c] = s.P,
-    n = VALLEY.hides.findIndex(h => h[2] === 'snowman'),
-    [x, z] = VALLEY.hides[n];
+    n = LAND.hides.findIndex(h => h[2] === 'snowman'),
+    [x, z] = LAND.hides[n];
   Object.assign(a, { x: x + 1, z });
   Object.assign(b, { x: x - 6, z });
   press(s, 0);
@@ -171,7 +171,7 @@ for (const [k, f] of [
   ok(a.nest < 0 && F.some(e => e.k === 'found') && a.stun >= 0, 'looking inside finds you');
 }
 {
-  const h = VALLEY.houses[1],
+  const h = LAND.houses[1],
     s = quiet(),
     [a, b] = s.P;
   Object.assign(a, { x: h.x, z: h.z });
@@ -187,7 +187,7 @@ for (const [k, f] of [
     Object.assign(p, { x: h.x + Math.cos(q), z: h.z + Math.sin(q) });
     for (let i = 0; i < 120; i++) {
       step(t, { 0: { mx: Math.cos(q), mz: Math.sin(q), dash: i % 30 === 0 } });
-      if (inside(VALLEY, p.x, p.z) < 0) {
+      if (inside(LAND, p.x, p.z) < 0) {
         if (!h.doors.some(d => Math.min(hyp(d[0] - p.x, d[1] - p.z), hyp(d[2] - p.x, d[3] - p.z)) < 1.9)) through++;
         break;
       }

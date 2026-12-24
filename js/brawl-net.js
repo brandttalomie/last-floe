@@ -3,11 +3,16 @@
 import { MAPS, WEAPONS, POWERS, GEAR, hear, end, TUNE } from './brawl-sim.js';
 import { KINDS } from './brawl-games.js';
 import { pack, unpack } from './brawl-pack.js';
+import { GAD } from './brawl-gear.js';
+import { counting } from './brawl-seek.js';
 const GK = Object.keys(WEAPONS),
   PK = Object.keys(POWERS),
   n2 = v => Math.round(v * 100),
   FLAGS = ['frozen', 'dead', 'out', 'fell'],
-  TIMES = ['stun', 'burn', 'safe', 'catchT', 'firing', 'dash', 'flat'];
+  TIMES = ['stun', 'burn', 'safe', 'catchT', 'firing', 'dash', 'flat', 'sledT', 'wolf', 'lunge'],
+  TK = Object.keys(GAD);
+const extra = p =>
+  (p.gunR || 0) + 3 * (p.gun2 ? GK.indexOf(p.gun2) + 1 : 0) + 48 * (p.gun2R || 0) + 144 * (p.gad ? TK.indexOf(p.gad) + 1 : 0) + 864 * (p.gad ? p.gadN : 0);
 const ROOM = 2650;
 // Which of the loot everyone started with is still there: four items to a letter.
 const left = s => {
@@ -50,6 +55,8 @@ export function makeSync(s) {
           Math.round(p.deadT * 10),
           p.hot,
           (p.dug ? 1 : 0) | (p.down ? 2 : 0) | (p.saved ? 4 : 0) | (p.back ? 8 : 0) | (((p.nest ?? -1) + 1) * 16),
+          // what else they carry: how good the weapon is, the second one, and the gadget
+          ...(s.mode === 'games' ? [extra(p)] : []),
         ]),
         m: recent.map(r => r.m),
       };
@@ -66,10 +73,10 @@ export function makeSync(s) {
           ...(s.mode !== 'games'
             ? { x: s.X.map(c => [c.k, c.x, c.z]) }
             : q % 6 === 0
-              ? { l: left(s), x: s.X.filter(c => c.n === undefined).map(c => [KINDS.indexOf(c.k), c.x, c.z]) }
+              ? { l: left(s), x: s.X.filter(c => c.n === undefined).map(c => [KINDS.indexOf(c.k), c.x, c.z, ...(c.r || c.u ? [(c.r || 0) + (c.u ? 3 : 0)] : [])]) }
               : {}),
           ...(s.mode === 'fish' ? { f: s.fish.map(o => [o.id, o.x, o.z]), pf: s.P.map(p => p.fish), ld: s.lead, hd: n2(s.hold) } : {}),
-          ...(s.mode === 'games' && q % 6 === 3 ? { bo: s.bounty ?? -1 } : {}),
+          ...(s.mode === 'games' && q % 6 === 3 ? { bo: s.bounty ?? -1, ...(s.den ? { dn: [s.den.x, s.den.z, s.den.open] } : {}), ...(s.seek ? { hu: s.P.reduce((a, p, i) => a | (p.team === 0 ? 1 << i : 0), 0) } : {}) } : {}),
           ...(s.W?.length ? { wf: pack(s) } : {}),
           ...(q % 10 === 0 ? { st: s.P.map(p => [p.kills, p.saves, p.deaths, p.place || 0]) } : {}),
         };
@@ -114,8 +121,9 @@ export function makeSync(s) {
       for (const a of d.p) {
         const p = s.P[a[0]];
         if (!p || p.mine || a.slice(1, 14).some(v => !Number.isFinite(v))) continue;
-        const [, x, z, y, vx, vz, yaw, f, chill, hp, chg, ammo, gun, gunN, pows, thaw, saver, deadT, hot, st = 0] = a,
+        const [, x, z, y, vx, vz, yaw, f, chill, hp, chg, ammo, gun, gunN, pows, thaw, saver, deadT, hot, st = 0, ex = 0] = a,
           F = FLAGS.map((_, i) => !!(f & (1 << i)));
+        const wolf = f & (16 << TIMES.indexOf('wolf'));
         if (p.dead && !F[1]) {
           p.x = x / 100;
           p.z = z / 100;
@@ -123,7 +131,7 @@ export function makeSync(s) {
           p.out = false;
           p.dead = false;
           s.events.push({ k: 'arrive', i: p.i });
-        } else if (!p.dead && F[1]) {
+        } else if (!p.dead && F[1] && !wolf) {
           s.events.push({ k: 'burst', i: p.i, by: -1, x: p.x, z: p.z, gone: true });
         }
         if (F[0] && !p.frozen) s.events.push({ k: 'iced', i: p.i });
@@ -167,6 +175,13 @@ export function makeSync(s) {
         p.saved = !!(st & 4);
         if (s.mode === 'games' && st & 8 && !p.back) Object.assign(p, { back: true, again: 0 });
         p.nest = (st >> 4) - 1;
+        if (s.mode === 'games') {
+          p.gunR = ex % 3;
+          p.gun2 = GK[(((ex / 3) | 0) % 16) - 1] || null;
+          p.gun2R = ((ex / 48) | 0) % 3;
+          p.gad = TK[(((ex / 144) | 0) % 6) - 1] || null;
+          p.gadN = (ex / 864) | 0;
+        }
       }
       if (typeof d.c === 'string' && d.c.length === s.C.length)
         s.C.forEach((c, i) => {
@@ -189,12 +204,14 @@ export function makeSync(s) {
         s.bounty = h.bo;
         if (s.P[h.bo]) s.events.push({ k: 'bounty', i: h.bo });
       }
+      if (Array.isArray(h.dn)) s.den = { x: h.dn[0], z: h.dn[1], open: h.dn[2] };
+      if (s.seek && Number.isInteger(h.hu)) s.P.forEach((p, i) => (!p.mine || !counting(s)) && (p.team = h.hu & (1 << i) ? 0 : 1));
       const had = s.X.length;
       if (h.x)
         s.X = h.x
-          .map(c => (typeof c[0] === 'number' ? [KINDS[c[0]], c[1], c[2]] : c))
+          .map(c => (typeof c[0] === 'number' ? [KINDS[c[0]], c[1], c[2], c[3]] : c))
           .filter(c => WEAPONS[c[0]] || POWERS[c[0]] || GEAR[c[0]])
-          .map(([k, x, z]) => s.X.find(c => c.x === x && c.z === z) || { k, x, z, t: 0 })
+          .map(([k, x, z, r = 0]) => s.X.find(c => c.x === x && c.z === z) || { k, x, z, r: r % 3 || undefined, u: r > 2 ? 1 : undefined, t: 0 })
           .concat(typeof h.l === 'string' ? s.L.filter(c => parseInt(h.l[c.n >> 2], 16) & (1 << (c.n & 3))) : []);
       if (s.X.length !== had || s.X.some(c => !c.seen)) {
         s.X.forEach(c => {

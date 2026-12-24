@@ -45,7 +45,7 @@ function party({ phones, map, mode, uv, lag, loss, secs = 60, leave, pairs }) {
       });
       step(t.s);
       for (const e of t.s.events.splice(0)) {
-        if (e.k === 'kill' || e.k === 'freeze') froze++;
+        if (e.k === 'kill' || e.k === 'freeze' || e.k === 'tagged') froze++;
       }
       if ((f + n) % 5 === 0) {
         const d = JSON.stringify(t.y.send(now));
@@ -97,8 +97,8 @@ function party({ phones, map, mode, uv, lag, loss, secs = 60, leave, pairs }) {
       mism++;
     t.s.P.forEach((p, i) => {
       const o = T.find(q => q.s.P[i].mine)?.s.P[i];
-      if (o && (o.frozen !== p.frozen || o.dead !== p.dead || o.gun !== p.gun)) mism++;
-      if (mode === 'games' && (p.place !== H.P[i].place || p.team !== H.P[i].team)) {
+      if (o && (o.frozen !== p.frozen || o.dead !== p.dead || o.gun !== p.gun || (o.gun2 || null) !== (p.gun2 || null) || (o.gad || null) !== (p.gad || null))) mism++;
+      if ((mode === 'games' && p.place !== H.P[i].place) || (H.mode === 'games' && p.team !== H.P[i].team)) {
         mism++;
       }
     });
@@ -124,6 +124,8 @@ for (const games of [
   { phones: 4, pairs: true, uv: true, lag: 0.1, loss: 0.1 },
 ])
   party({ map: 'valley', mode: 'games', secs: 380, ...games });
+for (const map of ['harbor', 'station', 'village']) party({ phones: 4, map, mode: 'games', secs: 380, uv: map === 'station', pairs: map === 'village', lag: 0.12, loss: 0.1 });
+for (const map of ['valley', 'harbor']) party({ phones: 4, map, mode: 'seek', secs: 230, lag: 0.12, loss: 0.1 });
 for (const map in MAPS) if (!MAPS[map].only) party({ phones: 2, map, mode: 'freeze', lag: 0.08, loss: 0.05 });
 party({ phones: 6, map: 'bay', mode: 'dm', lag: 0.12, loss: 0.15 });
 party({ phones: 4, map: 'ship', mode: 'dm', uv: true, lag: 0.12, loss: 0.1 });

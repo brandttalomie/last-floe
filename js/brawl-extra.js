@@ -1,7 +1,7 @@
 // What makes a Flipper Games match worth finishing: one second chance, tracks in the snow and a price on the leader's head.
 // Rules only, run by brawl-games.js on every phone. Whoever owns a penguin decides for it; the host decides for everyone.
 import { active, tell, say, standing, spawn, hurt, knock } from './brawl-sim.js';
-import { VALLEY, inside } from './brawl-maps.js';
+import { LAND, inside } from './brawl-maps.js';
 import { elapsed, zone, reach, wear } from './brawl-games.js';
 const hyp = Math.hypot,
   r1 = v => Math.round(v * 10) / 10;
@@ -28,7 +28,7 @@ function place(s, p) {
       q = Math.sqrt(s.rnd()) * Math.max(3, Math.min(Z.r, 44) - 4),
       x = r1(Z.x + Math.cos(a) * q),
       z = r1(Z.z + Math.sin(a) * q);
-    if (hyp(x, z) > reach(x, z) - 4 || inside(VALLEY, x, z) >= 0 || s.T.some(([X, Y, r]) => hyp(X - x, Y - z) < r + 1.2)) continue;
+    if (hyp(x, z) > reach(x, z) - 4 || inside(LAND, x, z) >= 0 || s.T.some(([X, Y, r]) => hyp(X - x, Y - z) < r + 1.2)) continue;
     const mate = s.pairs && s.P.find(o => o !== p && o.team === p.team && active(o)),
       d = mate ? 40 - hyp(mate.x - x, mate.z - z) : Math.min(16, ...s.P.filter(o => o !== p && active(o)).map(o => hyp(o.x - x, o.z - z)));
     if (d > b) {
@@ -144,7 +144,7 @@ export function twists(s, dt, e) {
         r = 1.5 + s.rnd() * 5,
         x = r1(q.x + Math.cos(a) * r),
         z = r1(q.z + Math.sin(a) * r);
-      if (hyp(x, z) < reach(x, z) - 1.5 && inside(VALLEY, x, z) < 0 && !s.T.some(([X, Y, w]) => hyp(X - x, Y - z) < w + 0.5))
+      if (hyp(x, z) < reach(x, z) - 1.5 && inside(LAND, x, z) < 0 && !s.T.some(([X, Y, w]) => hyp(X - x, Y - z) < w + 0.5))
         s.X.push({ k: 'herring', x, z, t: -0.5 });
     }
   }

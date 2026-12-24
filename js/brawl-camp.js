@@ -3,7 +3,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stand, track3 } from './batch.js';
 import { paint, M } from './brawl-kit.js';
-import { VALLEY, WALLH } from './brawl-maps.js';
+import { LAND, WALLH } from './brawl-maps.js';
 import { nook, seen } from './brawl-games.js';
 import { ink } from './look.js';
 import { puff, snowM } from './world.js';
@@ -223,15 +223,15 @@ let houses = [],
   lumps = [],
   mark = null;
 export function camp(G, wallM) {
-  houses = VALLEY.houses.map(h => {
+  houses = LAND.houses.map(h => {
     const g = shell(h, wallM);
     G.add(g);
     return g;
   });
-  props = VALLEY.hides.map(([x, z, kind, h], i) => {
+  props = LAND.hides.map(([x, z, kind, h], i) => {
     const o = stand(HIDEG[kind], M.prop, { cast: true, receive: true });
     o.position.set(x, 0, z);
-    const H = VALLEY.houses[h];
+    const H = LAND.houses[h];
     // furniture faces into the room
     o.y0 = H ? H.a + ((x - H.x) * H.si + (z - H.z) * H.co > 0 && kind === 'locker' ? PI : 0) : (i * 1.7) % 6.28;
     if (kind === 'tree') o.y0 = 0.2 * sin(i);
@@ -260,7 +260,7 @@ export function campTick(s, t, dt, me, demo) {
   const near = (x, z, r) => !me || hypot(x - me.x, z - me.z) < r,
     e = 1 - Math.exp(-9 * dt);
   houses.forEach((g, i) => {
-    const h = VALLEY.houses[i],
+    const h = LAND.houses[i],
       home = !demo && me && !low && me.house === i;
     g.visible = demo || near(h.x, h.z, low ? 90 : 46);
     g.k += ((home ? 0 : 1) - g.k) * e;
@@ -285,7 +285,7 @@ export function campTick(s, t, dt, me, demo) {
     }
   });
   props.forEach((o, i) => {
-    const [x, z] = VALLEY.hides[i];
+    const [x, z] = LAND.hides[i];
     o.visible = !demo ? near(x, z, low ? 48 : 27) : hypot(x, z) < 30;
     if (!o.visible) return;
     o.shake = max(0, o.shake - dt * 1.7);
@@ -323,7 +323,7 @@ export function campTick(s, t, dt, me, demo) {
   mark.visible = n >= 0;
   if (n >= 0) {
     const q = 1 + 0.06 * sin(t * 6);
-    mark.position.set(VALLEY.hides[n][0], 0.07, VALLEY.hides[n][1]);
+    mark.position.set(LAND.hides[n][0], 0.07, LAND.hides[n][1]);
     mark.scale.set(q, 1, q);
   }
 }
