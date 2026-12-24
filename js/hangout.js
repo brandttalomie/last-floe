@@ -16,7 +16,7 @@ let ball = null,
   flames = 0,
   mineId = '',
   bots = 0;
-export const ears = { splash() {}, thud() {}, squeak() {}, kick() {} }; // main.js plugs the sounds in
+export const ears = { splash() {}, thud() {}, squeak() {}, kick() {}, up() {}, drop() {} }; // main.js plugs the sounds in
 export const crowdOf = id => H.get(id);
 // Newcomers walk on from the nearest side and settle in a loose half ring facing the camera.
 const seat = n => {
@@ -40,6 +40,50 @@ function person(id, n) {
     H.set(id, (h = { x: side * 4.8, z: s[1] * 0.4, y: 0, tx: s[0], tz: s[1], sx: 0, sz: 0, loop: -1, wet: 0, n: 0, hop: 0, yaw: 0 }));
   }
   return h;
+}
+// Lobby mini games. king: the ice gives way from the edge inwards and the last one dry wins. up: keep the ball off the ice.
+let game = null,
+  red = null,
+  mark = null;
+export const KING = { calm: 3.5, melt: 38, end: 1.25 };
+const FLOAT = 3.4; // how hard the ball is pulled down while it is being kept up
+// How far out it is still safe, so many seconds in.
+export const safeAt = s =>
+  s < KING.calm ? R : max(s > KING.calm + KING.melt + 8 ? 0.5 : KING.end, R - ((s - KING.calm) / KING.melt) * (R - KING.end));
+// m: null, { k: 'king', L: [ids still in], t: seconds so far } or { k: 'up' }
+export function mini(m) {
+  if (m?.k !== game?.k || m?.i !== game?.i) {
+    if (m?.k === 'king') {
+      const near = [...H.keys()].filter(id => m.L.includes(id));
+      near.forEach((id, i) => {
+        const h = H.get(id),
+          a = PI / 2 + (i / near.length) * 2 * PI,
+          r = near.length > 7 ? 2.6 : 2.2;
+        if (!h.wet) Object.assign(h, { tx: cos(a) * r, tz: sin(a) * r, sx: 0, sz: 0, loop: -1 });
+      });
+    }
+    if (ball && (m?.k === 'up' || game?.k === 'up')) serve();
+  }
+  game = m;
+}
+function serve() {
+  Object.assign(ball, { x: 0, z: 0.6, y: game?.k === 'up' || !ball.y ? 5 : ball.y, vx: 0, vz: 0, vy: 0, away: 0 });
+}
+export const serveBall = () => ball && Object.assign(ball, { x: 0, z: 0.6, y: 5.2, vx: 0, vz: 0, vy: 0, away: 0, down: false });
+// Where the ball will come down, and in how long.
+export function landing() {
+  if (!ball) return null;
+  const T0 = (ball.vy + Math.sqrt(max(0, ball.vy * ball.vy + 2 * FLOAT * max(0, ball.y - 0.6)))) / FLOAT;
+  return [ball.x + ball.vx * T0, ball.z + ball.vz * T0, T0];
+}
+// Everybody round the fire: one row close in, a second behind it.
+export function gather(id, i) {
+  const back = i >= 7,
+    n = back ? 5 : 7,
+    j = back ? i - 7 : i,
+    a = Math.atan2(-FIRE[1], -FIRE[0]) + (j / (n - 1) - 0.5) * (back ? 2.6 : 3.8),
+    r = back ? 2.45 : 1.5;
+  go(id, FIRE[0] + cos(a) * r, FIRE[1] + sin(a) * r);
 }
 const ring = (x, z, r) => {
   const d = hypot(x, z);
@@ -96,8 +140,14 @@ export function toss(a, x, z) {
   p.lunge = 0.2;
   balls.push({ m, a, x0: p.x, z0: p.z, x, z, t: 0, T: max(0.35, hypot(x - p.x, z - p.z) * 0.12) });
 }
-export function kick(x, z, vx, vz) {
+export function kick(x, z, vx, vz, vy, y) {
   if (!ball) return;
+  if (Number.isFinite(vy)) {
+    if (game?.k !== 'up') return;
+    Object.assign(ball, { x, z, vx, vz, vy: min(7, vy), y: Number.isFinite(y) ? y : ball.y, away: 0 });
+    ears.kick();
+    return ears.up();
+  }
   Object.assign(ball, { x, z, vx, vz, vy: 2.6 + hypot(vx, vz) * 0.25, y: max(ball.y, 0.05), away: 0 });
   ears.kick();
 }
@@ -130,7 +180,8 @@ export function heard(id, a) {
   }
 }
 export function ballHeard(a) {
-  if (ball && num(a) && hypot(ball.x - a[0], ball.z - a[1]) > 0.6 && !ball.away) Object.assign(ball, { x: a[0], z: a[1], vx: a[2], vz: a[3] });
+  if (game?.k !== 'up' && ball && num(a) && hypot(ball.x - a[0], ball.z - a[1]) > 0.6 && !ball.away)
+    Object.assign(ball, { x: a[0], z: a[1], vx: a[2], vz: a[3] });
 }
 // ---- the things on the ice ----------------------------------------------------------------------
 function props() {
@@ -189,7 +240,14 @@ function props() {
   fire.tongues = [0, 1, 2].map(i => {
     const f = new T.Mesh(
       new T.ConeGeometry(0.2 - i * 0.05, 0.75 - i * 0.16, 9, 1, true).translate(0, 0.36 - i * 0.08, 0),
-      new T.MeshBasicMaterial({ color: ['#ff6a1c', '#ffa62b', '#fff0a8'][i], transparent: true, opacity: 0.85, depthWrite: false, side: T.DoubleSide, toneMapped: false }),
+      new T.MeshBasicMaterial({
+        color: ['#ff6a1c', '#ffa62b', '#fff0a8'][i],
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        side: T.DoubleSide,
+        toneMapped: false,
+      }),
     );
     f.position.y = 0.12;
     f.renderOrder = 3 + i;
@@ -198,6 +256,18 @@ function props() {
   });
   fire.add(glow);
   fire.position.set(FIRE[0], 0, FIRE[1]);
+  red = new T.Mesh(
+    new T.RingGeometry(1, 2, 72, 1).rotateX(-PI / 2),
+    new T.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0.5, depthWrite: false, side: T.DoubleSide }),
+  );
+  red.position.y = 0.014;
+  red.renderOrder = 1;
+  mark = new T.Mesh(
+    new T.RingGeometry(0.42, 0.56, 40).rotateX(-PI / 2),
+    new T.MeshBasicMaterial({ color: '#ffd62e', transparent: true, opacity: 0.95, depthWrite: false, side: T.DoubleSide, toneMapped: false }),
+  );
+  mark.position.y = 0.02;
+  mark.renderOrder = 3;
   halves = [-1, 1].map(s => {
     const h = new T.Mesh(
       new T.CircleGeometry(R - 0.15, 48, s < 0 ? PI / 2 : -PI / 2, PI).rotateX(-PI / 2),
@@ -213,7 +283,7 @@ export function open(on) {
   if (on === up) return;
   up = on;
   if (on && !ball) props();
-  const all = [ball?.m, fire, ...(halves || [])].filter(Boolean);
+  const all = [ball?.m, fire, red, mark, ...(halves || [])].filter(Boolean);
   for (const o of all) on ? deck.add(o) : deck.remove(o);
   if (!on) {
     balls.forEach(b => deck.remove(b.m));
@@ -227,7 +297,30 @@ export function open(on) {
 export function crowd(t, dt, demos, folk, o) {
   mineId = o.me;
   if (folk.length) for (const id of H.keys()) if (!folk.some(p => p.id === id)) H.delete(id);
-  halves.forEach(h => (h.visible = !!o.teams));
+  halves.forEach(h => (h.visible = !!o.teams && !game));
+  const king = game?.k === 'king',
+    keepUp = game?.k === 'up',
+    safe = king ? safeAt(game.t) : R;
+  red.visible = king && safe < R - 0.02;
+  if (red.visible) {
+    const p = red.geometry.attributes.position,
+      n = p.count / 2;
+    for (let i = 0; i < n; i++) {
+      const a = (i / (n - 1)) * 2 * PI;
+      p.setXYZ(i, cos(a) * safe, 0, sin(a) * safe);
+      p.setXYZ(n + i, cos(a) * (R + 0.35), 0, sin(a) * (R + 0.35));
+    }
+    p.needsUpdate = true;
+    red.geometry.computeBoundingSphere();
+    red.material.opacity = 0.42 + 0.14 * sin(t * 6);
+  }
+  mark.visible = keepUp && !ball.down;
+  if (mark.visible) {
+    const l = landing();
+    mark.position.x = l[0];
+    mark.position.z = l[1];
+    mark.scale.setScalar(1 + min(1.4, l[2] * 0.55));
+  }
   const L = folk.map((p, i) => person(p.id, i)),
     ours = p => p.id === o.me || (p.b && o.host);
   folk.forEach((p, i) => {
@@ -329,14 +422,22 @@ export function crowd(t, dt, demos, folk, o) {
         h.z = FIRE[1] + ((h.z - FIRE[1]) / (fd || 1)) * 0.95;
       }
       const r = hypot(h.x, h.z);
-      if (r > R + 0.05) {
+      const inIt = king && game.L.includes(p.id);
+      if (r > (inIt ? safe : R + 0.05)) {
+        if (inIt && ours(p)) o.out(p.id);
         const v = max(2.2, hypot(vx, vz) * 0.6);
-        Object.assign(h, { wet: 0.001, wx: (h.x / r) * v, wz: (h.z / r) * v, loop: -1, sx: 0, sz: 0 });
+        if (r > 0.01) Object.assign(h, { wet: 0.001, wx: (h.x / r) * v, wz: (h.z / r) * v, loop: -1, sx: 0, sz: 0 });
       }
       k.spin = 0;
       const going = hypot(vx, vz) > 0.4;
       h.lunge = max(0, (h.lunge || 0) - dt);
-      const want = going ? Math.atan2(vx, vz) : h.lunge > 0 ? h.yaw : fd < 2.1 ? Math.atan2(FIRE[0] - h.x, FIRE[1] - h.z) : Math.atan2(cam.position.x - h.x, cam.position.z - h.z) * 0.75;
+      const want = going
+        ? Math.atan2(vx, vz)
+        : h.lunge > 0
+          ? h.yaw
+          : fd < 2.1
+            ? Math.atan2(FIRE[0] - h.x, FIRE[1] - h.z)
+            : Math.atan2(cam.position.x - h.x, cam.position.z - h.z) * 0.75;
       let e = want - k.yaw;
       e = ((((e + PI) % (2 * PI)) + 2 * PI) % (2 * PI)) - PI;
       k.yaw += e * min(1, dt * (h.lunge > 0 ? 18 : 7));
@@ -362,7 +463,31 @@ export function crowd(t, dt, demos, folk, o) {
     k.blob.position.z = k.z;
     k.pose(t, dt, h.wet ? 0 : vx, h.wet ? 0 : vz);
     // kicking the ball: only the phone that owns the foot decides
-    if (!h.wet && ours(p) && !ball.away && ball.y < 0.9 && !(h.kt > t)) {
+    if (keepUp) {
+      const d = hypot(ball.x - h.x, ball.z - h.z);
+      if (!h.wet && ours(p) && !ball.down && ball.vy < 0 && ball.y < 1.15 && d < 1 && !(h.kt > t)) {
+        // up it goes, towards somewhere new, a little quicker each time
+        h.kt = t + 0.6;
+        k.bonk(3);
+        const up = max(3.1, 4.9 - o.count * 0.05),
+          air = (2 * up) / FLOAT,
+          far = min(3.6, 1.6 + o.count * 0.08);
+        let a = 0,
+          x = 0,
+          z = 0;
+        for (let i = 0; i < 9; i++) {
+          a = Math.random() * 6.283;
+          x = ball.x + cos(a) * far;
+          z = ball.z + sin(a) * far;
+          if (hypot(x, z) < R - 1 && hypot(x - FIRE[0], z - FIRE[1]) > 1.7) break;
+          x = rn() * 3 + 0.6;
+          z = rn() * 3 + 0.6;
+        }
+        const m = [ball.x, ball.z, (x - ball.x) / air, (z - ball.z) / air, up, max(0.5, ball.y)].map(q => Math.round(q * 100) / 100);
+        kick(...m);
+        o.say('kick', m);
+      }
+    } else if (!h.wet && ours(p) && !ball.away && ball.y < 0.9 && !(h.kt > t)) {
       const dx = ball.x - h.x,
         dz = ball.z - h.z,
         d = hypot(dx, dz) || 0.01;
@@ -375,7 +500,19 @@ export function crowd(t, dt, demos, folk, o) {
     }
   });
   // the ball
-  if (ball.away) {
+  if (keepUp && !ball.away) {
+    if (!ball.down) {
+      ball.vy -= FLOAT * dt;
+      ball.y += ball.vy * dt;
+      ball.x += ball.vx * dt;
+      ball.z += ball.vz * dt;
+      if (ball.y <= 0) {
+        Object.assign(ball, { y: 0, vx: 0, vz: 0, vy: 0, down: true });
+        spray(ball.x, ball.z, 0, 0, 16);
+        if (o.host) ears.drop();
+      }
+    }
+  } else if (ball.away) {
     ball.away += dt;
     ball.y = ball.away < 2.4 ? -0.18 + 0.05 * sin(t * 4) : (ball.y += ball.vy * dt);
     if (ball.away > 2.4 && ball.y < 0) Object.assign(ball, { away: 0, x: rn() * 2, z: rn() * 2, y: 5, vx: 0, vz: 0, vy: 0 });
@@ -443,10 +580,46 @@ export function crowd(t, dt, demos, folk, o) {
   flames += dt;
   if (!o.still && flames > 0.16) {
     flames = 0;
-    puff(FIRE[0] + rn() * 0.3, 0.7, FIRE[1] + rn() * 0.3, rn() * 0.3, 1.3, rn() * 0.3, 0.09, 1.1, new T.Color(Math.random() < 0.5 ? '#ff9a3c' : '#6b6b72'), -0.6);
+    puff(
+      FIRE[0] + rn() * 0.3,
+      0.7,
+      FIRE[1] + rn() * 0.3,
+      rn() * 0.3,
+      1.3,
+      rn() * 0.3,
+      0.09,
+      1.1,
+      new T.Color(Math.random() < 0.5 ? '#ff9a3c' : '#6b6b72'),
+      -0.6,
+    );
   }
   // bots amuse themselves; the host's phone decides what they get up to
-  if (o.host && (bots -= dt) < 0) {
+  if (o.host && game && (bots -= dt) < 0) {
+    bots = 0.45;
+    const free = folk.filter(p => p.b && !H.get(p.id)?.wet);
+    if (keepUp && !ball.down) {
+      const [x, z] = landing(),
+        near = free.sort((a, b) => hypot(H.get(a.id).x - x, H.get(a.id).z - z) - hypot(H.get(b.id).x - x, H.get(b.id).z - z))[0];
+      if (near && Math.random() < 0.75) {
+        go(near.id, x + rn() * 0.5, z + rn() * 0.5);
+        o.say('at', near.id);
+      }
+    }
+    if (king && game.t > KING.calm)
+      for (const p of free.filter(p => game.L.includes(p.id))) {
+        const h = H.get(p.id),
+          rest = folk
+            .filter(q => q.id !== p.id && game.L.includes(q.id) && H.get(q.id) && !H.get(q.id).wet)
+            .sort((a, b) => hypot(H.get(a.id).x - h.x, H.get(a.id).z - h.z) - hypot(H.get(b.id).x - h.x, H.get(b.id).z - h.z))[0],
+          q = rest && H.get(rest.id);
+        if (hypot(h.x, h.z) > safe - 0.6) go(p.id, rn() * 0.8, rn() * 0.8);
+        else if (q && hypot(q.x - h.x, q.z - h.z) < 1.3) Math.random() < 0.3 && o.botShove(p.id, rest.id);
+        else if (q && Math.random() < 0.5) go(p.id, q.x * 0.8, q.z * 0.8);
+        else continue;
+        o.say('at', p.id);
+      }
+  }
+  if (o.host && !game && (bots -= dt) < 0) {
     bots = 2.5 + Math.random() * 4;
     const B = folk.filter(p => p.b && !H.get(p.id)?.wet);
     if (B.length) {

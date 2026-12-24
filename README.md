@@ -32,7 +32,7 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
     for t in brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
-    for p in host name rules chat night full brawl games; do node tools/tests/rooms.mjs $p; done
+    for p in host name rules ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
 
@@ -47,3 +47,5 @@ Up to twelve people: `g.pl` holds the six seats, `g.bench` the rest, next in lin
 `js/hangout.js` is the ice between games: walking, dancing in step, shoving, snowballs, the ball and the fire. `js/talk.js` is typed chat: scrambled separately for every person in the room, with the length limit, link blocking and word filter.
 
 Changes the host makes in the middle of a game (chat, mutes, the door) go through `slip()`: the state is pushed with `so` set to its own version, and phones take it in without restarting the turn.
+
+The host's lobby extras: `g.vo` is the vote before a game (host's phone counts, `votePanel()` shows it), `ga` is the Gather up message (sealed like chat), `g.mg` is a lobby mini game (`miniTick()` on the host's phone, `mini()` in `js/hangout.js` on every phone). Saved house rules stay on the host's own phone (`lf-house`).
