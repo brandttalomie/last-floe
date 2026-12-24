@@ -94,7 +94,7 @@ for (const mode of ['games', 'dm']) {
       q = s.P[3],
       y = brawl.look.yaw;
     window.Q3 = q;
-    s.C.forEach(c => !c.solid && (c.h = 0));
+    s.C.length = s.T.length = 0; // nothing in the way: trees and wrecks land somewhere new every match
     q.x = p.x + Math.sin(y) * 4;
     q.z = p.z + Math.cos(y) * 4;
     q.bot = false;
