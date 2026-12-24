@@ -128,26 +128,69 @@ assert(s2 > 60 && Math.abs(s1 + s2 - 1000) < 16);
   assert.deepEqual(g, [M.cellOf(0.6, 0.5)]);
   assert.equal(raft.filter(v => v === 1).length, 1);
   assert.deepEqual(M.smash(raft, 9, 9), []);
-  assert.deepEqual(M.rank(M.CANNON, [{ o: 0, cap: true, out: 0 }, { o: 1, out: 3 }]).map(r => [r.o, r.pts]), [[0, 10], [1, 3]]);
+  assert.deepEqual(
+    M.rank(M.CANNON, [
+      { o: 0, cap: true, out: 0 },
+      { o: 1, out: 3 },
+    ]).map(r => [r.o, r.pts]),
+    [
+      [0, 10],
+      [1, 3],
+    ],
+  );
 }
 for (let s = 1; s < 300; s++) {
   const L = M.track(s);
   assert(L.length > 15 && L.length < 32);
-  L.forEach((q, i) => assert(q.s < M.TRACK - 10 && (!i || (q.s - L[i - 1].s) / M.cartTop(q.s) > 0.6 && q.k !== L[i - 1].k), 'time to make the next move'));
+  L.forEach((q, i) =>
+    assert(q.s < M.TRACK - 10 && (!i || ((q.s - L[i - 1].s) / M.cartTop(q.s) > 0.6 && q.k !== L[i - 1].k)), 'time to make the next move'),
+  );
   const N = M.noons(s);
   N.forEach((r, i) => {
-    assert(r.bell > r.a + 1.4 && r.end > r.bell && (!i || r.a >= N[i - 1].end - 1e-9));
-    r.fakes.forEach(f => assert(f[0] > r.a && f[0] < r.bell - 0.9 && M.FAKES[f[1]] && M.FAKES[f[1]] !== 'SLAP!'));
+    assert(r.bell > r.a + 1.5 && r.end > r.bell && (!i || r.a >= N[i - 1].end - 1e-9));
+    r.tricks.forEach(f => assert(f[0] > r.a && f[0] < r.bell - 0.9));
   });
-  assert(N.at(-1).end < M.MINIS[M.DUEL].T);
+  // Tank Attack: nothing gets through a wall, and shells always stop
+  const Y = M.yard(s),
+    q = { ...{ x: M.SPOTS[s % 6][0], z: M.SPOTS[s % 6][1] }, vx: Math.cos(s) * M.SHELL, vz: Math.sin(s) * M.SHELL, n: 0 };
+  assert.equal(M.wallAt(Y, q.x, q.z), '.', 'a start inside a wall');
+  let e = '';
+  for (let i = 0; i < 400 && e !== 'end'; i++) {
+    e = M.fly(Y, q, 1 / 60);
+    if (e !== 'end') assert.equal(M.wallAt(Y, q.x, q.z), '.');
+  }
+  assert.equal(e, 'end');
+  const T = { x: 0.1 * (s % 30), z: 0.1 * (s % 50) - 2 };
+  for (let i = 0; i < 4; i++) M.park(Y, T);
+  // Pop Shop: enough to shoot at, all of it reachable
+  const G = M.gallery(s);
+  assert(G.length > 50 && G.filter(z => z.k === M.GRANNY).length < G.length * 0.2);
+  G.forEach(z => {
+    assert(M.where(z, z.t + z.life / 2) && !M.where(z, z.t - 0.01) && !M.where(z, z.t + z.life + 0.01));
+  });
+  // Gone Fishing: fish stay in the pond, and the float always goes under
+  for (let i = 0; i < M.SLOTS; i++) {
+    const f = M.finned(s, i, s % 4);
+    for (let t = 0; t < 50; t += 3) assert(Math.hypot(...M.swims(f, t)) < M.POND - 0.1);
+  }
+  const n = M.nibbles(s * 991);
+  assert(n.dunk > 0.4 && n.dunk < 5 && n.tease.every(t => t < n.dunk));
   const E = M.sweeps(s);
   E.forEach((t, i) => i && assert(t - E[i - 1] > M.HOP + 0.1, 'always time to land and jump again'));
 }
 assert(M.cleared(M.GAP, 1, 0.3, false) && !M.cleared(M.GAP, 1, 0.7, false) && !M.cleared(M.GAP, 2, 0.3, true));
 assert(M.cleared(M.HOOKL, 4, 2, true) && !M.cleared(M.HOOKL, 3, 0.1, true) && !M.cleared(M.BEAM, 2, 0.9, false));
-assert.deepEqual(M.slaps({ 0: 300, 1: 200, 2: 400 }, 3), { pts: [2, 3, 0], hit: [2], best: 1 });
-assert.deepEqual(M.slaps({ 0: 300, 1: -1 }, 3), { pts: [3, 0, 0], hit: [1, 2], best: 0 });
-assert.deepEqual(M.slaps({}, 2), { pts: [0, 0], hit: [0, 1], best: -1 });
+assert.deepEqual(M.slaps({ 0: 300, 1: 200, 2: 400 }, [0, 1, 2]), { best: 1, hit: [2], early: false });
+assert.deepEqual(M.slaps({ 0: 300, 1: -1 }, [0, 1, 2]), { best: 0, hit: [1], early: true }); // somebody jumped the gun: only they pay
+assert.deepEqual(M.slaps({ 0: 300 }, [0, 2]), { best: 0, hit: [2], early: false });
+assert.deepEqual(M.slaps({ 0: 300, 1: 100 }, [0, 2, 1]).hit, [2]);
 assert(M.dock(0) === 5 && M.dock(60) < 2);
-assert.deepEqual(M.rank(M.CART, [{ o: 0, out: 30, score: 999 }, { o: 1, out: 0, score: 700 }, { o: 2, out: 28, score: 999 }]).map(r => r.o), [2, 0, 1]);
+assert.deepEqual(
+  M.rank(M.CART, [
+    { o: 0, out: 30, score: 999 },
+    { o: 1, out: 0, score: 700 },
+    { o: 2, out: 28, score: 999 },
+  ]).map(r => r.o),
+  [2, 0, 1],
+);
 console.log('mini games ok');

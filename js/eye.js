@@ -12,11 +12,11 @@ export const icon = n =>
 export const SPEEDS = ['Slow', 'Normal', 'Fast'];
 export const speed = {
   get n() {
-    const v = +(Shelf.get('lf-look') ?? 1);
+    const v = +(Shelf.get('lf-eye') ?? 1);
     return v === 0 || v === 2 ? v : 1;
   },
   set n(v) {
-    Shelf.set('lf-look', String(v));
+    Shelf.set('lf-eye', String(v));
   },
   get k() {
     return [0.62, 1, 1.5][this.n];

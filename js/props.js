@@ -461,7 +461,14 @@ const boxy = (c, w, h, d, x, y, z, r = 0.08, rx = 0, rz = 0) => {
   s.absarc(-a, -b, r, Math.PI, Math.PI * 1.5);
   s.absarc(a, -b, r, Math.PI * 1.5, Math.PI * 2);
   return paint(
-    new T.ExtrudeGeometry(s, { depth: Math.max(0.01, d - r), bevelEnabled: true, bevelSize: r * 0.5, bevelThickness: r * 0.5, bevelSegments: 2, curveSegments: 5 })
+    new T.ExtrudeGeometry(s, {
+      depth: Math.max(0.01, d - r),
+      bevelEnabled: true,
+      bevelSize: r * 0.5,
+      bevelThickness: r * 0.5,
+      bevelSegments: 2,
+      curveSegments: 5,
+    })
       .translate(0, 0, -(d - r) / 2)
       .rotateX(rx)
       .rotateZ(rz)
@@ -496,7 +503,11 @@ export function zamboni(colour) {
     ]),
   );
   const stripe = new T.Mesh(
-    (G.zstripe ||= mergeGeometries([boxy('#ffffff', 1.94, 0.34, 2.02, 0, 0.92, 0.32, 0.06), boxy('#ffffff', 1.4, 0.1, 1.15, 0, 1.86, 0.6, 0.04), boxy('#ffffff', 1.62, 0.2, 0.6, 0, 0.92, -1.06, 0.06)])),
+    (G.zstripe ||= mergeGeometries([
+      boxy('#ffffff', 1.94, 0.34, 2.02, 0, 0.92, 0.32, 0.06),
+      boxy('#ffffff', 1.4, 0.1, 1.15, 0, 1.86, 0.6, 0.04),
+      boxy('#ffffff', 1.62, 0.2, 0.6, 0, 0.92, -1.06, 0.06),
+    ])),
     new T.MeshPhysicalMaterial({ color: colour, roughness: 0.3, clearcoat: 0.8 }),
   );
   stripe.castShadow = true;
@@ -591,12 +602,37 @@ export function pennant(c) {
   const m = new T.Mesh((G.penn ||= new T.OctahedronGeometry(0.17).scale(1, 1.35, 1)), new T.MeshBasicMaterial({ color: c, toneMapped: false }));
   return m;
 }
+// A fish for when there are dozens: a tenth of the triangles.
+const lowG = k => () => {
+  const [top, low, fin] = k ? ['#ffd23a', '#ff9a12', '#ffb51f'] : ['#3f78bd', '#eaf3f8', '#2f5f9d'],
+    b = new T.SphereGeometry(0.42, 12, 8).scale(0.52, 0.72, 1.25),
+    p = b.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i),
+      q = z < 0 ? 1 + z * 0.95 : 1;
+    p.setX(i, p.getX(i) * q);
+    p.setY(i, p.getY(i) * q);
+  }
+  b.computeVertexNormals();
+  const t = new T.Shape();
+  t.moveTo(0, 0);
+  t.lineTo(0.34, 0.36);
+  t.lineTo(0.26, 0);
+  t.lineTo(0.34, -0.36);
+  t.closePath();
+  return [
+    paint(b, (q, x, y) => mix(q, top, low, 0.5 - y * 2.4)),
+    paint(new T.ExtrudeGeometry(t, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025).rotateY(Math.PI / 2).translate(0, 0, -0.4), fin),
+    ...[-1, 1].flatMap(d => [ball('#ffffff', d * 0.17, 0.09, 0.33, 0.075, 0.08, 0.06, 0, 0, 7), ball('#0d1418', d * 0.215, 0.1, 0.355, 0.038, 0.044, 0.035, 0, 0, 5)]),
+  ];
+};
+export const lowFish = (k = 0) => (k ? mesh('lgold', lowG(1), gold) : mesh('lfish', lowG(0)));
 export function fishPile() {
   const g = new T.Group();
   let s = 5;
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 46; i++) {
-    const f = herring(i % 9 === 4 ? 1 : 0),
+    const f = lowFish(i % 9 === 4 ? 1 : 0),
       a = r() * 6.283,
       l = i < 26 ? 0 : i < 39 ? 1 : 2,
       d = [1.45, 0.9, 0.35][l] * Math.sqrt(r());
@@ -612,7 +648,7 @@ export function armful() {
   // what one penguin has got away with so far, stacked on its head
   const g = new T.Group();
   for (let i = 0; i < 14; i++) {
-    const f = herring(i % 7 === 6 ? 1 : 0);
+    const f = lowFish(i % 7 === 6 ? 1 : 0);
     f.scale.setScalar(0.36);
     f.position.set(0.05 * Math.sin(i * 2.4), 0.1 + i * 0.15, 0.04 * Math.cos(i * 1.7));
     f.rotation.set(0, i * 1.9, Math.PI / 2);
@@ -765,8 +801,11 @@ export function arrow(k) {
   const g = new T.Group();
   g.add(b, m);
   g.rotation.z = [0, Math.PI, Math.PI / 2, -Math.PI / 2][k];
-  const h = new T.Group();
+  const h = new T.Group(),
+    c0 = m.material.color.clone(),
+    c1 = new T.Color('#5dff7a');
   h.add(g);
+  h.tint = ok => m.material.color.copy(ok ? c1 : c0);
   return h;
 }
 export function bathtub(colour) {
@@ -941,3 +980,221 @@ export function rails(lanes) {
   };
   return g;
 }
+
+// ---- High Noon ---------------------------------------------------------------------------------------------------
+const board = (w, h, f) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const t = new T.CanvasTexture(c),
+    x = c.getContext('2d');
+  t.colorSpace = T.SRGBColorSpace;
+  t.draw = (...a) => {
+    x.clearRect(0, 0, w, h);
+    f(x, w, h, ...a);
+    t.needsUpdate = true;
+  };
+  return t;
+};
+export function signal() {
+  // a big hanging sign: dark, red or green
+  const g = new T.Group();
+  g.add(
+    mesh('sigf', () => [boxy('#6d4526', 4.5, 1.66, 0.22, 0, 0, -0.14, 0.08), ...[-1.7, 1.7].map(x => tube('#3b434b', x, 2, -0.1, 0.035, 0.035, 2.6)), ...[-2.05, 2.05].flatMap(x => [-0.62, 0.62].map(y => ball('#d9a441', x, y, 0, 0.07, 0.07, 0.05, 0, 0, 10)))], dry),
+  );
+  const t = board(768, 272, (x, w, h, n) => {
+    x.fillStyle = ['#3a2a20', '#d3251c', '#1fae4a'][n];
+    x.fillRect(0, 0, w, h);
+    x.lineWidth = 14;
+    x.strokeStyle = ['#5a4434', '#ff8a7a', '#aaffb8'][n];
+    x.strokeRect(12, 12, w - 24, h - 24);
+    x.fillStyle = ['#8a7464', '#fff', '#fff'][n];
+    x.font = '400 168px Bagel, Impact, sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(['. . .', 'WAIT', 'SLAP!'][n], w / 2, h / 2 + 8);
+  });
+  const m = new T.Mesh(new T.PlaneGeometry(4.2, 1.42), new T.MeshBasicMaterial({ map: t, toneMapped: false, transparent: true }));
+  m.own = 1;
+  g.add(m);
+  let was = -1;
+  g.show = n => {
+    if (n !== was) t.draw((was = n));
+  };
+  g.show(0);
+  return g;
+}
+export function tag() {
+  // what floats over a penguin's head: a few words, and how many hearts it has left
+  const t = board(256, 128, (x, w, h, s, c, n, off) => {
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.lineJoin = 'round';
+    if (s) {
+      let f = 62;
+      x.font = `400 ${f}px Bagel, Impact, sans-serif`;
+      f = Math.min(f, (f * 226) / x.measureText(s).width);
+      x.font = `400 ${f}px Bagel, Impact, sans-serif`;
+      x.lineWidth = 14;
+      x.strokeStyle = '#0b1a24';
+      x.strokeText(s, w / 2, 36);
+      x.fillStyle = c;
+      x.fillText(s, w / 2, 36);
+    }
+    for (let i = 0; i < n; i++) {
+      const X = w / 2 + (i - (n - 1) / 2) * 56,
+        Y = 94;
+      x.beginPath();
+      x.moveTo(X, Y + 22);
+      x.bezierCurveTo(X - 38, Y - 6, X - 20, Y - 30, X, Y - 10);
+      x.bezierCurveTo(X + 20, Y - 30, X + 38, Y - 6, X, Y + 22);
+      x.lineWidth = 9;
+      x.strokeStyle = '#0b1a24';
+      x.stroke();
+      x.fillStyle = off && i === n - 1 ? '#ffffff' : '#ff3b46';
+      x.fill();
+    }
+  });
+  const s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
+  s.scale.set(1.06, 0.53, 1);
+  s.renderOrder = 9;
+  s.tex = t;
+  let was = '';
+  s.set = (...a) => {
+    const id = a.join();
+    if (id !== was) {
+      was = id;
+      t.draw(...a);
+    }
+  };
+  return s;
+}
+// ---- the fourth box: tanks, a shooting stall and a fishing hole ---------------------------------------------------
+export function tank(colour) {
+  const g = new T.Group(),
+    body = new T.Group(),
+    gun = new T.Group();
+  g.add(body, gun);
+  const skin = new T.MeshPhysicalMaterial({ color: colour, roughness: 0.32, clearcoat: 0.8 });
+  body.add(
+    mesh('tkb', () => [
+      ...[-1, 1].flatMap(s => [
+        boxy('#262d34', 0.24, 0.3, 1.0, s * 0.35, 0.19, 0, 0.11),
+        ...[-0.3, 0, 0.3].map(z => tube('#8b98a1', s * 0.475, 0.18, z, 0.095, 0.095, 0.02, 0, Math.PI / 2, 14)),
+        ...Array.from({ length: 9 }, (_, i) => boxy('#3d4750', 0.25, 0.03, 0.05, s * 0.35, 0.35, -0.4 + i * 0.1, 0.01)),
+      ]),
+      ball('#fff3b0', -0.18, 0.36, 0.46, 0.055, 0.055, 0.03, 0, 0, 10),
+      ball('#fff3b0', 0.18, 0.36, 0.46, 0.055, 0.055, 0.03, 0, 0, 10),
+    ]),
+  );
+  const hull = new T.Mesh((G.tkh ||= mergeGeometries([boxy('#ffffff', 0.62, 0.24, 0.92, 0, 0.34, 0, 0.08), boxy('#ffffff', 0.5, 0.1, 0.7, 0, 0.48, -0.02, 0.04)])), skin);
+  hull.castShadow = true;
+  body.add(hull);
+  const top = new T.Mesh((G.tkt ||= mergeGeometries([paint(new T.CylinderGeometry(0.24, 0.29, 0.2, 22, 1, true).translate(0, 0.6, 0), '#ffffff'), paint(new T.TorusGeometry(0.24, 0.035, 8, 26).rotateX(Math.PI / 2).translate(0, 0.7, 0), '#ffffff')])), skin);
+  top.castShadow = true;
+  gun.add(top, mesh('tkg', () => [tube('#39424b', 0, 0.6, 0.48, 0.055, 0.065, 0.5, Math.PI / 2, 0, 14), tube('#1d242b', 0, 0.6, 0.74, 0.085, 0.085, 0.12, Math.PI / 2, 0, 14)], iron));
+  g.body = body;
+  g.gun = gun;
+  g.skin = skin;
+  return g;
+}
+export const shell = () => mesh('shl', () => [ball('#ffd23a', 0, 0, 0.06, 0.1, 0.1, 0.17, 0, 0, 12), tube('#ff5a2a', 0, 0, -0.1, 0.09, 0.075, 0.12, Math.PI / 2, 0, 12)], wet);
+export const target = k =>
+  [
+    () =>
+      mesh('tduck', () => [
+        ball('#ffd21f', 0, 0, 0, 0.36, 0.25, 0.14, 0, 0, 16),
+        ball('#ffd21f', 0.24, 0.29, 0, 0.18, 0.18, 0.13, 0, 0, 14),
+        ball('#ff8a1f', 0.44, 0.27, 0, 0.12, 0.05, 0.08, 0, 0, 8),
+        ball('#14202a', 0.29, 0.34, 0.12, 0.035, 0.04, 0.02, 0, 0, 8),
+        ball('#e8a90f', -0.06, 0.03, 0.12, 0.2, 0.12, 0.05, 0, 0, 10),
+      ]),
+    () =>
+      mesh('tcan', () => [
+        tube('#c9402f', 0, 0, 0, 0.23, 0.23, 0.56, 0, 0, 22),
+        tube('#f4efe2', 0, 0, 0, 0.235, 0.235, 0.22, 0, 0, 22),
+        ...[-0.28, 0.28].map(y => tube('#c5ced4', 0, y, 0, 0.21, 0.21, 0.03, 0, 0, 22)),
+        ball('#3f78bd', 0, 0, 0.23, 0.12, 0.06, 0.02, 0, 0, 10),
+      ]),
+    () => mesh('tball', () => [ball('#ff5ab0', 0, 0, 0, 0.32, 0.38, 0.32, 0, 0, 18), cone('#ff5ab0', 0, -0.4, 0, 0.07, 0.1), tube('#ffffff', 0, -0.72, 0, 0.008, 0.008, 0.56, 0, 0, 5), ball('#ffc9e4', -0.11, 0.14, 0.24, 0.07, 0.1, 0.04, 0, 0, 8)]),
+    () =>
+      mesh(
+        'tgold',
+        () => [ball('#ffc21f', 0, 0, 0, 0.34, 0.24, 0.16, 0, 0, 16), ball('#ffc21f', 0.24, 0.27, 0, 0.17, 0.17, 0.13, 0, 0, 14), ball('#ff7a1f', 0.43, 0.25, 0, 0.12, 0.05, 0.08, 0, 0, 8), ball('#14202a', 0.29, 0.32, 0.12, 0.035, 0.04, 0.02, 0, 0, 8), cone('#fff2a0', 0.24, 0.52, 0, 0.13, 0.18, 0, 0, 5)],
+        gold,
+      ),
+    () =>
+      mesh('tgran', () => [
+        ball((q, x, y, z) => q.set(z > 0.12 && y < 0.2 ? '#f1f4f4' : '#5a4a6a'), 0, 0, 0, 0.31, 0.42, 0.24, 0, 0, 18),
+        ball('#2a323a', 0, 0.45, 0, 0.21, 0.2, 0.19, 0, 0, 16),
+        ball('#eef0f2', 0, 0.6, -0.04, 0.2, 0.13, 0.19, 0, 0, 14),
+        ball('#eef0f2', 0, 0.74, -0.06, 0.1, 0.1, 0.1, 0, 0, 10),
+        ...[-1, 1].flatMap(s => [ball('#ffffff', s * 0.09, 0.47, 0.16, 0.06, 0.065, 0.04, 0, 0, 10), ball('#0d1418', s * 0.09, 0.47, 0.2, 0.025, 0.03, 0.015, 0, 0, 8), paint(new T.TorusGeometry(0.075, 0.013, 6, 18).translate(s * 0.09, 0.47, 0.2), '#d9a441')]),
+        cone('#f0963a', 0, 0.38, 0.24, 0.05, 0.13, Math.PI / 2),
+        paint(new T.TorusGeometry(0.24, 0.07, 8, 22).rotateX(Math.PI / 2 - 0.2).translate(0, 0.22, 0.02), '#e86a9a'),
+        boxy('#7a3f22', 0.24, 0.2, 0.1, 0.32, -0.12, 0.16, 0.04),
+        ...[0, 1, 2].map(i => ball(['#ff5a6a', '#ffd23a', '#ff8ad0'][i], -0.3 + i * 0.07, 0.02 + (i % 2) * 0.07, 0.24, 0.06, 0.06, 0.04, 0, 0, 8)),
+      ]),
+  ][k]();
+export const popgun = () => mesh('pgun', () => [tube('#8a5228', 0, 0, 0, 0.05, 0.06, 0.7, Math.PI / 2, 0, 12), tube('#c5ced4', 0, 0, 0.42, 0.06, 0.06, 0.2, Math.PI / 2, 0, 12), ball('#d9a441', 0, 0, 0.55, 0.055, 0.055, 0.06, 0, 0, 10), boxy('#6b3f1c', 0.08, 0.2, 0.26, 0, -0.08, -0.36, 0.03)]);
+export const cork = () => mesh('cork', () => [tube('#d9b07a', 0, 0, 0, 0.05, 0.06, 0.13, Math.PI / 2, 0, 10)], dry);
+export function pondFish(k) {
+  if (k === 4) {
+    const b = boot();
+    b.scale.setScalar(0.62);
+    const g = new T.Group();
+    g.add(b);
+    return g;
+  }
+  const c = [
+      ['#8ad0ff', '#f0fbff', '#4a9ad8'],
+      ['#ff9a5a', '#fff0dc', '#e2622a'],
+      ['#7a5ad8', '#e4dcff', '#5a34b0'],
+      ['#ffd23a', '#ffae1f', '#ffc02a'],
+    ][k],
+    g = new T.Group(),
+    m = mesh(
+      'pf' + k,
+      () => {
+        const L = lowG(0)();
+        const p = L[0].attributes.position,
+          a = L[0].attributes.color,
+          q = new T.Color();
+        for (let i = 0; i < p.count; i++) mix(q, c[0], c[1], 0.5 - p.getY(i) * 2.4 + 0.2 * Math.sin(p.getZ(i) * 18)).toArray(a.array, i * 3);
+        const f = L[1].attributes.color;
+        q.set(c[2]);
+        for (let i = 0; i < f.count; i++) q.toArray(f.array, i * 3);
+        return L;
+      },
+      k === 3 ? gold : (G.pondM ||= new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.12 })),
+    );
+  m.scale.setScalar([0.72, 1.1, 1.65, 0.9][k]);
+  g.add(m);
+  return g;
+}
+export const bobber = c => {
+  const g = new T.Group(),
+    m = new T.Mesh((G.bobT ||= new T.SphereGeometry(0.17, 18, 12, 0, 6.2832, 0, Math.PI / 2)), new T.MeshPhysicalMaterial({ color: c, roughness: 0.3, clearcoat: 1 }));
+  g.add(m, mesh('bobB', () => [paint(new T.SphereGeometry(0.17, 18, 12, 0, 6.2832, Math.PI / 2, Math.PI / 2), '#ffffff'), tube('#1d242b', 0, 0.24, 0, 0.018, 0.018, 0.2, 0, 0, 8)]));
+  m.castShadow = true;
+  return g;
+};
+export const rod = () => mesh('rod', () => [tube('#b98a55', 0, 0.75, 0, 0.012, 0.03, 1.5, 0, 0, 8), tube('#3a2a20', 0, 0.12, 0, 0.04, 0.04, 0.26, 0, 0, 10), tube('#c5ced4', 0.05, 0.28, 0, 0.055, 0.055, 0.05, 0, Math.PI / 2, 12)], dry);
+export const thread = () => {
+  const m = new T.Mesh((G.thread ||= new T.CylinderGeometry(0.011, 0.011, 1, 4).translate(0, 0.5, 0)), (G.threadM ||= new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 })));
+  m.span = (a, b) => {
+    const d = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]),
+      l = d.length() || 0.01;
+    m.position.set(...a);
+    m.scale.set(1, l, 1);
+    m.quaternion.setFromUnitVectors(UP, d.divideScalar(l));
+  };
+  return m;
+};
+const UP = new T.Vector3(0, 1, 0);
+export const toyBlock = brick =>
+  geo(brick ? 'tbrick' : 'tblock', () =>
+    brick
+      ? [0, 1, 2].flatMap(j => [0, 1].map(i => paint(new T.BoxGeometry(0.47, 0.31, 0.95).translate(j % 2 ? (i - 0.5) * 0.96 * 0.5 : (i - 0.5) * 0.49, 0.165 + j * 0.33, 0), (q, x, y, z) => q.set('#ffffff').multiplyScalar(0.78 + 0.2 * ((i + j) % 2)))))
+      : [boxy('#ffffff', 0.98, 0.98, 0.98, 0, 0.49, 0, 0.07), ...[0, 1, 2, 3].map(i => paint(new T.BoxGeometry(0.62, 0.62, 0.02).translate(0, 0.49, 0.49).rotateY((i * Math.PI) / 2), (q, x, y) => q.set('#ffffff').multiplyScalar(1.0 - 0.28 * (Math.abs(y - 0.49) < 0.2 ? 0 : 1)))), paint(new T.BoxGeometry(0.62, 0.02, 0.62).translate(0, 0.98, 0), '#fff4d8')],
+  );

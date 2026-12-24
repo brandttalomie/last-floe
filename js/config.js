@@ -143,6 +143,7 @@ export const EMOTES = [
   ['Robot', 8],
   ['Play dead', 12],
   ['Blast off', 22],
+  ['Hotbox', 21], // needs ultra violence. Without it the same button is Brain freeze: see hotbox.js
 ];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
@@ -247,7 +248,7 @@ export const DEFAULTS = {
   mtn: 0,
   cup: 4,
   len: 1,
-  minis: 131071,
+  minis: 1048575,
   pn: 5,
   prac: 1, // a practice go first: 0 never, 1 when the host's phone has not played that mini game yet, 2 always
   game: 0,
@@ -286,7 +287,7 @@ export const LIMITS = {
   mtn: [0, 4],
   cup: [1, 8],
   len: [0, 2],
-  minis: [1, 131071],
+  minis: [1, 1048575],
   pn: [3, 12],
   prac: [0, 2],
   game: [0, 4],
@@ -343,8 +344,8 @@ export const BRAWLS = [
     n: 'The Flipper Games',
     line: 'Twelve penguins, one winner. Grab gear, hide, hunt and outrun the storm.',
     pairs: 'Six pairs, and you win together. Gear up, hide and outrun the storm. Thaw your partner out once if they fall.',
-    facts: ['Up to 6 friends', 'About 5 min', 'Second chance'],
-    factsP: ['Up to 6 friends', 'About 5 min', 'One rescue each'],
+    facts: ['Up to 6 friends', 'About 4 min', 'Second chance'],
+    factsP: ['Up to 6 friends', 'About 4 min', 'One rescue each'],
   },
   {
     id: 'freeze',

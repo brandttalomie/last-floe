@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { COLORS } from './config.js';
 import { stand, track3, drop3 } from './batch.js';
+import { taste } from './taste.js';
+import { HOT, COLD, LONG, moves, ride } from './hotbox.js';
 import {
   HAT_IDS,
   SOFT,
@@ -1108,7 +1110,8 @@ function make(ci, look) {
   fl.forEach(f => f.scale.set(1.1, 0.92, 1.1));
   const hg = look.h && look.h !== 'none' ? (k.hats[look.h + ci] ||= hat(look.h, ci)) : null;
   let prop = null;
-  if (hg) m(hg, ['beanie', 'santa', ...SOFT].includes(look.h) ? k.wool : k.cloth, head, big);
+  let hatM = null;
+  if (hg) hatM = m(hg, ['beanie', 'santa', ...SOFT].includes(look.h) ? k.wool : k.cloth, head, big);
   const gg = look.x && look.x !== 'none' && look.x !== 'shades' ? (k.gear[look.x + ci] ||= gear(look.x, ci)) : null;
   if (gg) m(gg, look.x === 'cape' || look.x === 'wings' ? k.sheet : k.cloth, torso, big);
   // sunglasses used to be gear, so a look from before the face slot still works
@@ -1169,7 +1172,7 @@ function make(ci, look) {
   stars.position.y = 0.62;
   head.add(stars);
   stars.visible = false;
-  return { g, tilt, head, torso, fl, all, eye, happy, ring, prop, key, bowl, stars, brows, ko, mouth, tears, sk };
+  return { g, tilt, head, torso, fl, all, eye, happy, ring, prop, key, bowl, stars, brows, ko, mouth, tears, sk, hat: hatM };
 }
 // ---- dances: 0 happy, 1 sad, 2 funny. d is seconds since it began. -------------------------------
 const st = (a, b, x) => {
@@ -1184,7 +1187,8 @@ const FACE = {
   smug: { a: 0.12, y: 0.004, lid: 0.55 },
   ko: { a: -0.3, y: 0.02, m: 0.55 },
 }; // a: tilt of the brows, y: their height, lid: how far the eyes close, m: how wide the mouth
-export const DANCE = 3.5;
+export const DANCE = 3.5,
+  lasts = m => (m >= HOT ? LONG : DANCE);
 function dance(m, d) {
   const o = {
     flip: 0,
@@ -1205,6 +1209,7 @@ function dance(m, d) {
     eye: 1,
     smile: false,
   };
+  if (m >= HOT) return moves(m, o, d);
   if (m === 0) {
     // bouncing on the beat, flippers up, with a jumping spin
     const b = d * 2.2 * Math.PI,
@@ -1463,8 +1468,35 @@ export class Penguin {
       floating: false,
     });
   }
+  // Out for good, and not taking it well: see-through, with a halo, hanging about over the water.
+  haunt(on) {
+    if (!on === !this.spook) return;
+    this.spook = false;
+    this.effect('');
+    if (!on) {
+      if (this.p.halo) this.p.halo.visible = false;
+      return;
+    }
+    this.bare(false);
+    this.whole();
+    this.effect('ghost');
+    this.spook = true;
+    const k = kit();
+    this.dizzy = 0;
+    const h = (this.p.halo ||= (() => {
+      const x = stand((k.hats['halo' + this.wear.ci] ||= hat('halo', this.wear.ci)), k.gloss, {});
+      this.p.head.add(x);
+      return x;
+    })());
+    h.visible = true;
+  }
+  whole() {
+    this.p.head.visible = true;
+    if (this.p.hat) this.p.hat.visible = true;
+    if (this.p.prop) this.p.prop.visible = true;
+  }
   effect(name) {
-    if (this.fx === name) return;
+    if (this.fx === name || this.spook) return;
     this.fx = name;
     const mat = name && kit()[name];
     this.p.all.forEach((m, i) => {
@@ -1500,8 +1532,9 @@ export class Penguin {
     if (f > 4) this.dizzy = Math.min(2.2, f * 0.22);
   }
   emote(m, face) {
+    if (m === HOT && !taste.dirty) m = COLD;
     this.mood = m;
-    this.moodT = DANCE;
+    this.moodT = lasts(m);
     if (face !== undefined) this.face = face;
   }
   pose(t, dt, vx = 0, vz = 0) {
@@ -1518,7 +1551,7 @@ export class Penguin {
       flail = this.spin > 0 || this.scared > 0.5;
     this.moodT = Math.max(0, this.moodT - dt);
     const on = (this.moodT > 0 || this.cheer) && !stone && !slide && !this.spin ? 1 : 0,
-      D = this.moodT > 0 || (!this.cheer && this.dk > 0.004) ? dance(this.mood, DANCE - this.moodT) : dance(0, t % 2.7273);
+      D = this.moodT > 0 || (!this.cheer && this.dk > 0.004) ? dance(this.mood, lasts(this.mood) - this.moodT) : dance(0, t % 2.7273);
     this.dk += ((this.moodT > 0.25 || (this.cheer && on) ? on : 0) - this.dk) * Math.min(1, dt * 11);
     const k = this.dk < 0.004 ? 0 : this.dk > 0.97 ? 1 : this.dk;
     if (k < 1) {
@@ -1608,6 +1641,8 @@ export class Penguin {
         if (on) d.position.set(s * (0.128 + 0.07 * u), 0.19 - 0.02 + 0.05 * u - 0.3 * u * u, 0.17 + 0.09 * u);
       });
       p.all[1].rotation.x = L * 1.25;
+      p.all[1].position.y = L * 0.17;
+      p.all[1].position.z = -L * 0.03;
       p.all[2].scale.z = p.all[2].scale.x - L * p.all[2].tuck; // feet trail behind, scarf tucks in
       if (D.flip || this.roll) {
         const a = D.flip * k + (this.roll || 0),
@@ -1633,7 +1668,12 @@ export class Penguin {
       p.fl[1].rotation.z = f + wave + D.fr * k;
       p.fl[0].rotation.x = p.fl[1].rotation.x = this.lie * 0.35;
       p.fl[1].rotation.x += (D.swing || 0) * k;
-      p.ring.visible = this.ringOn || this.floating;
+      p.fl[0].rotation.x += (D.swingL || 0) * k;
+      const puffed = (D.puff || 0) * k;
+      p.head.scale.set(HS * (1 + 0.2 * puffed), HS * (1 - 0.03 * puffed), HS * (1 + 0.1 * puffed));
+      const hot = this.moodT > 0 && this.mood >= HOT && k > 0.02;
+      if (hot || this.buzz > 0 || p.hot) ride(this, hot ? LONG - this.moodT : -1, dt, EA, EY - NECK * H, this.wear.f === 0 && COLORS[this.wear.ci]);
+      p.ring.visible = (this.ringOn || this.floating) && !this.spook;
       if (p.prop) p.prop.rotation.y = t * (6 + v * 5);
       if (p.key) p.key.rotation.z = -t * (1.6 + v * 2) - 0.5 * Math.sin(t * 6);
       p.stars.visible = this.dizzy > 0;
@@ -1650,6 +1690,7 @@ export class Penguin {
     if (this.dk < 0.5 || this.hidden) return -1;
     const d = DANCE - this.moodT,
       m = this.mood;
+    if (m >= HOT) return -1; // sees to its own smoke
     if (!this.moodT) return this.cheer ? 0 : -1;
     return m < 2
       ? m
@@ -1687,6 +1728,8 @@ export class Penguin {
     drop3(this.p.g);
   }
 }
+// The body in two pieces, for when it has to be. [below, above]
+export const halves = () => (kit().cut ||= [skin(0, 0.36, 24, 34), skin(0.36, NECK + 0.035, 26, 34)]);
 export const snowball = () => {
   const m = new T.Mesh(kit().ball, kit().mw);
   m.castShadow = true;

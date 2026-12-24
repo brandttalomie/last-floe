@@ -29,7 +29,15 @@ export const did = (() => {
 })();
 
 // ---- your record ------------------------------------------------------------------
-export const GAMES = { slide: 'Penguin Slide', cards: 'Crazy Eights', dash: 'Downhill Dash', party: 'Penguin Party', brawl: 'Snowbrawl', crew: 'Colony Crew', founder: 'Founder Mode' };
+export const GAMES = {
+  slide: 'Penguin Slide',
+  cards: 'Crazy Eights',
+  dash: 'Downhill Dash',
+  party: 'Penguin Party',
+  brawl: 'Snowbrawl',
+  crew: 'Colony Crew',
+  founder: 'Founder Mode',
+};
 export const record = () => json('lf-record', {});
 export const TROPHIES = [
   ['first', 'First waddle', 'Finish any game', r => sum(r, 'p') >= 1],

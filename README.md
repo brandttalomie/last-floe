@@ -14,25 +14,41 @@ Phones exchange game moves through free public message relays, so don't put anyt
 ## Snowbrawl
 Snowball battles on their own page, `brawl.html`, picked in a room like the other games (the whole room moves there and back together): 3v3 modes, and The Flipper Games for twelve (`js/brawl-games.js`), alone or in pairs. Add a room code after `#` to join friends.
 - Rules, maps and bots: `js/brawl-sim.js`
+- Finishing moves: `finish` in `js/brawl-sim.js` decides, `strike`, `suffer` and `executed` in `js/brawl.js` show it, one per weapon and three for bare flippers
+- The finish camera: `startCut` in `js/brawl.js`. Only the picture slows down, never the match, so nobody waits for anybody
 - Playing together: `js/brawl-net.js` (each phone runs its own penguin, the host runs the bots)
 - Picture, controls and rooms: `js/brawl.js`, with props in `js/brawl-kit.js` and sounds in `js/brawl-sound.js`
 - Build with `sh tools/build-brawl.sh N`. Tests: `tools/tests/brawl.mjs` and `tools/tests/brawl-net.mjs`
 
 The Flipper Games, in more detail: the ground, buildings, hiding places, loot and bots' route-finding are in `js/brawl-maps.js` (add a map there), the storm, hiding, searching and bots in `js/brawl-games.js`, and the look of buildings and hiding places in `js/brawl-camp.js`. Second chances, tracks, the bounty, the surprise of each match and what you can do once you are out are in `js/brawl-extra.js`; goals, ranks and awards in `js/brawl-prize.js`. Test: `tools/tests/flipper.mjs`; how fair it is: `tools/tests/balance.mjs`. Mode descriptions, for both menus: `BRAWLS` in `js/config.js`; their pictures are `tex/mode0.webp` to `mode3.webp`.
 
+The twelve-penguin maps and what is on them:
+- `js/brawl-lands.js`: the four places as plain lists (outline, buildings, holes, rides). Add a map there; `js/brawl-maps.js` grows it, and `DYE` in `js/brawl-town.js` colours its ground
+- `js/brawl-ride.js`: lifts, crane, zip lines, ladders, the snowcat, swim holes, vents, thin ice and the light switch
+- `js/brawl-gear.js`: two weapons at a time, rare and golden ones, the harpoon, mines, walls, decoys and the sled
+- `js/brawl-yeti.js`: the Yeti and its chest, and coming back as a wolf. `js/brawl-seek.js`: Hide and Seek
+- `js/brawl-town.js` and `js/brawl-den.js` draw all of it. `js/brawl-show.js`: the replay and the podium
+- Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
+
 ## Penguin Party
-Seventeen mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`, `js/party2.js`, `js/party3.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
+Twenty mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`, `js/party2.js`, `js/party3.js`, `js/party4.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
+
+## Ultra violence
+`js/deaths.js` holds the deaths every game shares (torn in half, blown up, icicle, orca, squid and so on). To add one, write it in `fateTick` and put its name in `FATES`. The match itself decides who gets which, so every phone and the replay agree.
+
+## Picking a game
+The room screen and its sheet are built from `PICK` in `js/config.js`: each game's modes are just named settings. Whoever is in charge picks; for everyone else the same cards are votes, shown as colored dots and on the room screen. Snowbrawl and Colony Crew are separate pages, and the whole room moves there and back with the same code.
 
 ## Building
-The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh N` with a higher number, then publish.
+The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh`, then publish. (Likewise `build-brawl.sh` and `build-crew.sh`.) Each build numbers itself by the minute it was made, so two people publishing at once never share a number.
 
 ## Shared between the games
 `js/shelf.js` keeps what follows a player from game to game on their phone: name, fish, wins, trophies, daily challenges, volumes, vibration, keeping the screen awake, and the "new version" notice. Founder Mode is one stand-alone file and writes the same entries itself.
 
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
-    for t in brawl brawl-net cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
-    for p in host name rules eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
+    for t in brawl brawl-net flipper lands cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
+    for p in host name rules manners eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
 
@@ -52,6 +68,14 @@ Up to twelve people: `g.pl` holds the six seats, `g.bench` the rest, next in lin
 Changes the host makes in the middle of a game (chat, mutes, the door) go through `slip()`: the state is pushed with `so` set to its own version, and phones take it in without restarting the turn.
 
 The host's lobby extras: `g.vo` is the vote before a game (host's phone counts, `votePanel()` shows it), `ga` is the Gather up message (sealed like chat), `g.mg` is a lobby mini game (`miniTick()` on the host's phone, `mini()` in `js/hangout.js` on every phone). Saved house rules stay on the host's own phone (`lf-house`).
+
+## Jokes
+- `js/jokes.js` has everything Gary and Linda say. Small letters are clean, capitals come out with ultra violence. Nobody is named in a line, so all of them can be recorded.
+- `js/comic.js` deals them out: the host picks and every phone in the room says it, nothing twice until the pile is empty, lines marked Funny twice as often, lines marked Cut it never again.
+- `jokes-new.json` is fetched fresh each day and added on top, in the shape of `JOKES`: `{ "tree": { "l": ["..."], "L": ["..."] } }`. New material needs no rebuild, only recordings.
+- `js/chat.js` is what the penguins say. `js/taste.js` decides clean or dirty, `js/hotbox.js` is the emote and its clean twin.
+- Test: `node --experimental-default-type=module tools/tests/jokes.mjs`
+- `say/` has a recording of every line, `g` for Gary or `l` for Linda and then `idOf(line)`. A line without one is only shown. Make them with `tools/say/record.py` (it says how); raise `TAKE` in comic.js if existing lines are recorded again.
 
 ## Views
 

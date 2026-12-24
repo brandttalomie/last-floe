@@ -1,6 +1,6 @@
 // Penguin Party's mini games: the rules only. No pictures and no network here, so the tests can play them.
 // Everything that comes at the players (waves, beats, falling fish) is worked out from one number, so every phone sees the same.
-export const [HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY, ZAM, HOCKEY, BEAR, PAINT, CANNON, CART, DUEL, TUBS, EEL] = [...Array(17).keys()];
+export const [HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY, ZAM, HOCKEY, BEAR, PAINT, CANNON, CART, DUEL, TUBS, EEL, TANKS, SHOP, FISHING] = [...Array(20).keys()];
 const ROAM = 'Drag anywhere to run. Tap to belly bump.';
 export const MINIS = [
   { name: 'Hot Herring', rule: 'Touch somebody to pass the ticking fish before it blows.', how: ROAM, T: 75, R: 4.9, map: 0 },
@@ -54,7 +54,14 @@ export const MINIS = [
     R: 7,
     map: 0,
   },
-  { name: 'Fish Hockey', rule: 'Two teams. Knock the frozen fish into the other net. First to 3.', how: 'Drag to skate. Tap to belly bump the fish hard.', T: 60, R: 7, map: 0 },
+  {
+    name: 'Fish Hockey',
+    rule: 'Two teams. Knock the frozen fish into the other net. First to 3.',
+    how: 'Drag to skate. Tap to belly bump the fish hard.',
+    T: 60,
+    R: 7,
+    map: 0,
+  },
   {
     name: 'Don’t Wake the Bear',
     rule: 'Grab as many fish as you dare. If he wakes while you’re grabbing, you lose them.',
@@ -63,7 +70,14 @@ export const MINIS = [
     R: 6,
     map: 0,
   },
-  { name: 'Paint Panic', rule: 'Cover the most floor in your color.', how: 'Drag to run. Tap to belly bump. Paint cans make a huge splash.', T: 36, R: 5.2, map: 0 },
+  {
+    name: 'Paint Panic',
+    rule: 'Cover the most floor in your color.',
+    how: 'Drag to run. Tap to belly bump. Paint cans make a huge splash.',
+    T: 36,
+    R: 5.2,
+    map: 0,
+  },
   {
     name: 'Cannon Captain',
     rule: 'One pirate has a cannon. Everybody else is on a raft that’s falling to bits.',
@@ -75,20 +89,27 @@ export const MINIS = [
   {
     name: 'Minecart Mayhem',
     rule: 'Race down the lava mine. First to the end wins.',
-    how: 'Swipe up to jump, down to duck, left or right to lean. Follow the arrows.',
+    how: 'Swipe the way the arrow points: up to jump, down to duck, sideways to lean. Hold to stay leaning.',
     T: 55,
     R: 5,
     map: 0,
   },
   {
     name: 'High Noon',
-    rule: 'Wait for SLAP!, then tap. The slowest gets a fish in the face. So does anyone who taps early.',
-    how: 'Only SLAP! counts. Don’t fall for anything else.',
-    T: 60,
+    rule: 'When the sign turns green, slap! The slowest penguin loses a heart. So does anyone who slaps on red.',
+    how: 'Red sign: wait. Green sign: tap as fast as you can. Last one standing wins.',
+    T: 90,
     R: 5,
     map: 0,
   },
-  { name: 'Bumper Tubs', rule: 'Ram everyone off the dock. It gets smaller and smaller.', how: 'Drag to drive your bathtub. Tap to ram.', T: 56, R: 5, map: 0 },
+  {
+    name: 'Bumper Tubs',
+    rule: 'Ram everyone off the dock. It gets smaller and smaller.',
+    how: 'Drag to drive your bathtub. Tap to ram.',
+    T: 56,
+    R: 5,
+    map: 0,
+  },
   {
     name: 'Eel Rope',
     rule: 'Jump the electric eel. Two shocks and you’re out.',
@@ -97,9 +118,26 @@ export const MINIS = [
     R: 5,
     map: 0,
   },
+  {
+    name: 'Tank Attack',
+    rule: 'Blow up the other tanks. Shells bounce off walls once, and yours can hit you.',
+    how: 'Drag to drive. Tap anywhere to shoot at that spot, even while you’re driving.',
+    T: 60,
+    R: 7,
+    map: 0,
+  },
+  { name: 'Pop Shop', rule: 'Shoot the most targets before anyone else does. Never shoot the granny.', how: 'Tap a target to shoot it. Gold ducks are worth five.', T: 40, R: 5, map: 0 },
+  {
+    name: 'Gone Fishing',
+    rule: 'Land the biggest catch. Leave the old boots alone.',
+    how: 'Drag your float in front of a fish. When it gets pulled under, tap!',
+    T: 50,
+    R: 5,
+    map: 0,
+  },
 ];
 // Games a phone that saved "shuffle everything" before there were this many should still count as everything.
-export const OLD_ALL = [255, 4095];
+export const OLD_ALL = [255, 4095, 131071];
 export const ALL = (1 << MINIS.length) - 1,
   INTRO = 6.2,
   POINTS = [10, 8, 6, 5, 4, 3];
@@ -384,7 +422,7 @@ export function naps(seed) {
     L = [];
   let a = 0.6;
   for (let i = 0; i < 5; i++) {
-    const w = 2 + (r() ** 1.25) * 7.2,
+    const w = 2 + r() ** 1.25 * 7.2,
       stirs = [];
     let s = 1.1 + r() * 2;
     while (s < w - 1.2) {
@@ -480,42 +518,231 @@ export function track(seed) {
   }
   return L;
 }
+// Gold fish on the way: s metres along, and the move that catches it (0: just stay upright).
+export const snacks = (seed, L) => {
+  const r = rng(seed + 13);
+  return L.slice(0, -1)
+    .map((q, i) => ({ s: (q.s + L[i + 1].s) / 2, m: [0, 1, 3, 4][(r() * 4) | 0], on: L[i + 1].s - q.s > 10.4 && r() < 0.62 }))
+    .filter(q => q.on);
+};
 export const cartTop = d => 9.2 + Math.min(4.2, d * 0.016);
 // Was the right move being made as the cart went through? act is the move, age how long ago it began, held if it still is.
 export const cleared = (k, act, age, held) => act === NEED[k] && (k === GAP ? age > 0.03 && age < 0.58 : held || age < 0.62);
 
-// ---- High Noon -------------------------------------------------------------------------------------------------------
-export const FAKES = ['SLIP!', 'SNACK!', 'SLOP!', 'SNAP!', 'NAP!', 'SLUG!', 'CLAP!', 'SOUP!'],
-  DRAW = 1.35; // how long there is to answer
+// ---- High Noon: red sign, wait; green sign, slap. The slowest loses a heart ---------------------------------------
+export const DRAW = 1.3, // how long there is to answer
+  SHOW = 2.5; // and how long everybody looks at the result
+export const hearts = n => (n <= 2 ? 3 : n <= 4 ? 2 : 1);
 export function noons(seed) {
   const r = rng(seed + 14),
     L = [];
-  let a = 0.4;
-  for (let i = 0; i < 5; i++) {
-    const wait = 1.5 + r() * 3.6,
-      fakes = [];
-    let t = 1 + r() * 0.8;
-    while (i && t < wait - 0.95 && fakes.length < 2) {
-      if (r() < 0.75) fakes.push([a + t, (r() * FAKES.length) | 0]);
-      t += 1.1 + r();
-    }
+  let a = 0.5;
+  for (let i = 0; i < 12; i++) {
+    const wait = 1.6 + r() * 3.2,
+      tricks = []; // something noisy happens, but the sign stays red
+    if (i && wait > 2.6 && r() < 0.75) tricks.push([a + 1 + r() * (wait - 2.2), (r() * 3) | 0]);
     const bell = a + wait;
-    L.push({ a, bell, fakes, end: bell + DRAW + 2.5 });
-    a = bell + DRAW + 2.5;
+    L.push({ a, bell, tricks, end: bell + DRAW + SHOW });
+    a = bell + DRAW + SHOW;
   }
   return L;
 }
-// shots: { o: milliseconds after the bell }, minus for too early. n players. Gives points for each, and who gets slapped.
-export function slaps(shots, n) {
-  const ok = [],
-    bad = [];
-  for (let o = 0; o < n; o++) (shots[o] >= 0 ? ok : bad).push(o);
-  ok.sort((a, b) => shots[a] - shots[b] || a - b);
-  const pts = new Array(n).fill(0);
-  ok.forEach((o, i) => (pts[o] = i === 0 ? 3 : i === 1 ? 2 : 1));
-  if (!bad.length && ok.length > 1) pts[ok.at(-1)] = 0;
-  return { pts, hit: bad.length ? bad : ok.length > 1 ? [ok.at(-1)] : [], best: ok[0] ?? -1 };
+// shots: { o: milliseconds after the bell }, minus for too early. who: the players still in. Gives who loses a heart.
+export function slaps(shots, who) {
+  const early = who.filter(o => shots[o] < 0),
+    ok = who.filter(o => shots[o] >= 0).sort((a, b) => shots[a] - shots[b] || a - b),
+    none = who.filter(o => shots[o] === undefined);
+  return {
+    best: ok[0] ?? -1,
+    hit: early.length ? early : none.length ? none : ok.length > 1 ? [ok.at(-1)] : [],
+    early: early.length > 0,
+  };
 }
+
+// ---- Tank Attack ---------------------------------------------------------------------------------------------------
+// # a wall, o a pile of bricks that a shell knocks down, . floor. Nine wide, thirteen deep, the same from both ends.
+export const YARDS = [
+  ['.........', '.........', '..##.##..', '.........', '.o..#..o.', '....#....', '.##...##.', '....#....', '.o..#..o.', '.........', '..##.##..', '.........', '.........'],
+  ['.........', '.........', '.#.ooo.#.', '.#.....#.', '.........', '..o###o..', '.........', '..o###o..', '.........', '.#.....#.', '.#.ooo.#.', '.........', '.........'],
+  ['.........', '.........', '...#.#...', '.o.#.#.o.', '.........', '##..o..##', '....o....', '##..o..##', '.........', '.o.#.#.o.', '...#.#...', '.........', '.........'],
+];
+export const TW = 9,
+  TD = 13,
+  SHELL = 6.4, // metres a second
+  BOUNCES = 1,
+  FULL = 3; // shells a tank may have in the air
+export const yard = seed => YARDS[(rng(seed + 17)() * YARDS.length) | 0].map(r => [...r]);
+export const wallAt = (Y, x, z) => {
+  const i = Math.floor(x + TW / 2),
+    j = Math.floor(z + TD / 2);
+  return i < 0 || j < 0 || i >= TW || j >= TD ? '#' : Y[j][i];
+};
+export const SPOTS = [
+  [-3.5, 5.5],
+  [3.5, -5.5],
+  [3.5, 5.5],
+  [-3.5, -5.5],
+  [0, 5.5],
+  [0, -5.5],
+];
+// Keeps a tank out of the walls. Gives true when it touched one.
+export function park(Y, r, rad = 0.42) {
+  let hit = false;
+  for (let k = 0; k < 2; k++)
+    for (let j = -1; j < 2; j++)
+      for (let i = -1; i < 2; i++) {
+        const cx = Math.floor(r.x + TW / 2) + i,
+          cz = Math.floor(r.z + TD / 2) + j;
+        if (cx >= 0 && cz >= 0 && cx < TW && cz < TD && Y[cz][cx] === '.') continue;
+        const x0 = cx - TW / 2,
+          z0 = cz - TD / 2,
+          nx = clamp(r.x, x0, x0 + 1),
+          nz = clamp(r.z, z0, z0 + 1),
+          dx = r.x - nx,
+          dz = r.z - nz,
+          d = Math.hypot(dx, dz);
+        if (d >= rad || d < 1e-6) continue;
+        r.x = nx + (dx / d) * rad;
+        r.z = nz + (dz / d) * rad;
+        hit = true;
+      }
+  r.x = clamp(r.x, -TW / 2 + rad, TW / 2 - rad);
+  r.z = clamp(r.z, -TD / 2 + rad, TD / 2 - rad);
+  return hit;
+}
+// Moves a shell on. Gives '' while it flies, 'tick' as it glances off, 'end' when it is spent. bricks: the cell it broke, if any.
+export function fly(Y, q, dt) {
+  let left = dt,
+    out = '';
+  q.brick = null;
+  while (left > 1e-6) {
+    const h = Math.min(left, 0.012);
+    left -= h;
+    const x = q.x + q.vx * h,
+      z = q.z + q.vz * h,
+      a = wallAt(Y, x, q.z),
+      b = wallAt(Y, q.x, z),
+      c = wallAt(Y, x, z);
+    if (a === '.' && b === '.' && c === '.') {
+      q.x = x;
+      q.z = z;
+      continue;
+    }
+    if (c === 'o' || a === 'o' || b === 'o') {
+      const [bx, bz] = c === 'o' ? [x, z] : a === 'o' ? [x, q.z] : [q.x, z];
+      q.brick = [Math.floor(bx + TW / 2), Math.floor(bz + TD / 2)];
+      return 'end';
+    }
+    if (q.n >= BOUNCES) return 'end';
+    q.n++;
+    if (a !== '.' || (b === '.' && c !== '.')) q.vx *= -1;
+    if (b !== '.' || (a === '.' && c !== '.')) q.vz *= -1;
+    out = 'tick';
+  }
+  return out;
+}
+// The way from one cell to another round the walls: the next cell to make for.
+export function route(Y, x, z, tx, tz) {
+  const id = (i, j) => j * TW + i,
+    cell = (x, z) => [clamp(Math.floor(x + TW / 2), 0, TW - 1), clamp(Math.floor(z + TD / 2), 0, TD - 1)],
+    [si, sj] = cell(x, z),
+    [ti, tj] = cell(tx, tz),
+    from = new Int16Array(TW * TD).fill(-1),
+    Q = [[ti, tj]];
+  from[id(ti, tj)] = id(ti, tj);
+  for (let n = 0; n < Q.length; n++) {
+    const [i, j] = Q[n];
+    if (i === si && j === sj) {
+      const f = from[id(i, j)];
+      return [(f % TW) - TW / 2 + 0.5, ((f / TW) | 0) - TD / 2 + 0.5];
+    }
+    for (const [a, b] of [
+      [i + 1, j],
+      [i - 1, j],
+      [i, j + 1],
+      [i, j - 1],
+    ])
+      if (a >= 0 && b >= 0 && a < TW && b < TD && Y[b][a] === '.' && from[id(a, b)] < 0) {
+        from[id(a, b)] = id(i, j);
+        Q.push([a, b]);
+      }
+  }
+  return null;
+}
+export const sees = (Y, x, z, tx, tz) => {
+  const d = Math.hypot(tx - x, tz - z),
+    n = Math.ceil(d / 0.2);
+  for (let i = 1; i < n; i++) if (wallAt(Y, x + ((tx - x) * i) / n, z + ((tz - z) * i) / n) !== '.') return false;
+  return true;
+};
+
+// ---- Pop Shop: what goes past behind the counter -------------------------------------------------------------------
+export const [DUCK, CAN, BALLOON, GOLDEN, GRANNY] = [0, 1, 2, 3, 4],
+  PRIZE = [1, 1, 2, 5, -3],
+  WIDE = 2.75; // half the width of the stall
+export function gallery(seed) {
+  const r = rng(seed + 18),
+    L = [];
+  let t = 0.7;
+  while (t < 38) {
+    const u = r(),
+      late = t / 38,
+      k = u < 0.4 ? DUCK : u < 0.66 ? CAN : u < 0.82 ? BALLOON : u < 0.9 ? GOLDEN : GRANNY,
+      d = r() < 0.5 ? 1 : -1;
+    if (k === DUCK) {
+      const row = (r() * 2) | 0,
+        v = 1.3 + r() * 0.7 + late * 0.8,
+        n = 2 + ((r() * 3) | 0);
+      for (let i = 0; i < n; i++) L.push({ k, t: t + (i * 0.85) / v, d, v, y: [1.15, 3.35][row], life: (WIDE * 2 + 0.8) / v });
+      t += 0.5;
+    } else if (k === GOLDEN) L.push({ k, t, d, v: 3.1 + late, y: 4.35, life: (WIDE * 2 + 0.8) / (3.1 + late) });
+    else if (k === BALLOON) L.push({ k, t, x: (r() * 2 - 1) * (WIDE - 0.4), v: 1.25 + late * 0.6, y: 0.5, life: 4.6 / (1.25 + late * 0.6) });
+    else L.push({ k, t, x: Math.round((r() * 2 - 1) * 2) * 1.12, y: 2.04, life: 2.2 - late * 0.7 });
+    t += 0.44 - late * 0.2 + r() * 0.36;
+  }
+  // nothing stands where something else already is
+  const S = L.filter(q => q.k === CAN || q.k === GRANNY);
+  return L.filter(q => !S.includes(q) || !S.some(p => p !== q && p.x === q.x && p.t <= q.t && p.t + p.life + 0.25 > q.t && S.indexOf(p) < S.indexOf(q))).sort((a, b) => a.t - b.t);
+}
+// Where one is at time t: x, y and how far it has popped up; or null.
+export function where(q, t) {
+  const u = t - q.t;
+  if (u < 0 || u > q.life) return null;
+  if (q.k === DUCK || q.k === GOLDEN) return [q.d * (-WIDE - 0.4 + q.v * u), q.y + (q.k === GOLDEN ? 0.16 * Math.sin(u * 7) : 0.05 * Math.abs(Math.sin(u * 6))), 1];
+  if (q.k === BALLOON) return [q.x + 0.2 * Math.sin(u * 2.2 + q.x), q.y + q.v * u, 1];
+  return [q.x, q.y, clamp(u / 0.16) * clamp((q.life - u) / 0.16)];
+}
+
+// ---- Gone Fishing --------------------------------------------------------------------------------------------------
+export const [SPRAT, BASS, WHOPPER, GOLDFISH, BOOTY] = [0, 1, 2, 3, 4],
+  PAY = [1, 3, 5, 8, -2],
+  POND = 3.7,
+  SLOTS = 11,
+  DUNK = 0.75; // how long the float stays under
+// slot: which of the fish in the pond. gen: how many have been caught out of that slot so far.
+export function finned(seed, slot, gen) {
+  const r = rng(seed + 19 + slot * 101 + gen * 7919),
+    u = r(),
+    k = gen && u < 0.1 ? GOLDFISH : u < 0.52 ? SPRAT : u < 0.76 ? BASS : u < 0.89 ? WHOPPER : BOOTY;
+  return { k, a: r() * 6.283, b: r() * 6.283, w: (0.13 + r() * 0.16) * (r() < 0.5 ? -1 : 1) * [1.5, 1.1, 0.75, 2.3, 0.35][k], e: 0.75 + r() * 0.5, d: 0.35 + r() * 0.6, nib: r() };
+}
+export function swims(f, t) {
+  const p = f.a + f.w * t,
+    d = POND * (0.52 + 0.36 * f.d * Math.sin(f.b + f.w * f.e * 1.7 * t));
+  return [Math.cos(p) * d, Math.sin(p) * d];
+}
+// The float: how many false nibbles, then the moment it goes under, in seconds after the bite.
+export const nibbles = n => {
+  const r = rng(n + 20),
+    c = (r() * 4) | 0,
+    L = [];
+  let t = 0.35 + r() * 0.4;
+  for (let i = 0; i < c; i++) {
+    L.push(t);
+    t += 0.45 + r() * 0.55;
+  }
+  return { tease: L, dunk: t + 0.1 };
+};
 
 // ---- Bumper Tubs: how much of the dock is left ------------------------------------------------------------------------
 export const DOCK = [
@@ -556,8 +783,8 @@ export function sweeps(seed) {
 // ---- who came where ----------------------------------------------------------------
 // Each row: { o, out, score }. out is when they were knocked out (or, in Statue!, when they got there); 0 means never.
 const same = (a, b) => Math.abs(a - b) < 0.07;
-export const tallied = k => k === FISH || k === BEAR || k === PAINT || k === DUEL, // games won on a count
-  tappy = k => k === BOUNCE || k === TUG || k === DUEL || k === EEL, // the whole screen is one button, and it answers at once
+export const tallied = k => k === FISH || k === BEAR || k === PAINT || k >= TANKS, // games won on a count
+  tappy = k => k === BOUNCE || k === TUG || k === DUEL || k === EEL || k === SHOP, // the whole screen is one button, and it answers at once
   solo1 = k => k === ZAM || k === CANNON, // one against everybody
   teams = k => k === TUG || k === HOCKEY;
 // One against everybody. The driver is paid by the share flattened; the runners for lasting. cap says who drove.
@@ -592,8 +819,8 @@ export function rank(kind, rows, won = -1) {
 // Has it been decided? Gives the moment to stop, or 0 to carry on.
 export function done(kind, rows, t, won = -1) {
   const T = MINIS[kind].T;
-  if (kind === FISH || kind === PAINT) return T + 0.9;
-  if (kind === BEAR || kind === DUEL) return T; // the caller stops after the last round
+  if (kind === BEAR) return T;
+  if (tallied(kind)) return T + 0.9; // the caller stops after the last round
   if (teams(kind)) return won >= 0 ? -1 : T;
   if (solo1(kind)) {
     const run = rows.filter(r => !r.cap);

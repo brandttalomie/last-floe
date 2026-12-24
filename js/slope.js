@@ -5,6 +5,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { deck, scene, sparkle, puff, splash, view, alps, crateM, blob, unblob, burst } from './world.js';
 import { Penguin, wrapAng } from './penguin.js';
+import { cutUp } from './deaths.js';
 import { loadBeasts, gallop, gore, word, bones, feathers, feetOnly, goreMats } from './beasts.js';
 import * as K from './course.js';
 import * as L from './lands.js';
@@ -2031,6 +2032,15 @@ function burstOpen(r, n = 34) {
     fling(eyeball(), r.s, r.x + d * 0.15, 1, r.v * 0.5 + 3 + Math.random() * 5, d * (1 + Math.random() * 2.5), 5 + Math.random() * 3);
   if (r.o === me || Math.abs(r.s - (cam?.s ?? 0)) < 60) H.snd.chomp();
 }
+// Round both sides of the tree at once: the halves carry on down the mountain without each other.
+function split(k, r, all) {
+  const c = cutUp(k, all ? ['head', 'top', 'legs', 'fins'] : ['head', 'top', 'legs']),
+    v = r.v * 0.5;
+  fling(c.top, r.s, r.x - 0.4, 0.9, v + 5, -4 - Math.random() * 2, 5);
+  fling(c.legs, r.s, r.x + 0.4, 0.5, v + 4, 4 + Math.random() * 2, 3.5);
+  fling(c.head, r.s, r.x, 1.4, v + 9, rn() * 3, 9);
+  c.fins?.forEach((G, i) => fling(G, r.s, r.x, 1, v + rn() * 8, i ? 6 : -6, 7));
+}
 function wipe(k, r) {
   // it starts
   k.gt = 0;
@@ -2045,6 +2055,7 @@ function wipe(k, r) {
   if (near) H.tell(red && Math.random() < 0.5 ? 'gone' : WHY[r.gag], -1, r.o);
   if (k.g === 1 && red) {
     k.gone = 1;
+    split(k, r);
     burstOpen(r, 46);
     bones(p.x, p.y, p.z, 5, 0.8);
     word('SPLORCH!', p.x / 0.82, p.y + 3.5, p.z / 0.9, 1.56);
@@ -2073,6 +2084,7 @@ function wipe(k, r) {
     word(red ? 'KER-SPLAT!' : 'CHOO CHOO!', p.x / 0.82, p.y + 3.5, p.z / 0.9, 1.7);
     if (red) {
       k.gone = 1;
+      split(k, r, 1);
       burstOpen(r, 60);
       bones(p.x, p.y, p.z, 6, 1);
       runners ||= feetOnly();
