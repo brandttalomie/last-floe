@@ -49,3 +49,7 @@ Up to twelve people: `g.pl` holds the six seats, `g.bench` the rest, next in lin
 Changes the host makes in the middle of a game (chat, mutes, the door) go through `slip()`: the state is pushed with `so` set to its own version, and phones take it in without restarting the turn.
 
 The host's lobby extras: `g.vo` is the vote before a game (host's phone counts, `votePanel()` shows it), `ga` is the Gather up message (sealed like chat), `g.mg` is a lobby mini game (`miniTick()` on the host's phone, `mini()` in `js/hangout.js` on every phone). Saved house rules stay on the host's own phone (`lf-house`).
+
+## Views
+
+`js/eye.js` keeps which view somebody plays in (far, close, first person), for each game, and turns thumbs and mouse into looking around. Snowbrawl's close and first person cameras are `groundCam()` in `js/brawl.js`, the flippers in front of the camera are `handsTick()`. The host can settle one view for everybody (`cam` in the room's rules, `view` on Snowbrawl's own page). Test: `tools/tests/views.mjs`.

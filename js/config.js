@@ -259,6 +259,7 @@ export const DEFAULTS = {
   rot: 1, // whoever is waiting swaps in after every game
   lvl: 1, // bots: easy, normal, hard
   bm: 0, // Snowbrawl's mode and map
+  cam: 0, // which view: 0 everybody chooses, 1 far, 2 close, 3 through the eyes
   bpr: 0, // the Flipper Games: alone or in pairs
   bmap: 3,
 };
@@ -294,6 +295,7 @@ export const LIMITS = {
   rot: [0, 1],
   lvl: [0, 2],
   bm: [0, 3],
+  cam: [0, 3],
   bpr: [0, 1],
   bmap: [0, 3],
 };

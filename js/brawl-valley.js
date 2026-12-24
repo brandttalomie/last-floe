@@ -8,7 +8,7 @@ import { paint, ballG, GUNS, DEBRIS, M } from './brawl-kit.js';
 import { PED, TIER, zone } from './brawl-games.js';
 export { nook, diggable } from './brawl-games.js';
 import { VALLEY } from './brawl-maps.js';
-import { camp, campTick, show, chute } from './brawl-camp.js';
+import { camp, campTick, show, chute, lowView } from './brawl-camp.js';
 export { rattle } from './brawl-camp.js';
 const { reach, trees: TREES, drifts: DRIFTS, wreck, houses: HOUSES, wide: WIDE, size: SIZE } = VALLEY;
 const { sin, cos, abs, min, max, PI, hypot } = Math,
@@ -600,6 +600,14 @@ function thing(k) {
   if (TIER[k] === 2) g.add(stand(beamG, beamM, { order: 4 }));
   return track3(g);
 }
+let low = false;
+const BEAM = beamM.color.clone();
+export const VAL = VALLEY;
+export const ground = on => {
+  if (low !== on) beamM.color.setScalar(on ? 0.3 : 1).multiply(BEAM);
+  low = on;
+  lowView(on);
+};
 export const samples = () => [...Object.keys(kitG), ...Object.keys(GUNS).filter(k => TIER[k] !== undefined)].map(k => thing(k));
 export const toss = L => L.forEach(drop3);
 function clear() {
@@ -627,7 +635,7 @@ function goods(s, t, me, demo) {
         g.add((g.chute = chute()));
       }
     }
-    g.visible = demo ? hypot(c.x, c.z) < 26 : !me || hypot(c.x - me.x, c.z - me.z) < 27;
+    g.visible = demo ? hypot(c.x, c.z) < 26 : !me || hypot(c.x - me.x, c.z - me.z) < (low ? 42 : 27);
     if (!g.visible) continue;
     if (g.chute) {
       const k = min(1, (t - g.t0) / g.drop),
@@ -716,7 +724,7 @@ export function tick(s, t, dt, me, demo) {
     V.set(me.x, 0.8, me.z).project(cam);
     const w = renderer.domElement.width,
       h = renderer.domElement.height;
-    uMe.value.set(((V.x + 1) / 2) * w, ((V.y + 1) / 2) * h, h * 0.085, cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) + 0.9);
+    uMe.value.set(((V.x + 1) / 2) * w, ((V.y + 1) / 2) * h, h * (low ? 0.3 : 0.085), cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) + 0.9);
     view.sunAt = [me.x, 0, me.z - 2];
   } else {
     uMe.value.w = 0;

@@ -581,7 +581,7 @@ const leads = () => !!g && (solo || !g.boss || g.boss === pid),
   isIdle = p => !solo && !!p && !p.b && !!saysOf(p.id).idl;
 const SHARED = ['set', 'start', 'room', 'pick', 'map', 'go'],
   RUN = ['lead', 'kick', 'lock', 'end', 'co', 'back', 'nite', 'tally', 'shuffle', 'zero', 'let', 'house', 'mute', 'front', 'trade', 'mini'],
-  ROOM = ['free', 'chat', 'swear', 'pick', 'go', 'rot'], // settings that are the host's alone
+  ROOM = ['free', 'chat', 'swear', 'pick', 'go', 'rot', 'cam'], // settings that are the host's alone
   PICKS = ['game', 'mtn', 'bm', 'bmap']; // what somebody whose turn it is may choose
 let queued = [];
 function rule(k, d) {
@@ -1162,7 +1162,7 @@ function hop(first) {
   keep(sessionStorage, 'lf-led', leads() ? '1' : '');
   keep(sessionStorage, 'lf-hang', JSON.stringify(myPos || []));
   save();
-  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}`,
+  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&vw=${g.set.cam}`,
     to = solo
       ? `brawl.html?${how}&go=1`
       : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${(g.set.bm ? g.pl : everybody().filter(p => !p.sit)).filter(p => !p.b && !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
@@ -4421,6 +4421,7 @@ function sitOut(on) {
 const RULE = {
   chat: ['Off', 'Quick phrases', 'Typing'],
   pick: ['The host', 'Most votes', 'Take turns'],
+  cam: ['Everyone chooses', 'Far', 'Close', 'First person'],
   go: ['Any time', 'When all are ready', 'By itself when ready'],
 };
 for (const d of $('rul').querySelectorAll('[data-k]'))

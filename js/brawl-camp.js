@@ -13,6 +13,7 @@ const bx = (c, w, h, d, x, y, z, rz = 0, ry = 0) => paint(new T.BoxGeometry(w, h
   up = (c, r, l, x, y, z, q = r, n = 16) => paint(new T.CylinderGeometry(q, r, l, n).translate(x, y, z), c);
 const ROOF = { cabin: '#3f7d5a', lodge: '#8e2f22', shed: '#4d6a80' },
   WOOD = { cabin: ['#9a6238', '#8a5530'], lodge: ['#a8472c', '#943c25'], shed: ['#7d8a92', '#6d7a83'] };
+const lidM = new T.MeshBasicMaterial({ color: '#8a6242' });
 // Everything a building is made of, in its own space: walls (which drop low while you are inside), floor, and a roof that lifts away.
 function shell(h, wallM) {
   const g = new T.Group(),
@@ -108,6 +109,10 @@ function shell(h, wallM) {
     R.map(q => (q.index ? q.toNonIndexed() : q)),
     wallM,
   );
+  // a ceiling, only for eyes that are indoors: the roof itself would be black from below
+  const lid = new T.Mesh(new T.PlaneGeometry(h.hu * 2, h.hw * 2).rotateX(PI / 2).translate(0, WALLH + 0.02, 0), lidM);
+  lid.visible = false;
+  g.add((g.lid = lid));
   g.position.set(h.x, 0, h.z);
   g.rotation.y = h.a;
   g.k = 1;
@@ -241,6 +246,9 @@ export function camp(G, wallM) {
   });
   mark = track3(stand(ringG, goM, { order: 3 }));
 }
+// Seen from the ground rather than from above: buildings stay shut, and things further off matter.
+let low = false;
+export const lowView = on => (low = on);
 export const show = on => {
   if (!on) for (const o of [...props, ...lumps, mark]) if (o) o.visible = false;
 };
@@ -252,10 +260,11 @@ export function campTick(s, t, dt, me, demo) {
     e = 1 - Math.exp(-9 * dt);
   houses.forEach((g, i) => {
     const h = VALLEY.houses[i],
-      home = !demo && me && me.house === i;
-    g.visible = demo || near(h.x, h.z, 46);
+      home = !demo && me && !low && me.house === i;
+    g.visible = demo || near(h.x, h.z, low ? 90 : 46);
     g.k += ((home ? 0 : 1) - g.k) * e;
     g.roof.visible = g.k > 0.45;
+    g.lid.visible = low && !!me && me.house === i;
     g.roof.position.y = (1 - g.k) * 2.4;
     g.walls.scale.y = 0.42 + 0.58 * g.k;
     if (g.smoke && g.visible && g.k > 0.9 && Math.random() < dt * 3.5) {
@@ -276,7 +285,7 @@ export function campTick(s, t, dt, me, demo) {
   });
   props.forEach((o, i) => {
     const [x, z] = VALLEY.hides[i];
-    o.visible = !demo ? near(x, z, 27) : hypot(x, z) < 30;
+    o.visible = !demo ? near(x, z, low ? 48 : 27) : hypot(x, z) < 30;
     if (!o.visible) return;
     o.shake = max(0, o.shake - dt * 1.7);
     // whoever is in there sees it breathe, and so does nobody else
