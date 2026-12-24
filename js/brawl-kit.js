@@ -493,9 +493,9 @@ export function flutter(t) {
 }
 
 // ---- walking feet: the penguin's one-piece feet cut into left, right and tail ----------------------
-let feetK = null;
+const feetK = new Map();
 export function feetOf(g) {
-  if (feetK) return feetK;
+  if (feetK.has(g)) return feetK.get(g); // bare feet, and one for each kind of shoe
   const src = g.index ? g.toNonIndexed() : g,
     P = src.attributes.position,
     C0 = src.attributes.color,
@@ -506,7 +506,7 @@ export function feetOf(g) {
       z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 3;
     L[z < -0.12 ? 2 : x < 0 ? 0 : 1].push(i, i + 1, i + 2);
   }
-  return (feetK = L.map(I => {
+  const out = L.map(I => {
     const q = new T.BufferGeometry();
     for (const [k, a] of [
       ['position', P],
@@ -522,7 +522,9 @@ export function feetOf(g) {
       q.setAttribute(k, new T.BufferAttribute(f, 3));
     }
     return q;
-  }));
+  });
+  feetK.set(g, out);
+  return out;
 }
 export const fishG = mergeGeometries([
   orb('#ff9a3d', 0.15, 0, 0, 0.02, 0.62, 0.95, 1.7),

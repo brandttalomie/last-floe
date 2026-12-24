@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { stand } from './batch.js';
 import { puff } from './world.js';
 export const HOT = 13,
-  COLD = 14,
+  COLD = 90, // never sent to anybody, so it stays clear of the numbers in EMOTES
   LONG = 6.8, // seconds, start to finish
   AFTER = 20; // and how long it shows on your face
 const { sin, cos, PI, min, max, random } = Math,
@@ -154,6 +154,11 @@ export function ride(k, d, dt, EA, eyeY, hue) {
       for (const n in p.hot) p.hot[n].visible = false;
       p.eye.visible ||= !p.ko.visible && !p.happy.visible;
     }
+    if (p.spec) {
+      p.slip = 0;
+      p.spec.position.set(0, 0, 0);
+      p.spec.rotation.x = 0;
+    }
     k.buzz = 0;
     return;
   }
@@ -186,6 +191,12 @@ export function ride(k, d, dt, EA, eyeY, hue) {
     shut = p.ko.visible,
     pain = !hot && d > 2.6 && d < 5.2;
   h.red.visible = h.lid.visible = lit && hot && !shut;
+  if (p.spec) {
+    // glasses slip down the beak, or nobody would see the eyes
+    p.slip = (p.slip || 0) + ((h.red.visible ? 1 : 0) - (p.slip || 0)) * min(1, dt * 5);
+    p.spec.position.set(0, -0.085 * p.slip, 0.075 * p.slip);
+    p.spec.rotation.x = 0.16 * p.slip;
+  }
   h.cross.visible = pain && !shut;
   h.ice.visible = lit && !hot;
   if (h.red.visible || h.cross.visible) p.eye.visible = p.happy.visible = false;

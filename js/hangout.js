@@ -5,6 +5,7 @@ import * as T from 'three';
 import { deck, cam, scene, puff, spray, splash } from './world.js';
 import { snowball, DANCE } from './penguin.js';
 import { HOT } from './hotbox.js';
+import { BATTLE } from './acts.js';
 const { sin, cos, hypot, max, min, PI } = Math,
   rn = () => Math.random() - 0.5;
 export const R = 5.1,
@@ -451,7 +452,7 @@ export function crowd(t, dt, demos, folk, o) {
         const at = (Date.now() / 1000) % DANCE;
         if (h.fresh || k.moodT <= dt * 1.5) {
           k.emote(h.loop, 0);
-          if (h.loop >= HOT)
+          if (h.loop >= HOT && h.loop !== BATTLE)
             h.loop = -1; // once is plenty
           else k.moodT = max(0.3, DANCE - at);
           h.fresh = false;
