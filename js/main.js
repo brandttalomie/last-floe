@@ -35,6 +35,7 @@ import {
 import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
 import { net, web, load } from './link.js';
 import * as Shelf from './shelf.js';
+import { onBack } from './back.js';
 import * as Talk from './talk.js';
 import {
   open as hangOpen,
@@ -382,7 +383,13 @@ document.addEventListener('visibilitychange', () => {
 // Somebody whose page was closed comes back as a new phone: same name, and the old one gone quiet, means it is them.
 const double = (pl, q) => {
   const n = String(q.nick).slice(0, 12);
-  return n === 'Player' ? -1 : pl.findIndex(p => p.b !== 1 && p.n === n && p.id !== q.pid && absent(p.id) > 2000);
+  return pl.findIndex(p => p.b !== 1 && p.id !== q.pid && absent(p.id) > 2000 && sameHand(p.id, q.pid, n !== 'Player' && p.n === n));
+};
+// Is the page that went quiet (a) the same person as this one (b)? The same phone says yes. The same name only counts once the first
+// has been gone a while: two friends can share a name, and one of them may just be reading a text.
+const sameHand = (a, b, named) => {
+  const m = markOf(a);
+  return (!!m && m === markOf(b)) || (named && (!m || absent(a) > 30000));
 };
 let naps = '';
 // Three, two, one, on every phone at once. ready: who has said so. vote: which game they fancy.
@@ -920,6 +927,12 @@ function toRoom() {
     ...seats(),
   });
 }
+// Sitting out, being ready and votes belong to the room they were said in.
+function freshStart() {
+  const none = { rdy: null, vt: null, sit: null, dip: null };
+  Object.assign(mineSays, none);
+  net.publish(none);
+}
 function join(c) {
   audio();
   c = c.trim().toUpperCase();
@@ -929,6 +942,7 @@ function join(c) {
   g = null;
   knocked = false;
   aims = {};
+  freshStart();
   joinAt = now();
   me();
   say('Opening room ' + c + '…');
@@ -957,6 +971,7 @@ function leave(keepLink) {
   clearStage();
   if (keepLink !== true) setHash(null);
   keep(sessionStorage, 'lf-g', '');
+  freshStart();
   net.publish({ code: null, g: null, aim: null });
   show('home');
   home();
@@ -1065,7 +1080,7 @@ function present() {
           }))),
   ];
   for (const q of ps.filter(p => absent(p.id) > 2000))
-    if (q.n !== 'Player' && ps.some(p => p !== q && p.n === q.n && awake(p.id))) ps.splice(ps.indexOf(q), 1);
+    if (ps.some(p => p !== q && awake(p.id) && sameHand(q.id, p.id, q.n !== 'Player' && p.n === q.n))) ps.splice(ps.indexOf(q), 1);
   return ps.sort((a, b) => a.t - b.t);
 }
 function valid(s) {
@@ -3921,6 +3936,8 @@ $('sl').append(
     return l;
   }),
 );
+// A long name may break in two where its button is narrow.
+const snug = n => n.replace('Snowbrawl', 'Snow\u00adbrawl');
 $('games').append(
   ...GAMES.map((n, i) => {
     const b = document.createElement('button');
@@ -3935,7 +3952,7 @@ $('games').append(
             : i
               ? `<i>${[0, 1, 3].map(s => `<em>${suitSVG(s)}</em>`).join('')}</i>`
               : `<i><img src="tex/dance4.webp?v=${PICS}" alt=""></i>`;
-    b.append(n);
+    b.append(snug(n));
     b.onclick = () => {
       snd.pick();
       if (g && ((g.set.pick === 1 && !solo && !g.nite) || !mayGame())) return declare({ vt: mineSays.vt === i ? null : i });
@@ -4283,13 +4300,29 @@ function ownCam(t, dt) {
 const wrapA = d => ((((d + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 const calmly = matchMedia('(prefers-reduced-motion:reduce)').matches;
 function tags() {
+  const L = [];
   [...$('lp').children].forEach((d, i) => {
     const k = demos[i];
     if (!k) return;
     const [x, y] = tagAt(k, true);
     d.style.opacity = k.p.g.visible ? 1 : 0;
     d.style.zIndex = Math.round(50 + k.z * 5);
-    d.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+    const t = d.textContent;
+    if (d.said !== t) {
+      d.said = t;
+      d.size = [d.offsetWidth, d.offsetHeight];
+    }
+    L.push({ d, x, y, w: d.size[0], h: d.size[1], on: k.p.g.visible && d.size[0] > 0 });
+  });
+  // names that would cover each other are stacked: the penguin in front keeps its place, the rest move up
+  L.sort((a, b) => b.y - a.y);
+  L.forEach((a, i) => {
+    let y = a.y;
+    if (a.on) for (const b of L.slice(0, i)) if (b.on && Math.abs(a.x - b.x) < (a.w + b.w) / 2 && y > b.top - 2 && y - a.h < b.at) y = b.top - 2;
+    a.d.up = (a.d.up || 0) + (y - a.y - (a.d.up || 0)) * 0.25;
+    a.at = y;
+    a.top = y - a.h;
+    a.d.style.transform = `translate(${a.x.toFixed(1)}px,${(a.y + a.d.up).toFixed(1)}px) translate(-50%,-100%)`;
   });
 }
 scenery.onLeap = () => {
@@ -5291,7 +5324,7 @@ $('hgames').append(
   ...[...$('games').children].map((b, i) => {
     const c = document.createElement('button');
     c.innerHTML = b.querySelector('i').outerHTML;
-    c.append(GAMES[i]);
+    c.append(snug(GAMES[i]));
     c.onclick = withName(() => {
       try {
         const s = JSON.parse(keep(localStorage, 'lf-set5') || '{}');
@@ -5450,6 +5483,27 @@ $('bAdd').onclick = () => {
   $('bp').click();
 };
 $('bLeave').onclick = leave;
+// Back closes what is open, top first. In a room it then asks, by opening the menu with Leave in it.
+let backAt = -9;
+onBack(() => {
+  const up = id => !$(id).hidden,
+    tap = id => ($(id).click(), true);
+  const ask = document.querySelector('#ask');
+  if (ask) return (ask.remove(), true);
+  for (const id of ['qr', 'how', 'adm', 'isl', 'ppl', 'tray', 'pok', 'chat', 'rul', 'nit', 'drw']) if (up(id)) return ($(id).hidden = true);
+  if (up('fit')) return tap('bFitX');
+  if (up('set')) return tap('bSetY');
+  if (up('menu')) return tap('bMenuX');
+  if (!g) return false;
+  if (up('lobby') && now() - backAt < 3) {
+    leave();
+    return true;
+  }
+  backAt = now();
+  if (up('lobby')) hail('Press Back again to leave the room');
+  else menu(true);
+  return true;
+});
 $('bQuit').onclick = () => {
   menu(false);
   leave();
@@ -7475,7 +7529,7 @@ function partying(t, sdt, dt) {
       if (C > -2.6) {
         const s = `Practice: ${Math.max(0, Math.ceil(PRAC - C))}`;
         if ($('hint').textContent !== s) $('hint').textContent = s;
-        $("bSkip").hidden = !(leads() && (solo || isHost()));
+        $('bSkip').hidden = !(leads() && (solo || isHost()));
       }
       if (C >= PRAC || !g.X.pr) forReal();
     }
@@ -7510,7 +7564,14 @@ function partyEnd() {
     S = partyState(),
     rows = partyRows().map(r => ({ o: r.o, out: r.out, score: r.score, bonus: r.bonus, cap: S.cap === r.o })),
     won = S.won ?? -1;
-  if (Mini.teams(k) ? !(won >= 0 && C > S.wonAt + 3.4) : k === Mini.BEAR || k === Mini.DUEL ? !partyDone() && C < Mini.MINIS[k].T : C < Mini.done(k, rows, C)) return;
+  if (
+    Mini.teams(k)
+      ? !(won >= 0 && C > S.wonAt + 3.4)
+      : k === Mini.BEAR || k === Mini.DUEL
+        ? !partyDone() && C < Mini.MINIS[k].T
+        : C < Mini.done(k, rows, C)
+  )
+    return;
   const res = Mini.rank(k, rows, won).map(r => [
       r.o,
       r.at,
@@ -7554,17 +7615,17 @@ function partyRes() {
             ? `${v} fish`
             : k === Mini.DUEL
               ? `${v} point${v === 1 ? '' : 's'}`
-            : k === Mini.STATUE || k === Mini.CART
-              ? v > 1000
-                ? (v / 1000).toFixed(1) + ' s'
-                : `${Math.round(v / 10)}% there`
-              : k === Mini.TUG
-                ? at
-                  ? 'eaten'
-                  : 'pulled through'
-                : !v
-                  ? 'survived'
-                  : `${(v / 1000).toFixed(1)} s`);
+              : k === Mini.STATUE || k === Mini.CART
+                ? v > 1000
+                  ? (v / 1000).toFixed(1) + ' s'
+                  : `${Math.round(v / 10)}% there`
+                : k === Mini.TUG
+                  ? at
+                    ? 'eaten'
+                    : 'pulled through'
+                  : !v
+                    ? 'survived'
+                    : `${(v / 1000).toFixed(1)} s`);
   const show = () => {
     if (resKey !== id || !g?.X) return;
     partyStand(over ? [...res.map(x => x[0])].sort((a, b) => g.pl[b].s - g.pl[a].s) : res.map(x => x[0]), over);
@@ -8218,10 +8279,13 @@ let last = now(),
   lastSec = -1,
   fpsT = now(),
   fpsN = 0;
+let resting = false;
 function loop() {
   requestAnimationFrame(loop);
-  const t = now(),
-    dt = Math.min(view.intro < 1 ? 0.034 : 0.25, t - last);
+  const t = now();
+  // nobody has touched the home screen or the lobby for a while: draw every other time, which saves battery
+  if ((resting = !resting && t - actAt > 20 && view.intro >= 1 && (!g || (g.ph === 'lobby' && !g.mg && !g.cd && !g.vo)))) return;
+  const dt = Math.min(view.intro < 1 ? 0.034 : 0.25, t - last);
   last = t;
   draw(t, dt); // the opening shot never skips ahead
 }
@@ -8698,7 +8762,7 @@ async function boot(d) {
       ok
         ? web && invite()
           ? 'Type your name, then join.'
-          : '2 to 6 players, each on their own phone.'
+          : 'Up to 12 friends, each on their own phone.'
         : 'Practice works here. To link phones, open this page signed in to Claude.',
     );
     home();
@@ -8779,6 +8843,7 @@ window.__lf = {
   chat: chatL,
   hush,
   ask,
+  sit: sitOut,
   get gAt() {
     return gAt;
   },
