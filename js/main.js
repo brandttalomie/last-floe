@@ -59,7 +59,8 @@ import {
   KING,
 } from './hangout.js';
 import qrcode from 'qrcode-generator';
-import { jobs, url, PICS } from './assets.js';
+import { jobs, url, PICS, art } from './assets.js';
+import { story as painted } from './look.js';
 import {
   renderer,
   scene,
@@ -3645,7 +3646,7 @@ $('omaps').append(
   ...MAPS.map((m, i) => {
     const b = document.createElement('button'),
       s = document.createElement('span');
-    b.style.backgroundImage = `linear-gradient(transparent 35%,rgba(3,18,28,.8)),url(tex/${m.sky}_t.jpg?v=${PICS})`;
+    b.style.backgroundImage = `linear-gradient(transparent 35%,rgba(3,18,28,.8)),url(tex/${art(m.sky)}_t.jpg?v=${PICS})`;
     s.textContent = m.name;
     b.append(s);
     b.onclick = () => {
@@ -3658,7 +3659,7 @@ $('omaps').append(
 $('maps').append(
   ...MAPS.map((m, i) => {
     const b = document.createElement('button');
-    b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${m.sky}_t.jpg?v=${PICS})`;
+    b.style.backgroundImage = `linear-gradient(transparent,rgba(3,25,38,.75)),url(tex/${art(m.sky)}_t.jpg?v=${PICS})`;
     b.append(m.name);
     const s = document.createElement('span');
     s.textContent = m.blurb;
@@ -5479,12 +5480,37 @@ function menu(on) {
   $('tFps').setAttribute('aria-checked', showFps);
   $('fps').hidden = !showFps;
   [...$('gfx').children].forEach((b, i) => b.setAttribute('aria-pressed', GFX[i][0] === gfx));
+  [...$('look').children].forEach((b, i) => b.setAttribute('aria-pressed', ['story', 'classic'][i] === lookNow()));
+  $('lookN').textContent =
+    (lookNow() === 'story') !== painted
+      ? 'Changes the next time you open the game.'
+      : painted
+        ? 'Painted, with ink outlines.'
+        : 'Photos and soft light, like before.';
   $('gfxN').textContent = {
     auto: 'Looks as good as this phone can run smoothly.',
     sharp: 'Best picture. Older phones may stutter.',
     smooth: 'Fastest. Fewer reflections and softer edges.',
   }[gfx];
 }
+// The look is chosen before anything is drawn, so changing it starts the page again (or waits until you are out of a room).
+const lookNow = () => (keep(localStorage, 'lf-look') === 'classic' ? 'classic' : 'story');
+$('look').append(
+  ...[
+    ['story', 'Storybook'],
+    ['classic', 'Classic'],
+  ].map(([k, n]) => {
+    const b = document.createElement('button');
+    b.className = 'x seg';
+    b.textContent = n;
+    b.onclick = () => {
+      keep(localStorage, 'lf-look', k);
+      if (!g && (k === 'story') !== painted) return location.reload();
+      menu(true);
+    };
+    return b;
+  }),
+);
 $('gfx').append(
   ...GFX.map(([k, n]) => {
     const b = document.createElement('button');

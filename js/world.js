@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { story, tune, inkOn, uPx } from './look.js';
 import { tex, pic, textures } from './assets.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -11,6 +12,13 @@ const SKY = {
   dusk: { sun: [0.8, 0.3, -0.35], c: '#ffb27a', i: 3.8, env: 1.0, lit: 0.64, amb: '#ddd9e4', water: '#0b2434', shelf: '#3a9fb0' },
   night: { sun: [-0.4, 0.75, 0.6], c: '#a9c8ff', i: 1.5, env: 1.5, lit: 0.34, amb: '#93c0f4', water: '#0b3348', shelf: '#27b3a8' },
 };
+const ENV = { day: 1, dusk: 1, night: 1.5 }; // the photographs' own brightness, which scenes set their light against
+if (story)
+  Object.assign(SKY, {
+    day: { sun: [-0.5, 0.62, 0.5], c: '#fff3dc', i: 3.7, env: 1, lit: 0.95, amb: '#e6f4ff', water: '#0a5b8f', shelf: '#38d0e6' },
+    dusk: { sun: [-0.85, 0.46, 0.38], c: '#ffd49c', i: 4.6, env: 1, lit: 0.8, amb: '#ffd0ae', water: '#41539a', shelf: '#7ab4cc' },
+    night: { sun: [-0.4, 0.75, 0.6], c: '#a9c8ff', i: 1.5, env: 1.5, lit: 0.4, amb: '#8fbcf5', water: '#0a3558', shelf: '#2cc0b8' },
+  });
 let TILE = 20;
 export const setTile = n => {
   TILE = n;
@@ -19,7 +27,7 @@ const canvas = document.getElementById('view');
 export const phone = matchMedia('(pointer:coarse)').matches;
 export const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const R = renderer;
-R.toneMapping = T.ACESFilmicToneMapping;
+R.toneMapping = story ? T.NoToneMapping : T.ACESFilmicToneMapping; // painted colours go to the screen as they are
 R.toneMappingExposure = 0.95;
 R.shadowMap.enabled = true;
 R.shadowMap.type = T.PCFShadowMap;
@@ -418,10 +426,11 @@ export function showWarn(r) {
 }
 const pm = new T.PMREMGenerator(R),
   skies = {};
+let skyId = 'day';
 export let skyReady = Promise.resolve();
 export function setSky(id) {
   if (id === curSky) return;
-  curSky = id;
+  curSky = skyId = id;
   const s = SKY[id];
   sun.color.set(s.c);
   sun.intensity = s.i;
@@ -1285,7 +1294,15 @@ function bob(t, dt) {
   if (blz > 0.02) {
     const d = cam.position.length(),
       night = curSky === 'night';
-    fogC.set(night ? '#31506b' : curSky === 'dusk' ? '#cdbcc8' : '#dfeaf1');
+    fogC.set(
+      story
+        ? { day: '#cfeaf6', dusk: '#eccbb8', night: '#24486e' }[curSky] || '#cfeaf6'
+        : night
+          ? '#31506b'
+          : curSky === 'dusk'
+            ? '#cdbcc8'
+            : '#dfeaf1',
+    );
     foggy = true;
     scene.fog.color.copy(fogC);
     scene.fog.near = d - curR * 0.15 + (1 - blz) * 60;
@@ -1438,6 +1455,8 @@ function level(n) {
     sun.shadow.map = null;
   }
   stats.level = lvl;
+  quality.ink = lvl < 3;
+  inkOn(quality.ink);
 }
 export function setGraphics(m, start) {
   mode = m;
@@ -1499,6 +1518,7 @@ function size() {
   Hh = h;
   R.setPixelRatio(pr);
   R.setSize(w, h, false);
+  uPx.value.set(w, h);
   cam.aspect = w / h;
 }
 // A second little window in the corner, looking at something far away (the hawk's victim).
@@ -1671,6 +1691,7 @@ export function frame(t, dt) {
   quality.near = home || close;
   gather();
   R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0;
+  if (story) tune(skyId, sun.intensity, scene.environmentIntensity / ENV[skyId]);
   R.info.render.frame++;
   R.render(scene, cam);
   if (view.pip) window2(view.pip); // the extra count matters: without it three.js skips moving shadow-casters on frames that reuse the old shadow, and bodies trail a frame behind

@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { ink } from './look.js';
 import { deck, snowM } from './world.js';
 import { stand } from './batch.js';
 import { tex } from './assets.js';
@@ -392,7 +393,7 @@ export function buildWalls(C, BANKS, map = 'bay') {
       k++;
     }
   }
-  deck.add(bricks);
+  deck.add(ink(bricks));
   dress(map);
   const put = (g, m, x, z) => {
     const o = new T.Mesh(g, m);
@@ -460,7 +461,11 @@ export function loseBrick(c, h) {
 }
 export function shrink(R) {
   const shape = theme && { bay: 'waist', rink: 'rink', ship: 'claw' }[theme.map];
-  scenery = scenery.filter(o => Math.hypot(o.x, o.z) < R * outline(shape, o.x / (Math.hypot(o.x, o.z) || 1), o.z / (Math.hypot(o.x, o.z) || 1)) - 0.3 || (deck.remove(o.m), false));
+  scenery = scenery.filter(
+    o =>
+      Math.hypot(o.x, o.z) < R * outline(shape, o.x / (Math.hypot(o.x, o.z) || 1), o.z / (Math.hypot(o.x, o.z) || 1)) - 0.3 ||
+      (deck.remove(o.m), false),
+  );
 }
 export function flutter(t) {
   for (const o of scenery)
@@ -679,7 +684,12 @@ function board(g) {
     s.rotation.set(0.22 * f, f > 0 ? 0 : PI, 0, 'YXZ');
     s.rotation.x = 0.22;
     const b = new T.Mesh(
-      mergeGeometries([box('#10222e', 6.9, 3.7, 0.3, 0, 0, -0.18), box('#ffc51f', 7, 0.16, 0.34, 0, 1.86, -0.16), up('#23333f', 0.14, 6, -2.4, -4, -0.3), up('#23333f', 0.14, 6, 2.4, -4, -0.3)]),
+      mergeGeometries([
+        box('#10222e', 6.9, 3.7, 0.3, 0, 0, -0.18),
+        box('#ffc51f', 7, 0.16, 0.34, 0, 1.86, -0.16),
+        up('#23333f', 0.14, 6, -2.4, -4, -0.3),
+        up('#23333f', 0.14, 6, 2.4, -4, -0.3),
+      ]),
       M.prop,
     );
     s.add(b);
@@ -756,7 +766,15 @@ function bay(g) {
   );
   props.beam = new T.Mesh(
     new T.ConeGeometry(2.6, 17, 24, 1, true).rotateZ(PI / 2).translate(8.6, 0, 0),
-    new T.MeshBasicMaterial({ color: '#fff1b8', transparent: true, opacity: 0.13, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }),
+    new T.MeshBasicMaterial({
+      color: '#fff1b8',
+      transparent: true,
+      opacity: 0.13,
+      side: T.DoubleSide,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      toneMapped: false,
+    }),
   );
   props.beam.position.set(-17, 8.8, -11);
   g.add(props.beam);
@@ -785,7 +803,20 @@ function bay(g) {
     paint(new T.CylinderGeometry(s * 0.42, s * 0.42, s * 0.9, 14, 1, false, 0, PI * 2).rotateX(PI / 2).translate(x, y + s * 0.1, z + s), '#e3eef4'),
     paint(new T.CylinderGeometry(s * 0.3, s * 0.3, 0.06, 14).rotateX(PI / 2).translate(x, y + s * 0.1, z + s * 1.46), '#ffb85a'),
   ];
-  add(all([bergG(6, 1.5, 3.6, 4), ...igloo(-2, 0.4, 1.15, 1), ...igloo(1.2, -0.4, 1.5, 1.05), ...igloo(3.4, 0.9, 0.9, 0.75), up('#6d4a2c', 0.05, 2.4, -3.6, 2, 0.6), box('#ffc51f', 0.9, 0.5, 0.04, -3.15, 2.9, 0.6)]), 6, -0.35, -20, -0.15);
+  add(
+    all([
+      bergG(6, 1.5, 3.6, 4),
+      ...igloo(-2, 0.4, 1.15, 1),
+      ...igloo(1.2, -0.4, 1.5, 1.05),
+      ...igloo(3.4, 0.9, 0.9, 0.75),
+      up('#6d4a2c', 0.05, 2.4, -3.6, 2, 0.6),
+      box('#ffc51f', 0.9, 0.5, 0.04, -3.15, 2.9, 0.6),
+    ]),
+    6,
+    -0.35,
+    -20,
+    -0.15,
+  );
   add(bergG(3, 3.6, 2.6, 7), 18, -0.4, 10);
   add(bergG(2.2, 1.7, 2.4, 9), -15.5, -0.4, 8);
   add(bergG(3.4, 2.4, 2.4, 12), -9, -0.4, 19);
@@ -980,7 +1011,15 @@ function ship(g) {
   for (let i = 0; i < 9; i++) {
     const [x, z] = ring(i * 0.7 + 0.3, 14.5 + ((i * 5) % 4) * 1.6),
       s = 0.9 + ((i * 7) % 5) * 0.35;
-    junk.push(paint(new T.DodecahedronGeometry(s, 1).scale(1, 1.5 + (i % 3) * 0.5, 0.8).rotateY(i).translate(x, 0.1, z), i % 2 ? '#2d3a46' : '#3b4a57'));
+    junk.push(
+      paint(
+        new T.DodecahedronGeometry(s, 1)
+          .scale(1, 1.5 + (i % 3) * 0.5, 0.8)
+          .rotateY(i)
+          .translate(x, 0.1, z),
+        i % 2 ? '#2d3a46' : '#3b4a57',
+      ),
+    );
   }
   g.add(new T.Mesh(all(junk), bergM));
   props.drift = [];

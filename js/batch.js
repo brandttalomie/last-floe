@@ -1,7 +1,8 @@
 // Draws many copies of the same shape in one go. Things on the ice are light "stand-ins" that only hold
 // a position; once a frame they are gathered into one draw per shape and material.
 import * as T from 'three';
-export const quality = { near: true, mirror: true }; // near: full detail (close-ups). mirror: reflections in the ice
+import { story, corners, inkM } from './look.js';
+export const quality = { near: true, mirror: true, ink: true }; // near: full detail (close-ups). mirror: reflections in the ice
 const all = new Set(),
   pools = new Map();
 let home = null;
@@ -52,6 +53,14 @@ function pool(geo, mat, o, mir) {
   p.renderOrder = o.order || 0;
   if (mir) p.scale.y = -1;
   home.add(p);
+  if (story && !mir && o.cast && !mat.transparent && o.ink !== false && corners(geo)) {
+    p.ink = new T.InstancedMesh(geo, inkM, 1);
+    p.ink.instanceMatrix = p.instanceMatrix;
+    p.ink.count = 0;
+    p.ink.frustumCulled = false;
+    p.ink.renderOrder = p.renderOrder;
+    home.add(p.ink);
+  }
   pools.set(k, p);
   return p;
 }
@@ -79,5 +88,9 @@ export function gather() {
     p.visible = p.count > 0;
     p.receiveShadow = p.take && quality.near;
     if (p.count) p.instanceMatrix.needsUpdate = true;
+    if (p.ink) {
+      p.ink.count = p.count;
+      p.ink.visible = p.visible && quality.ink;
+    }
   }
 }

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { soft } from './look.js';
 import { tex } from './assets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -565,7 +566,8 @@ function hat(id, ci) {
     add(new T.CylinderGeometry(0.175, 0.175, 0.13, 40, 6), (c, x, y) => c.copy(y > 0.335 && y < 0.36 ? W : M), 0, 0.345);
     add(new T.CylinderGeometry(0.18, 0.18, 0.02, 40), W, 0, 0.415);
     add(new T.CylinderGeometry(0.112, 0.112, 0.095, 34, 4), mix('#ffffff', 0.55), 0, 0.47);
-    for (let n = 0; n < 10; n++) add(new T.SphereGeometry(0.02, 12, 8), W, Math.cos(n * 0.628) * 0.17, 0.405 - (n % 2) * 0.022, 0.03 + Math.sin(n * 0.628) * 0.17);
+    for (let n = 0; n < 10; n++)
+      add(new T.SphereGeometry(0.02, 12, 8), W, Math.cos(n * 0.628) * 0.17, 0.405 - (n % 2) * 0.022, 0.03 + Math.sin(n * 0.628) * 0.17);
     for (let n = 0; n < 5; n++) {
       const x = Math.cos(n * 1.257) * 0.07,
         z = 0.03 + Math.sin(n * 1.257) * 0.07;
@@ -593,14 +595,16 @@ function hat(id, ci) {
       add(new T.CapsuleGeometry(0.032, 0.07, 6, 16).rotateZ(1.571), leaf, s * 0.1, 0.5 + s * 0.035);
       add(new T.CapsuleGeometry(0.034, 0.08, 6, 16), leaf, s * 0.145, 0.555 + s * 0.035);
     }
-    for (let n = 0; n < 5; n++) add(new T.SphereGeometry(0.024, 10, 8), '#ff7ab8', Math.cos(n * 1.257) * 0.027, 0.71, 0.03 + Math.sin(n * 1.257) * 0.027);
+    for (let n = 0; n < 5; n++)
+      add(new T.SphereGeometry(0.024, 10, 8), '#ff7ab8', Math.cos(n * 1.257) * 0.027, 0.71, 0.03 + Math.sin(n * 1.257) * 0.027);
     add(new T.SphereGeometry(0.018, 10, 8), '#ffd83d', 0, 0.722);
   }
   if (id === 'ufo') {
     add(new T.SphereGeometry(0.21, 40, 16).scale(1, 0.24, 1), '#aab4bd', 0, 0.56);
     add(new T.SphereGeometry(0.1, 28, 18).scale(1, 0.95, 1), light, 0, 0.6);
     add(new T.CylinderGeometry(0.075, 0.12, 0.04, 30), M, 0, 0.51);
-    for (let n = 0; n < 8; n++) add(new T.SphereGeometry(0.021, 12, 8), n % 2 ? '#fff27a' : M, Math.cos(n * 0.785) * 0.188, 0.562, 0.03 + Math.sin(n * 0.785) * 0.188);
+    for (let n = 0; n < 8; n++)
+      add(new T.SphereGeometry(0.021, 12, 8), n % 2 ? '#fff27a' : M, Math.cos(n * 0.785) * 0.188, 0.562, 0.03 + Math.sin(n * 0.785) * 0.188);
     add(new T.CylinderGeometry(0.006, 0.006, 0.09, 6), '#5d666e', 0, 0.72);
     add(new T.SphereGeometry(0.018, 12, 8), '#ff4d4d', 0, 0.77);
   }
@@ -728,7 +732,13 @@ function gear(id, ci) {
     add(new T.SphereGeometry(0.03, 12, 10), '#ffd23f', 0, 0.68, -0.485);
   }
   if (id === 'tube') {
-    add(new T.TorusGeometry(0.47, 0.105, 18, 60).rotateX(Math.PI / 2), (c, x, y, z) => c.copy(Math.floor(((Math.atan2(z, x) / Math.PI + 1) * 4) % 8) % 2 ? W : M), 0, 0.42, 0);
+    add(
+      new T.TorusGeometry(0.47, 0.105, 18, 60).rotateX(Math.PI / 2),
+      (c, x, y, z) => c.copy(Math.floor(((Math.atan2(z, x) / Math.PI + 1) * 4) % 8) % 2 ? W : M),
+      0,
+      0.42,
+      0,
+    );
   }
   if (id === 'fish') {
     // nearly as big as its owner, slung over the back
@@ -737,7 +747,16 @@ function gear(id, ci) {
       body = new T.SphereGeometry(1, 34, 22).scale(0.15, 0.4, 0.1),
       pale = W;
     add(lay(body), (c, x, y, z) => c.copy(scale).lerp(pale, Math.sin(x * 60) * Math.sin(y * 60) > 0.35 ? 0.35 : 0));
-    for (const s of [-1, 1]) add(lay(new T.ConeGeometry(0.085, 0.2, 16).scale(1, 1, 0.3).rotateZ(Math.PI + s * 0.5).translate(s * 0.06, -0.46, 0)), deep);
+    for (const s of [-1, 1])
+      add(
+        lay(
+          new T.ConeGeometry(0.085, 0.2, 16)
+            .scale(1, 1, 0.3)
+            .rotateZ(Math.PI + s * 0.5)
+            .translate(s * 0.06, -0.46, 0),
+        ),
+        deep,
+      );
     add(lay(new T.ConeGeometry(0.07, 0.2, 14).scale(1, 1, 0.25).rotateZ(-1.2).translate(0.16, 0.02, 0)), deep);
     for (const s of [-1, 1]) {
       add(lay(new T.SphereGeometry(0.032, 14, 10).translate(-0.045, 0.25, s * 0.075)), W);
@@ -960,7 +979,7 @@ function kit() {
     wool: rim(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, bumpMap: knit('solid'), bumpScale: 2.6 }), '.7'),
     yarn: rim(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide }), '.6'),
     ball: new T.IcosahedronGeometry(0.36, 4),
-    skin: rim(new T.MeshStandardMaterial({ map: sc, normalMap: sn, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.6 }), '1.1'),
+    skin: soft(rim(new T.MeshStandardMaterial({ map: sc, normalMap: sn, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.6 }), '1.1')),
     wing: rim(
       new T.MeshStandardMaterial({ vertexColors: true, normalMap: sn, normalScale: new T.Vector2(0.45, 0.45), roughness: 0.55, side: T.DoubleSide }),
       '.8',
@@ -1015,7 +1034,7 @@ function coat(ci) {
   const tint = new T.Color(COLORS[ci]),
     L = tint.r * 0.3 + tint.g * 0.59 + tint.b * 0.11,
     dye = (src, power) => {
-      const m = src.clone();
+      const m = src.map ? soft(src.clone()) : src.clone();
       m.onBeforeCompile = s => {
         s.uniforms.uTint = { value: tint };
         s.uniforms.uRim = { value: power };
