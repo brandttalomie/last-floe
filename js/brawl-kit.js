@@ -196,6 +196,35 @@ export const GUNS = {
     cyl('#f7f3e6', 0.07, 0.04, 0.14, 0.02, 0.02),
     ...teeth,
   ]),
+  crossbow: mergeGeometries([
+    box('#8a4b22', 0.09, 0.1, 0.95, 0, 0, 0.12),
+    box('#6d3a1a', 0.08, 0.2, 0.26, 0, -0.1, -0.32, -0.2),
+    ...[-1, 1].flatMap(s =>
+      [
+        new T.BoxGeometry(0.46, 0.06, 0.07).rotateY(s * 0.42).translate(s * 0.23, 0.03, 0.47),
+        new T.BoxGeometry(0.5, 0.014, 0.014).rotateY(s * -0.52).translate(s * 0.215, 0.05, 0.26),
+      ].map((g, i) => paint(g, i ? '#f4f1e8' : '#3d8fc0')),
+    ),
+    cyl('#bfeeff', 0.028, 0.8, 0, 0.075, 0.36, 0.006),
+    box('#ffc51f', 0.1, 0.05, 0.08, 0, 0.02, -0.1),
+  ]),
+  mackerel: mergeGeometries([
+    paint(new T.SphereGeometry(1, 20, 14).scale(0.075, 0.15, 0.44).translate(0, 0, 0.52), '#4f86a6'),
+    paint(new T.SphereGeometry(1, 16, 12).scale(0.07, 0.1, 0.4).translate(0, -0.06, 0.52), '#dfe9ee'),
+    ...[0.34, 0.48, 0.62, 0.76].map(z => box('#1d3f55', 0.155, 0.07, 0.035, 0, 0.09, z, 0.3)),
+    ...[-1, 1].map(s =>
+      paint(
+        new T.ConeGeometry(0.1, 0.24, 8)
+          .scale(0.25, 1, 1)
+          .rotateX(-PI / 2 + s * 0.6)
+          .translate(0, s * 0.08, 0.04),
+        '#33627e',
+      ),
+    ),
+    ...[-1, 1].map(s => orb('#ffffff', 0.032, s * 0.06, 0.03, 0.86)),
+    ...[-1, 1].map(s => orb('#101317', 0.017, s * 0.083, 0.03, 0.87)),
+    box('#bfeeff', 0.12, 0.03, 0.3, 0, 0.15, 0.5),
+  ]),
   katana: mergeGeometries([
     blade,
     cyl('#ffc51f', 0.1, 0.035, 0, 0, 0.17),
@@ -216,9 +245,11 @@ export const HOLD = {
   flame: [0.2, 0.62, 0.42],
   saw: [0.1, 0.58, 0.52],
   katana: [0.3, 0.66, 0.4],
+  crossbow: [0.12, 0.7, 0.4],
+  mackerel: [0.3, 0.66, 0.42],
   grenade: [0.36, 0.85, 0.3],
 };
-export const MUZZLE = { shotgun: 0.95, minigun: 0.98, bazooka: 1.1, flame: 0.9 };
+export const MUZZLE = { shotgun: 0.95, minigun: 0.98, bazooka: 1.1, flame: 0.9, crossbow: 0.8 };
 export const rocketG = mergeGeometries([
   cyl('#e8413c', 0.115, 0.34, 0, 0, 0),
   cyl('#f7f3e6', 0.11, 0.24, 0, 0, 0.28, 0.01),

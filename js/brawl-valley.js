@@ -5,7 +5,12 @@ import { deck, scene, cam, view, renderer, alps, puff, snowM } from './world.js'
 import { stand, track3, drop3, quality } from './batch.js';
 import { tex } from './assets.js';
 import { paint, ballG, GUNS, DEBRIS, M } from './brawl-kit.js';
-import { reach, TREES, DRIFTS, PED, TIER, wreck, zone } from './brawl-games.js';
+import { PED, TIER, zone } from './brawl-games.js';
+export { nook, diggable } from './brawl-games.js';
+import { VALLEY } from './brawl-maps.js';
+import { camp, campTick, show, chute } from './brawl-camp.js';
+export { rattle } from './brawl-camp.js';
+const { reach, trees: TREES, drifts: DRIFTS, wreck, houses: HOUSES, wide: WIDE, size: SIZE } = VALLEY;
 const { sin, cos, abs, min, max, PI, hypot } = Math,
   N = tex('ice_n'),
   rnd = Math.random,
@@ -121,8 +126,8 @@ const rise = (d, x, z) =>
     : (sm(0, 3.2, d) * 2.4 + max(0, d - 2) * 0.62) * (1 + 0.28 * sin(x * 0.33 + z * 0.21) * cos(z * 0.27 - x * 0.12)) +
       0.3 * sin(x * 1.1) * sin(z * 0.9) * sm(0.6, 3, d);
 function land() {
-  const NA = 150,
-    K = [0, 0.08, 0.17, 0.26, 0.35, 0.44, 0.53, 0.62, 0.71, 0.8, 0.88, 0.95, 1],
+  const NA = 220,
+    K = [0, 0.05, 0.1, 0.15, 0.2, 0.26, 0.32, 0.39, 0.46, 0.53, 0.6, 0.67, 0.74, 0.81, 0.88, 0.95, 1],
     D = [0.35, 0.8, 1.4, 2.1, 3, 4.2, 6, 9, 13, 20, 32, 55],
     P = [],
     L = [],
@@ -244,7 +249,7 @@ function plane(g) {
     ]),
     wreckM,
   );
-  eng.position.set(-6.6, 0.62, -11.6);
+  eng.position.set(-6.6, 0.62, -13.6);
   eng.rotation.set(0.3, 0.7, 0.16);
   eng.castShadow = eng.receiveShadow = true;
   g.add(eng);
@@ -275,11 +280,11 @@ function plane(g) {
   }
   ch.setAttribute('color', new T.Float32BufferAttribute(cc, 3));
   ch.computeVertexNormals();
-  const chute = new T.Mesh(ch, wreckM);
-  chute.position.set(-13.2, 1.5, -8.6);
-  chute.rotation.set(-0.25, 0, -0.5);
-  chute.castShadow = true;
-  g.add(chute);
+  const para = new T.Mesh(ch, wreckM);
+  para.position.set(-29.5, 1.6, -19.5);
+  para.rotation.set(-0.25, 0, -0.5);
+  para.castShadow = true;
+  g.add(para);
 }
 let G = null,
   wall = null,
@@ -290,6 +295,7 @@ let G = null,
   ringO = null;
 const moved = new Map();
 let look = '';
+const PRINTS = 900;
 const printG = mergeGeometries(
     [-1, 1].map(s =>
       new T.CircleGeometry(0.1, 7)
@@ -299,12 +305,14 @@ const printG = mergeGeometries(
     ),
   ),
   printM = new T.MeshBasicMaterial({ color: '#7fa3bd', transparent: true, opacity: 0.55, depthWrite: false });
-export const inside = () => !!G?.parent;
+export const inside = () => !!G?.parent,
+  spot = n => VALLEY.hides[n];
 export function enter(sky) {
   if (!inside()) {
     alps(true, LOOK[sky]);
     if (!G) build();
     deck.add(G);
+    show(true);
     look = '';
   }
   time(sky);
@@ -321,6 +329,7 @@ export function enter(sky) {
 export function leave() {
   if (!inside()) return;
   clear();
+  show(false);
   deck.remove(G);
   alps(false);
   quality.mirror = true;
@@ -343,35 +352,51 @@ function build() {
     out = [];
   let q = 991;
   const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
-  for (let n = 0; n < 2600 && out.length < 190; n++) {
-    const x = (r() - 0.5) * 86,
-      z = (r() - 0.5) * 104,
+  for (let n = 0; n < 9000 && out.length < 420; n++) {
+    const x = (r() - 0.5) * 130,
+      z = (r() - 0.5) * 182,
       d = hypot(x, z) - reach(x, z);
-    if (d < 1.6 || d > 24 || (abs(z) < 7 && d < 5 && r() < 0.8) || hypot(x + 13.2, z + 8.6) < 4 || out.some(o => hypot(o[0] - x, o[1] - z) < 1.7))
+    if (d < 1.6 || d > 24 || (abs(z) < 12 && d < 5 && r() < 0.8) || hypot(x + 29.5, z + 19.5) < 4 || out.some(o => hypot(o[0] - x, o[1] - z) < 1.7))
       continue;
     out.push([x, z, rise(d, x, z) - 0.15, 1 + r() * 0.7]);
   }
+  // in strips from north to south, so that only what is near you gets drawn
+  const strips = (L, g, m, put, sh, cut = 14) => {
+    const B = new Map();
+    for (const q of L) {
+      const k = Math.floor(q[1] / cut) * 9 + Math.floor(q[0] / (cut * 1.5));
+      B.has(k) ? B.get(k).push(q) : B.set(k, [q]);
+    }
+    for (const l of B.values()) {
+      const o = new T.InstancedMesh(g, m, l.length);
+      l.forEach((q, i) => {
+        put(q);
+        O.updateMatrix();
+        o.setMatrixAt(i, O.matrix);
+      });
+      O.scale.setScalar(1);
+      O.rotation.set(0, 0, 0);
+      o.computeBoundingSphere();
+      o.castShadow = o.receiveShadow = sh;
+      G.add(o);
+    }
+  };
   A.forEach((g, v) => {
     for (const [L, sh] of [
       [TREES.map(([x, z, , k]) => [x, z, 0, k]), true],
       [out, false],
-    ]) {
-      const l = L.filter((_, i) => i % 2 === v),
-        m = new T.InstancedMesh(g, treeM, l.length);
-      l.forEach(([x, z, y, k], i) => {
-        O.position.set(x, y, z);
-        O.rotation.set(0, x * 3 + z, 0);
-        O.scale.set(k, k * (1 + 0.12 * sin(x * 7)), k);
-        O.updateMatrix();
-        m.setMatrixAt(i, O.matrix);
-      });
-      O.scale.setScalar(1);
-      O.rotation.set(0, 0, 0);
-      m.castShadow = sh;
-      m.receiveShadow = sh;
-      m.frustumCulled = false;
-      G.add(m);
-    }
+    ])
+      strips(
+        L.filter((_, i) => i % 2 === v),
+        g,
+        treeM,
+        ([x, z, y, k]) => {
+          O.position.set(x, y, z);
+          O.rotation.set(0, x * 3 + z, 0);
+          O.scale.set(k, k * (1 + 0.12 * sin(x * 7)), k);
+        },
+        sh,
+      );
   });
   // boulders all along the edge, so it is plain to see where the valley ends
   const bg = new T.IcosahedronGeometry(1, 2),
@@ -394,33 +419,28 @@ function build() {
   }
   bg.setAttribute('color', new T.Float32BufferAttribute(bc, 3));
   const edge = [];
-  for (let i = 0; i < 132; i++) {
-    const a = (i / 132) * 6.2832,
+  for (let i = 0; i < 300; i++) {
+    const a = (i / 300) * 6.2832,
       R = reach(cos(a), sin(a));
-    for (let n = 0; n < (R > 17 ? 2 : 1); n++) {
-      const b = a + (n * 0.5 + r() * 0.3) * 0.0476,
+    for (let n = 0; n < (R > 44 ? 2 : 1); n++) {
+      const b = a + (n * 0.5 + r() * 0.3) * 0.0209,
         q = reach(cos(b), sin(b)),
         k = 0.42 + r() * 0.62;
       edge.push([cos(b) * (q + 0.3 + k * 0.75), sin(b) * (q + 0.3 + k * 0.75), k, r() * 6]);
     }
   }
-  const rocks = new T.InstancedMesh(
+  strips(
+    edge,
     bg,
     peek(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, normalMap: N, normalScale: new T.Vector2(0.9, 0.9) })),
-    edge.length,
+    ([x, z, k, a]) => {
+      O.position.set(x, k * 0.3, z);
+      O.rotation.set(0, a, 0);
+      O.scale.set(k * 1.15, k, k);
+    },
+    true,
+    18,
   );
-  edge.forEach(([x, z, k, a], i) => {
-    O.position.set(x, k * 0.3, z);
-    O.rotation.set(0, a, 0);
-    O.scale.set(k * 1.15, k, k);
-    O.updateMatrix();
-    rocks.setMatrixAt(i, O.matrix);
-  });
-  O.scale.setScalar(1);
-  O.rotation.set(0, 0, 0);
-  rocks.castShadow = rocks.receiveShadow = true;
-  rocks.frustumCulled = false;
-  G.add(rocks);
   const dr = mergeGeometries(
       [
         [0, 0, 1, 0.82],
@@ -459,9 +479,9 @@ function build() {
   plane(G);
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * 6.283 + 0.2,
-      R = 78 + 14 * sin(i * 5),
-      h = 24 + 13 * abs(sin(i * 3.3)),
-      k = new T.ConeGeometry(20 + 6 * sin(i), h, 6, 3).toNonIndexed(),
+      R = 122 + 16 * sin(i * 5),
+      h = 34 + 18 * abs(sin(i * 3.3)),
+      k = new T.ConeGeometry(30 + 8 * sin(i), h, 6, 3).toNonIndexed(),
       p = k.attributes.position,
       c = [];
     for (let n = 0; n < p.count; n++) {
@@ -498,7 +518,8 @@ function build() {
   peds.castShadow = peds.receiveShadow = true;
   peds.frustumCulled = false;
   G.add(peds);
-  prints = new T.InstancedMesh(printG, printM, 300);
+  camp(G, wreckM);
+  prints = new T.InstancedMesh(printG, printM, PRINTS);
   prints.frustumCulled = false;
   prints.renderOrder = 1;
   G.add(prints);
@@ -585,7 +606,13 @@ function clear() {
   loot.forEach(drop3);
   loot.clear();
 }
-function goods(s, t) {
+// Crates that come down on parachutes: where, and when they were let go.
+let sky = [];
+export const fall = (x, z, t) => {
+  sky = sky.filter(q => t - q[2] < 9);
+  sky.push([x, z, t]);
+};
+function goods(s, t, me, demo) {
   const live = new Set();
   for (const c of s.X) {
     live.add(c);
@@ -595,6 +622,27 @@ function goods(s, t) {
       g.t0 = t;
       g.position.set(c.x, 0, c.z);
       loot.set(c, g);
+      if (c.n === undefined && sky.some(q => hypot(q[0] - c.x, q[1] - c.z) < 3 && t - q[2] < 6)) {
+        g.drop = 3.3;
+        g.add((g.chute = chute()));
+      }
+    }
+    g.visible = demo ? hypot(c.x, c.z) < 26 : !me || hypot(c.x - me.x, c.z - me.z) < 27;
+    if (!g.visible) continue;
+    if (g.chute) {
+      const k = min(1, (t - g.t0) / g.drop),
+        y = 13 * (1 - k);
+      g.o.position.y = y + 0.5;
+      g.o.rotation.set(0, t, 0);
+      g.chute.position.set(0.25 * sin(t * 2.2), y + 2.3, 0);
+      g.chute.rotation.z = 0.14 * sin(t * 2.2);
+      g.chute.scale.setScalar(k < 1 ? 1 : max(0.01, 1 - (t - g.t0 - g.drop) * 2));
+      if (k < 1) continue;
+      if (t - g.t0 > g.drop + 0.6) {
+        g.remove(g.chute);
+        g.chute = null;
+        g.t0 = t - 9;
+      }
     }
     const u = min(1, (t - g.t0) * 3),
       hop = u < 1 ? sin(u * PI) * 0.9 : 0;
@@ -614,15 +662,16 @@ export function tick(s, t, dt, me, demo) {
   uT.value = t;
   const Z = zone(s),
     k = 1 - Math.exp(-6 * dt);
-  uZ.value.set(Z.x, Z.z, uZ.value.z + (Z.r - uZ.value.z) * (abs(Z.r - uZ.value.z) > 12 ? 1 : k), Z.r < 35 ? 1 : 0);
-  wall.visible = Z.r < 35 && Z.r > 0.05;
-  goods(s, t);
+  uZ.value.set(Z.x, Z.z, uZ.value.z + (Z.r - uZ.value.z) * (abs(Z.r - uZ.value.z) > 12 ? 1 : k), Z.r < WIDE - 1 ? 1 : 0);
+  wall.visible = Z.r < WIDE - 1 && Z.r > 0.05;
+  goods(s, t, me, demo);
+  campTick(s, t, dt, me, demo);
   sinkT = s.wait > 0 ? 0 : sinkT + dt;
   const up = s.wait > 0 ? lift(s) : 0.34 - sinkT * 0.5;
   peds.visible = up > -0.02;
   peds.position.y = up;
   for (const p of s.P) {
-    if (!(p.y < 0.2) || p.dead || p.out || p.frozen || s.wait > 0) continue;
+    if (!(p.y < 0.2) || p.dead || p.out || p.frozen || s.wait > 0 || p.nest >= 0 || (me && !demo && hypot(p.x - me.x, p.z - me.z) > 34)) continue;
     let m = moved.get(p.i);
     if (!m) moved.set(p.i, (m = { x: p.x, z: p.z }));
     const dx = p.x - m.x,
@@ -635,7 +684,7 @@ export function tick(s, t, dt, me, demo) {
     O.position.set(p.x - (dx / d) * 0.3, 0.014 + (pn % 7) * 0.0006, p.z - (dz / d) * 0.3);
     O.rotation.set(0, Math.atan2(dx, dz), 0);
     O.updateMatrix();
-    prints.setMatrixAt((pn = (pn + 1) % 300), O.matrix);
+    prints.setMatrixAt((pn = (pn + 1) % PRINTS), O.matrix);
     prints.instanceMatrix.needsUpdate = true;
   }
   O.rotation.set(0, 0, 0);
@@ -643,7 +692,7 @@ export function tick(s, t, dt, me, demo) {
     puff(
       -6.6 + (rnd() - 0.5) * 0.6,
       1.2,
-      -11.6 + (rnd() - 0.5) * 0.6,
+      -13.6 + (rnd() - 0.5) * 0.6,
       0.5 + rnd() * 0.4,
       1.8 + rnd(),
       rnd() - 0.5,
@@ -653,8 +702,8 @@ export function tick(s, t, dt, me, demo) {
       -0.3,
     );
   if (rnd() < dt * 16)
-    puff(-6.9 + (rnd() - 0.5) * 0.7, 0.8, -11.4 + (rnd() - 0.5) * 0.5, 0, 1.6 + rnd(), 0, 0.35 + rnd() * 0.3, 0.4, FIRE[(rnd() * 2) | 0], -1);
-  if (Z.r < 35 && !demo && me) {
+    puff(-6.9 + (rnd() - 0.5) * 0.7, 0.8, -13.4 + (rnd() - 0.5) * 0.5, 0, 1.6 + rnd(), 0, 0.35 + rnd() * 0.3, 0.4, FIRE[(rnd() * 2) | 0], -1);
+  if (Z.r < WIDE - 1 && !demo && me) {
     const d = hypot(me.x - Z.x, me.z - Z.z);
     if (d > Z.r - 9)
       for (let i = 0; i < 2; i++) {
@@ -684,9 +733,9 @@ export function chart(c, s, p, dots) {
   const x = c.getContext('2d'),
     w = c.width,
     h = c.height,
-    k = h / 64,
+    k = min(w / SIZE[0], h / SIZE[1]),
     X = v => w / 2 + v * k,
-    Y = v => h / 2 + (v + 1) * k;
+    Y = v => h / 2 + v * k;
   if (!base) {
     base = document.createElement('canvas');
     base.width = w;
@@ -703,15 +752,27 @@ export function chart(c, s, p, dots) {
     b.fillStyle = '#4f8565';
     for (const [a, z] of TREES) {
       b.beginPath();
-      b.arc(X(a), Y(z), k * 0.75, 0, 7);
+      b.arc(X(a), Y(z), k * 0.95, 0, 7);
       b.fill();
+    }
+    b.fillStyle = '#8cc7e0';
+    b.beginPath();
+    b.arc(X(wreck.POND[0]), Y(wreck.POND[1]), wreck.POND[2] * k, 0, 7);
+    b.fill();
+    b.fillStyle = '#7a4a2a';
+    for (const q of HOUSES) {
+      b.save();
+      b.translate(X(q.x), Y(q.z));
+      b.rotate(-q.a);
+      b.fillRect(-q.hu * k, -q.hw * k, q.hu * 2 * k, q.hw * 2 * k);
+      b.restore();
     }
     b.fillStyle = '#d8481e';
     b.save();
     b.translate(X(0.3), Y(0.1));
     b.rotate(0.46);
-    b.fillRect(-5 * k, -k, 3.6 * k, 2 * k);
-    b.fillRect(1.6 * k, -k, 3.6 * k, 2 * k);
+    b.fillRect(-6.5 * k, -1.8 * k, 5.4 * k, 3.6 * k);
+    b.fillRect(1.6 * k, -1.8 * k, 5.4 * k, 3.6 * k);
     b.restore();
   }
   x.clearRect(0, 0, w, h);

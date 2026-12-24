@@ -1538,7 +1538,7 @@ export function frame(t, dt) {
           : view.mode === 'cards'
             ? { p: asp < 1 ? 0.92 : 0.8, fov: asp < 1 ? 46 : 38 }
             : home
-              ? { p: 0.315, fov: asp < 1 ? 56 : 42 }
+              ? { p: lobby ? 0.47 : 0.315, fov: asp < 1 ? 56 : 42 }
               : view.mode === 'aim'
                 ? { p: 0.92, fov: asp < 1 ? 50 : 38 }
                 : { p: asp < 1 ? 0.5 : 0.42, fov: asp < 1 ? 58 : 42 };
@@ -1560,7 +1560,7 @@ export function frame(t, dt) {
           ? 4.6
           : home
             ? lobby
-              ? Math.max(5.7 / (2 * tv * asp) + 4.1, asp < 1 ? 12 : 14)
+              ? Math.max(8.6 / (2 * tv * asp) + 1.5, asp < 1 ? 12 : 14)
               : Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2
             : Math.max(
                 (hw * W) / (W - pd.r) / (tv * asp),
@@ -1589,8 +1589,8 @@ export function frame(t, dt) {
           : 0) -
       c.ty) *
     e;
-  c.tx += ((close && view.focus ? view.focus[0] : 0) - c.tx) * e;
-  c.tz += ((close && view.focus ? view.focus[1] : 0) - c.tz) * e;
+  c.tx += ((close && view.focus ? view.focus[0] : lobby && view.follow ? view.follow[0] : 0) - c.tx) * e;
+  c.tz += ((close && view.focus ? view.focus[1] : lobby && view.follow ? view.follow[1] : 0) - c.tz) * e;
   view.shake *= Math.exp(-dt * 7);
   view.punch = Math.max(0, (view.punch || 0) * Math.exp(-dt * 9) - dt * 0.01);
   cam.fov = c.fov * (1 - view.punch);
@@ -1685,8 +1685,15 @@ export function toIce(px, py) {
   ray.setFromCamera({ x: (px / innerWidth) * 2 - 1, y: 1 - (py / innerHeight) * 2 }, cam);
   return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : null;
 }
+// Hand the graphics memory back as soon as this page is left, so the next one does not have to share it. (Coming back reloads.)
+let gone = false;
+addEventListener('pagehide', () => {
+  gone = true;
+  renderer.forceContextLoss();
+});
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();
+  if (gone) return;
   setTimeout(() => location.reload(), 400);
 });
 

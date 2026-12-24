@@ -146,65 +146,7 @@ export const EMOTES = [
 ];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
-export const GAMES = ['Penguin Slide', 'Crazy Eights', 'Downhill Dash', 'Penguin Party', 'Snowbrawl', 'Colony Crew'];
-// The game picker. of: players and how long. modes: a name, a line about it, and the settings it stands for. Snowbrawl and Colony Crew
-// have pages of their own, and the whole room moves there together.
-export const [BRAWL, CREW] = [4, 5],
-  BRAWL_MAPS = [
-    ['Glacier Bay', 'bay'],
-    ['Hockey Night', 'rink'],
-    ['Shipwreck', 'ship'],
-  ];
-export const PICK = [
-  {
-    of: '2 to 6, about 5 min',
-    say: 'Launch your penguins and knock everybody else into the sea.',
-    modes: [
-      ['Free for all', 'Everyone launches at once', { turns: 0, team: 0, give: 0, wx: 0, melt: 14 }],
-      ['Teams', 'Two sides, last one standing', { turns: 0, team: 1, give: 0, wx: 0, melt: 14 }],
-      ['Take turns', 'One launch at a time', { turns: 1, team: 0, give: 0, wx: 0, melt: 14 }],
-      ['Mayhem', 'Powers from the start, wild weather, fast melt', { turns: 0, team: 0, pow: 1, give: 1, wx: 3, seal: 1, melt: 21 }],
-    ],
-  },
-  {
-    of: '2 to 6, about 8 min',
-    say: 'Match the card, dump your hand, ruin somebody’s day.',
-    modes: [
-      ['Quick', 'One round', { win: 1 }],
-      ['Classic', 'First to 3', { win: 3 }],
-      ['Long', 'First to 5', { win: 5 }],
-    ],
-  },
-  {
-    of: '2 to 6, about 2 min a race',
-    say: 'Race down the mountain. Mind the trees, the bear and the train.',
-    modes: [
-      ['One race', 'Winner takes all', { cup: 1, len: 1 }],
-      ['Cup', 'Four races, most points', { cup: 4, len: 1 }],
-      ['Long haul', 'Four long races', { cup: 4, len: 2 }],
-    ],
-  },
-  {
-    of: '2 to 6, about 1 min a game',
-    say: 'Twelve silly mini games, shuffled.',
-    modes: [
-      ['Quick', '3 games', { pn: 3 }],
-      ['Classic', '5 games', { pn: 5 }],
-      ['The lot', 'All 12 games', { pn: 12 }],
-    ],
-  },
-  {
-    of: '1 to 6, bots fill in',
-    say: 'Snowball fights. With ultra violence on, not just snowballs.',
-    modes: [
-      ['Deep Freeze', 'Freeze all three rivals', { bm: 1 }],
-      ['Deathmatch', 'First team to 25', { bm: 2 }],
-      ['Fish Grab', 'Hold ten fish', { bm: 3 }],
-      ['The Flipper Games', '12 penguins, one winner', { bm: 0 }],
-    ],
-  },
-  { of: '2 to 6, together', say: 'Run the station as a team. Shout, because your buttons are on their phone.', modes: [] },
-];
+export const GAMES = ['Penguin Slide', 'Crazy Eights', 'Downhill Dash', 'Penguin Party', 'Snowbrawl'];
 export const GORE = ['Off', 'Rare', 'Some', 'Lots'],
   GORE_ODDS = [0, 0.14, 0.28, 0.55],
   GORE_CARDS = [0, 2, 4, 6]; // how often a slide is hunted; attack cards in the deck
@@ -309,8 +251,15 @@ export const DEFAULTS = {
   pn: 5,
   game: 0,
   free: 0,
+  // the room's own rules, which only the host can change
+  chat: 2, // 0 off, 1 quick phrases only, 2 typing too
+  swear: 0, // 1: the filter is off
+  pick: 0, // next game: 0 the host picks, 1 most votes, 2 everybody takes a turn
+  go: 0, // start: 0 any time, 1 once everyone is ready, 2 by itself once everyone is ready
+  rot: 1, // whoever is waiting swaps in after every game
   lvl: 1, // bots: easy, normal, hard
   bm: 0, // Snowbrawl's mode and map
+  bpr: 0, // the Flipper Games: alone or in pairs
   bmap: 3,
 };
 export const LIMITS = {
@@ -336,10 +285,16 @@ export const LIMITS = {
   len: [0, 2],
   minis: [1, 4095],
   pn: [3, 12],
-  game: [0, 5],
+  game: [0, 4],
   free: [0, 1],
+  chat: [0, 2],
+  swear: [0, 1],
+  pick: [0, 2],
+  go: [0, 2],
+  rot: [0, 1],
   lvl: [0, 2],
   bm: [0, 3],
+  bpr: [0, 1],
   bmap: [0, 3],
 };
 
@@ -374,3 +329,33 @@ export const bounce = s => 0.4 + (s.bnc ?? 50) * 0.006; // how much speed a bump
 
 // Sunglasses were gear until faces got a slot of their own. An outfit saved or sent before that is put right here.
 export const newLook = f => (f && f.x === 'shades' ? { ...f, x: 'none', e: f.e && f.e !== 'none' ? f.e : 'shades' } : f);
+
+// Snowbrawl's modes, as explained on its menu and in the lobby. The order matters: a room sends the number.
+export const BRAWLS = [
+  {
+    id: 'games',
+    n: 'The Flipper Games',
+    line: 'Twelve penguins, one life each. Grab gear, hide, hunt, and outrun the storm. Last one standing wins.',
+    pairs: 'Six pairs, and you win together. Gear up, hide and outrun the storm. Thaw your partner out once if they fall.',
+    facts: ['Up to 6 friends', 'About 5 min', 'One life'],
+    factsP: ['Up to 6 friends', 'About 5 min', 'One rescue each'],
+  },
+  {
+    id: 'freeze',
+    n: 'Deep Freeze',
+    line: 'Three against three. Freeze all three rivals to take the round. Stand by a frozen teammate to thaw them.',
+    facts: ['3 against 3', 'About 4 min', 'First to 3 rounds'],
+  },
+  {
+    id: 'dm',
+    n: 'Deathmatch',
+    line: 'Three against three. Every knockout scores a point, and everyone comes right back.',
+    facts: ['3 against 3', 'Up to 4 min', 'First to 15'],
+  },
+  {
+    id: 'fish',
+    n: 'Fish Grab',
+    line: 'Grab fish from the middle. Hold ten between you for twelve seconds. Get frozen and you drop the lot.',
+    facts: ['3 against 3', 'Up to 3 min', 'Hold 10 fish'],
+  },
+];
