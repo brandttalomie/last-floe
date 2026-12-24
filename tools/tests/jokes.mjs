@@ -78,5 +78,20 @@ keepClean(false);
 C.open('d', C.pack());
 ok(C.notice('tree', -1, 1) === 'tree' && C.notice('tree', -1, 1) === 'tree' && C.notice('sea', -1, 1) === 'again', 'they notice a third fall');
 ok(C.notice('dunk', 2, 3) === 'dunk' && C.notice('dunk', 3, 2) === 'revenge', 'and revenge');
+const { existsSync } = await import('node:fs'),
+  { ANYG, BACK } = await import('../../js/jokes.js'),
+  tapes = new Set([C.fileOf({ who: 'Gary', t: BACK[0] }), C.fileOf({ who: 'Linda', t: BACK[1] })]),
+  add = (who, t) => tapes.add(C.fileOf({ who, t }));
+for (const J of [...Object.values(JOKES), ANYG]) {
+  for (const f of ['g', 'G']) J[f]?.forEach(t => add('Gary', t));
+  for (const f of ['l', 'L']) J[f]?.forEach(t => add('Linda', t));
+  for (const f of ['p', 'P'])
+    J[f]?.forEach(t => {
+      add('Gary', t.split('|')[0]);
+      add('Linda', t.split('|')[1]);
+    });
+}
+const lost = [...tapes].filter(n => !existsSync(new URL(`../../say/${n}.mp3`, import.meta.url)));
+ok(!lost.length, `all ${tapes.size} recordings are there ` + lost.slice(0, 5));
 console.log(bad ? bad + ' failed' : 'all good', '|', all.length, 'lines');
 process.exit(bad ? 1 : 0);

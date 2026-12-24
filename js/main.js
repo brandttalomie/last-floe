@@ -180,6 +180,7 @@ import { propMats } from './props.js';
 import { tune as music } from './music.js';
 import { QUICK, lineFor, chance, roll, HIGH, BRAIN } from './chat.js';
 import * as Comic from './comic.js';
+import { BACK } from './jokes.js';
 import { taste, setTaste, keepClean } from './taste.js';
 import { HOT } from './hotbox.js';
 const $ = id => document.getElementById(id),
@@ -3009,7 +3010,7 @@ const botSay = (o, what, key, p = 1) => {
   }, 350);
 };
 Comic.restock('jokes-new.json?d=' + new Date().toISOString().slice(0, 10)); // new material, fetched fresh each day
-// Gary and Linda, up in the box: captions, and voices if the phone has any. What they say comes from comic.js.
+// Gary and Linda, up in the box: captions and recordings. What they say comes from comic.js.
 let voiceOn = keep(localStorage, 'lf-voice') !== '0';
 const booth = {
   show: x => feed(x.t, x.who),
@@ -3019,11 +3020,16 @@ const booth = {
   get vol() {
     return 0.95 * Shelf.vol('voice');
   },
-  duck: s => voiceOn && !mute && music.duck(s + 0.4),
+  get ctx() {
+    return ac;
+  },
+  duck: s => music.duck(s + 0.4),
 };
+Comic.seat(booth);
 function gag(what, big) {
-  if (Comic.busy() && !big) return;
-  Comic.perform(Comic.next(what), booth, big);
+  if ((!solo && !isHost()) || (Comic.busy() && !big)) return;
+  const L = Comic.next(what);
+  if (Comic.perform(L, big) && !solo) net.publish({ jn: Comic.note(L) });
 }
 // Something happened to somebody: one plain line saying what, and then the two of them.
 function tell(what, a, b, key, big) {
@@ -3053,6 +3059,7 @@ function emote(o, i) {
 function readEmotes() {
   if (!g || solo) return;
   for (const p of away()) {
+    if (p.pid === g.host) Comic.follow(p.pid, p.jn);
     const e = p.em;
     if (!e || seenEm[p.pid] === e.n) continue;
     const first = !(p.pid in seenEm);
@@ -3392,7 +3399,7 @@ function onEvent(e) {
       }
     }
     if (a.b && Math.random() < 0.35) setTimeout(() => g && emote(e.b.o, 1), 900);
-    tell(real ? 'dunk' : 'slip', e.by, e.b.o, g.id + g.rd + g.T + e.b.i, true);
+    tell(real ? 'dunk' : 'slip', e.by, e.b.o, g.id + g.rd + g.T + e.b.i);
   }
 }
 
@@ -5670,7 +5677,6 @@ function menu(on) {
   $('tSnd').setAttribute('aria-checked', !mute);
   $('tMus').setAttribute('aria-checked', music.on);
   $('tVox').setAttribute('aria-checked', voiceOn);
-  $('tVox').hidden = !Comic.hasVoice;
   $('tClean').setAttribute('aria-checked', taste.clean);
   jokeList();
   for (const k of ['sfx', 'music', 'voice']) $('v-' + k).value = Shelf.vol(k) * 100;
@@ -5775,10 +5781,9 @@ $('tVox').onclick = () => {
     Comic.hush();
     Comic.perform(
       [
-        { who: 'Gary', t: 'We’re back!' },
-        { who: 'Linda', t: 'Oh good.' },
+        { who: 'Gary', t: BACK[0] },
+        { who: 'Linda', t: BACK[1] },
       ],
-      booth,
       true,
     );
   } else Comic.hush();

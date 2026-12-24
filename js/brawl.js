@@ -40,7 +40,7 @@ import * as S from './brawl-sim.js';
 import * as Q from './brawl-kit.js';
 import * as P2 from './brawl-pack.js';
 import { wolfTick, clearWolves, sample as wolfSample } from './brawl-wolf.js';
-import { snd, music, wake, hush, audio } from './brawl-sound.js';
+import { snd, music, wake, hush, audio, speaker, duck } from './brawl-sound.js';
 import { net } from './link.js';
 import { makeSync, assign } from './brawl-net.js';
 const $ = id => document.getElementById(id),
@@ -544,10 +544,16 @@ const booth = {
   get vol() {
     return 0.95 * Shelf.vol('voice');
   },
+  get ctx() {
+    return speaker();
+  },
+  duck,
 };
+Comic.seat(booth);
 function gag(what, big) {
-  if (demo || (Comic.busy() && !big)) return;
-  Comic.perform(Comic.next(what), booth, big);
+  if (demo || (match && G?.host !== pid) || (Comic.busy() && !big)) return;
+  const L = Comic.next(what);
+  if (Comic.perform(L, big) && match) net.publish({ jn: Comic.note(L) });
 }
 Comic.restock('jokes-new.json?d=' + new Date().toISOString().slice(0, 10));
 const jokeKey = new URLSearchParams(location.search).get('j') || Comic.pack();
@@ -4210,6 +4216,7 @@ setInterval(() => {
 function wireOut(now) {
   if (!sync || !match || now - sentT < 78) return;
   sentT = now;
+  if (G.host !== pid) Comic.follow(G.host, net.peers().find(p => p.pid === G.host)?.jn);
   const d = sync.send(now / 1000);
   if (others().length) net.fast({ g: match, ...d });
 }

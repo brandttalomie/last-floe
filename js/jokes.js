@@ -3,6 +3,7 @@
 // p holds pairs that only work together, "Gary|Linda". Small letters are clean. Capitals are for ultra violence and are added on top.
 // Nobody is ever named in a line, so all of it can be recorded: FACT below says who it was, on screen.
 // Clean means clean: no swearing, no innuendo. The other kind still never picks on what a real player looks like or where they are from.
+export const BACK = ['We’re back!', 'Oh good.']; // when somebody switches them on again
 export const FACT = {
   dunk: '{a} knocked {b} into the sea',
   slip: '{b} fell in the sea',

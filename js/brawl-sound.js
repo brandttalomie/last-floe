@@ -30,6 +30,17 @@ export function hush(m) {
   audio.mute = m;
   if (out) out.gain.value = m ? 0 : 0.8 * vol('sfx');
 }
+export const speaker = () => ac;
+// The music steps back while somebody is talking.
+export function duck(s) {
+  if (!mus || get('lf-music') === '0') return;
+  const v = 0.32 * vol('music'),
+    t = ac.currentTime,
+    g = mus.gain;
+  g.cancelScheduledValues(t);
+  g.setTargetAtTime(v * 0.4, t, 0.08);
+  g.setTargetAtTime(v, t + s, 0.3);
+}
 const on = () => ac && nb && !audio.mute && ac.state === 'running';
 function noise(f, q, len, vol, type = 'bandpass', f2, at = 0, to = out) {
   if (!on()) return;

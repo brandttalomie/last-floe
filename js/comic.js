@@ -82,6 +82,7 @@ export function open(key, packed) {
   hit = new Set(h.match(/.{4}/g));
   said = {};
   Object.assign(night, { fell: {}, by: {}, run: {} });
+  ['start', 'win', 'sea', 'snow'].forEach(warm);
 }
 const night = { fell: {}, by: {}, run: {} };
 const decks = {};
@@ -123,32 +124,58 @@ export function next(what) {
   const k = kindOf(what),
     J = JOKES[k];
   if (!J) return null;
-  const n = (said[k] = (said[k] || 0) + 1) - 1,
-    i = (tour[k] || 0) + n;
-  if (n >= 0) keepTour(k, i + 1);
-  const D = [...(J.L || []), ...(J.P || [])],
+  return deal(k, (tour[k] || 0) + (said[k] || 0));
+}
+function deal(k, i) {
+  said[k] = i + 1 - (tour[k] || 0);
+  keepTour(k, i + 1);
+  const L = draw(k, i);
+  if (!L) return null;
+  heard.unshift({ id: idOf(L.key), t: L.key.replace('|', ' ') });
+  heard.length = Math.min(heard.length, 8);
+  setTimeout(warm, 1500, k);
+  return Object.assign(L, { k, i });
+}
+// In a room only the host picks. Everybody else is handed { n, k, i } and says the same thing at the same moment.
+const told = {};
+export const note = L => ({ n: Date.now(), k: L.k, i: L.i });
+export function follow(id, m) {
+  if (!m || told[id] === m.n || !Object.hasOwn(JOKES, m.k) || !Number.isInteger(m.i) || m.i < 0 || m.i > 1e6) return;
+  const first = !(id in told);
+  told[id] = m.n;
+  if (first && Math.abs(Date.now() - m.n) > 5000) return; // said before we got here
+  hush();
+  perform(deal(m.k, m.i));
+}
+// Exchange number i about k. key: the joke itself, without whatever Gary opened with
+function draw(k, i) {
+  const J = JOKES[k],
+    D = [...(J.L || []), ...(J.P || [])],
     C = [...J.l, ...J.p],
     blue = taste.dirty && D.length && (i % 3 < 2 || !C.length),
     step = blue ? Math.floor(i / 3) * 2 + (i % 3) : taste.dirty && D.length ? Math.floor(i / 3) : i,
     L = blue ? D : C;
   if (!L.length) return null;
-  const t = card(k + (blue ? '!' : ''), units(L), step).trim(),
-    id = idOf(t);
-  heard.unshift({ id, t: t.replace('|', ' ') });
-  heard.length = Math.min(heard.length, 8);
+  const t = card(k + (blue ? '!' : ''), units(L), step).trim();
   if (t.includes('|')) {
     const [a, b] = t.split('|');
-    return [
-      { who: 'Gary', t: a },
-      { who: 'Linda', t: b },
-    ];
+    return Object.assign(
+      [
+        { who: 'Gary', t: a },
+        { who: 'Linda', t: b },
+      ],
+      { key: t },
+    );
   }
   const O = [...(J.g || []), ...(CHEER.includes(k) ? [] : [...(J.g?.length > 3 ? [] : ANYG.g), ...(blue ? ANYG.G : [])])];
-  if (hash(room + k + i) % 5 === 0) return [{ who: 'Linda', t }]; // sometimes she does not wait for him
-  return [
-    { who: 'Gary', t: card(k + 'g' + (blue ? '!' : ''), O, i) },
-    { who: 'Linda', t },
-  ];
+  if (hash(room + k + i) % 5 === 0) return Object.assign([{ who: 'Linda', t }], { key: t }); // sometimes she does not wait for him
+  return Object.assign(
+    [
+      { who: 'Gary', t: card(k + 'g' + (blue ? '!' : ''), O, i) },
+      { who: 'Linda', t },
+    ],
+    { key: t },
+  );
 }
 let dirtyT = 0;
 function keepTour(k, n) {
@@ -192,72 +219,89 @@ export async function restock(url) {
   } catch {}
 }
 // ---- saying it out loud --------------------------------------------------------------------------------------
-// Until there are recordings this is the phone's own voice, so pick the best two it has and leave them sounding like people.
-const synth = globalThis.speechSynthesis;
-export const hasVoice = !!synth;
-let cast = null,
+// Every line has a recording in say/, named after the line itself: g for Gary or l for Linda, then idOf(line). A line without one
+// only gets its caption, so nobody ever changes voice halfway through a match.
+const TAKE = 1; // raise it if lines are recorded again
+let desk = null, // { show(line), ctx, vol, voice, duck(secs) }
   until = 0,
-  timers = [];
-function voices() {
-  if (cast) return cast;
-  const V = synth.getVoices().filter(v => /^en/i.test(v.lang));
-  if (!V.length) return [null, null];
-  const nice = v =>
-      (/premium|natural|neural|siri/i.test(v.name) ? 6 : /enhanced|google/i.test(v.name) ? 4 : 0) - (/compact|espeak/i.test(v.name) ? 5 : 0),
-    best = (L, not) =>
-      V.filter(v => v !== not)
-        .map(v => [
-          nice(v) +
-            (L.test(v.name) ? 5 : 0) +
-            (/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|albert|bad news|bells|boing|bubbles|cellos|zarvox|trinoids|whisper|wobble|superstar|jester|organ|fred|junior|ralph|kathy/i.test(
-              v.name,
-            )
-              ? -20
-              : 0),
-          v,
-        ])
-        .sort((a, b) => b[0] - a[0])[0]?.[1];
-  const g = best(/aaron|evan|nathan|tom\b|alex|guy|davis|andrew|us english male|daniel|oliver/i),
-    l = best(/ava|zoe|allison|susan|samantha|serena|kate|jenny|aria|emma|uk english female|moira|karen/i, g);
-  return (cast = [g, l || g]);
+  timers = [],
+  turn = 0,
+  live = [];
+const tapes = new Map(); // the last few recordings, ready to play
+export const seat = o => (desk = o);
+export const fileOf = x => (x.who === 'Gary' ? 'g' : 'l') + idOf(x.t);
+const awake = () => desk?.voice && desk.ctx?.state === 'running';
+function tape(x) {
+  const n = fileOf(x);
+  let p = tapes.get(n);
+  if (!p) {
+    p = fetch(`say/${n}.mp3?v=${TAKE}`)
+      .then(r => (r.ok ? r.arrayBuffer() : null))
+      .then(b => b && new Promise((ok, no) => desk.ctx.decodeAudioData(b, ok, no)))
+      .catch(() => {
+        tapes.delete(n); // a bad signal: try again next time
+        return null;
+      });
+  }
+  tapes.delete(n);
+  tapes.set(n, p);
+  if (tapes.size > 24) tapes.delete(tapes.keys().next().value);
+  return p;
 }
-synth?.addEventListener?.('voiceschanged', () => (cast = null));
+// Fetch what comes next about this before anybody needs it.
+function warm(k) {
+  if (awake() && JOKES[k]) draw(k, (tour[k] || 0) + (said[k] || 0))?.forEach(tape);
+}
 export const busy = () => Date.now() < until;
 export function hush() {
+  turn++;
   timers.forEach(clearTimeout);
   timers = [];
   until = 0;
-  try {
-    synth?.cancel();
-  } catch {}
+  for (const s of live)
+    try {
+      s.stop();
+    } catch {}
+  live = [];
 }
-// Shows and says an exchange. o: { show(line), vol, voice, duck(secs) }. False if somebody is still talking.
-export function perform(L, o, big) {
-  if (!L || !L.length || document.hidden) return false;
+function speak(buf) {
+  const c = desk.ctx,
+    s = c.createBufferSource(),
+    v = c.createGain();
+  s.buffer = buf;
+  v.gain.value = desk.vol;
+  s.connect(v).connect(c.destination);
+  s.onended = () => (live = live.filter(x => x !== s));
+  live.push(s);
+  s.start();
+}
+// Shows and says an exchange. False if somebody is still talking.
+export function perform(L, big) {
+  if (!desk || !L || !L.length || document.hidden) return false;
   if (busy() && !(big && !hush())) return false;
-  let at = 0;
-  const [gv, lv] = o.voice && synth ? voices() : [];
-  L.forEach((x, i) => {
-    const len = 520 + x.t.length * 58;
-    timers.push(
-      setTimeout(() => {
-        o.show(x);
-        if (!o.voice || !synth) return;
-        try {
-          const u = new SpeechSynthesisUtterance(x.t),
-            G = x.who === 'Gary',
-            v = G ? gv : lv;
-          if (v) u.voice = v;
-          u.rate = G ? 1.1 : 0.96;
-          u.pitch = gv && gv === lv ? (G ? 1.12 : 0.92) : 1;
-          u.volume = o.vol;
-          synth.speak(u);
-        } catch {}
-      }, at),
-    );
-    at += len + (i < L.length - 1 ? 160 : 0); // the pause is most of the joke
-  });
-  until = Date.now() + at + 1400;
-  o.duck?.(at / 1000);
+  const me = ++turn,
+    go = B => {
+      if (me !== turn) return;
+      let at = 0;
+      L.forEach((x, i) => {
+        const b = B[i];
+        timers.push(
+          setTimeout(() => {
+            desk.show(x);
+            if (b && awake()) speak(b);
+          }, at),
+        );
+        // The end of a recording is the echo of the room, so she comes in over it. The pause is most of the joke.
+        at += (b ? b.duration * 1000 - 180 : 520 + x.t.length * 58) + (i < L.length - 1 ? 120 : 0);
+      });
+      until = Date.now() + at + 1200;
+      if (B.some(Boolean)) desk.duck?.(at / 1000);
+    };
+  if (!awake()) go([]);
+  else {
+    until = Date.now() + 5000;
+    const late = new Promise(r => setTimeout(r, 900, null)); // a joke that arrives late is not a joke
+    Promise.all(L.map(x => Promise.race([tape(x), late]))).then(go);
+  }
   return true;
 }
