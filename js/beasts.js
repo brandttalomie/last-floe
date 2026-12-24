@@ -234,7 +234,7 @@ let splats = [],
   words = [],
   bits = [],
   boneO;
-function splat(x, z, size) {
+export function splat(x, z, size) {
   if (Math.hypot(x, z) + size * 0.3 > edgeAt(x, z)) return;
   const m = new T.Mesh(flat, splatM()[(Math.random() * 2) | 0]);
   m.position.set(x, 0.006 + (splats.length % 8) * 0.0006, z);
@@ -245,7 +245,7 @@ function splat(x, z, size) {
   m.renderOrder = 1;
   deck.add(m);
   splats.push(m);
-  if (splats.length > 14) deck.remove(splats.shift());
+  if (splats.length > 34) deck.remove(splats.shift());
 }
 const inks = {};
 const inkOf = w =>
@@ -441,6 +441,50 @@ export function bite(res) {
     navigator.vibrate?.([60, 40, 90]);
   } catch {}
 }
+// Other shows that run alongside the animals (deaths.js): loose pieces, icicles, tentacles.
+const shows = [];
+export const onShow = s => {
+  shows.push(s);
+};
+// The orca again, this time straight up out of open water, with somebody already in the air above it.
+export const leaping = () => acts.length > 0 || !zoo;
+export function leap(k, x, z, snd) {
+  if (!zoo) {
+    k.show(false);
+    gore(x, 0.5, z, 40);
+    return;
+  }
+  acts.forEach(end);
+  const o = zoo[1];
+  rest(o);
+  o.visible = true;
+  deck.add(o);
+  splash(x, z);
+  splash(x, z);
+  acts = [
+    {
+      kind: 1,
+      k,
+      o,
+      snd,
+      t: LEAD,
+      x,
+      z,
+      x0: x,
+      z0: z,
+      hit: LEAD,
+      res: 'eaten',
+      extra: [],
+      ph: 0,
+      sea: 1,
+      hs: { position: { set() {} }, set() {} },
+      sh: { position: {}, scale: { set() {} }, rotation: {} },
+    },
+  ];
+  view.shake = Math.max(view.shake, 0.3);
+  word('GULP!', x, 4.1, z, 2);
+  snd.chomp();
+}
 const free = k => {
   k.big = k.bigTo = 1;
   k.spin = 0;
@@ -451,16 +495,18 @@ const free = k => {
 function end(A) {
   deck.remove(A.o);
   A.extra.forEach(m => deck.remove(m));
-  if (A.sh) deck.remove(A.sh);
+  if (A.sh?.isObject3D) deck.remove(A.sh);
+  if (A.sea) return;
   if (A.res === 'eaten') {
     A.k.show(false);
     free(A.k);
   }
 }
-export function clearBeasts() {
+export function clearBeasts(stains = true) {
   acts.forEach(end);
   acts = [];
-  for (const l of [splats, words, bits]) {
+  shows.forEach(s => s.clear());
+  for (const l of stains ? [splats, words, bits] : [words, bits]) {
     l.forEach(m => deck.remove(m));
     l.length = 0;
   }
@@ -800,6 +846,7 @@ const plays = [
   },
 ];
 export function beastTick(t, dt) {
+  shows.forEach(s => s.tick(t, dt));
   acts = acts.filter(A => {
     A.t += dt;
     if (A.hit === null) {

@@ -1592,7 +1592,8 @@ export function frame(t, dt) {
   c.tx += ((close && view.focus ? view.focus[0] : lobby && view.follow ? view.follow[0] : 0) - c.tx) * e;
   c.tz += ((close && view.focus ? view.focus[1] : lobby && view.follow ? view.follow[1] : 0) - c.tz) * e;
   view.shake *= Math.exp(-dt * 7);
-  cam.fov = c.fov;
+  view.punch = Math.max(0, (view.punch || 0) * Math.exp(-dt * 9) - dt * 0.01);
+  cam.fov = c.fov * (1 - view.punch);
   if (view.mode === 'race') {
     if (cam.view?.enabled) cam.clearViewOffset();
   } else if (home && wide) cam.setViewOffset(W, Hh, W * 0.2, 0, W, Hh);

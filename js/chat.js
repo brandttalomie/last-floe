@@ -1,5 +1,5 @@
-// What the penguins say, and the announcer who has seen it all before. Words only; main.js decides when.
-// {a} did it, {b} had it done to them.
+// What the penguins say. Words only; the pages decide when. Gary and Linda are in jokes.js.
+import { taste } from './taste.js';
 export const QUICK = ['Oops', 'Nice one!', 'I meant to do that', 'You’ll pay for that', 'Bye bye!', 'Fish please', 'Ow', 'Rematch!'];
 const ANY = {
   hi: ['Hello!', 'Is it cold in here?'],
@@ -75,69 +75,182 @@ export const CAST = {
     lead: ['Last one down buys dinner!'],
   },
 };
-export const TALK = {
-  dunk: [
-    '{a} sent {b} for a swim.',
-    '{b} has met the sea.',
-    '{a} did that on purpose.',
-    '{b} was given directions to the water by {a}.',
-    'Splash goes {b}. Nobody helped.',
-    '{a} has ruined {b}’s afternoon.',
-  ],
-  flat: ['{b} is now a rug.', 'Smooth ice. Smooth {b}.', '{b} has been resurfaced.', '{b} is two-dimensional.', 'That’ll buff out, {b}.'],
-  goal: ['{b} scores! The fish did not consent.', 'What a hit from {b}!', '{b} buries it. In fish.'],
-  own: ['{b}! Wrong net!', '{b} is playing for the other team now.', 'An own goal. Brave, {b}.'],
-  shot: ['{b} was told about the cannon.', 'Direct hit. Goodbye, {b}.', '{b} has gone to look at the seabed.', 'The raft has lost some planks. And {b}.'],
-  cart: ['{b} forgot to duck. Or jump. Or both.', '{b} would like to speak to the mine’s owner.', 'That sign was for you, {b}.'],
-  tank: ['{b} has been recycled.', '{a} parked a shell in {b}.', '{b}’s insurance won’t cover that.', 'Return to sender, {b}.'],
-  oops: ['{b} shot {b}. Clever.', 'It bounced, {b}.', '{b} has met the enemy. It’s {b}.'],
-  granny: ['{b} shot somebody’s granny.', 'She was buying flowers, {b}!', '{b} is off the Christmas list.'],
-  boot: ['{b} caught a size nine.', 'Left foot. Slightly used. Well done, {b}.', '{b} has half a pair now.'],
-  slap: ['{b} got the wet end of a trout.', 'That’s going to smell, {b}.', '{b} was slower than the fish.', 'This town ain’t big enough for {b}.'],
-  early: ['{b} slapped too soon. {b} slapped {b}.', 'Patience, {b}.', '{b} can’t read.'],
-  tub: ['{b} pulled the plug.', 'Rub a dub dub, {b} left the tub.', '{b} is having a much bigger bath.'],
-  zap: ['{b} is now a night light.', '{b} smells like toast.', 'You can see right through {b}.', 'Shocking work, {b}.'],
-  bear: ['{b} woke the landlord.', 'Greedy, {b}. Very greedy.', '{b} was returned to sender.', 'He was having a lovely dream, {b}.'],
-  blast: ['{b} has left the planet.', '{b} was holding it. Was.', 'Herring one, {b} nil.', '{b} can see the whole island from up there.'],
-  burp: [
-    '{b} met a whale. The whale won.',
-    'Forty tons of whale. And {b}.',
-    '{b} was standing on somebody’s lunch.',
-    'Thar she blows. Thar goes {b}.',
-  ],
-  statue: ['{b} blinked. And ran.', 'The guard saw that, {b}.', '{b} is not in the collection.', '{b} is a terrible statue.', 'Back you go, {b}.'],
-  topple: ['{b} has the balance of a pancake.', 'Timber! It’s {b}.', 'The crowd loved that, {b}.', '{b} has left the drum.'],
-  anvil: ['{b} looked up. Too late.', '{b} is now an accordion.', 'It was raining fish. And one anvil. Hello, {b}.'],
-  egg: ['Congratulations, {b}. It’s angry.', '{b} is being chased by a baby.', 'Parenting is hard, {b}.'],
-  shark: ['{b}’s team is lunch.', 'The shark would like to thank {b}.', 'Next time, pull harder, {b}.'],
-  trip: ['{b} made up a new move. It was wrong.', 'That was not the dance, {b}.', '{b} has forgotten how legs work.'],
-  slip: [
-    '{b} fell off for no reason.',
-    '{b} forgot where the ice ends.',
-    'Nobody touched {b}. Nobody needed to.',
-    '{b} has made a mistake.',
-    '{b} walked it off. Then kept walking.',
-  ],
-  tree: ['{b} hugged a tree. Quickly.', '{b} found a tree.', 'The tree is fine. {b} is not.'],
-  rock: ['{b} met a rock. The rock won.', 'Rock one, {b} nil.'],
-  roll: ['{b} is now a rug.', '{b} has been ironed.', '{b} is much flatter than before.'],
-  fall: ['{b} looked up too late.', 'The sky has hit {b}.'],
-  burn: ['{b} is done. Turn {b} over.', '{b} forgot the floor was lava.', 'Something smells like {b}.'],
-  train: ['{b} took the train.', '{b} did not mind the gap.', 'The train was on time. {b} was not.'],
-  hawk: ['{b} is somebody’s lunch.', 'Room service for the hawk: {b}.'],
-  ball: ['{a} hit {b} right in the dignity.', '{b} is mostly snow now.'],
-  slipfish: ['{b} was defeated by a fish.', '{a}’s fish has claimed {b}.'],
-  win: ['{a} wins. Everyone pretend to be happy.', '{a} wins, and will not stop talking about it.', 'A round of applause for {a}. One clap is fine.'],
-  start: ['Ready? Nobody ever is.', 'Good luck. You’ll need it.', 'Safety briefing: there isn’t one.'],
-  lead: ['{a} is in front, somehow.', '{a} leads. For now.'],
-  fours: ['{b} has too many cards and not enough friends.', '{a} has chosen violence.', '{b} asked for that. Probably.'],
-  gone: [
-    '{b} is no longer with us. Back in a second.',
-    'That’s not coming out of the carpet.',
-    '{b} is all over the place.',
-    'We’ll be finding bits of {b} for weeks.',
-  ],
+// The twelve from Snowbrawl who had nothing to say for themselves until now.
+Object.assign(CAST, {
+  'Captain Cod': {
+    // has a ship. nobody has seen it
+    hi: ['Permission to come aboard!', 'I’ve sailed worse ice than this.'],
+    mean: ['Walk the plank!', 'That’s going in the ship’s log.', 'Overboard with you!'],
+    ouch: ['Mutiny!', 'Abandon me!', 'I’m taking on water!'],
+    win: ['The sea provides!', 'Drinks on the crew!'],
+  },
+  Waddles: {
+    // just happy to be here
+    hi: ['Hi! Hi! Hi!', 'You’re all my best friends!'],
+    mean: ['Tag! You’re it!', 'Was that good?', 'Hug! Oh. Too hard.'],
+    ouch: ['Fun!', 'Again!', 'I made a friend!'],
+    win: ['We ALL won!', 'Mom is going to be so happy!'],
+  },
+  'Big Tuna': {
+    // runs a small, legitimate fish business
+    hi: ['Nice ice you got here.', 'I’m only here on business.'],
+    mean: ['You swim with the fishes now.', 'It’s nothing personal.', 'You missed a payment.'],
+    ouch: ['You know who my cousin is?', 'My good suit!', 'You’ll hear from my lawyer. He’s a walrus.'],
+    win: ['Everybody has a price.', 'Pleasure doing business.'],
+  },
+  Flipper: {
+    // everything is an extreme sport
+    hi: ['Let’s GOOO!', 'I had nine energy drinks!'],
+    mean: ['SENT!', 'Get wrecked, snowflake!', 'Did anyone film that?'],
+    ouch: ['Totally meant that!', 'My spleen! Sick!', 'Worth it!'],
+    win: ['Shout-out to my knees!', 'Like and subscribe!'],
+  },
+  'Sir Slips': {
+    // a knight of very little brain or balance
+    hi: ['Have at thee!', 'I challenge the ice itself!'],
+    mean: ['For honor!', 'Yield, knave!', 'I meant to hit the other one.'],
+    ouch: ['’Tis but a flipper!', 'My horse! I never had a horse!', 'A most slippery foe!'],
+    win: ['Bards shall hum this!', 'I am as surprised as you.'],
+  },
+  Mabel: {
+    // eighty-one. has buried four husbands
+    hi: ['Speak up, dear.', 'I’ve got bingo at four.'],
+    mean: ['Mind yourself, dear.', 'That’s for tracking in snow.', 'Night night.'],
+    ouch: ['My hip!', 'I’ve had worse from the grandkids.', 'I’ll put the kettle on. Then you’re dead.'],
+    win: ['There’s cake. You’re not getting any.', 'Eighty-one, and still got it.'],
+  },
+  'Tuxedo Ted': {
+    // thinks this is a gala
+    hi: ['Is there a coat check?', 'Ted. Tuxedo Ted.'],
+    mean: ['How gauche of me.', 'Do excuse my flipper.', 'You’re not on the list.'],
+    ouch: ['This is a rental!', 'My cufflinks!', 'I shall be writing a letter!'],
+    win: ['Black tie always wins.', 'I’d like to thank the academy.'],
+  },
+  Gravy: {
+    // dread. just dread
+    hi: ['It’ll end badly.', 'I dreamed about this. It was worse.'],
+    mean: ['We’re all just waiting for our turn.', 'You looked too happy.', 'At least it was quick.'],
+    ouch: ['There it is.', 'Finally.', 'I packed for this.'],
+    win: ['And yet I feel nothing.', 'Something bad is coming.'],
+  },
+  'Nana Frost': {
+    // sweet, until the whistle
+    hi: ['Who wants a biscuit?', 'Ooh, you’ve grown!'],
+    mean: ['Bless your heart.', 'That’s what happens to little boys who don’t wave.', 'Eat your snow!'],
+    ouch: ['You’re out of the will!', 'I knitted that!', 'Wait till I find my glasses.'],
+    win: ['Nana’s still got it.', 'Now, who wants soup?'],
+  },
+  Doug: {
+    // Accounting
+    hi: ['I was told this was a team-building thing.', 'I’m Doug. From Accounting.'],
+    mean: ['Per my last snowball.', 'You’ve been written off.', 'Let’s circle back never.'],
+    ouch: ['Is this covered?', 'I only have nine sick days!', 'I’ll need a receipt for that.'],
+    win: ['That’s going on my review.', 'Does this come with dental?'],
+  },
+});
+// Only with ultra violence, and never on a phone that is kept clean.
+const RUDE = {
+  Pebble: {
+    hi: ['I brought my shit list.'],
+    mean: ['Get wrecked, page four.', 'That’s for touching my rock.'],
+    ouch: ['Oh, you’re so screwed.', 'You just bought yourself a page, asshole.'],
+    win: ['Suck it, everyone on this list!'],
+  },
+  Biscuit: {
+    hi: ['I’ve already peed a little!'],
+    mean: ['OH SHIT SORRY!', 'I don’t know what I’m grabbing!'],
+    ouch: ['NOT THE NUTS!', 'I’VE SOILED THE ICE!'],
+    fell: ['MY BALLS HAVE GONE INSIDE!'],
+    win: ['I WON AND I NEED NEW PANTS!'],
+  },
+  Admiral: {
+    hi: ['Drop your anchors and cough.'],
+    mean: ['Eat my wake, you soggy bastards!', 'I’ve sunk bigger with my pants down.'],
+    ouch: ['Right in the poop deck!', 'My privates! And my generals!'],
+    win: ['Kiss my brass!'],
+  },
+  Squid: {
+    hi: ['Are we all naked or just me?'],
+    mean: ['I thought that was my own butt.', 'Was that your face? Weird butt.'],
+    ouch: ['I felt that in my cloaca.', 'Do penguins have nipples? One of mine’s gone.'],
+    win: ['Holy crap, there’s a game?'],
+  },
+  Waffles: {
+    hi: ['I’d eat any of you. No offense.'],
+    mean: ['Eat that! Eat it all!', 'Get stuffed! Ooh, stuffing.'],
+    ouch: ['Right in the meatballs!', 'Shit, I dropped my sandwich!'],
+    win: ['Winner gets to lick the plate. And Doug.'],
+  },
+  'Captain Cod': {
+    mean: ['Shiver me privates!', 'Kiss my barnacles!'],
+    ouch: ['She’s blown a hole in me poop deck!'],
+    win: ['To the sea, she’s a filthy old girl!'],
+  },
+  Waddles: { mean: ['I touched your butt!', 'Oopsie, murder!'], ouch: ['I can see my own ass from here!'], win: ['Group hug! No pants!'] },
+  'Big Tuna': {
+    mean: ['Sleep tight, you slippery son of a fish.', 'That’s for looking at my wife. And her sister.'],
+    ouch: ['You shot me in the business!'],
+    win: ['Now get the hell off my ice.'],
+  },
+  Flipper: { mean: ['Eat a bag of flippers!', 'Balls DEEP in that one, bro!'], ouch: ['My nuts! Rad!'], win: ['Suck my flips!'] },
+  'Sir Slips': {
+    mean: ['Behold my mighty lance!', 'Have at thy arse!'],
+    ouch: ['Mine codpiece!', 'He hath kicked me in the crown jewels!'],
+    win: ['To the wenches! Or just soup.'],
+  },
+  Mabel: {
+    mean: ['I’ve had bigger, dear.', 'Go on, piss off.'],
+    ouch: ['Haven’t been hit that hard since the honeymoon.'],
+    win: ['Four husbands, and none of them finished like that.'],
+  },
+  'Tuxedo Ted': {
+    mean: ['Shaken, stirred and shat on.', 'Do go and fetch yourself, sir.'],
+    ouch: ['One’s testicles, good lord!'],
+    win: ['Undo the bow tie, darling. We’re celebrating.'],
+  },
+  Gravy: {
+    mean: ['Death is just a nap with better boundaries.', 'Everything’s shit. Have some.'],
+    ouch: ['Harder.', 'Oh good, my insides.'],
+    win: ['Great. I still have to be me.'],
+  },
+  'Nana Frost': {
+    mean: ['Nana’s going to whoop that ass.', 'Go to hell, sweetie.'],
+    ouch: ['Watch the tits, they’re original!'],
+    win: ['Nana needs a drink and a strong young man.'],
+  },
+  Doug: {
+    mean: ['Consider this your exit interview, dickhead.', 'I’ve reconciled your ass.'],
+    ouch: ['That’s an HR issue! That was my penis!'],
+    win: ['Screw Accounting! I’m Doug!'],
+  },
 };
+// After the vape, and after the slushie.
+export const HIGH = [
+  'I can hear the ice.',
+  'Who’s flying this island?',
+  'Why do we call them flippers? Who do they flip?',
+  'Dude. We’re birds.',
+  'Time is a fish.',
+  'I’ve been standing here for nine years.',
+  'What if the ocean is just… wet sky?',
+  'My eyes are so dry they’re wet.',
+  'I could eat a whole whale. Politely.',
+  'Don’t tell my mom. Actually, tell her I love her.',
+  'Is my face still on?',
+  'I just high-fived myself and it was really good.',
+];
+export const BRAIN = [
+  'WORTH IT.',
+  'I can see through time!',
+  'My brain is a snow cone.',
+  'I forgot my own name. Is it Kevin?',
+  'Slushie one, me nil.',
+  'Ow. Ow. Ow. More, please.',
+  'I can’t feel my beak!',
+  'It went straight to my thinking part.',
+  'Tell my straw I love it.',
+  'Who put winter in my head?',
+];
 const seed = s => {
   let h = 2166136261;
   for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -150,9 +263,9 @@ const pickOf = (L, key, s) => {
   before[key] = i;
   return L[i];
 };
-export const lineFor = (name, what, s) => pickOf(CAST[name]?.[what] || ANY[what] || ['…'], name + what, s);
-export const story = (what, a, b, s) =>
-  pickOf(TALK[what] || TALK.slip, what, s)
-    .replaceAll('{a}', a ?? '')
-    .replaceAll('{b}', b ?? '');
+export const lineFor = (name, what, s) => {
+  const rude = taste.dirty ? RUDE[name]?.[what] || [] : [];
+  return pickOf([...(CAST[name]?.[what] || ANY[what] || ['…']), ...rude, ...rude], name + what, s);
+};
+export const roll = (s, n) => seed(s) % n;
 export const chance = (s, p) => (seed(s) % 1000) / 1000 < p;

@@ -24,6 +24,7 @@ import {
 import { Penguin, wrapAng, snowball } from './penguin.js';
 import { word, gore, bones, feathers, loadWhales, loadBear } from './beasts.js';
 import { LOOKS, fetchPlaces, openPlace, closePlace, placeTick, placeInfo, placeStand } from './places.js';
+import { gib, tearOff } from './deaths.js';
 import { COLORS } from './config.js';
 import * as M from './minis.js';
 import * as P from './props.js';
@@ -531,8 +532,9 @@ function knocked(r, at) {
     for (let i = 0; i < 50; i++)
       puff(r.x + rn(), 0.8 + rn(), r.z + rn(), rn() * 11, Math.random() * 7, rn() * 11, 0.3 + Math.random() * 0.3, 0.9, DARK[i % 3]);
     if (g) {
-      gore(r.x, 1, r.z, 50, 1.2);
-      bones(r.x, 1, r.z, 6);
+      gib(k, 1.3);
+      k.show(true);
+      bones(r.x, 1, r.z, 3);
       k.bare(true);
     }
   } else if (kind === WHALE && S.W.some(w => w.brk && Math.abs(w.brk - at) < 0.02)) {
@@ -586,10 +588,9 @@ function knocked(r, at) {
     k.dizzy = 2.2;
     H.tell('trip', -1, r.o);
     if (g) {
-      gore(r.x, 0.8, r.z, 24, 0.8);
+      gore(r.x, 1.2, r.z, 34, 0.9);
       feathers(r.x, 1, r.z, 10);
-      bones(r.x, 1, r.z, 4);
-      k.bare(true);
+      tearOff(k, [rn() * 3, 2 + Math.random()], snd());
     }
   }
 }
@@ -2369,6 +2370,7 @@ export function partyStand(order, over) {
   S.gull = null;
   pens.forEach(k => {
     k.bare(false);
+    k.whole();
     k.effect('');
     k.show(true);
     Object.assign(k, { floating: false, spin: 0, scared: 0, dizzy: 0, roll: 0, mindT: 0, cheer: 0, lie: 0, bigTo: 1 });

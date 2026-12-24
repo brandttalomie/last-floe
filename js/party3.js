@@ -334,7 +334,7 @@ export function evenMore(E) {
       view.shake = Math.max(view.shake, mineOut ? 0.28 : 0.14);
       E.pens[S.cap]?.feel('happy', 1);
       if (S.cap === E.me) E.H.pop(S.left > 0 ? `Got one! ${S.left} to go` : 'Sunk the lot!');
-      E.H.tell('shot', S.cap, r.o);
+      E.H.tell('cannon', S.cap, r.o);
     },
     bench: (i, n) => [LINE(n, i) * 1.05, -0.2, -4.6],
     aim: () => (tall() ? { p: [0, 10.2, 9.9], l: [0, 0.6, -2.9], fov: 53 } : { p: [0, 8.6, 9.6], l: [0, 0.4, -2.6], fov: 50 }),
@@ -760,7 +760,7 @@ export function evenMore(E) {
         const f = add(P.trout(), w.x, 1.2, w.z);
         S.air.push({ m: f, t: 0, x0: w.x, z0: w.z, to: E.pens[o], r });
       }
-      if (!res.early && res.hit.length) E.H.tell('slap', res.best, res.hit[0]);
+      if (!res.early && res.hit.length && w && res.hit[0] !== res.best) E.H.tell('slap', res.best, res.hit[0]);
       if (res.hit.includes(mine)) {
         const left = E.Rs[mine].hp - 1;
         if (!res.early) E.H.pop(left > 0 ? `Slowest! ${left} heart${left > 1 ? 's' : ''} left` : 'Slowest! You’re out');

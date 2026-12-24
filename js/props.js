@@ -461,7 +461,14 @@ const boxy = (c, w, h, d, x, y, z, r = 0.08, rx = 0, rz = 0) => {
   s.absarc(-a, -b, r, Math.PI, Math.PI * 1.5);
   s.absarc(a, -b, r, Math.PI * 1.5, Math.PI * 2);
   return paint(
-    new T.ExtrudeGeometry(s, { depth: Math.max(0.01, d - r), bevelEnabled: true, bevelSize: r * 0.5, bevelThickness: r * 0.5, bevelSegments: 2, curveSegments: 5 })
+    new T.ExtrudeGeometry(s, {
+      depth: Math.max(0.01, d - r),
+      bevelEnabled: true,
+      bevelSize: r * 0.5,
+      bevelThickness: r * 0.5,
+      bevelSegments: 2,
+      curveSegments: 5,
+    })
       .translate(0, 0, -(d - r) / 2)
       .rotateX(rx)
       .rotateZ(rz)
@@ -496,7 +503,11 @@ export function zamboni(colour) {
     ]),
   );
   const stripe = new T.Mesh(
-    (G.zstripe ||= mergeGeometries([boxy('#ffffff', 1.94, 0.34, 2.02, 0, 0.92, 0.32, 0.06), boxy('#ffffff', 1.4, 0.1, 1.15, 0, 1.86, 0.6, 0.04), boxy('#ffffff', 1.62, 0.2, 0.6, 0, 0.92, -1.06, 0.06)])),
+    (G.zstripe ||= mergeGeometries([
+      boxy('#ffffff', 1.94, 0.34, 2.02, 0, 0.92, 0.32, 0.06),
+      boxy('#ffffff', 1.4, 0.1, 1.15, 0, 1.86, 0.6, 0.04),
+      boxy('#ffffff', 1.62, 0.2, 0.6, 0, 0.92, -1.06, 0.06),
+    ])),
     new T.MeshPhysicalMaterial({ color: colour, roughness: 0.3, clearcoat: 0.8 }),
   );
   stripe.castShadow = true;

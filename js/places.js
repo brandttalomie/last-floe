@@ -1560,7 +1560,35 @@ export const LOOKS = {
   [COPY]: { sky: 'night', bg: () => C('#0d0a16'), sun: '#e6deff', i: 2.7, env: 1.7, fog: '#0d0a16', near: 24, far: 70, dust: '#e8dcff' },
 };
 // For the places kept in other files.
-export const kit = { col, box, cyl, orb, donut, paper, img, skyOf, add, M, mat, glow, floor, many, ray, crowd, soft, shine, paint, gloss, metal, lit, clamp, rn, C, rnd, TAU };
+export const kit = {
+  col,
+  box,
+  cyl,
+  orb,
+  donut,
+  paper,
+  img,
+  skyOf,
+  add,
+  M,
+  mat,
+  glow,
+  floor,
+  many,
+  ray,
+  crowd,
+  soft,
+  shine,
+  paint,
+  gloss,
+  metal,
+  lit,
+  clamp,
+  rn,
+  C,
+  rnd,
+  TAU,
+};
 export const morePlaces = (builds, looks) => {
   Object.assign(BUILD, builds);
   Object.assign(LOOKS, looks);

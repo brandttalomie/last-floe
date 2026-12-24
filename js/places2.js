@@ -3,7 +3,34 @@ import * as T from 'three';
 import { puff, sunTo } from './world.js';
 import { kit, morePlaces, onPodium } from './places.js';
 import { ZAM, HOCKEY, BEAR, PAINT, RW, RD, RC } from './minis.js';
-const { col, box, cyl, orb, donut, paper, img, skyOf, add, M, mat, glow, floor, many, ray, crowd, soft, paint, gloss, metal, lit, clamp, rn, C, rnd, TAU } = kit;
+const {
+  col,
+  box,
+  cyl,
+  orb,
+  donut,
+  paper,
+  img,
+  skyOf,
+  add,
+  M,
+  mat,
+  glow,
+  floor,
+  many,
+  ray,
+  crowd,
+  soft,
+  paint,
+  gloss,
+  metal,
+  lit,
+  clamp,
+  rn,
+  C,
+  rnd,
+  TAU,
+} = kit;
 // the outline of the rink, grown by g
 const outline = (g = 0, S = T.Shape) => {
   const s = new S(),
@@ -102,7 +129,19 @@ const BUILD = {
       g.setIndex(I);
       g.computeVertexNormals();
       const m = add(
-        new T.Mesh(g, mat(new T.MeshPhysicalMaterial({ color: '#cfeaf5', transparent: true, opacity: 0.16, roughness: 0.05, side: T.DoubleSide, depthWrite: false }))),
+        new T.Mesh(
+          g,
+          mat(
+            new T.MeshPhysicalMaterial({
+              color: '#cfeaf5',
+              transparent: true,
+              opacity: 0.16,
+              roughness: 0.05,
+              side: T.DoubleSide,
+              depthWrite: false,
+            }),
+          ),
+        ),
       );
       m.renderOrder = 5;
     }
@@ -210,7 +249,19 @@ const BUILD = {
       const L = [],
         P = outline(0.5).getSpacedPoints(74),
         r = rnd(9);
-      for (const q of P) L.push(orb((c, x, y) => c.set('#cfe3ee').lerp(C('#ffffff'), clamp(y * 2.4)), q.x + (r() - 0.5) * 0.25, 0.06, q.y + (r() - 0.5) * 0.25, 0.5 + r() * 0.25, 0.3 + r() * 0.24, 0.5 + r() * 0.2, 9));
+      for (const q of P)
+        L.push(
+          orb(
+            (c, x, y) => c.set('#cfe3ee').lerp(C('#ffffff'), clamp(y * 2.4)),
+            q.x + (r() - 0.5) * 0.25,
+            0.06,
+            q.y + (r() - 0.5) * 0.25,
+            0.5 + r() * 0.25,
+            0.3 + r() * 0.24,
+            0.5 + r() * 0.2,
+            9,
+          ),
+        );
       M(L);
     }
     many(orb('#ffffff', 0, 0, 0, 0.13, 0.13, 0.2, 10), paint, 60, (o, i, im) => {
@@ -248,7 +299,13 @@ const BUILD = {
           })(),
           '#ffffff',
         ),
-        col(new T.ConeGeometry(1.5, 1.2, 3).rotateY(Math.PI / 2).scale(1, 1, 0.05).translate(0, 2.95, 1.2), c),
+        col(
+          new T.ConeGeometry(1.5, 1.2, 3)
+            .rotateY(Math.PI / 2)
+            .scale(1, 1, 0.05)
+            .translate(0, 2.95, 1.2),
+          c,
+        ),
         box(0.75, 1.45, 0.08, -0.7, 0.74, 1.22, '#f2f2ee'),
         cyl(0.17, 0.17, 1, 0.9, 3.5, -0.4, '#6b4a3a', 10),
       ]);
@@ -286,7 +343,14 @@ const BUILD = {
         S.quadraticCurveTo(1.9, 0.1, 2.5, 1.25);
         S.closePath();
         const m = M([
-          col(new T.ExtrudeGeometry(S, { depth: 1.1, bevelEnabled: true, bevelSize: 0.22, bevelThickness: 0.35, bevelSegments: 4 }).translate(0, 0, -0.55), (q, X, Y) => q.set(Y > 0.72 ? '#ffffff' : c)),
+          col(
+            new T.ExtrudeGeometry(S, { depth: 1.1, bevelEnabled: true, bevelSize: 0.22, bevelThickness: 0.35, bevelSegments: 4 }).translate(
+              0,
+              0,
+              -0.55,
+            ),
+            (q, X, Y) => q.set(Y > 0.72 ? '#ffffff' : c),
+          ),
           box(1.3, 1, 1, -0.55, 1.35, 0, '#f2efe6'),
           box(1.5, 0.12, 1.2, -0.55, 1.9, 0, c),
           box(0.5, 0.4, 1.03, -0.25, 1.5, 0, '#2a3a46'),
@@ -328,7 +392,11 @@ const BUILD = {
   },
   // ---- somebody's bedroom -------------------------------------------------------------------------
   [BEAR]() {
-    const wave = (a, b, c) => Math.sin(a * 1.7 + b * 2.3) * 0.5 + Math.sin(a * 3.9 - c * 3.1) * 0.27 + Math.sin(b * 6.3 + c * 5.7) * 0.15 + Math.sin(a * 11 + b * 9 + c * 7) * 0.06;
+    const wave = (a, b, c) =>
+      Math.sin(a * 1.7 + b * 2.3) * 0.5 +
+      Math.sin(a * 3.9 - c * 3.1) * 0.27 +
+      Math.sin(b * 6.3 + c * 5.7) * 0.15 +
+      Math.sin(a * 11 + b * 9 + c * 7) * 0.06;
     {
       const g = new T.PlaneGeometry(26, 22, 90, 76),
         p = g.attributes.position;
@@ -339,7 +407,10 @@ const BUILD = {
         p.setZ(i, wave(x, y, 1) * 0.35 * clamp((d - 0.8) * 1.6));
       }
       g.computeVertexNormals();
-      const f = floor(g, new T.MeshStandardMaterial({ map: img('p_sand', 1, 5), normalMap: img('p_sand_n', 0, 5), color: '#8d8fa3', roughness: 0.95 }));
+      const f = floor(
+        g,
+        new T.MeshStandardMaterial({ map: img('p_sand', 1, 5), normalMap: img('p_sand_n', 0, 5), color: '#8d8fa3', roughness: 0.95 }),
+      );
       f.name = 'cave';
     }
     {
@@ -372,8 +443,21 @@ const BUILD = {
       const a = Math.PI + (i / 25) * Math.PI,
         d = 4.2 + r() * 2.2,
         h = 0.8 + r() * 2;
-      spikes.push(col(new T.ConeGeometry(0.16 + h * 0.13, h, 9, 5).rotateX(Math.PI).translate(Math.cos(a) * d, 6.1 - d * 0.28 - h / 2, Math.sin(a) * d * 0.8 + 0.5), (q, x, y) => q.set('#5a5e7c').lerp(C('#b8c6e0'), clamp((6 - y) * 0.3))));
-      if (i % 2) spikes.push(col(new T.ConeGeometry(0.2 + h * 0.12, h * 0.8, 9, 4).translate(Math.cos(a) * (d + 0.7), h * 0.35, Math.sin(a) * (d + 0.4) * 0.8 + 0.6), '#5d6180'));
+      spikes.push(
+        col(
+          new T.ConeGeometry(0.16 + h * 0.13, h, 9, 5)
+            .rotateX(Math.PI)
+            .translate(Math.cos(a) * d, 6.1 - d * 0.28 - h / 2, Math.sin(a) * d * 0.8 + 0.5),
+          (q, x, y) => q.set('#5a5e7c').lerp(C('#b8c6e0'), clamp((6 - y) * 0.3)),
+        ),
+      );
+      if (i % 2)
+        spikes.push(
+          col(
+            new T.ConeGeometry(0.2 + h * 0.12, h * 0.8, 9, 4).translate(Math.cos(a) * (d + 0.7), h * 0.35, Math.sin(a) * (d + 0.4) * 0.8 + 0.6),
+            '#5d6180',
+          ),
+        );
     }
     M(spikes);
     const crystal = [];
@@ -390,7 +474,11 @@ const BUILD = {
           h = (0.6 + r() * 1.1) * k;
         crystal.push(
           col(
-            new T.CylinderGeometry(0.02, 0.15 * k, h, 6).translate(0, h / 2, 0).rotateX((r() - 0.5) * 0.9).rotateZ((r() - 0.5) * 0.9).translate(x + Math.cos(a) * 0.3 * k, 0, z + Math.sin(a) * 0.3 * k),
+            new T.CylinderGeometry(0.02, 0.15 * k, h, 6)
+              .translate(0, h / 2, 0)
+              .rotateX((r() - 0.5) * 0.9)
+              .rotateZ((r() - 0.5) * 0.9)
+              .translate(x + Math.cos(a) * 0.3 * k, 0, z + Math.sin(a) * 0.3 * k),
             (q, X, Y) => q.set(c ? '#1fc8ff' : '#a45cff').lerp(C('#f2fdff'), clamp(Y * 0.75)),
           ),
         );
@@ -411,7 +499,13 @@ const BUILD = {
     moon.position.set(2.4, 8.6, -4.6);
     moon.rotation.z = 0.26;
     moon.rotation.x = -0.12;
-    const bone = (x, z, a, l) => [cyl(0.055, 0.055, l, x, 0.08, z, '#efe6cd', 8, Math.PI / 2, 0).rotateY(0), ...[-1, 1].flatMap(s => [orb('#efe6cd', x + 0.06, 0.09, z + (s * l) / 2, 0.09, 0.08, 0.08, 8), orb('#efe6cd', x - 0.06, 0.09, z + (s * l) / 2, 0.09, 0.08, 0.08, 8)])];
+    const bone = (x, z, a, l) => [
+      cyl(0.055, 0.055, l, x, 0.08, z, '#efe6cd', 8, Math.PI / 2, 0).rotateY(0),
+      ...[-1, 1].flatMap(s => [
+        orb('#efe6cd', x + 0.06, 0.09, z + (s * l) / 2, 0.09, 0.08, 0.08, 8),
+        orb('#efe6cd', x - 0.06, 0.09, z + (s * l) / 2, 0.09, 0.08, 0.08, 8),
+      ]),
+    ];
     M([...bone(-3.5, 1.4, 0, 0.9), ...bone(3.7, 0.6, 0, 0.7), ...bone(-3.1, -1.9, 0, 0.8)]);
     // his things: a lamp, a rug, a teddy bear of his own
     const rug = floor(
@@ -432,7 +526,18 @@ const BUILD = {
     );
     rug.scale.set(1.25, 1, 0.8);
     rug.position.z = -2.2;
-    const ted = M([orb('#a8713f', 0, 0.34, 0, 0.3, 0.34, 0.26), orb('#a8713f', 0, 0.82, 0, 0.25), orb('#d9a96a', 0, 0.76, 0.2, 0.12, 0.09, 0.09), orb('#1a1310', 0, 0.8, 0.29, 0.04), ...[-1, 1].flatMap(s => [orb('#a8713f', s * 0.2, 1.02, 0, 0.09), orb('#a8713f', s * 0.32, 0.45, 0.08, 0.1, 0.2, 0.1), orb('#a8713f', s * 0.2, 0.1, 0.24, 0.12, 0.12, 0.2), orb('#1a1310', s * 0.09, 0.88, 0.22, 0.03)])]);
+    const ted = M([
+      orb('#a8713f', 0, 0.34, 0, 0.3, 0.34, 0.26),
+      orb('#a8713f', 0, 0.82, 0, 0.25),
+      orb('#d9a96a', 0, 0.76, 0.2, 0.12, 0.09, 0.09),
+      orb('#1a1310', 0, 0.8, 0.29, 0.04),
+      ...[-1, 1].flatMap(s => [
+        orb('#a8713f', s * 0.2, 1.02, 0, 0.09),
+        orb('#a8713f', s * 0.32, 0.45, 0.08, 0.1, 0.2, 0.1),
+        orb('#a8713f', s * 0.2, 0.1, 0.24, 0.12, 0.12, 0.2),
+        orb('#1a1310', s * 0.09, 0.88, 0.22, 0.03),
+      ]),
+    ]);
     ted.position.set(-2.7, 0, -1.6);
     ted.rotation.y = 0.5;
     return (t, dt, S) => {
@@ -472,9 +577,16 @@ const BUILD = {
         }
       });
       t.repeat.set(9, 1);
-      const m = add(new T.Mesh(new T.CylinderGeometry(R + 0.3, R + 0.3, 0.34, 72, 1, true), mat(new T.MeshStandardMaterial({ map: t, roughness: 0.6 }))));
+      const m = add(
+        new T.Mesh(new T.CylinderGeometry(R + 0.3, R + 0.3, 0.34, 72, 1, true), mat(new T.MeshStandardMaterial({ map: t, roughness: 0.6 }))),
+      );
       m.position.y = 0.15;
-      const i = add(new T.Mesh(new T.CylinderGeometry(R + 0.02, R + 0.02, 0.34, 72, 1, true), mat(new T.MeshStandardMaterial({ map: t, roughness: 0.6, side: T.BackSide }))));
+      const i = add(
+        new T.Mesh(
+          new T.CylinderGeometry(R + 0.02, R + 0.02, 0.34, 72, 1, true),
+          mat(new T.MeshStandardMaterial({ map: t, roughness: 0.6, side: T.BackSide })),
+        ),
+      );
       i.position.y = 0.15;
       floor(new T.RingGeometry(R + 0.01, R + 0.31, 72), new T.MeshStandardMaterial({ color: '#2a3138', roughness: 0.6 }), 0.32);
     }
@@ -511,16 +623,31 @@ const BUILD = {
     );
     const blob = many(orb('#ffffff', 0, 0, 0, 0.3, 0.2, 0.3, 14), gloss, 16, (o, i, im) => im.setColorAt(i, C(COL[i >> 2])));
     // cans going by on a belt down each side
-    M([-1, 1].flatMap(s => [box(1.5, 0.5, 26, s * 7.3, 0.7, -1, '#2f3a43'), box(1.7, 0.16, 26, s * 7.3, 0.98, -1, '#8b98a1'), ...[0, 1, 2, 3, 4, 5].map(i => box(0.2, 0.8, 1.2, s * 7.3, 0.2, -11 + i * 4, '#5f6d77'))]));
+    M(
+      [-1, 1].flatMap(s => [
+        box(1.5, 0.5, 26, s * 7.3, 0.7, -1, '#2f3a43'),
+        box(1.7, 0.16, 26, s * 7.3, 0.98, -1, '#8b98a1'),
+        ...[0, 1, 2, 3, 4, 5].map(i => box(0.2, 0.8, 1.2, s * 7.3, 0.2, -11 + i * 4, '#5f6d77')),
+      ]),
+    );
     const cans = many(cyl(0.44, 0.44, 0.95, 0, 0.47, 0, '#ffffff', 20), gloss, 22, (o, i, im) => im.setColorAt(i, C(COL[(i * 3) % 4])), 1);
-    M([-1, 1].flatMap(s => [cyl(0.24, 0.24, 26, s * 5.9, 7.4, -2, s < 0 ? '#ff3f6c' : '#24b3ff', 14, Math.PI / 2), cyl(0.18, 0.18, 26, s * 6.6, 7.9, -2, s < 0 ? '#ffc21f' : '#38c95f', 14, Math.PI / 2)]), gloss, 0);
+    M(
+      [-1, 1].flatMap(s => [
+        cyl(0.24, 0.24, 26, s * 5.9, 7.4, -2, s < 0 ? '#ff3f6c' : '#24b3ff', 14, Math.PI / 2),
+        cyl(0.18, 0.18, 26, s * 6.6, 7.9, -2, s < 0 ? '#ffc21f' : '#38c95f', 14, Math.PI / 2),
+      ]),
+      gloss,
+      0,
+    );
     const r = rnd(14),
       sp = [];
     for (let i = 0; i < 46; i++) {
       const a = r() * TAU,
         d = R + 0.8 + r() * 3,
         s = 0.12 + r() * 0.42;
-      sp.push(col(new T.SphereGeometry(1, 16, 8).scale(s * (1 + r()), 0.03, s * (1 + r())).translate(Math.cos(a) * d, 0, Math.sin(a) * d), COL[i % 4]));
+      sp.push(
+        col(new T.SphereGeometry(1, 16, 8).scale(s * (1 + r()), 0.03, s * (1 + r())).translate(Math.cos(a) * d, 0, Math.sin(a) * d), COL[i % 4]),
+      );
     }
     M(sp, gloss, 0);
     onPodium(() => {});

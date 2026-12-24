@@ -219,7 +219,8 @@ export function step(s) {
       p.z -= (dz * o) / p.m;
       q.x += (dx * o) / q.m;
       q.z += (dz * o) / q.m;
-      const rv = (q.vx - p.vx) * dx + (q.vz - p.vz) * dz;
+      const rv = (q.vx - p.vx) * dx + (q.vz - p.vz) * dz,
+        into = p.vx * dx + p.vz * dz + q.vx * dx + q.vz * dz; // into: above 0 when p was the one doing the hitting
       if (rv < 0) {
         const J = (-(1 + s.e) * rv) / w;
         p.vx -= (J * dx) / p.m;
@@ -235,7 +236,7 @@ export function step(s) {
           if (q.boom) blast(s, q);
         }
         moving = true;
-        s.events.push({ k: 'hit', a: p.i, b: q.i, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, f: -rv });
+        s.events.push({ k: 'hit', a: p.i, b: q.i, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, f: -rv, hurt: into >= 0 ? q.i : p.i });
       }
     }
     for (const k of s.rocks) {
