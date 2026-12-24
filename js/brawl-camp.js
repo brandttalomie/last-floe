@@ -5,6 +5,7 @@ import { stand, track3 } from './batch.js';
 import { paint, M } from './brawl-kit.js';
 import { VALLEY, WALLH } from './brawl-maps.js';
 import { nook, seen } from './brawl-games.js';
+import { ink } from './look.js';
 import { puff, snowM } from './world.js';
 const { sin, cos, min, max, hypot, PI } = Math,
   C = c => new T.Color(c);
@@ -60,7 +61,7 @@ function shell(h, wallM) {
     const o = new T.Mesh(mergeGeometries(L), m);
     o.castShadow = cast;
     o.receiveShadow = true;
-    g.add(o);
+    g.add(cast ? ink(o) : o);
     return o;
   };
   g.walls = add(walls, wallM);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { soft } from './look.js';
 import { tex } from './assets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -980,7 +981,7 @@ function kit() {
     wool: rim(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, bumpMap: knit('solid'), bumpScale: 2.6 }), '.7'),
     yarn: rim(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide }), '.6'),
     ball: new T.IcosahedronGeometry(0.36, 4),
-    skin: rim(new T.MeshStandardMaterial({ map: sc, normalMap: sn, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.6 }), '1.1'),
+    skin: soft(rim(new T.MeshStandardMaterial({ map: sc, normalMap: sn, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.6 }), '1.1')),
     wing: rim(
       new T.MeshStandardMaterial({ vertexColors: true, normalMap: sn, normalScale: new T.Vector2(0.45, 0.45), roughness: 0.55, side: T.DoubleSide }),
       '.8',
@@ -1035,7 +1036,7 @@ function coat(ci) {
   const tint = new T.Color(COLORS[ci]),
     L = tint.r * 0.3 + tint.g * 0.59 + tint.b * 0.11,
     dye = (src, power) => {
-      const m = src.clone();
+      const m = src.map ? soft(src.clone()) : src.clone();
       m.onBeforeCompile = s => {
         s.uniforms.uTint = { value: tint };
         s.uniforms.uRim = { value: power };

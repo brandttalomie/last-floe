@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { ink } from './look.js';
 import { deck, snowM } from './world.js';
 import { stand } from './batch.js';
 import { tex } from './assets.js';
@@ -392,7 +393,7 @@ export function buildWalls(C, BANKS, map = 'bay') {
       k++;
     }
   }
-  deck.add(bricks);
+  deck.add(ink(bricks));
   dress(map);
   const put = (g, m, x, z) => {
     const o = new T.Mesh(g, m);

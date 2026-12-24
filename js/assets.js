@@ -1,5 +1,6 @@
 // Pictures. Each is unpacked away from the main thread before the game uses it, so nothing pops in or stalls.
 import * as T from 'three';
+import { story } from './look.js';
 export const jobs = [],
   textures = [];
 const have = {};
@@ -7,9 +8,12 @@ const have = {};
 // page shares the same copies. Raise it only when a picture that already exists has changed.
 export const PICS = 41;
 // Phones get half-size copies of the big ice and feather pictures: a quarter of the memory, and no difference on a small screen.
+// Pictures that have a painted twin for the Storybook look (made by tools/skies.py).
+const TWIN = ['day', 'dusk', 'night', 'ice_c', 'p_beach', 'p_harbour', 'p_peaks', 'p_storm'];
+export const art = n => (story && TWIN.includes(n) ? n + '2' : n);
 const HALF = ['ice_n', 'ice_c', 'ice_d', 'skin_n'],
   small = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
-export const url = n => 'tex/' + n + (small && HALF.includes(n) ? '_s' : '') + '.webp?v=' + PICS;
+export const url = n => 'tex/' + art(n) + (small && HALF.includes(n) ? '_s' : '') + '.webp?v=' + PICS;
 export function pic(n) {
   const im = new Image();
   let tries = 0;
