@@ -50,6 +50,9 @@ Pictures have their own number, `PICS` in `js/assets.js`, shared by every page. 
 ## Snowbrawl extras
 `js/brawl-pack.js` has the rules for teaming up and the wolves in the Flipper Games (teaming up is for solo matches; Pairs has fixed partners), `js/brawl-wolf.js` draws the wolves. Map outlines (`waist`, `rink`, `claw`) are in `reach()` in `js/sim.js` and, for the shoreline, in the water shader in `js/world.js`.
 
+## The look
+Storybook is the standard look; "Art style" in the menu switches a phone back to Classic (`lf-look` in localStorage). `js/look.js` rewords three.js's lighting for every game at once: two bands of light, coloured shade per time of day (`PAL`), and ink outlines, which `js/batch.js` adds to everything solid that casts a shadow. For a shape drawn on its own, wrap it in `ink()`. Outlines switch off by themselves on the two lowest quality steps. Light and water per sky: `SKY` in `js/world.js`. Backdrops with a painted twin (`day2`, `dusk2`, `night2`, `ice_c2`, `p_*2`) are made by `tools/skies.py`; `art()` in `js/assets.js` picks the right one.
+
 ## The room
 Up to twelve people: `g.pl` holds the six seats, `g.bench` the rest, next in line first, and `g.line` is the order of the queue (`seats()` in `js/main.js`). After a game `wrap()` hands out game night points, moves on whose turn it is to pick, and swaps in whoever waited. The host's rules are the settings in `ROOM`; only the host's phone may change them.
 `js/hangout.js` is the ice between games: walking, dancing in step, shoving, snowballs, the ball and the fire. `js/talk.js` is typed chat: scrambled separately for every person in the room, with the length limit, link blocking and word filter.

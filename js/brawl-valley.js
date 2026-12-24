@@ -1,6 +1,7 @@
 // Crash Valley on screen: snow, forest, the wreck, loot on the ground, footprints, pedestals and the storm wall.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { story } from './look.js';
 import { deck, scene, cam, view, renderer, alps, puff, snowM } from './world.js';
 import { stand, track3, drop3, quality } from './batch.js';
 import { tex } from './assets.js';
@@ -26,6 +27,11 @@ const LOOK = {
   dusk: { sky: 'dusk', fog: '#d9b6ae', near: 30, far: 110 },
   night: { sky: 'night', fog: '#24405c', near: 26, far: 100 },
 };
+if (story) {
+  LOOK.day.fog = '#cbe7f6';
+  LOOK.dusk.fog = '#f2cdb2';
+  LOOK.night.fog = '#245084';
+}
 export const uZ = { value: new T.Vector4(0, 0, 60, 0) },
   uT = { value: 0 },
   uMe = { value: new T.Vector4(0, 0, 1, 0) };
