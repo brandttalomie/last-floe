@@ -192,7 +192,7 @@ import { BACK } from './jokes.js';
 import { taste, setTaste, keepClean } from './taste.js';
 import { HOT, COLD } from './hotbox.js';
 import { EGG } from './acts2.js';
-import { tune } from './tunes.js';
+import { tune as actTune } from './tunes.js';
 const $ = id => document.getElementById(id),
   now = () => performance.now() / 1000;
 const keep = (s, k, v) => {
@@ -8956,6 +8956,7 @@ const start = d =>
   });
 hot?.ready ? hot.ready(start) : start(hot?.data);
 window.__lf = {
+  absent, // how long since a phone was heard, in ms
   // what everybody in the room is up to, by name
   moods: () => Object.fromEntries(everybody().map((p, o) => [p.n, demos[o] && [demos[o].mood, demos[o].moodT]])),
   doom: (i, how, vx, vz) => {

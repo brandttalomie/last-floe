@@ -512,7 +512,14 @@ if (run('full')) {
   ok('and sees the game', true);
   await wait(4000);
   await G.shot('watch2');
+  // a slow machine can leave the host deaf for a while: only go on once everybody has been heard again
+  const heard = "[...__lf.g.pl,...__lf.g.bench].every(p=>p.b||__lf.absent(p.id)===0)";
+  await all[0].on(heard);
+  // the one in line looks at another app just as the game ends. That must not cost them their place
+  await G.see("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))");
+  await all[0].on('__lf.absent(__lf.g.bench[0].id)>300');
   await all[0].see("__lf.g.ph='over';__lf.g.W=1;document.getElementById('bRoom').click()");
+  await G.see("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))");
   await all[0].on(LOBBY);
   await wait(3000);
   const W0 = await all[0].see('__lf.g.bench[0].id'),

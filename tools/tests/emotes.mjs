@@ -115,7 +115,7 @@ for (let i = 0; i < EMOTES.length; i++) {
   }
 }
 // with ultra violence on, both phones switch to the dirty ones, and the buttons say so
-await A.see('__lf.tune({gore:1})');
+await A.see("document.getElementById('bUV').click()");
 await wait(2500);
 for (const i of [13, 18, 22, 26, 27]) {
   await A.see(`document.querySelectorAll('#tray>button')[${i}].click()`);
