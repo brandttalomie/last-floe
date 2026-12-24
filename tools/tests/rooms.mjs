@@ -306,6 +306,41 @@ if (run('eyes')) {
   ok('the host can settle one view for everybody', /Far/.test(await label(A)) && /Far/.test(await label(B)));
   await close(all);
 }
+if (run('manners')) {
+  // things that once went wrong between rooms and on the way out
+  const { all } = await room('Ann', 'Ann', 'Mia');
+  const [A, B, C] = all;
+  const names = '__lf.g.pl.map(p=>p.n).join()';
+  await B.see("Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))");
+  await wait(4500);
+  ok('somebody with the same name keeps their place while reading a text', (await A.see(names)).split(',').length === 3, await A.see(names));
+  await B.see("Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))");
+  await C.see('__lf.sit(true)');
+  await A.on('__lf.g.bench?.length===1');
+  await C.tap('bLeave');
+  await A.on('!__lf.g.bench?.length');
+  await C.tap('bCreate');
+  await C.on("__lf.g?.ph==='lobby'");
+  await wait(600);
+  ok('sitting out does not follow anybody into the next room', (await C.see('__lf.g.pl.length')) === 1);
+  const box = await C.see("(r=>[r.x+r.width/4,r.y+r.height/2])(document.getElementById('bPpl').getBoundingClientRect())");
+  await C.g.touchscreen.tap(...box);
+  await C.on("!document.getElementById('ppl').hidden");
+  await C.see('history.back()');
+  await C.on("document.getElementById('ppl').hidden");
+  ok('Back closes what is open', (await C.see('!!__lf.g')) === true);
+  await C.see('history.back()');
+  await wait(600);
+  ok('then warns', (await C.see('!!__lf.g')) && /Back again/.test(await C.says('hail')));
+  await C.see('history.back()');
+  await C.on("!document.getElementById('home').hidden");
+  ok('and only then leaves the room', true);
+  const pill = await C.see(
+    "(r=>[.1,.3,.5,.9].map(u=>document.elementFromPoint(r.x+r.width*u,r.y+r.height/2)?.closest('button')?.id).join())(document.getElementById('bDay').getBoundingClientRect())",
+  );
+  ok('the challenges button works from end to end', pill === 'bDay,bDay,bDay,bDay', pill);
+  await close(all);
+}
 if (run('ice')) {
   // what the host can start between games: the vote, gathering up, the mini games, saved rules
   const { all } = await room('Brandt', 'Mia', 'Tyler');
