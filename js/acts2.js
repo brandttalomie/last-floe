@@ -607,7 +607,7 @@ export const ACTS = {
     }),
     tick(q, d, dt, u) {
       const { p } = u;
-      p.all[1].visible = false;
+      u.k.feetOn(false);
       q.feet.forEach((f, i) => {
         f.position.set((i ? 1 : -1) * 0.17, 0, 0.15);
         f.scale.set(1.12, 1.3, 1.12);
@@ -633,7 +633,7 @@ export const ACTS = {
       if (d > 2.4 && d < 4) jet(often(dt, 22), u.at(p.torso, r2() * 0.5, 0.2, -0.35), [0, 0.8, 0], 1.4, 0.12, 0.5, STEAM, 2);
     },
     done(q, u) {
-      u.p.all[1].visible = !u.k.bones;
+      u.k.feetOn(true);
     },
   },
   [TWERK + CLEAN]: {
@@ -1090,8 +1090,8 @@ export const ACTS = {
     }),
     tick(q, d, dt, u) {
       const s = min(1, pop(0.05, d)) * (1 - st(6.6, 6.85, d));
-      u.p.all[1].visible = s < 0.3;
-      if (u.p.hat) u.p.hat.visible = s < 0.3;
+      u.k.feetOn(s < 0.3);
+      u.k.hatOn(s < 0.3);
       q.feet.forEach((f, i) => {
         f.position.set((i ? 1 : -1) * 0.17, 0, 0.1);
         f.visible = s >= 0.3;
@@ -1111,8 +1111,8 @@ export const ACTS = {
         }
     },
     done(q, u) {
-      u.p.all[1].visible = !u.k.bones;
-      if (u.p.hat) u.p.hat.visible = true;
+      u.k.feetOn(true);
+      u.k.hatOn(true);
     },
   },
   // ---- 25 looking good ---------------------------------------------------------------------------------------------
@@ -1519,8 +1519,8 @@ export const ACTS = {
     }),
     tick(q, d, dt, u) {
       const on = d > 0.1 && d < 7;
-      u.p.all[1].visible = !on;
-      if (u.p.hat) u.p.hat.visible = !on;
+      u.k.feetOn(!on);
+      u.k.hatOn(!on);
       for (const x of [q.boxers, q.love, q.shoe, q.bare, q.tail, q.hair]) x.visible = on;
       const s = u.D.feet || 0;
       q.shoe.position.set(0.18, 0.04 * max(0, s), 0.1 + 0.12 * s);
@@ -1536,8 +1536,8 @@ export const ACTS = {
       q.chest.rotation.set(-0.42, 0.42, -0.3);
     },
     done(q, u) {
-      u.p.all[1].visible = !u.k.bones;
-      if (u.p.hat) u.p.hat.visible = true;
+      u.k.feetOn(true);
+      u.k.hatOn(true);
     },
   },
   [SHAME + CLEAN]: {

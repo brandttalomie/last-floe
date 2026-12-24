@@ -455,11 +455,12 @@ const tidy = (k, a) => {
   if (a.kit) a.kit.root.visible = a.kit.chef.visible = false;
   if (a.pose) {
     a.pose.root.visible = a.pose.arm.visible = false;
-    p.all[1].visible = p.fl[1].visible = !k.bones;
+    k.feetOn(true);
+    p.fl[1].visible = !k.bones;
   }
   if (a.kit) a.kit.mitts.forEach(m => (m.visible = false));
   if (a.bare) {
-    for (const x of [p.hat, p.prop, p.bowl]) if (x) x.visible = true;
+    k.hatOn(true);
     a.bare = false;
   }
 };
@@ -545,7 +546,7 @@ export function props2(k, m, d, dt, D) {
     // legs, from under the belly to feet planted well apart. Toes out
     q.root.visible = legs;
     q.tail.visible = legs;
-    p.all[1].visible = !legs && !k.bones;
+    k.feetOn(!legs);
     const floor = (k.y - p.g.position.y) / p.g.scale.x + 0.24 * arc(0.5, 0.78, d);
     [-1, 1].forEach((s, i) => {
       const x = s * (0.15 + 0.3 * out2) - 0.02 * out2;
@@ -719,7 +720,7 @@ export function props2(k, m, d, dt, D) {
     return r;
   })());
   a.bare = true;
-  for (const x of [p.hat, p.prop, p.bowl]) if (x) x.visible = false;
+  k.hatOn(false);
   const gone = 1 - st(7.05, 7.3, d),
     big = pop(0.02, d) * gone,
     turn = D.yaw;

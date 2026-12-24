@@ -199,3 +199,7 @@ export function watch(page, version, idle) {
   document.addEventListener('visibilitychange', look);
   setTimeout(look, 8000);
 }
+
+// The admin password's fingerprint, and whether an outfit or emote ('h:crown', 'd:Worm') may be used on this phone.
+export const ADMIN = '4af0fe013362de539044d9409d97ca8081e7310c3edad991622d9694d213195e';
+export const owns = (id, need) => !need || get('lf-admin') === ADMIN || json('lf-own', []).includes(id);

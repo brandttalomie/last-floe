@@ -513,7 +513,7 @@ if (run('full')) {
   await wait(4000);
   await G.shot('watch2');
   // a slow machine can leave the host deaf for a while: only go on once everybody has been heard again
-  const heard = "[...__lf.g.pl,...__lf.g.bench].every(p=>p.b||__lf.absent(p.id)===0)";
+  const heard = '[...__lf.g.pl,...__lf.g.bench].every(p=>p.b||__lf.absent(p.id)===0)';
   await all[0].on(heard);
   // the one in line looks at another app just as the game ends. That must not cost them their place
   await G.see("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))");
@@ -546,6 +546,19 @@ if (run('brawl')) {
   for (const p of all) await p.on("location.pathname.endsWith('brawl.html')&&window.brawl?.G?.slots.filter(Boolean).length===2");
   await B.on("window.brawl.s?.mode&&document.getElementById('menu').hidden");
   ok('Snowbrawl starts by itself in the mode the host chose', (await B.see('brawl.s.mode')) !== 'games', await B.see('brawl.s.mode'));
+  const him = await A.see('brawl.me');
+  let seen = false;
+  for (let n = 0; n < 12 && !seen; n++) {
+    // a snowball can stop it at any moment, so give it a few goes
+    await A.see(
+      "document.getElementById('emos').hidden&&document.getElementById('bEmo').click();[...document.querySelectorAll('#emos button')].find(b=>b.textContent==='Griff pose').click()",
+    );
+    for (let q = 0; q < 6 && !seen; q++) {
+      await wait(250);
+      seen = await B.see(`(k=>k.mood===17&&k.moodT>0)(brawl.V()[${him}].k)`);
+    }
+  }
+  ok('an emote in the match shows on the other phone', seen);
   await wait(4000);
   await A.tap('bPause');
   await A.tap('bEnd');

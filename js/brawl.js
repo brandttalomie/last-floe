@@ -1,7 +1,7 @@
 // Snowbrawl on screen: penguins, effects, controls and menus. The rules are in brawl-sim.js; this only shows them.
 import * as Comic from './comic.js';
 import { taste, setTaste, keepClean } from './taste.js';
-import { lineFor } from './chat.js';
+import { lineFor, SAYS, HIGH, BRAIN } from './chat.js';
 import * as Shelf from './shelf.js';
 import { onBack } from './back.js';
 import * as X2 from './brawl-extra.js';
@@ -34,13 +34,15 @@ import {
   burst,
   phone,
 } from './world.js';
-import { MAPS, COLORS, BRAWLS, newLook } from './config.js';
+import { MAPS, COLORS, BRAWLS, EMOTES, newLook } from './config.js';
 import * as F from './brawl-valley.js';
-import { Penguin, wrapAng } from './penguin.js';
+import { Penguin, wrapAng, asSeen } from './penguin.js';
+import { EGG } from './acts2.js';
+import { HOT, COLD } from './hotbox.js';
 import { gore, bones, feathers, beastTick, clearBeasts, readyBeasts } from './beasts.js';
 import { FATES, fateTick, canSnap, gib, ripHalf, tearOff, cutUp, loose } from './deaths.js';
 import { stand, track3, drop3 } from './batch.js';
-import { jobs } from './assets.js';
+import { jobs, PICS } from './assets.js';
 import * as S from './brawl-sim.js';
 import * as Q from './brawl-kit.js';
 import * as P2 from './brawl-pack.js';
@@ -199,6 +201,7 @@ function penguin(i, look) {
     v.feet = new T.Group();
     v.feet.feet = true;
     v.feet.scale.copy(F.scale);
+    k.p.steps = v.feet;
     F.parent.add(v.feet);
     v.foot = Q.feetOf(F.geo).map(g => {
       const o = stand(g, F.mat, { receive: true });
@@ -283,6 +286,7 @@ function scrap(v) {
 }
 function fresh(v) {
   const k = v.k;
+  hushAct(v.i);
   v.gone = false;
   v.die = null;
   v.tum = 0;
@@ -293,7 +297,7 @@ function fresh(v) {
   k.sq = 0.3;
   k.dizzy = 0;
   k.cheer = 0;
-  k.moodT = 0;
+  k.calm();
   k.dk = 0;
   k.fx = 'x';
   k.effect('');
@@ -311,6 +315,7 @@ function fresh(v) {
 }
 // a space helmet's glass comes and goes with it
 function hatOn(v, on) {
+  v.k.hatless = !on;
   if (v.hat) v.hat.visible = on;
   if (v.k.p.bowl) v.k.p.bowl.visible = on;
 }
@@ -618,6 +623,41 @@ function news(t) {
 }
 // Speech bubbles, and the short things there is time to say in a fight.
 const QUICK = ['Help!', 'Over here!', 'Nice shot!', 'Behind you!', 'Truce?', 'Ha ha!', 'Run!', 'Sorry!'];
+// Emotes: seen by everybody, over as soon as you move, throw or get hit. Which version, clean or dirty, is up to each phone.
+const acts = {}; // by penguin: what to stop when one is cut short
+function hushAct(i) {
+  acts[i]?.();
+  delete acts[i];
+}
+const canAct = p =>
+  S.active(p) &&
+  !(p.wolf > 0) &&
+  !(p.hid || p.dug || p.down || p.nest >= 0 || p.dash > 0) &&
+  !(p.y > 0.6) &&
+  !(p.stun > 0 || p.burn > 0 || p.flat > 0);
+function act(i, n) {
+  const v = V[i],
+    p = s.P[i];
+  if (demo || !v || !EMOTES[n] || !canAct(p) || v.die) return;
+  hushAct(i);
+  const as = asSeen(n),
+    k = v.k,
+    T0 = [];
+  if (n === EGG) {
+    const L = V.filter((q, j) => q && j !== i),
+      q = L[(s.round * 7 + i) % L.length]?.k.wear;
+    k.kid = q && { ci: q.ci, h: q.h };
+  }
+  // turn to whoever is watching, on every phone
+  k.emote(n, i === me && look.n ? look.yaw + PI : atan2(cam.position.x - v.k.x, cam.position.z - v.k.z));
+  const off = snd.emote(as, near(p.x, p.z)),
+    [at, L] = as === HOT ? [4.7, HIGH] : as === COLD ? [4.7, BRAIN] : SAYS[as] || [];
+  if (L && !quiet) T0.push(setTimeout(() => bubble(i, pick(L), 2.6), at * 1000));
+  acts[i] = () => {
+    off();
+    T0.forEach(clearTimeout);
+  };
+}
 let says = [],
   quiet = false;
 function bubble(i, t, sec) {
@@ -983,6 +1023,9 @@ function happen(e) {
         bubble(e.i, QUICK[e.n], 2.6);
         snd.chat(L);
       }
+      break;
+    case 'emote':
+      act(e.i, e.n | 0);
       break;
     case 'feastsoon':
       banner('A feast is coming', 'Golden loot lands in 20 seconds. See the map', '#ffd83d', 2.6);
@@ -2588,7 +2631,10 @@ function draw1(v, p, a, t, dt) {
     k.face = 0;
   }
   if (s.over > 0 && s.winner >= 0 && !party && s.over < 3.6 && !k.moodT && !p.frozen) k.emote(1, 0);
-  if (sp > 1 && !party) k.moodT = 0;
+  if (!party && k.moodT > 0 && (sp > 1 || dashing || up || p.chg > 0 || p.firing > 0 || v.pain > 0 || v.th < 0.1 || v.rec > 0.4 || !canAct(p))) {
+    k.moodT = 0;
+    hushAct(v.i);
+  }
   k.scared = p.frozen || up || p.burn > 0 || p.stun > 0 ? 1 : 0;
   if (p.stun > 0) k.dizzy = max(k.dizzy, 0.3);
   if (k.scared && p.frozen) k.scared = 0.4;
@@ -2620,7 +2666,8 @@ function draw1(v, p, a, t, dt) {
       v.foot[n].position.set(0, lift[n] * 0.11 * w, go[n] * 0.13 * w);
       v.foot[n].rotation.x = -lift[n] * 0.5 * w;
     }
-    v.feet.rotation.x = P.all[1].rotation.x;
+    v.feet.rotation.copy(P.all[1].rotation);
+    v.feet.scale.x = P.all[1].scale.x;
   }
   {
     const gx = clamp((p.vx - v.lx) / max(dt, 0.004), -40, 40),
@@ -2681,7 +2728,7 @@ function draw1(v, p, a, t, dt) {
   const busy = !p.frozen && !up && !dashing && !party && !k.moodT && !(p.flat > 0) && !v.ex;
   v.rc = max(0, (v.rc || 0) - dt);
   v.fk = max(0, (v.fk || 0) - dt);
-  v.hand.visible = !!gun && !p.frozen;
+  v.hand.visible = !!gun && !p.frozen && !(k.moodT > 0);
   v.ball.visible = false;
   if (gun && busy) {
     const H = Q.HOLD[gun];
@@ -3590,7 +3637,8 @@ function groundCam(dt, t, p, X, Z, tall) {
   const mine = p.i === me && (!p.out || p.wolf > 0);
   if (look.yaw === null) look.yaw = s.wait > 0 || !(p.vx || p.vz) ? atan2(-X || 0.01, -Z) : p.yaw;
   if (!mine) look.yaw += wrapAng(p.yaw - look.yaw) * (1 - Math.exp(-3 * dt));
-  downNow = look.n === 2 && mine && S.active(p) && !V[me].die && !(p.nest >= 0) && !p.dug && !p.frozen && !p.fell ? 2 : 1;
+  // through your own eyes there is no seeing your own emote, so step outside for it
+  downNow = look.n === 2 && mine && !(V[me].k.moodT > 0) && S.active(p) && !V[me].die && !(p.nest >= 0) && !p.dug && !p.frozen && !p.fell ? 2 : 1;
   const y0 = max(0, V[p.i].die || p.wolf > 0 ? 0 : V[p.i].k.y),
     f = [sin(look.yaw), cos(look.yaw)],
     r = [-f[1], f[0]],
@@ -4178,7 +4226,35 @@ $('talk').replaceChildren(
   }),
 );
 $('bTalk').onclick = () => {
+  $('emos').hidden = true;
   $('talk').hidden = !$('talk').hidden;
+};
+$('bEmo').onclick = () => {
+  $('talk').hidden = true;
+  if (!$('emos').hidden) return ($('emos').hidden = true);
+  $('emos').replaceChildren(
+    ...EMOTES.flatMap(([n0, need, tidy], n) => {
+      if (!Shelf.owns('d:' + n0, need)) return [];
+      const b = document.createElement('button'),
+        m = document.createElement('img'),
+        q = document.createElement('span'),
+        as = asSeen(n);
+      m.loading = 'lazy';
+      m.alt = '';
+      m.src = `tex/${as === COLD ? 'dance14' : (n > HOT ? 'act' : 'dance') + as}.webp?v=${PICS}`;
+      q.textContent = as === COLD ? 'Brain freeze' : tidy && !taste.dirty ? tidy : n0;
+      b.append(m, q);
+      b.onclick = () => {
+        $('emos').hidden = true;
+        if (demo) return;
+        if (!canAct(s.P[me])) return snd.click();
+        S.say(s, { k: 'emote', i: me, n });
+      };
+      return [b];
+    }),
+    Object.assign(document.createElement('small'), { textContent: 'Moving or getting hit stops it. Earn more in the room, under emotes.' }),
+  );
+  $('emos').hidden = false;
 };
 const stormSay = () => {
   const Z = s.zone;

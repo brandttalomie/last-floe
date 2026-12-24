@@ -1623,6 +1623,21 @@ export class Penguin {
     this.sv -= Math.min(9, f * 1.5);
     if (f > 4) this.dizzy = Math.min(2.2, f * 0.22);
   }
+  // Feet and hat, for emotes that swap them for something else. Snowbrawl draws feet that step on their own (steps), and hats get
+  // knocked off there (hatless), so putting things back has to mind both.
+  feetOn(on) {
+    const p = this.p;
+    if (p.steps) p.steps.visible = on;
+    p.all[1].visible = on && !p.steps && !this.bones;
+  }
+  hatOn(on) {
+    for (const x of [this.p.hat, this.p.prop, this.p.bowl]) if (x) x.visible = on && !this.hatless;
+  }
+  // Stop whatever it is doing, and take away what earlier emotes left behind.
+  calm() {
+    this.moodT = this.buzz = 0;
+    if (this.acts2?.mark) this.acts2.t = 1e9;
+  }
   emote(m, face) {
     m = asSeen(m);
     this.mood = m;

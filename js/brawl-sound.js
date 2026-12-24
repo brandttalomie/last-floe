@@ -1,4 +1,5 @@
 import { get, vol } from './shelf.js';
+import { danceTune } from './tunes.js';
 // Snowbrawl's sounds and music, all made on the spot: no sound files to load.
 let ac = null,
   nb = null,
@@ -84,6 +85,29 @@ const gap = (k, ms) => {
 };
 // Every sound takes a loudness from 0 to 1: how close it is to the player.
 export const snd = {
+  // An emote's tune. Hands back a way to stop it, for when somebody is hit in the middle of one.
+  emote: (i, v) => {
+    if (!on()) return () => {};
+    const bus = ac.createGain(),
+      hiss = (f, len, vol, at = 0, f2 = f) => noise(f, 0.8, len, vol, 'bandpass', f2, at, bus);
+    let live = true;
+    bus.gain.value = v;
+    bus.connect(out);
+    danceTune(
+      i,
+      (f, f2, len, vol, at, type) => tone(f, f2, len, vol, at, type, bus),
+      (f, q, len, vol, type, f2) => live && noise(f, q, len, vol, type, f2, 0, bus),
+      hiss,
+    );
+    const off = () => {
+      if (!live) return;
+      live = false;
+      bus.gain.setTargetAtTime(0, ac.currentTime, 0.05);
+      setTimeout(() => bus.disconnect(), 400);
+    };
+    setTimeout(off, 9000);
+    return off;
+  },
   throw: v => {
     noise(700, 0.8, 0.16, 0.34 * v, 'bandpass', 2300);
     if (R() < 0.3) tone(700 + R() * 300, 1150, 0.07, 0.07 * v, 0, 'triangle');

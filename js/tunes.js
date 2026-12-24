@@ -1,3 +1,4 @@
+import { COLD } from './hotbox.js';
 // What the emotes in acts2.js sound like. tone(from Hz, to Hz, seconds, loudness, when, wave), hiss(Hz, seconds, loudness, when, to Hz).
 export function tune(i, tone, hiss) {
   const run = (L, len, vol, at, step, wave = 'triangle') => L.forEach((f, n) => f && tone(f, f, len, vol, at + n * step, wave)),
@@ -222,4 +223,173 @@ export function tune(i, tone, hiss) {
   if (!T[i]) return false;
   T[i]();
   return true;
+}
+
+// Every emote, on any page that hands over its own instruments. noise() is hiss() without the waiting.
+export function danceTune(i, tone, noise, hiss) {
+  if (tune(i, tone, hiss)) return;
+  // a little tune for each dance
+  if (i === 0)
+    [523, 659, 784, 659, 880, 784, 988, 1047, 784, 1047, 1319, 1568].forEach((f, n) => {
+      tone(f, f, 0.2, 0.11, n * 0.227, 'triangle');
+      if (n % 2 === 0) tone(f / 4, f / 4.4, 0.16, 0.2, n * 0.227);
+    });
+  else if (i === 1) {
+    [
+      [392, 370],
+      [370, 349],
+      [349, 330],
+      [330, 196],
+    ].forEach(([a, b], n) => tone(a, b, n === 3 ? 0.7 : 0.32, 0.1, n * 0.36, 'sawtooth'));
+    for (let n = 0; n < 7; n++) tone(620 + (n % 2) * 90, 420, 0.15, 0.08, 1.7 + n * 0.17, 'triangle');
+  } else if (i === 3) {
+    tone(240, 980, 0.5, 0.13, 0.35);
+    noise(700, 0.6, 0.5, 0.12, 'bandpass', 2400);
+    tone(170, 60, 0.14, 0.3, 1.05);
+    tone(240, 1300, 0.6, 0.13, 1.5);
+    tone(170, 55, 0.16, 0.35, 2.25);
+    [784, 988, 1175, 1568].forEach(f => tone(f, f, 0.5, 0.08, 2.45, 'triangle'));
+  } else if (i === 4)
+    for (let n = 0; n < 13; n++) {
+      tone([165, 196, 220, 247][n % 4], [165, 196, 220, 247][n % 4] * 1.5, 0.16, 0.13, 0.2 + n * 0.22, 'square');
+      if (n % 2) tone(880, 660, 0.06, 0.06, 0.3 + n * 0.22, 'triangle');
+    }
+  else if (i === 5) {
+    [
+      [0, 185],
+      [0.3, 185],
+      [0.45, 208],
+      [0.75, 247],
+      [1.05, 208],
+      [1.2, 185],
+      [1.5, 185],
+      [1.65, 208],
+      [1.95, 247],
+    ].forEach(([a, f]) => tone(f, f, 0.2, 0.16, 0.15 + a, 'sawtooth'));
+    tone(500, 1700, 0.45, 0.1, 2.35);
+    [659, 831, 988].forEach(f => tone(f, f, 0.6, 0.08, 2.85, 'triangle'));
+  } else if (i === 6) {
+    // a spinning top, faster and faster, and a cork
+    for (let n = 0, t = 0.3; n < 26; n++, t += 0.13 - n * 0.0034) tone(300 + n * 34, 420 + n * 40, 0.07, 0.09, t, 'triangle');
+    tone(180, 620, 0.3, 0.12, 0.2);
+    tone(900, 200, 0.35, 0.12, 2.6);
+    [659, 880, 1319].forEach(f => tone(f, f, 0.45, 0.08, 2.95, 'triangle'));
+  } else if (i === 7) {
+    // splash, splash, a dive, and up again
+    for (let n = 0; n < 6; n++) setTimeout(() => noise(500 + (n % 2) * 300, 0.7, 0.24, 0.1, 'bandpass', 1500), 200 + n * 210);
+    [330, 392, 440, 392, 494, 440].forEach((f, n) => tone(f, f, 0.22, 0.1, 0.2 + n * 0.2, 'triangle'));
+    tone(500, 90, 0.7, 0.13, 1.4);
+    tone(120, 900, 0.35, 0.12, 2.35);
+    [587, 740, 880].forEach(f => tone(f, f, 0.4, 0.08, 2.7, 'triangle'));
+  } else if (i === 8) {
+    // hee hee hee, thump, and more giggling from the floor
+    for (let n = 0; n < 6; n++) tone(620 - n * 22, 440 - n * 14, 0.11, 0.13, 0.15 + n * 0.17, 'triangle');
+    tone(150, 55, 0.2, 0.32, 1.5);
+    for (let n = 0; n < 8; n++) tone(700 - (n % 4) * 45, 500 - (n % 4) * 30, 0.1, 0.11, 1.72 + n * 0.15, 'triangle');
+  } else if (i === 9) {
+    noise(900, 0.5, 0.35, 0.14, 'lowpass', 300);
+    [1047, 1319, 1568, 1319, 1175, 1568, 2093].forEach((f, n) => tone(f, f, 0.5, 0.06, 0.65 + n * 0.29, 'sine'));
+    [784, 1047, 1319].forEach(f => tone(f, f, 0.5, 0.08, 2.85, 'triangle'));
+  } else if (i === 10) {
+    [220, 330, 262, 392, 294, 440, 330, 494].forEach((f, n) => {
+      tone(f, f, 0.12, 0.12, n * 0.32, 'square');
+      tone(90, 60, 0.07, 0.25, n * 0.32);
+    });
+    tone(420, 45, 0.75, 0.13, 2.6, 'sawtooth');
+  } else if (i === 11) {
+    tone(700, 520, 0.3, 0.12, 0.05, 'sawtooth');
+    tone(560, 130, 0.85, 0.11, 0.35, 'triangle');
+    tone(130, 45, 0.24, 0.36, 1.47);
+    tone(260, 200, 0.12, 0.12, 2);
+    [523, 784].forEach((f, n) => tone(f, f, 0.16, 0.1, 3.05 + n * 0.12, 'triangle'));
+  } else if (i === 12) {
+    tone(60, 150, 0.75, 0.22, 0, 'sawtooth');
+    tone(300, 2200, 0.55, 0.13, 0.78);
+    tone(1900, 220, 0.5, 0.1, 1.25);
+    tone(120, 40, 0.25, 0.4, 1.75);
+    for (let n = 0; n < 5; n++) tone(260 + (n % 2) * 70, 230, 0.08, 0.1, 1.95 + n * 0.16, 'square');
+    tone(300, 1250, 0.12, 0.2, 2.82);
+  } else if (i === 13) {
+    // a slow bass, a long pull, a very bad cough, and the thinking music
+    [110, 131, 147, 131].forEach((f, n) => tone(f, f * 0.98, 0.42, 0.2, n * 0.48, 'triangle'));
+    hiss(1500, 1.3, 0.1, 1.05, 2600);
+    for (let n = 0; n < 4; n++) {
+      tone(250 - n * 20, 120, 0.13, 0.2, 2.78 + n * 0.25, 'sawtooth');
+      hiss(900, 0.16, 0.22, 2.78 + n * 0.25, 400);
+    }
+    [330, 392, 494, 587, 494, 392].forEach((f, n) => tone(f, f * 1.015, 0.75, 0.07, 3.95 + n * 0.42));
+    [98, 110, 98].forEach((f, n) => tone(f, f, 0.5, 0.16, 3.95 + n * 0.84, 'triangle'));
+  } else if (i === COLD) {
+    // slurp, the empty bottom of the cup, and the freeze
+    [523, 659, 784].forEach((f, n) => tone(f, f, 0.12, 0.09, n * 0.1, 'triangle'));
+    hiss(700, 1.35, 0.16, 0.55, 2400);
+    for (let n = 0; n < 5; n++) tone(170 + (n % 2) * 60, 120, 0.05, 0.13, 1.7 + n * 0.08, 'square');
+    for (let n = 0; n < 15; n++) tone(2100 + (n % 3) * 260, 1900, 0.1, 0.045, 2.65 + n * 0.16, 'triangle');
+    tone(420, 1250, 0.5, 0.1, 2.6, 'sawtooth');
+    [523, 659, 784, 1047].forEach((f, n) => tone(f, f, 0.24, 0.09, 5.35 + n * 0.09, 'triangle'));
+  } else if (i === 14) {
+    // a whistled stroll, sniff sniff, woof, off it goes, and sorry
+    [659, 784, 880, 784, 659, 587, 659, 784, 988, 880].forEach((f, n) => tone(f, f * 1.01, 0.2, 0.085, 0.3 + n * 0.25));
+    for (let n = 0; n < 9; n++) tone(n % 2 ? 196 : 131, n % 2 ? 196 : 131, 0.14, 0.13, 0.3 + n * 0.29, 'triangle');
+    for (let n = 0; n < 4; n++) hiss(2600, 0.06, 0.13, 2.95 + n * 0.1, 3400);
+    const woof = (at, v = 1) => {
+      tone(300, 620, 0.05, 0.2 * v, at, 'sawtooth');
+      tone(600, 210, 0.11, 0.26 * v, at + 0.045, 'sawtooth');
+      hiss(1100, 0.1, 0.16 * v, at + 0.03, 500);
+    };
+    woof(3.42);
+    woof(3.6);
+    tone(300, 1500, 0.22, 0.13, 3.72, 'triangle');
+    for (let n = 0; n < 9; n++) tone(180 + n * 13, 90, 0.06, 0.17, 3.85 + n * 0.085, 'square');
+    hiss(1300, 0.85, 0.13, 3.85, 500);
+    for (let n = 0; n < 4; n++) hiss(1900, 0.09, 0.12, 5.06 + n * 0.17, 900);
+    [523, 659, 784].forEach((f, n) => tone(f, f, 0.3, 0.09, 6.05 + n * 0.12, 'triangle'));
+    woof(6.6, 0.6);
+  } else if (i === 15) {
+    // a kitchen waltz, the clank of the door, tick tick tick, ding, and a crunch
+    [523, 659, 784, 659, 587, 698, 880, 698].forEach((f, n) => tone(f, f, 0.16, 0.085, 0.2 + n * 0.19, 'triangle'));
+    for (let n = 0; n < 7; n++) hiss(3000, 0.05, 0.09, 0.6 + n * 0.16, 2200);
+    tone(220, 150, 0.12, 0.2, 2.02, 'square');
+    tone(900, 860, 0.2, 0.07, 2.5, 'triangle');
+    tone(160, 80, 0.14, 0.32, 2.7, 'square');
+    for (let n = 0; n < 7; n++) tone(n % 2 ? 1250 : 1600, 900, 0.03, 0.12, 2.92 + n * 0.16, 'square');
+    [2093, 4186].forEach(f => tone(f, f, 1.1, 0.13, 4.06));
+    hiss(3600, 0.5, 0.1, 4.2, 1200);
+    [523, 659, 784, 1047, 1319].forEach((f, n) => tone(f, f, 0.34, 0.09, 5.1 + n * 0.09, 'triangle'));
+    for (let n = 0; n < 4; n++) hiss(2100, 0.07, 0.26, 6 + n * 0.12, 700);
+  } else if (i === 16) {
+    // a drum machine and a bouncing bass, eight beats
+    for (let n = 0; n < 8; n++) {
+      tone(150, 45, 0.13, 0.34, n * 0.4375);
+      if (n % 2) hiss(1900, 0.12, 0.22, n * 0.4375, 1200);
+      hiss(6500, 0.035, 0.07, n * 0.4375 + 0.219, 7000);
+      tone([110, 110, 131, 131, 147, 147, 165, 220][n], [110, 110, 131, 131, 147, 147, 165, 220][n], 0.13, 0.15, n * 0.4375 + 0.219, 'square');
+    }
+    [
+      [0, 440],
+      [0.219, 523],
+      [0.656, 440],
+      [0.875, 587],
+      [1.31, 523],
+      [1.75, 659],
+      [1.97, 659],
+      [2.19, 784],
+      [2.41, 659],
+    ].forEach(([a, f]) => tone(f, f, 0.15, 0.085, a, 'sawtooth'));
+    tone(400, 1800, 0.36, 0.11, 2.63);
+    [880, 1109, 1319].forEach(f => tone(f, f, 0.36, 0.08, 3.08, 'sawtooth'));
+  } else if (i === 17) {
+    // wind up, hop, TA-DAAA, and hold it
+    tone(300, 150, 0.22, 0.12, 0.2, 'triangle');
+    tone(260, 900, 0.22, 0.13, 0.5);
+    tone(150, 50, 0.18, 0.36, 0.8);
+    [392, 494, 587].forEach(f => tone(f, f, 0.14, 0.1, 0.62, 'sawtooth'));
+    [523, 659, 784, 1047].forEach(f => tone(f, f * 1.002, 1.9, 0.085, 0.84, 'sawtooth'));
+    [2093, 2637, 3136, 4186].forEach((f, n) => tone(f, f, 0.4, 0.05, 0.95 + n * 0.07));
+    tone(500, 240, 0.3, 0.1, 3.1, 'triangle');
+  } else {
+    for (let n = 0; n < 12; n++) tone(n % 2 ? 330 : 220, n % 2 ? 495 : 262, 0.09, 0.09, 0.1 + n * 0.11, 'square');
+    tone(300, 1900, 1, 0.1, 1.5);
+    [784, 988, 1175].forEach(f => tone(f, f, 0.5, 0.09, 2.75, 'triangle'));
+  }
 }
