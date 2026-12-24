@@ -144,6 +144,11 @@ export const EMOTES = [
   ['Play dead', 12],
   ['Blast off', 22],
   ['Hotbox', 21], // needs ultra violence. Without it the same button is Brain freeze: see hotbox.js
+  // these four bring their own props: see acts.js
+  ['Walking the dog', 0],
+  ['Baking cookies', 4],
+  ['Battle game dance', 7],
+  ['Griff pose', 0],
 ];
 // Ultra violence mode. Each hunt is [beast, penguin, seconds into the slide when it bites].
 export const BEASTS = ['A polar bear', 'An orca', 'A giant skua'];
@@ -164,17 +169,20 @@ export const HATS = [
   ['phones', 'Headphones', 3],
   ['cone', 'Road cone', 3],
   ['chef', 'Chef hat', 4],
+  ['plunger', 'Toilet plunger', 4],
   ['top', 'Top hat', 5],
   ['frog', 'Frog beanie', 5],
   ['pan', 'Sunny side up', 6],
   ['duck', 'Rubber duck', 6],
   ['cowboy', 'Cowboy hat', 7],
+  ['mullet', 'Mullet', 7],
   ['viking', 'Viking', 8],
   ['freeze', 'Brain freeze', 8],
   ['antlers', 'Party antlers', 9],
   ['pirate', 'Pirate', 10],
   ['igloo', 'Igloo', 11],
   ['crown', 'Crown', 12],
+  ['lights', 'Traffic light', 12],
   ['cake', 'Birthday cake', 13],
   ['wizard', 'Wizard', 14],
   ['octo', 'Octopus', 15],
@@ -183,6 +191,7 @@ export const HATS = [
   ['knight', 'Knight', 19],
   ['halo', 'Halo', 22],
   ['space', 'Space helmet', 26],
+  ['driver', 'Tiny driver', 28],
   ['ufo', 'Tiny saucer', 30],
 ];
 export const SCARVES = [
@@ -192,8 +201,10 @@ export const SCARVES = [
   ['dots', 'Bandana', 3],
   ['fair', 'Nordic cowl', 5],
   ['check', 'Plaid snood', 6],
+  ['shame', 'Cone of shame', 7],
   ['lei', 'Flower lei', 8],
   ['zig', 'Poncho', 9],
+  ['seat', 'Toilet seat', 10],
   ['leo', 'Leopard stole', 11],
   ['candy', 'Candy canes', 13],
   ['race', 'Racing scarf', 17],
@@ -201,17 +212,34 @@ export const SCARVES = [
 ];
 export const FACES = [
   ['none', 'Nothing', 0],
+  ['clownnose', 'Clown nose', 1],
   ['shades', 'Sunglasses', 2],
   ['carrot', 'Carrot nose', 3],
+  ['googly', 'Googly eyes', 4],
   ['tache', 'Moustache', 5],
+  ['cukes', 'Cucumber slices', 6],
   ['goggles', 'Ski goggles', 8],
+  ['dork', 'Perfect disguise', 9],
+  ['grill', 'Gold grill', 12],
   ['monocle', 'Monocle', 14],
+  ['laser', 'Laser eyes', 24],
+];
+// Shoes are 'sh' in an outfit (s is the score).
+export const SHOES = [
+  ['none', 'Bare feet', 0],
+  ['clogs', 'Foam clogs', 1],
+  ['sandals', 'Socks and sandals', 4],
+  ['bunny', 'Bunny slippers', 7],
+  ['clown', 'Clown shoes', 10],
+  ['heels', 'Red stilettos', 15],
 ];
 export const GEAR = [
   ['none', 'Nothing', 0],
+  ['kickme', 'Kick me sign', 2],
   ['pack', 'Backpack', 4],
   ['surf', 'Surfboard', 6],
   ['cape', 'Cape', 7],
+  ['tp', 'Toilet paper trail', 8],
   ['balloons', 'Balloons', 9],
   ['tube', 'Pool ring', 9],
   ['shell', 'Turtle shell', 11],
@@ -220,6 +248,7 @@ export const GEAR = [
   ['jet', 'Jetpack', 16],
   ['sushi', 'Salmon nigiri', 18],
   ['fish', 'Giant fish', 20],
+  ['potty', 'Porta potty', 22],
   ['wings', 'Wings', 25],
   ['chick', 'Baby on board', 28],
 ];

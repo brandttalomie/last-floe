@@ -9,7 +9,7 @@ const sm = (a, b, x) => {
   x = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return x * x * (3 - 2 * x);
 };
-function warp(g, fn) {
+export function warp(g, fn) {
   const p = g.attributes.position,
     v = V(0, 0, 0);
   for (let i = 0; i < p.count; i++) {
@@ -20,7 +20,7 @@ function warp(g, fn) {
   g.computeVertexNormals();
   return g;
 }
-function bench(ci) {
+export function bench(ci) {
   const parts = [],
     c0 = new T.Color();
   const add = (g, col, x = 0, y = 0, z = 0) => {

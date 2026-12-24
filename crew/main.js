@@ -5,7 +5,7 @@ import * as Shelf from '../js/shelf.js';
 import * as T from 'three';
 import { net } from '../js/link.js';
 import { jobs } from '../js/assets.js';
-import { HATS, SCARVES, GEAR, FACES, newLook } from '../js/config.js';
+import { HATS, SCARVES, GEAR, FACES, SHOES, newLook } from '../js/config.js';
 import { frame, view, cam, deck, setGraphics, prewarm, setWeather, setSeal, popSeal, hideSeal, confetti, blob } from '../js/world.js';
 import { Penguin, warmMats } from '../js/penguin.js';
 import { stalk, bite, beastTick, readyBeasts, word } from '../js/beasts.js';
@@ -46,7 +46,14 @@ const fit = (() => {
   try {
     f = newLook(JSON.parse(ls('lf-fit'))) || {};
   } catch {}
-  return { h: okIn(HATS, f.h, 'none'), p: okIn(SCARVES, f.p, 'solid'), x: okIn(GEAR, f.x, 'none'), e: okIn(FACES, f.e, 'none') };
+  return {
+    h: okIn(HATS, f.h, 'none'),
+    p: okIn(SCARVES, f.p, 'solid'),
+    x: okIn(GEAR, f.x, 'none'),
+    e: okIn(FACES, f.e, 'none'),
+    sh: okIn(SHOES, f.sh, 'none'),
+    f: f.f ? 1 : 0,
+  };
 })();
 
 // ---------- the crew ----------
@@ -298,6 +305,8 @@ const entry = (id, n, f = {}) => ({
   p: okIn(SCARVES, f.p, 'solid'),
   x: okIn(GEAR, f.x, 'none'),
   e: okIn(FACES, newLook(f).e, 'none'),
+  sh: okIn(SHOES, f.sh, 'none'),
+  f: f.f ? 1 : 0,
 });
 function panels(q) {
   const P = {};
@@ -724,10 +733,10 @@ function syncPens() {
   for (let i = 0; i < 6; i++) {
     const p = pl[i],
       have = pens[i];
-    if (p && (!have || have.who !== p.id + p.h + p.p + p.x + p.e)) {
+    if (p && (!have || have.who !== p.id + p.h + p.p + p.x + p.e + p.sh + p.f)) {
       have?.dispose();
-      const k = new Penguin(i, { h: p.h, p: p.p, x: p.x, e: p.e });
-      k.who = p.id + p.h + p.p + p.x + p.e;
+      const k = new Penguin(i, { h: p.h, p: p.p, x: p.x, e: p.e, sh: p.sh, f: p.f });
+      k.who = p.id + p.h + p.p + p.x + p.e + p.sh + p.f;
       const [x, z] = spotOf(i, STAND);
       k.x = x;
       k.z = z;

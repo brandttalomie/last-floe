@@ -177,7 +177,7 @@ const chgM = Q.M.basic('#ffffff'),
   coldM = Q.M.basic('#7be8ff');
 function penguin(i, look) {
   const team = solo() ? 1 : i % 2,
-    k = new Penguin(solo() ? colorOf(i) : team ? 5 : 1, { h: look.h, p: look.p, x: look.x, e: look.e, f: solo() && !look.f ? 0 : 1 }),
+    k = new Penguin(solo() ? colorOf(i) : team ? 5 : 1, { h: look.h, p: look.p, x: look.x, e: look.e, sh: look.sh, f: solo() && !look.f ? 0 : 1 }),
     v = { i, team, k, blob: blob(), ph: rnd() * 6, th: 9, rec: 0, x: 0, z: 0, px: 0, pz: 0, tum: 0, die: null, ice: 0, sw: 9, hop: 0 };
   k.fx = '';
   {
@@ -4474,7 +4474,9 @@ const fitNow = () => {
   fit0 = () => {
     try {
       const f = newLook(JSON.parse(ls('lf-fit') || 'null'));
-      return f && f.h ? { h: String(f.h), p: String(f.p), x: String(f.x || 'none'), e: String(f.e || 'none'), c: f.c, f: f.f ? 1 : 0 } : LOOKS[0];
+      return f && f.h
+        ? { h: String(f.h), p: String(f.p), x: String(f.x || 'none'), e: String(f.e || 'none'), sh: String(f.sh || 'none'), c: f.c, f: f.f ? 1 : 0 }
+        : LOOKS[0];
     } catch {
       return LOOKS[0];
     }
@@ -4604,6 +4606,7 @@ function follow() {
             p: String(w.f.p || 'solid'),
             x: String(w.f.x || 'none'),
             e: String(newLook(w.f).e || 'none'),
+            sh: String(w.f.sh || 'none'),
             c: w.f.c,
             f: w.f.f ? 1 : 0,
           }
