@@ -247,8 +247,9 @@ export const DEFAULTS = {
   mtn: 0,
   cup: 4,
   len: 1,
-  minis: 4095,
+  minis: 131071,
   pn: 5,
+  prac: 1, // a practice go first: 0 never, 1 when the host's phone has not played that mini game yet, 2 always
   game: 0,
   free: 0,
   // the room's own rules, which only the host can change
@@ -283,8 +284,9 @@ export const LIMITS = {
   mtn: [0, 4],
   cup: [1, 8],
   len: [0, 2],
-  minis: [1, 4095],
+  minis: [1, 131071],
   pn: [3, 12],
+  prac: [0, 2],
   game: [0, 4],
   free: [0, 1],
   chat: [0, 2],

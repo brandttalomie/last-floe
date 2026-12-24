@@ -21,7 +21,7 @@ Snowball battles on their own page, `brawl.html`, picked in a room like the othe
 The Flipper Games, in more detail: the ground, buildings, hiding places, loot and bots' route-finding are in `js/brawl-maps.js` (add a map there), the storm, hiding, searching and bots in `js/brawl-games.js`, and the look of buildings and hiding places in `js/brawl-camp.js`. Test: `tools/tests/flipper.mjs`. Mode descriptions, for both menus: `BRAWLS` in `js/config.js`; their pictures are `tex/mode0.webp` to `mode3.webp`.
 
 ## Penguin Party
-Twelve mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
+Seventeen mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`, `js/party2.js`, `js/party3.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
 
 ## Building
 The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh N` with a higher number, then publish.

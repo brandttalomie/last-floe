@@ -5852,6 +5852,10 @@ const snd = {
   rattle: () => {
     for (let n = 0; n < 9; n++) tone(1500 + Math.random() * 900, 700, 0.05, 0.1, n * 0.05, 'triangle');
   },
+  zap: () => {
+    noise(3800, 0.6, 0.5, 0.35, 'bandpass', 1200);
+    for (let n = 0; n < 7; n++) tone(110 + (n % 2) * 60, 70, 0.06, 0.2, n * 0.07, 'sawtooth');
+  },
   clang: () => {
     [523, 1187, 1741, 2637].forEach(f => tone(f, f * 0.99, 0.8, 0.12, 0, 'triangle'));
     noise(3000, 1, 0.08, 0.5);
@@ -6080,7 +6084,11 @@ net.onFast((id, d) => {
   if (d.nu && letIn(id)) nudge(id, d.nu);
   if (d.ga && letIn(id)) gathered(id, d.ga);
   if (d.ch && letIn(id)) heardChat(id, d.ch);
-  if (partyOn() && g?.ph === 'party' && g.pl.some(p => p.id === id)) return partyHear(id, d, g.id + g.rd, id === g.host);
+  if (partyOn() && g?.ph === 'party' && g.pl.some(p => p.id === id)) {
+    // somebody is already past the practice go: so is everyone
+    if (prac && Array.isArray(d) && d[0] === g.id + g.rd) forReal();
+    return partyHear(id, d, partyKey(), id === g.host);
+  }
   if (raceOn() && g?.ph === 'race' && g.pl.some(p => p.id === id)) hear(id, d, g.id + g.rd);
 });
 function line(prev) {
@@ -6661,17 +6669,56 @@ $('pns').append(
     return b;
   }),
 );
+$('pracs').append(
+  ...['Off', 'New games', 'Always'].map((n, i) => {
+    const b = document.createElement('button');
+    b.className = 'seg';
+    b.textContent = n;
+    b.onclick = () => tune({ prac: i });
+    return b;
+  }),
+);
 function bag() {
   if (g.set.game === 3) partyReady();
   [...$('mpick').children].forEach((b, i) =>
     b.setAttribute('aria-pressed', i ? g.set.minis !== Mini.ALL && !!((g.set.minis >> (i - 1)) & 1) : g.set.minis === Mini.ALL),
   );
   [...$('minis').children].forEach((b, i) => b.setAttribute('aria-checked', !!((g.set.minis >> i) & 1)));
+  [...$('pracs').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.prac));
   [...$('pns').children].forEach(b => b.setAttribute('aria-pressed', +b.textContent === g.set.pn));
 }
 const partyRound = (rd, n) => {
-  const L = rd > 1 && Array.isArray(g.X?.L) ? g.X.L : Mini.deal(g.set.minis, g.set.pn);
-  return { ...cardRound(rd, n), C: null, ph: 'party', X: { seed: 1 + ((Math.random() * 1e9) | 0), k: L[rd - 1] ?? 0, L }, nx: undefined };
+  const L = rd > 1 && Array.isArray(g.X?.L) ? g.X.L : Mini.deal(g.set.minis, g.set.pn),
+    k = L[rd - 1] ?? 0,
+    known = +keep(localStorage, 'lf-known') || 0,
+    pr = g.set.prac === 2 || (g.set.prac === 1 && !((known >> k) & 1)) ? 1 : 0;
+  if (pr) keep(localStorage, 'lf-known', known | (1 << k));
+  return { ...cardRound(rd, n), C: null, ph: 'party', X: { seed: 1 + ((Math.random() * 1e9) | 0), k, L, pr }, nx: undefined };
+};
+// The practice go: the same mini game with another number, then the real one starts by itself.
+const PRAC = 10.5;
+let prac = false;
+const partyKey = () => g.id + g.rd + (prac ? 'p' : '');
+function forReal() {
+  if (!prac) return;
+  prac = false;
+  partyAt = now() - (Mini.INTRO - 3.6);
+  stickP = null;
+  pkey = padsUI = '';
+  lastSec = -1;
+  PH.tidy();
+  $('bal').hidden = $('tugm').hidden = $('pads').hidden = $('bPose').hidden = $('reload').hidden = $('bSkip').hidden = $('clock').hidden = true;
+  poseN = 0;
+  $('hint').textContent = '';
+  openParty(g.X.k, g.X.seed, g.pl, mine(), wears, PH);
+  HOOKS.count('READY?');
+  snd.win();
+  pkey = '';
+  partyChips();
+}
+$('bSkip').onclick = () => {
+  snd.tick();
+  if (prac && leads() && (solo || isHost())) slip({ X: { ...g.X, pr: 0 } });
 };
 let poseN = 0,
   roleS = '',
@@ -6842,7 +6889,9 @@ function partyUp() {
     roleS = '';
     lastSec = -1;
     PH.tidy();
-    openParty(g.X.k, g.X.seed, g.pl, mine(), wears, PH);
+    prac = live && !!g.X.pr;
+    openParty(g.X.k, g.X.seed + (prac ? 77 : 0), g.pl, mine(), wears, PH);
+    $('bSkip').hidden = true;
     if (g.set.gore) readyBeasts();
     $('race').hidden = !live;
     $('bal').hidden = $('tugm').hidden = $('pads').hidden = true;
@@ -6851,7 +6900,7 @@ function partyUp() {
     poseN = 0;
     $('reload').hidden = true;
     if (live) {
-      $('cardN').textContent = `Game ${g.rd} of ${g.set.pn}`;
+      $('cardN').textContent = prac ? `Practice, then game ${g.rd} of ${g.set.pn}` : `Game ${g.rd} of ${g.set.pn}`;
       $('cardT').textContent = m.name;
       $('cardR').textContent = m.rule;
       $('cardH').textContent = g.X.k === Mini.EGG && !tiltLive() ? 'Hold the left or right side of the screen to tip it back to the middle.' : m.how;
@@ -6897,8 +6946,8 @@ function partyChips() {
       d.dataset.o = o;
       d.className =
         (p.id === pid ? 'me ' : '') +
-        (live && r?.out && g.X.k !== Mini.STATUE ? 'out ' : '') +
-        (live && r?.out && g.X.k === Mini.STATUE ? 'rdy ' : '') +
+        (live && r?.out && g.X.k !== Mini.STATUE && g.X.k !== Mini.CART ? 'out ' : '') +
+        (live && r?.out && (g.X.k === Mini.STATUE || g.X.k === Mini.CART) ? 'rdy ' : '') +
         (live && hot(o) ? 'prey ' : '') +
         (z ? 'zz' : '');
       paintC(d, o);
@@ -6920,7 +6969,7 @@ function pgrab(e) {
     partyThrow(e.clientX, e.clientY);
     return;
   }
-  if (k === Mini.BOUNCE || k === Mini.TUG) return partyTap();
+  if (Mini.tappy(k)) return partyTap();
   if (stickP) return partyTap();
   stickP = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, z: 0, t: now(), far: 0 };
   if (k === Mini.EGG) point(e.clientX);
@@ -6985,7 +7034,7 @@ function partying(t, sdt, dt) {
   );
   if (g?.ph === 'party') {
     const C = partyClock(),
-      d = partyPacket(g.id + g.rd);
+      d = partyPacket(partyKey());
     if (d && !solo) net.fast(d);
     partyChips();
     {
@@ -6999,6 +7048,14 @@ function partying(t, sdt, dt) {
     }
     const c = $('card');
     if (!c.hidden && C > -2.6) c.hidden = true;
+    if (prac) {
+      if (C > -2.6) {
+        const s = `Practice: ${Math.max(0, Math.ceil(PRAC - C))}`;
+        if ($('hint').textContent !== s) $('hint').textContent = s;
+        $("bSkip").hidden = !(leads() && (solo || isHost()));
+      }
+      if (C >= PRAC || !g.X.pr) forReal();
+    }
     music.song(C > -3.4 ? 'land' + ((g.rd - 1) % 4) : 'menu', C > Mini.MINIS[k].T * 0.7 ? 1.12 : 1);
     if (k === Mini.FISH && C > 0) {
       const s = Math.max(0, Math.ceil(Mini.MINIS[k].T - C)),
@@ -7020,7 +7077,7 @@ function partying(t, sdt, dt) {
 }
 function partyEnd() {
   // the host calls it once the mini game is decided
-  if (!partyOn() || stageKey !== g.id + g.rd) return;
+  if (!partyOn() || stageKey !== g.id + g.rd || prac) return;
   const m = minded(g.pl);
   if (m.some((p, i) => !!p.b !== !!g.pl[i].b)) return push({ pl: m });
   const k = g.X.k,
@@ -7028,7 +7085,7 @@ function partyEnd() {
     S = partyState(),
     rows = partyRows().map(r => ({ o: r.o, out: r.out, score: r.score, bonus: r.bonus, cap: S.cap === r.o })),
     won = S.won ?? -1;
-  if (Mini.teams(k) ? !(won >= 0 && C > S.wonAt + 3.4) : k === Mini.BEAR ? !partyDone() && C < Mini.MINIS[k].T : C < Mini.done(k, rows, C)) return;
+  if (Mini.teams(k) ? !(won >= 0 && C > S.wonAt + 3.4) : k === Mini.BEAR || k === Mini.DUEL ? !partyDone() && C < Mini.MINIS[k].T : C < Mini.done(k, rows, C)) return;
   const res = Mini.rank(k, rows, won).map(r => [
       r.o,
       r.at,
@@ -7037,7 +7094,7 @@ function partyEnd() {
         ? -rows.filter(q => q.out).length - 1
         : k === Mini.HOCKEY
           ? S.sc[0] * 10 + S.sc[1]
-          : Mini.tallied(k) || (k === Mini.STATUE && !r.out)
+          : Mini.tallied(k) || ((k === Mini.STATUE || k === Mini.CART) && !r.out)
             ? r.score
             : Math.round(r.out * 1000),
       r.bonus || 0,
@@ -7062,15 +7119,17 @@ function partyRes() {
     k = g.X.k;
   const say = ([o, at, , v, b]) =>
     (b ? `${b} pose${b > 1 ? 's' : ''}, ` : '') +
-    (k === Mini.ZAM && v < 0
-      ? `drove, flattened ${-v - 1}`
+    (Mini.solo1(k) && v < 0
+      ? `${k === Mini.ZAM ? 'drove, flattened' : 'cannon, sank'} ${-v - 1}`
       : k === Mini.HOCKEY
         ? `${TEAMN[Mini.side(o)]} team, ${Mini.side(o) ? v % 10 : (v / 10) | 0} goals`
         : k === Mini.PAINT
           ? `${(v / 10).toFixed(1)}%`
           : k === Mini.FISH || k === Mini.BEAR
             ? `${v} fish`
-            : k === Mini.STATUE
+            : k === Mini.DUEL
+              ? `${v} point${v === 1 ? '' : 's'}`
+            : k === Mini.STATUE || k === Mini.CART
               ? v > 1000
                 ? (v / 1000).toFixed(1) + ' s'
                 : `${Math.round(v / 10)}% there`

@@ -28,6 +28,8 @@ import { COLORS } from './config.js';
 import * as M from './minis.js';
 import * as P from './props.js';
 import './places2.js';
+import './places3.js';
+import { evenMore } from './party3.js';
 import { moreGames } from './party2.js';
 const { HERRING, WHALE, STATUE, BOUNCE, FISH, EGG, TUG, COPY, INTRO } = M;
 const rn = () => Math.random() - 0.5,
@@ -112,7 +114,7 @@ for (const [n, f] of Object.entries({
   inp: () => inp,
 }))
   Object.defineProperty(E, n, { get: f });
-const MORE = moreGames(E);
+const MORE = Object.assign(moreGames(E), evenMore(E));
 export const partyDone = () => !!MORE[kind]?.finished?.(); // a game that knows for itself when it's over
 
 // ---- Hot Herring keeps its fish in S.F: who has each one, and how many times it has changed hands ----
@@ -321,7 +323,7 @@ function happen(e) {
   const [, k, a, b, , x, y] = e,
     r = Rs[a],
     z = Rs[b];
-  if (!r || MORE[kind]?.happen?.(k, r, b, x, y)) return;
+  if (!r || MORE[kind]?.happen?.(k, r, b, x, y, e[7] / 10)) return;
   if (k === 'pass' && z) {
     const f = S.F[y];
     if (f && x > f.hop) {
@@ -996,7 +998,7 @@ const BRAIN = {
 // ---- out, but not finished: a seat at the side and a pile of snowballs --------------------------
 const LINE = (n, i) => i - (n - 1) / 2;
 const BENCH = {
-  [M.ZAM]: MORE[M.ZAM].bench,
+  ...Object.fromEntries(Object.keys(MORE).filter(k => MORE[k].bench).map(k => [k, MORE[k].bench])),
   [HERRING]: (i, n) => {
     const a = -1.571 + LINE(n, i) * 0.3;
     return [Math.cos(a) * (M.MINIS[HERRING].R + 0.62), 0.57, Math.sin(a) * (M.MINIS[HERRING].R + 0.62)];
@@ -1021,7 +1023,7 @@ function bench(r, k, t, dt) {
     k.bare(false);
     k.show(true);
     r.next = clock + 1 + Math.random() * 3;
-    if (kind === WHALE) r.raft = add(P.seat());
+    if (kind === WHALE || MORE[kind]?.float) r.raft = add(P.seat());
     if (r.chick) r.chick.visible = false;
     r.bits?.forEach(m => {
       m.visible = false;
@@ -1029,7 +1031,7 @@ function bench(r, k, t, dt) {
     if (r.o === me) H.out();
   }
   const [x, y, z] = BENCH[kind](r.bi, Rs.length, r),
-    bob = kind === WHALE ? 0.07 * Math.sin(t * 1.7 + r.bi) : 0;
+    bob = r.raft ? 0.07 * Math.sin(t * 1.7 + r.bi) : 0;
   r.jump = Math.min(1, r.jump + dt * 2.2);
   const u = r.jump;
   k.x = x;
@@ -2050,7 +2052,7 @@ export function partyTap() {
   const r = Rs[me];
   if (!r || r.out || clock < 0 || stage3) return;
   if (ROAM(kind)) r.want = 1;
-  else if (MORE[kind]) return;
+  else if (MORE[kind]) MORE[kind].tap?.(r);
   else if (kind !== STATUE && kind !== EGG && kind !== COPY) tapped(r);
 }
 export function partyMove(m) {
