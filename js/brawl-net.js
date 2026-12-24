@@ -9,6 +9,13 @@ const GK = Object.keys(WEAPONS),
   FLAGS = ['frozen', 'dead', 'out', 'fell'],
   TIMES = ['stun', 'burn', 'safe', 'catchT', 'firing', 'dash', 'flat'];
 const ROOM = 2650;
+// Which of the loot everyone started with is still there: four items to a letter.
+const left = s => {
+  const on = new Set(s.X.map(c => c.n));
+  let o = '';
+  for (let i = 0; i < s.L.length; i += 4) o += [0, 1, 2, 3].reduce((a, k) => a | (on.has(i + k) ? 1 << k : 0), 0).toString(16);
+  return o;
+};
 export function makeSync(s) {
   let mid = 0,
     q = 0,
@@ -42,6 +49,7 @@ export function makeSync(s) {
           p.saver ?? -1,
           Math.round(p.deadT * 10),
           p.hot,
+          (p.dug ? 1 : 0) | (p.down ? 2 : 0) | (p.saved ? 4 : 0) | (((p.nest ?? -1) + 1) * 8),
         ]),
         m: recent.map(r => r.m),
       };
@@ -55,7 +63,11 @@ export function makeSync(s) {
           mt: s.match ? 1 : 0,
           sc: s.score,
           wi: s.wins,
-          ...(s.mode !== 'games' ? { x: s.X.map(c => [c.k, c.x, c.z]) } : q % 6 === 0 ? { x: s.X.map(c => [KINDS.indexOf(c.k), c.x, c.z]) } : {}),
+          ...(s.mode !== 'games'
+            ? { x: s.X.map(c => [c.k, c.x, c.z]) }
+            : q % 6 === 0
+              ? { l: left(s), x: s.X.filter(c => c.n === undefined).map(c => [KINDS.indexOf(c.k), c.x, c.z]) }
+              : {}),
           ...(s.mode === 'fish' ? { f: s.fish.map(o => [o.id, o.x, o.z]), pf: s.P.map(p => p.fish), ld: s.lead, hd: n2(s.hold) } : {}),
           ...(s.W?.length ? { wf: pack(s) } : {}),
           ...(q % 10 === 0 ? { st: s.P.map(p => [p.kills, p.saves, p.deaths, p.place || 0]) } : {}),
@@ -101,7 +113,7 @@ export function makeSync(s) {
       for (const a of d.p) {
         const p = s.P[a[0]];
         if (!p || p.mine || a.slice(1, 14).some(v => !Number.isFinite(v))) continue;
-        const [, x, z, y, vx, vz, yaw, f, chill, hp, chg, ammo, gun, gunN, pows, thaw, saver, deadT, hot] = a,
+        const [, x, z, y, vx, vz, yaw, f, chill, hp, chg, ammo, gun, gunN, pows, thaw, saver, deadT, hot, st = 0] = a,
           F = FLAGS.map((_, i) => !!(f & (1 << i)));
         if (p.dead && !F[1]) {
           p.x = x / 100;
@@ -149,6 +161,10 @@ export function makeSync(s) {
         p.saver = saver;
         p.deadT = deadT / 10;
         p.hot = hot;
+        p.dug = !!(st & 1);
+        p.down = !!(st & 2);
+        p.saved = !!(st & 4);
+        p.nest = (st >> 3) - 1;
       }
       if (typeof d.c === 'string' && d.c.length === s.C.length)
         s.C.forEach((c, i) => {
@@ -172,7 +188,8 @@ export function makeSync(s) {
         s.X = h.x
           .map(c => (typeof c[0] === 'number' ? [KINDS[c[0]], c[1], c[2]] : c))
           .filter(c => WEAPONS[c[0]] || POWERS[c[0]] || GEAR[c[0]])
-          .map(([k, x, z]) => s.X.find(c => c.x === x && c.z === z) || { k, x, z, t: 0 });
+          .map(([k, x, z]) => s.X.find(c => c.x === x && c.z === z) || { k, x, z, t: 0 })
+          .concat(typeof h.l === 'string' ? s.L.filter(c => parseInt(h.l[c.n >> 2], 16) & (1 << (c.n & 3))) : []);
       if (s.X.length !== had || s.X.some(c => !c.seen)) {
         s.X.forEach(c => {
           c.seen = 1;

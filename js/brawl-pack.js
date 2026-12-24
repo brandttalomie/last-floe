@@ -3,16 +3,21 @@
 // Only the rules are here; brawl-wolf.js draws the wolves. The host's phone runs them, and each phone decides what bites its own.
 import { active, tell, say, hurt } from './brawl-sim.js';
 import { reach } from './brawl-games.js';
+import { VALLEY, inside, route } from './brawl-maps.js';
 const hyp = Math.hypot,
   r1 = v => Math.round(v * 10) / 10;
 // ---- teaming up ---------------------------------------------------------------------------------
 export const OFFER = 7,
   NEAR = 5;
 export const palOf = (s, p) => (s.mode === 'games' && s.P.find(q => q !== p && q.team === p.team)) || null;
-const up = s => s.P.filter(active).length;
+const up = s => s.P.filter(active).length,
+  tucked = p => p.dug || p.nest >= 0; // out of sight, and out of reach of teeth
 export const canAsk = (s, p, q, near = NEAR) =>
   s.mode === 'games' &&
+  !s.pairs &&
   p !== q &&
+  !tucked(p) &&
+  !tucked(q) &&
   !s.over &&
   s.wait <= 0 &&
   active(p) &&
@@ -123,11 +128,17 @@ export function wolves(s, dt, e) {
     if (n < COME.length && e > COME[n] && !s.over) {
       s.packN = n + 1;
       const Z = s.zone,
-        a = s.rnd() * 6.283,
-        q = Math.min(Z.r * 0.9, reach(Math.cos(a), Math.sin(a)) * 0.92),
-        x = Z.x + Math.cos(a) * q,
-        z = Z.z + Math.sin(a) * q,
+        out = s.P.filter(p => active(p) && !tucked(p)),
+        near = out[(s.rnd() * out.length) | 0] || Z;
+      // out of the woods some way from somebody, on open ground inside the ring
+      let a, x, z, f;
+      for (let k = 0; k < 40; k++) {
+        a = s.rnd() * 6.283;
+        x = near.x + Math.cos(a) * Math.min(17, Z.r);
+        z = near.z + Math.sin(a) * Math.min(17, Z.r);
         f = Math.min(1, (reach(x, z) - 1) / (hyp(x, z) || 1));
+        if (f === 1 && hyp(x - Z.x, z - Z.z) < Z.r && [0, 1.5].every(q => inside(VALLEY, x + q, z + q) < 0)) break;
+      }
       for (let i = 0; i < 3 + n; i++)
         s.W.push({ id: n * 10 + i, x: x * f + (i % 2) * 1.2 - 0.6, z: z * f + (i >> 1) * 1.3 - 0.6, yaw: a + 3.14, st: 0, hp: 40, t: STAY + i, u: 0, go: -1 });
       say(s, { k: 'wolves', x: r1(x * f), z: r1(z * f) });
@@ -137,7 +148,7 @@ export function wolves(s, dt, e) {
   }
   for (const p of s.P) {
     if (p.biteT > 0) p.biteT -= dt;
-    if (!p.mine || !active(p) || p.biteT > 0 || p.dash > 0 || p.y > 0.6 || s.over) continue;
+    if (!p.mine || !active(p) || p.biteT > 0 || p.dash > 0 || p.y > 0.6 || tucked(p) || s.over) continue;
     const w = s.W.find(w => w.st < 2 && hyp(w.x - p.x, w.z - p.z) < 0.95);
     if (!w) continue;
     p.biteT = 1.5;
@@ -163,16 +174,18 @@ function roam(s, w, dt) {
   } else {
     if (w.st === 0 && !(w.look > s.t)) {
       w.look = s.t + 0.5;
-      const T = s.P.filter(p => active(p) && !p.hid)
+      const T = s.P.filter(p => active(p) && !p.hid && !tucked(p))
         .map(p => [p, hyp(p.x - w.x, p.z - w.z) + 3 * s.W.filter(o => o !== w && o.go === p.i).length - (p.i === w.go ? 1.5 : 0)])
         .sort((a, b) => a[1] - b[1])[0];
       w.go = T ? T[0].i : -1;
+      w.via = T && T[1] > 1.5 ? route(VALLEY, w.x, w.z, T[0].x, T[0].z) : null; // round the corner, or in through the door
     }
     const p = s.P[w.go];
-    if (p && active(p)) {
-      const d = hyp(p.x - w.x, p.z - w.z);
-      if (w.st !== 1) w.to = Math.atan2(p.x - w.x, p.z - w.z);
-      if (w.st === 0 && d < 2.5) {
+    if (p && active(p) && !tucked(p)) {
+      const d = hyp(p.x - w.x, p.z - w.z),
+        g = w.via || p;
+      if (w.st !== 1) w.to = Math.atan2(g.x - w.x, g.z - w.z);
+      if (w.st === 0 && d < 2.5 && !w.via) {
         w.st = 1;
         w.u = 0.42;
         w.to = Math.atan2(p.x + p.vx * 0.2 - w.x, p.z + p.vz * 0.2 - w.z);
@@ -206,6 +219,24 @@ function roam(s, w, dt) {
   for (const [x, z, r] of s.T) off(x, z, r + 0.42);
   for (const c of s.C) if (c.h) off(c.x, c.z, 0.72);
   for (const o of s.W) if (o !== w) off(o.x, o.z, 0.85);
+  for (const b of s.wall) {
+    const X = w.x - b.x,
+      Z = w.z - b.z;
+    if (hyp(X, Z) > b.hu + 1) continue;
+    const co = Math.cos(b.a),
+      si = Math.sin(b.a),
+      u = X * co - Z * si,
+      v = X * si + Z * co,
+      du = u - Math.max(-b.hu, Math.min(b.hu, u)),
+      dv = v - Math.max(-b.hw, Math.min(b.hw, v)),
+      d = hyp(du, dv);
+    if (d >= 0.4) continue;
+    const nu = d > 1e-5 ? du / d : 0,
+      nv = d > 1e-5 ? dv / d : v < 0 ? -1 : 1,
+      m = d > 1e-5 ? 0.4 - d : 0.4 + b.hw - Math.abs(v);
+    w.x += (nu * co + nv * si) * m;
+    w.z += (-nu * si + nv * co) * m;
+  }
   if (w.st !== 2) {
     const d = hyp(w.x, w.z),
       m = reach(w.x, w.z) - 0.6;

@@ -24,6 +24,7 @@ import {
   GEAR,
   FACES,
   newLook,
+  BRAWLS,
   BEASTS,
   GAMES,
   GORE,
@@ -1140,7 +1141,7 @@ function hop(first) {
   keep(sessionStorage, 'lf-led', leads() ? '1' : '');
   keep(sessionStorage, 'lf-hang', JSON.stringify(myPos || []));
   save();
-  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}`,
+  const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}`,
     to = solo
       ? `brawl.html?${how}&go=1`
       : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${(g.set.bm ? g.pl : everybody().filter(p => !p.sit)).filter(p => !p.b && !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
@@ -3833,6 +3834,14 @@ function lobby() {
   [...$('bms').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.bm));
   [...$('bmaps').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.bmap));
   $('bmaps').hidden = g.set.bm === 0;
+  $('bduo').hidden = g.set.bm !== 0;
+  [...$('bduo').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.bpr));
+  {
+    const m = BRAWLS[g.set.bm];
+    $('binfoP').src = `tex/mode${g.set.bm}.webp?v=${__V__}`;
+    $('binfoT').textContent = g.set.bpr && m.pairs ? m.pairs : m.line;
+    $('binfoF').textContent = (g.set.bpr && m.pairs ? m.factsP : m.facts).join('  ·  ');
+  }
   $('bUV').setAttribute('aria-checked', !!g.set.gore);
   tabs();
   [...$('mtns').children].forEach((b, i) => {
@@ -4725,7 +4734,8 @@ function tabs() {
 }
 for (const [id, k, L] of [
   ['lvls', 'lvl', ['Easy', 'Normal', 'Hard']],
-  ['bms', 'bm', ['The Flipper Games', 'Deep Freeze', 'Deathmatch', 'Fish Grab']],
+  ['bms', 'bm', BRAWLS.map(m => m.n)],
+  ['bduo', 'bpr', ['Solo', 'Pairs']],
   ['bmaps', 'bmap', ['Glacier Bay', 'Hockey Night', 'Shipwreck', 'Surprise']],
 ])
   $(id).append(

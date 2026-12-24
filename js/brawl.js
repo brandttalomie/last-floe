@@ -26,7 +26,7 @@ import {
   burst,
   phone,
 } from './world.js';
-import { MAPS, COLORS, newLook } from './config.js';
+import { MAPS, COLORS, BRAWLS, newLook } from './config.js';
 import * as F from './brawl-valley.js';
 import { Penguin, wrapAng } from './penguin.js';
 import { gore, bones, feathers, beastTick } from './beasts.js';
@@ -108,7 +108,9 @@ let dyes = [];
 const colorOf = i => dyes[i] ?? i % 6,
   solo = () => s.mode === 'games',
   tint = i => (solo() ? COLORS[colorOf(i)] : TC[i % 2]),
-  onIce = (x, z) => S.onIce(s, x, z);
+  onIce = (x, z) => S.onIce(s, x, z),
+  mateOf = i => (s.pairs ? i ^ 1 : -1),
+  wonBy = i => s.winner >= 0 && s.won === s.P[i].team;
 const FIRE = ['#fff3b0', '#ffc53a', '#ff8a1f', '#f2541b', '#5a4a44'].map(c => new T.Color(c)),
   SMOKE = ['#3a3a40', '#6b6b72', '#8d8f96'].map(c => new T.Color(c)),
   ICY = new T.Color('#a5ecff'),
@@ -118,7 +120,13 @@ const FIRE = ['#fff3b0', '#ffc53a', '#ff8a1f', '#f2541b', '#5a4a44'].map(c => ne
 let s = null,
   V = [],
   me = 0,
-  opt = { mode: save('mode') || 'freeze', uv: save('uv') === '1', skill: +(save('skill') ?? 1), map: save('map') || 'bay' },
+  opt = {
+    mode: save('mode') || 'freeze',
+    uv: save('uv') === '1',
+    skill: +(save('skill') ?? 1),
+    map: save('map') || 'bay',
+    pairs: save('pairs') === '1',
+  },
   demo = true,
   paused = false,
   T0 = 0,
@@ -131,7 +139,7 @@ let s = null,
   focus = null;
 const flip = () => (!demo && !solo() && s.P[me]?.team === 1 ? -1 : 1),
   has = S.has; // Ember players see the rink from their own end
-const I = { mx: 0, mz: 0, dash: false, hold: false, aim: null, tap: 0 };
+const I = { mx: 0, mz: 0, dash: false, hide: false, hold: false, aim: null, tap: 0 };
 
 // ---- one penguin on screen ---------------------------------------------------------
 const ringG = new T.RingGeometry(0.5, 0.6, 40).rotateX(-PI / 2),
@@ -140,6 +148,7 @@ const ringG = new T.RingGeometry(0.5, 0.6, 40).rotateX(-PI / 2),
   fillG = new T.PlaneGeometry(0.9, 0.075).translate(0.45, 0, 0),
   teamM = TC.map(c => Q.M.basic(c)),
   meM = Q.M.basic('#ffffff'),
+  mateM = Q.M.basic('#5df08a'),
   barM = Q.M.basic('#0b2b3c'),
   hpM = ['#4fdc6a', '#ffc53a', '#f0382c'].map(c => Q.M.basic(c)),
   flashM = Q.M.basic('#ffe27a'),
@@ -151,7 +160,6 @@ const chgM = Q.M.basic('#ffffff'),
   hotM = Q.M.basic('#ffc51f'),
   lateM = Q.M.basic('#9db4bf'),
   thawM = Q.M.basic('#7be8ff'),
-  allyM = Q.M.basic('#5ee27a'),
   arcCG = () => new T.RingGeometry(0.84, 1, 48, 1, PI / 2, -PI * 2).rotateX(-PI / 2),
   coldM = Q.M.basic('#7be8ff');
 function penguin(i, look) {
@@ -676,20 +684,22 @@ function happen(e) {
       if (mine) {
         save('crown', '0');
         banner('Out!', 'You finished ' + nth(n + 1), '#9fe8ff', 2.6);
-      } else if (n > 1) toll(`${NAMES[e.i]} is out`, `${n} left`);
-      if (n === 2)
+      } else if (n > 1) toll(`${NAMES[e.i]} is out`, s.pairs ? `${e.teams} pairs left` : `${n} left`);
+      if (s.pairs ? e.teams === 2 && !two : n === 2) {
+        two = true;
         setTimeout(() => {
           if (solo() && !s.over) {
-            banner('Final two!', '', '#ffd83d', 1.6);
+            banner(s.pairs ? 'Two pairs left!' : 'Final two!', '', '#ffd83d', 1.6);
             snd.warn();
           }
         }, 1300);
+      }
       break;
     }
     case 'storm':
       if (demo) break;
       snd.warn();
-      banner('The storm is closing', 'Follow the dotted ring on the map', '#9fe8ff', 2);
+      banner('The storm is closing', 'Follow the arrow to the safe ring', '#9fe8ff', 2);
       F.time(skyNow());
       setSky(skyNow());
       renderer.toneMappingExposure = skyNow() === 'night' ? 1.3 : 0.95;
@@ -764,13 +774,67 @@ function happen(e) {
       }
       break;
     case 'feastsoon':
-      banner('Feast at the wreck', 'Golden loot lands in 18 seconds', '#ffd83d', 2.6);
+      banner('A feast is coming', 'Golden loot lands in 20 seconds. See the map', '#ffd83d', 2.6);
       snd.horn();
       break;
     case 'feast':
-      banner('Feast!', 'Golden loot at the wreck', '#ffd83d', 1.6);
+      banner('Feast!', 'Golden loot, coming down on parachutes', '#ffd83d', 1.8);
       snd.lead(true);
-      for (const x of [-1, 0, 1]) snowPop(x, 0.5, x, 20, 4);
+      if (s.feastAt) F.fall(...s.feastAt, now0());
+      break;
+    case 'drop':
+      if (demo) break;
+      banner('Supply drop!', 'Marked on your map', '#ffd83d', 1.8);
+      snd.horn();
+      F.fall(e.x, e.z, now0());
+      dropAt = [e.x, e.z, s.t];
+      break;
+    case 'dig':
+      snowPop(p.x, 0.3, p.z, 18, 3);
+      if (mine || L > 0.6) snd.brick(L * 0.7);
+      flat(v);
+      if (mine) hint('Under the snow. Move slowly, or throw to burst out');
+      break;
+    case 'emerge':
+      fresh(v);
+      snowPop(e.x, 0.5, e.z, 26, 4.5);
+      snd.boing(L * 0.6);
+      v.hop = e.own ? 0.6 : 0.3;
+      break;
+    case 'look':
+      snd.click();
+      F.rattle(e.n, 0.7);
+      break;
+    case 'climb':
+      if (mine) {
+        snd.crate(1);
+        hint('Hidden. Throw to jump out and hit harder');
+      }
+      F.rattle(e.n, 0.5);
+      break;
+    case 'rattle':
+      F.rattle(e.n, 1);
+      {
+        const [x, z] = F.spot(e.n),
+          k = near(x, z);
+        if (k > 0.45) snd.board(k * 0.8);
+        if (s.P[me].nest === e.n) buzz(15);
+      }
+      break;
+    case 'found':
+      snd.ding();
+      pop('Found you!', e.x, 2.2, e.z, '#ffd83d', 30);
+      jolt(0.2, e.x, e.z);
+      if (e.by === me && !demo) {
+        banner('Found!', 'Run or fight', '#ff8a4c', 1);
+        buzz([40, 30, 40]);
+      }
+      break;
+    case 'gasp':
+      if (mine) banner('Out of breath!', '', '#9fe8ff', 1);
+      break;
+    case 'ambush':
+      if (mine) pop('Ambush!', p.x, 2.2, p.z, '#ffd83d', 32);
       break;
     case 'rumble':
       snd.rumble(near(e.x, e.z));
@@ -880,7 +944,12 @@ function happen(e) {
       if (mine) {
         buzz([60, 30, 60]);
         if (!solo()) banner('Frozen!', s.mode === 'freeze' ? 'Tap fast to break out' : 'Back in a moment', '#9fe8ff', 2);
+        else if (e.dn) banner('Frozen!', `${NAMES[mateOf(me)]} can still thaw you out`, '#9fe8ff', 2.6);
       } else pop('Frozen!', p.x, 2.2, p.z, '#9fe8ff', 30);
+      if (e.dn && e.i === mateOf(me) && !demo) {
+        banner('Your partner is down!', 'Stand beside them to thaw them out', '#5df08a', 2.4);
+        snd.warn();
+      }
       scored(e, e.combo);
       taunt(e.by);
       break;
@@ -1138,13 +1207,43 @@ function gunfire(e, p, v, L) {
       if (s.uv) gore(X - ux * 0.2, 0.8, Z - uz * 0.2, 2, 0.8);
       jolt(0.12, p.x, p.z);
     } else if (rnd() < 0.3) puff(p.x, 1, p.z, r2(), 1, r2(), 0.2, 0.4, SMOKE[2], 0);
-  } else if (w === 'katana') {
+  } else if (w === 'crossbow') {
+    v.rec = 0.6;
+    snd.reach(L);
+    snd.katana(L * 0.5);
+  } else if (w === 'katana' || w === 'mackerel') {
     v.sw = 0;
     v.th = 0;
-    snd.katana(L);
+    w === 'katana' ? snd.katana(L) : e.any ? snd.squish(L) : snd.throw(L);
   }
 }
-const GEARSAY = { pouch: 'Hold three snowballs', boots: 'You run faster', vest: 'Hits hurt less', cocoa: 'Warmed right up' },
+let nowT = 0;
+const now0 = () => nowT;
+let dropAt = null,
+  hintT = 0;
+const seenHint = {};
+// A line of help the first couple of times something new happens.
+function hint(t) {
+  if (demo || (seenHint[t] = (seenHint[t] || +(save('h' + t.length) || 0)) + 1) > 2) return;
+  save('h' + t.length, seenHint[t]);
+  $('tip').textContent = t;
+  hintT = 4;
+}
+const flat = v => {
+  v.k.show(false);
+  v.blob.visible = false;
+};
+const GEARSAY = {
+    cloak: 'Hold still and nobody can see you',
+    goggles: 'See hidden rivals for a while',
+    scout: 'Rivals show on your map',
+    crossbow: 'Reaches further than you can see',
+    mackerel: 'Sends them flying',
+    pouch: 'Hold three snowballs',
+    boots: 'You run faster',
+    vest: 'Hits hurt less',
+    cocoa: 'Warmed right up',
+  },
   nth = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
 const paints = new WeakMap(),
   dress = v =>
@@ -1153,6 +1252,7 @@ const paints = new WeakMap(),
       if (q) m.mat = q;
     });
 let down = [],
+  two = false, // the last two have been announced
   tollT = 0;
 function toll(a, b) {
   const d = $('toll');
@@ -1506,8 +1606,17 @@ function draw1(v, p, a, t, dt) {
     const m = s.P[focusOn()],
       see = demo || p === m || !solo() || S.seen(m, p);
     v.hid = p.hid;
-    if (!see) {
+    if (!see || p.dug || p.nest >= 0) {
       v.tag.visible = v.blob.visible = v.arcC.visible = v.arcT.visible = false;
+      k.x = v.px + (p.x - v.px) * a;
+      k.z = v.pz + (p.z - v.pz) * a;
+      if (v.i === me && !demo) {
+        // a ring, so you know where you are
+        v.tag.visible = v.ring.visible = true;
+        v.bar.visible = v.am.visible = v.fish.visible = false;
+        v.ring.mat = meM;
+        v.tag.position.set(k.x, 0.04, k.z);
+      }
       if (!v.gone && !k.hidden) {
         v.gone = true;
         k.show(false);
@@ -1540,7 +1649,7 @@ function draw1(v, p, a, t, dt) {
   const y0 = k.yaw;
   const foe = !p.frozen && s.P.find(q => q.team !== p.team && S.active(q) && hypot(q.x - p.x, q.z - p.z) < 7 && S.seen(p, q));
   k.look = foe ? [foe.x, foe.z] : null;
-  const party = s.over > 0 && s.winner === p.team && s.over < 3.8;
+  const party = s.over > 0 && (solo() ? wonBy(p.i) : s.winner === p.team) && s.over < 3.8;
   k.cheer = party ? 1 : 0;
   if (party) {
     k.face = 0;
@@ -1649,7 +1758,7 @@ function draw1(v, p, a, t, dt) {
     FL.set(-1.25 - v.rec * 0.3, 0.3, -0.1);
     FR.set(-1.25 - v.rec * 0.3, -0.3, 0.1);
     P.tilt.rotation.x -= v.rec * 0.28;
-    if (gun === 'katana') {
+    if (gun === 'katana' || gun === 'mackerel') {
       const u = clamp(v.sw / 0.2);
       v.hand.rotation.set(v.sw < 0.3 ? 0 : -0.7, v.sw < 0.3 ? 1.5 - 3 * ease(u) : 0.3, v.sw < 0.3 ? 1.4 : 0);
       if (v.sw < 0.2) P.g.rotation.y += 0.7 - 1.4 * u;
@@ -1740,7 +1849,7 @@ function draw1(v, p, a, t, dt) {
     v.block.rotation.z = P.tilt.rotation.z = r2() * j;
     if (p.y > 0.02 || sp > 3) spray(x, z, p.vx, p.vz, 1, 0.5);
     if (p.saver >= 0 && rnd() < dt * 22) puff(x + r2() * 1.3, rnd() * 1.7, z + r2() * 1.3, 0, 0.8, 0, 0.11, 0.6, ICY, -1);
-    const u = s.mode === 'freeze' ? clamp(p.thaw) : 0;
+    const u = s.mode === 'freeze' || p.down ? clamp(p.thaw) : 0;
     v.arcT.visible = u > 0.02 || p.saver >= 0;
     v.arcT.position.x = x;
     v.arcT.position.z = z;
@@ -1757,7 +1866,7 @@ function draw1(v, p, a, t, dt) {
     v.ring.mat = meM;
     const q = 1.05 + 0.05 * sin(t * 5);
     v.ring.scale.set(q, 1, q);
-  } else v.ring.mat = solo() && !demo && p.team === s.P[me].team ? allyM : teamM[v.team];
+  } else v.ring.mat = !demo && solo() && v.i !== me && p.team === s.P[me].team ? mateM : teamM[v.team];
   v.arcC.visible &&= !p.fell;
   const cold = !(s.uv && p.hp < S.TUNE.hp),
     h0 = cold ? p.chill / 100 : p.hp / S.TUNE.hp;
@@ -1952,7 +2061,14 @@ const focusOn = () => {
   const p = s.P[me];
   if (!p.out || (V[me]?.die && V[me].die.t < 1.7)) return me;
   if (focus === null || focus < 0 || s.P[focus].out || s.P[focus].dead)
-    focus = solo() ? (S.active(s.P[p.lastBy] || p) ? p.lastBy : s.P.findIndex(S.active)) : s.P.findIndex(q => q.team === p.team && S.alive(q));
+    focus =
+      s.pairs && S.alive(s.P[mateOf(me)])
+        ? mateOf(me)
+        : solo()
+          ? S.active(s.P[p.lastBy] || p)
+            ? p.lastBy
+            : s.P.findIndex(S.active)
+          : s.P.findIndex(q => q.team === p.team && S.alive(q));
   return focus < 0 ? me : focus;
 };
 const C = { x: 0, z: 0, ax: 0, az: 0, h: 10, b: 8, a: 0 };
@@ -2012,7 +2128,7 @@ function camera(dt, t) {
   const la = I.aim && p.i === me ? I.aim : [0, 0],
     e = 1 - Math.exp(-9 * dt);
   if (win) {
-    const q = s.P.filter(p => p.team === s.winner && !p.out && !p.dead);
+    const q = s.P.filter(p => p.team === (solo() ? s.won : s.winner) && !p.out && !p.dead);
     if (q.length) {
       x = q.reduce((a, p) => a + p.x, 0) / q.length;
       z = q.reduce((a, p) => a + p.z, 0) / q.length;
@@ -2021,8 +2137,9 @@ function camera(dt, t) {
     b = 7.2;
   }
   if (solo() && !win) {
-    h += 1.6;
-    b += 1;
+    const home = p.house >= 0;
+    h += home ? 0.4 : 1.6;
+    b += home ? -0.8 : 1;
   } else if (s.wait > 1.2) {
     h += 2;
     b += 2;
@@ -2055,12 +2172,36 @@ const TIPS = [
 let tip = +(save('tip') || 0),
   tipT = 0;
 function coach(dt) {
+  if (hintT > 0 || (solo() && !tour(dt))) {
+    hintT = max(0, hintT - dt);
+    $('tip').hidden = !(hintT > 0) || s.over > 0;
+    $('feed').classList.toggle('low', !$('tip').hidden);
+    return;
+  }
+  if (solo()) return;
   const on = !solo() && tip < TIPS.length && s.wait <= 0 && !s.over && S.active(s.P[me]) && (tip < 3 || s.P.some(p => p.team && p.frozen));
   $('tip').hidden = !on;
   $('feed').classList.toggle('low', on);
   if (!on) return;
   $('tip').textContent = TIPS[tip][0];
   if ((tipT += dt) > 16) learned();
+}
+// The first time in the Flipper Games: what matters, when it matters.
+const TOUR = [
+  [5, 'Grab loot. The best is in the middle, but so is everybody else.'],
+  [22, 'Tap Hide to dig into the snow, or to climb into something with a gold ring.'],
+  [45, 'Go indoors to search for gear. Nobody outside can see you.'],
+  [64, 'The storm closes soon. Follow the arrow to the safe ring.'],
+];
+let tour1 = +(save('tour') || 0);
+function tour() {
+  if (demo || s.wait > 0 || tour1 >= TOUR.length || s.P[me].out) return false;
+  if (S.LEN.games - s.clock >= TOUR[tour1][0]) {
+    $('tip').textContent = TOUR[tour1][1];
+    hintT = 6;
+    save('tour', ++tour1);
+  }
+  return false;
 }
 function learned() {
   tip++;
@@ -2111,6 +2252,13 @@ function hud() {
       p.outside,
       p.cap,
       p.out,
+      p.dug,
+      p.nest,
+      p.house,
+      p.down,
+      p.look > 0,
+      p.dug && Math.ceil(p.air),
+      solo() && !p.dug && !(p.nest >= 0) && s.wait <= 0 ? F.nook(p) + (F.diggable(p) ? 'd' : '') : '',
       focus,
       solo() && stormSay(),
     ].join();
@@ -2145,29 +2293,47 @@ function hud() {
   am.className = W || has(p, 'rapid') ? 'bar' : '';
   $('what').textContent = p.outside
     ? 'Get out of the storm!'
-    : p.hid
-      ? 'Hidden'
-      : p.cannon >= 0
-        ? 'Cannon ready'
-        : W
-          ? S.label(s, p.gun)
-          : p.pows.length
-            ? p.pows.map(o => S.POWERS[o.k].name).join(' + ')
-            : p.bank && !solo()
-              ? 'Fast reload'
-              : '';
+    : p.dug
+      ? `Breath: ${Math.ceil(p.air)}`
+      : p.hid || p.nest >= 0
+        ? 'Hidden'
+        : p.cannon >= 0
+          ? 'Cannon ready'
+          : W
+            ? S.label(s, p.gun)
+            : p.pows.length
+              ? p.pows.map(o => S.POWERS[o.k].name).join(' + ')
+              : p.house >= 0
+                ? 'Indoors'
+                : p.bank && !solo()
+                  ? 'Fast reload'
+                  : '';
   $('fireN').textContent = W
-    ? { katana: 'Slice', saw: 'Hold', flame: 'Hold', minigun: 'Hold', grenade: 'Lob' }[p.gun] || 'Fire'
+    ? { mackerel: 'Slap', katana: 'Slice', saw: 'Hold', flame: 'Hold', minigun: 'Hold', grenade: 'Lob' }[p.gun] || 'Fire'
     : p.cannon >= 0
       ? 'Fire!'
       : 'Throw';
   $('dash').firstChild.nodeValue = hypot(I.mx, I.mz) || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD ? 'Slide' : 'Catch';
+  {
+    const n = solo() && s.wait <= 0 && !p.out && !p.frozen && !s.over ? (p.dug || p.nest >= 0 ? -2 : F.nook(p)) : -3,
+      dig = n === -1 && F.diggable(p);
+    $('hide').hidden = n === -3;
+    $('hide').textContent = n === -2 ? 'Get out' : p.look > 0 ? 'Looking' : n >= 0 ? 'Look in' : 'Hide';
+    $('hide').classList.toggle('no', n === -1 && !dig);
+    $('hide').classList.toggle('hot', n >= 0);
+  }
   $('holdN').hidden = !(s.mode === 'fish' && s.lead >= 0 && !s.over);
   $('holdN').textContent =
     s.lead === myT() ? `Keep your fish! ${Math.max(0, Math.ceil(s.hold))}` : `Freeze a fish carrier! ${Math.max(0, Math.ceil(s.hold))}`;
   $('fire').className = W || p.cannon >= 0 ? 'gun' : '';
-  $('mash').hidden = !(p.frozen && s.mode === 'freeze' && !s.over);
-  $('mash').textContent = s.cold ? 'Wait for a teammate!' : 'Tap to wiggle free!';
+  $('mash').hidden = !(p.frozen && (s.mode === 'freeze' || p.down) && !s.over);
+  $('mash').textContent = p.down
+    ? p.saver >= 0
+      ? 'Thawing out!'
+      : 'Waiting for your partner'
+    : s.cold
+      ? 'Wait for a teammate!'
+      : 'Tap to wiggle free!';
   $('pad').style.opacity = p.frozen || p.out ? 0.25 : 1;
   $('spec').hidden = !((p.out || (p.dead && s.mode === 'freeze')) && !s.over);
   $('bNew').hidden = !(solo() && p.out && !s.over && !room);
@@ -2183,7 +2349,7 @@ let allyK = '',
   sure = 0;
 function allyNow() {
   const p = s.P[me];
-  if (!solo() || s.wait > 0 || s.over || !S.active(p)) return null;
+  if (!solo() || s.pairs || s.wait > 0 || s.over || !S.active(p) || p.nest >= 0 || p.dug) return null;
   const pal = P2.palOf(s, p);
   if (pal) return S.active(pal) ? { k: 'part', q: pal, t: sure > performance.now() ? 'Really? Tap again' : `Turn on ${NAMES[pal.i]}` } : null;
   if (p.askT > 0 && P2.canAsk(s, s.P[p.askBy], p, 12)) return { k: 'yes', q: s.P[p.askBy], t: `Team up with ${NAMES[p.askBy]}` };
@@ -2248,11 +2414,40 @@ const AR = Array.from({ length: 5 }, () => {
   $('arrows').append(d);
   return d;
 });
+// Puts an arrow at the edge of the screen toward somewhere out of sight.
+function point(d, X, Z, c, always) {
+  let [x, y] = shown(X, 0.8, Z);
+  const w = innerWidth,
+    h = innerHeight;
+  if (!always && x > 8 && x < w - 8 && y > 90 && y < h - 8) return;
+  const p = s.P[me],
+    cx = w / 2,
+    cy = h * 0.46,
+    a = atan2(Z - p.z, X - p.x),
+    q = min((w / 2 - 30) / max(0.01, abs(cos(a))), (sin(a) < 0 ? cy - 150 : h - cy - 210) / max(0.01, abs(sin(a))));
+  d.style.display = '';
+  d.style.color = c;
+  d.style.transform = `translate(${cx + cos(a) * q - 13}px,${cy + sin(a) * q - 13}px) rotate(${a + PI / 2}rad) scale(1.25)`;
+}
 function arrows() {
   if (solo()) {
     AR.forEach(d => {
       d.style.display = 'none';
     });
+    const p = s.P[me],
+      Z = s.zone,
+      m = s.P[mateOf(me)];
+    if (s.over || s.wait > 0 || p.out || demo) return ($('safe').hidden = true);
+    if (m && S.alive(m)) point(AR[0], m.x, m.z, m.down ? '#9fe8ff' : '#5df08a');
+    // which way to the next ring, and how far
+    const N = Z && ((Z.next !== null && Z.next < 40) || Z.moving || p.outside) ? Z.to : null,
+      far = N ? hypot(p.x - N.x, p.z - N.z) - N.r : 0;
+    $('safe').hidden = !(far > 0.5);
+    if (far > 0.5) {
+      $('safe').textContent = `Safe ring ${Math.ceil(far)} m`;
+      $('safe').classList.toggle('hot', p.outside);
+      point(AR[1], N.x, N.z, '#ffffff', true);
+    }
     return;
   }
   s.P.filter(p => p.i !== me).forEach((p, n) => {
@@ -2331,6 +2526,7 @@ function open(o) {
     if (solo()) F.enter(skyNow());
   }
   down = [];
+  two = false;
   clearWolves();
   says.forEach(q => q.d.remove());
   says = [];
@@ -2372,7 +2568,7 @@ function play() {
   NAMES = ['You', ...BOTS.slice(1)];
   looks = [fitNow()];
   if (opt.mode === 'games' && champ > 0) looks[champ] = { ...LOOKS[champ], h: 'crown' };
-  open({ mode: opt.mode, uv: opt.uv, skill: opt.skill, map: pickMap(opt.map), best: 3 });
+  open({ mode: opt.mode, uv: opt.uv, skill: opt.skill, map: pickMap(opt.map), pairs: opt.pairs, best: 3 });
   screen('hud');
   document.body.classList.toggle('uv', opt.uv);
 }
@@ -2382,6 +2578,7 @@ const keepOpts = () => {
   save('uv', opt.uv ? '1' : '0');
   save('skill', opt.skill);
   save('map', opt.map);
+  save('pairs', opt.pairs ? '1' : '0');
 };
 function attract() {
   demo = true;
@@ -2423,12 +2620,13 @@ function finish(e) {
   if (!w) return;
   setTimeout(() => confetti(w.x, w.z, 110), 500);
   if (demo) return;
-  const won = e.w === me;
+  const won = wonBy(me),
+    m = s.pairs && s.P[e.w ^ 1];
   champ = e.w;
   save('crown', won ? '1' : '0');
   banner(
-    won ? 'You win the Games!' : NAMES[e.w] + ' wins!',
-    won ? 'Last penguin standing' : 'You finished ' + nth(s.P[me].place || 2),
+    won ? (m ? 'You two win the Games!' : 'You win the Games!') : m ? `${NAMES[e.w]} and ${NAMES[e.w ^ 1]} win!` : NAMES[e.w] + ' wins!',
+    won ? (m ? 'Last pair standing' : 'Last penguin standing') : 'You finished ' + nth(s.P[me].place || 2),
     '#ffd83d',
     3.4,
   );
@@ -2441,14 +2639,14 @@ function payUp() {
   if (demo || paid === id) return $('rF').textContent;
   paid = id;
   const p = s.P[me],
-    w = solo() ? s.winner === me : (s.mode === 'freeze' ? (s.wins[0] === s.wins[1] ? -1 : +(s.wins[1] > s.wins[0])) : s.winner) === myT(),
-    n = (w ? 40 : solo() ? Math.max(8, 30 - 2 * (p.place || 12)) : 14) + Math.min(20, p.kills * 2),
+    w = solo() ? wonBy(me) : (s.mode === 'freeze' ? (s.wins[0] === s.wins[1] ? -1 : +(s.wins[1] > s.wins[0])) : s.winner) === myT(),
+    n = (w ? 40 : solo() ? Math.max(8, 30 - (s.pairs ? 4 : 2) * (p.place || 6)) : 14) + Math.min(20, p.kills * 2),
     news = Shelf.finish({ game: 'brawl', won: w, kos: p.kills, games: solo(), friends: !!room && G?.slots.filter(Boolean).length > 1, fish: n });
   if (room && G) {
     const T = JSON.parse(ss('lf-bw') || '{}');
     s.P.forEach((q, i) => {
       const id = G.slots[i];
-      if (id && (solo() ? s.winner === i : q.team === (s.mode === 'freeze' ? +(s.wins[1] > s.wins[0]) : s.winner))) T[id] = (T[id] || 0) + 1;
+      if (id && (solo() ? wonBy(i) : q.team === (s.mode === 'freeze' ? +(s.wins[1] > s.wins[0]) : s.winner))) T[id] = (T[id] || 0) + 1;
     });
     ss('lf-bw', JSON.stringify(T));
   }
@@ -2465,10 +2663,11 @@ function results() {
     const w = s.winner,
       L = [...s.P].sort((a, b) => (a.place || 13) - (b.place || 13)),
       top = [...s.P].sort((a, b) => b.kills - a.kills)[0];
-    if (w === me) save('wins', +(save('wins') || 0) + 1);
-    $('rT').textContent = w === me ? 'You won the Games!' : NAMES[w] + ' won the Games';
-    $('rS').textContent =
-      w === me ? 'You wear the crown next time.' : `${top.i === me ? 'You had' : NAMES[top.i] + ' had'} the most knockouts: ${top.kills}`;
+    if (wonBy(me)) save('wins', +(save('wins') || 0) + 1);
+    $('rT').textContent = wonBy(me) ? 'You won the Games!' : s.pairs ? `${NAMES[w]} and ${NAMES[w ^ 1]} won` : NAMES[w] + ' won the Games';
+    $('rS').textContent = wonBy(me)
+      ? 'You wear the crown next time.'
+      : `${top.i === me ? 'You had' : NAMES[top.i] + ' had'} the most knockouts: ${top.kills}`;
     const at = L.findIndex(p => p.i === me),
       show = L.filter((p, n) => n < 5 || p.i === me);
     $('rB').replaceChildren(
@@ -2532,6 +2731,10 @@ $('hud').addEventListener(
       hudK = '';
       return;
     }
+    if (e.pointerType === 'mouse' && e.target.closest('#hide')) {
+      I.hide = true;
+      return;
+    }
     if (p.frozen) {
       S.mash(s, p);
       if (e.pointerType !== 'mouse') return;
@@ -2541,6 +2744,10 @@ $('hud').addEventListener(
         I.hold = true;
         mouse(e);
       } else I.dash = true;
+      return;
+    }
+    if (e.target.closest('#hide')) {
+      I.hide = true;
       return;
     }
     if (e.target.closest('#dash')) {
@@ -2668,6 +2875,7 @@ addEventListener('keydown', e => {
     s.P[me].frozen ? S.mash(s, s.P[me]) : (I.dash = true);
   }
   if (e.code === 'Escape' || e.code === 'KeyP') pause(true);
+  if (e.code === 'KeyC' || e.code === 'KeyR') I.hide = true;
   if (e.code === 'KeyF') I.hold = true;
   if (e.code === 'KeyQ' || e.code === 'KeyE') {
     I.cancel = true;
@@ -2696,11 +2904,12 @@ function input() {
       mz: kz * f1 || I.mz,
       dash: I.dash,
       cancel: I.cancel,
+      hide: I.hide,
       charge: I.hold && !I.block && !p.gun,
       aim: I.aim && (I.hold || I.exact) ? I.aim : null,
     };
   if (I.dash && I.hold && p.chg > 0) I.block = true;
-  I.dash = I.cancel = false;
+  I.dash = I.cancel = I.hide = false;
   if ((I.hold && auto) || I.tap) {
     if (p.cool <= 0 || W?.fuel) {
       o.fire = I.shot || (I.aim ? aimNow(p) : S.autoAim(s, p));
@@ -2763,12 +2972,6 @@ for (const b of document.querySelectorAll('.snd'))
     sound(!audio.mute);
     snd.click();
   };
-const HOW = {
-  games: 'Twelve penguins, one life each. Grab loot from the wreck, hide in snowdrifts, keep ahead of the storm. Last one standing wears the crown.',
-  freeze: 'Have all three rivals frozen or out of play at once. Stand by a frozen teammate to thaw them. First to three rounds.',
-  dm: `First team to ${S.TUNE.target} knockouts. Everyone comes right back.`,
-  fish: 'Grab fish from the middle. Hold ten between you for twelve seconds. Get frozen and you drop the lot.',
-};
 const paintOpts = () => {
   const lock = !!room && G?.host !== pid;
   for (const [id, k] of [
@@ -2782,7 +2985,20 @@ const paintOpts = () => {
     }
   $('uv').disabled = lock;
   $('uv').setAttribute('aria-checked', opt.uv);
-  $('how').textContent = HOW[opt.mode];
+  {
+    const n = BRAWLS.findIndex(m => m.id === opt.mode),
+      m = BRAWLS[n];
+    $('howP').src = `tex/mode${n}.webp?v=${__V__}`;
+    $('howT').textContent = opt.pairs && m.pairs ? m.pairs : m.line;
+    $('howF').replaceChildren(
+      ...(opt.pairs && m.pairs ? m.factsP : m.facts).map(t => Object.assign(document.createElement('span'), { textContent: t })),
+    );
+    for (const b of $('duo').children) {
+      b.setAttribute('aria-pressed', String(+opt.pairs) === b.dataset.v);
+      b.disabled = lock;
+    }
+    $('duo').hidden = opt.mode !== 'games';
+  }
   $('maps').hidden = opt.mode === 'games';
   $('who').classList.toggle('one', opt.mode === 'games');
   $('uvN').textContent = opt.uv ? 'Real weapons. Cartoon gore. No manners.' : 'Snowballs only';
@@ -2806,6 +3022,7 @@ for (const [id, k] of [
       setOpt({ [k]: k === 'skill' ? +b.dataset.v : b.dataset.v });
       if ((k === 'map' || (k === 'mode' && s && (opt.mode === 'games') !== solo())) && demo) attract();
     };
+for (const b of $('duo').children) b.onclick = () => setOpt({ pairs: b.dataset.v === '1' });
 $('uv').onclick = () => {
   wake();
   setOpt({ uv: !opt.uv });
@@ -2995,6 +3212,7 @@ function follow() {
         uv: !!G.set.uv,
         skill: G.set.skill,
         map: G.map,
+        pairs: !!G.set.pairs,
         best: 3,
         humans: [],
         seed: [...G.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7) / 9973,
@@ -3131,9 +3349,27 @@ function paintRoom() {
       : G?.ph === 'play' && !match
         ? 'Joining the match…'
         : 'Send your friends the link. Bots fill the empty spots.';
-  const K = JSON.stringify([G?.slots, G?.who, G?.host]);
+  const K = JSON.stringify([G?.slots, G?.who, G?.host, opt.mode, opt.pairs]);
   if (paintRoom.k === K) return;
   paintRoom.k = K;
+  if (opt.mode === 'games' && opt.pairs) {
+    // who is with whom: the first two in are a pair, then the next two
+    $('who').replaceChildren(
+      ...[0, 1, 2].flatMap(n =>
+        [0, 1].map(t => {
+          const i = n * 2 + t,
+            w = G?.who[i],
+            c = document.createElement('div'),
+            d = document.createElement('span');
+          d.textContent = `Pair ${n + 1}: ${w ? w.n : 'Bot'}`;
+          d.className = !w ? 'bot' : G.slots[i] === pid ? 'mine' : '';
+          c.append(d);
+          return c;
+        }),
+      ),
+    );
+    return;
+  }
   $('who').replaceChildren(
     ...[0, 1].map(t => {
       const c = document.createElement('div'),
@@ -3199,7 +3435,7 @@ function labels() {
   TAGS.forEach((d, i) => {
     const w = room && G?.who[i];
     d.textContent = i === me ? '' : w ? w.n : solo() ? NAMES[i] : '';
-    d.style.color = solo() ? (me >= 0 && s.P[i] && i !== me && s.P[i].team === s.P[me]?.team ? '#8dffa0' : w ? '#ffe28a' : '#fff') : TC[i % 2];
+    d.style.color = solo() ? (me >= 0 && s.P[i] && i !== me && s.P[i].team === s.P[me]?.team ? '#7dffa6' : w ? '#ffe28a' : '#fff') : TC[i % 2];
   });
 }
 function moveTags() {
@@ -3211,7 +3447,10 @@ function moveTags() {
         v &&
         (room || solo()) &&
         !demo &&
-        !(solo() && (s.wait > 5 || v.gone || (hypot(p.x - C.x, p.z - C.z) > 9 && p.team !== s.P[me].team))) &&
+        !(
+          solo() &&
+          (s.wait > 5 || v.gone || p.dug || p.nest >= 0 || (p.house >= 0 && p.house !== s.P[me].house) || (hypot(p.x - C.x, p.z - C.z) > 9 && p.team !== s.P[me].team))
+        ) &&
         S.alive(p) &&
         !v.k.hidden &&
         $('result').hidden;
@@ -3225,8 +3464,20 @@ function moveTags() {
   });
 }
 paintOpts();
+// What the little map marks: the feast, a supply drop, your partner, and rivals while a scout bird is up.
+const mapDots = () => {
+  const L = [],
+    p = s.P[me];
+  if (s.feastAt && s.feast) L.push([...s.feastAt, '#ffc51f']);
+  if (dropAt && s.t - dropAt[2] < 40 && s.t >= dropAt[2]) L.push([dropAt[0], dropAt[1], '#ff7a2f']);
+  if (has(p, 'scout')) for (const q of s.P) if (q.team !== p.team && S.active(q) && !(q.nest >= 0)) L.push([q.x, q.z, '#f0382c']);
+  for (const w of s.W || []) if (w.st !== 2) L.push([w.x, w.z, '#e0301e']);
+  for (const m of s.P) if (m !== p && m.team === p.team && S.alive(m)) L.push([m.x, m.z, '#25b35b']);
+  return L;
+};
 // ---- the loop ---------------------------------------------------------------------------------
 export function tickBy(dt, t) {
+  nowT = t;
   if (!paused || room) {
     slow = max(0, slow - dt);
     const k = slow > 0 && !calm && !sync ? 0.4 : 1;
@@ -3274,11 +3525,7 @@ export function tickBy(dt, t) {
       wolfTick(s, t, d);
       if (!demo && t > chartT) {
         chartT = t + 0.12;
-        F.chart($('map'), s, S.active(s.P[me]) ? s.P[me] : s.P[focusOn()], [
-          ...(s.feast ? [[0, 0, '#ffc51f']] : []),
-          ...(s.W || []).filter(w => w.st !== 2).map(w => [w.x, w.z, '#e0301e']),
-          ...s.P.filter(p => p.i !== me && p.team === s.P[me].team && S.active(p)).map(p => [p.x, p.z, '#5ee27a']),
-        ]);
+        F.chart($('map'), s, S.active(s.P[me]) ? s.P[me] : s.P[focusOn()], mapDots());
       }
       if (!demo && s.P[me].outside && t > stormT) {
         stormT = t + 0.7;
@@ -3326,7 +3573,7 @@ async function warm() {
   for (const k in Q.GUNS) add(Q.GUNS[k], Q.M.steel);
   add(Q.rocketG, Q.M.steel);
   add(Q.ballG, Q.M.snow);
-  for (const m of [meM, hotM, lateM, allyM]) add(Q.ballG, m, { order: 6 });
+  for (const m of [meM, hotM, lateM]) add(Q.ballG, m, { order: 6 });
   add(Q.flatG, Q.splatM, { order: 1 });
   add(Q.discG, Q.scorchM, { order: 1 });
   add(tracerG, tracerM, {});
@@ -3439,6 +3686,7 @@ async function boot() {
         map: ['bay', 'rink', 'ship', 'random'][+Q.get('p')] || 'random',
         uv: Q.get('u') === '1',
         skill: clamp(+Q.get('s') || 0, 0, 2),
+        pairs: Q.get('d') === '1',
       });
       paintOpts();
       if (how === 'host') auto = { n: +Q.get('n') || 1, t: Date.now() };
