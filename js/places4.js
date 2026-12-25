@@ -1,4 +1,4 @@
-// Settings for the fourth box of mini games: a playroom floor, a shooting stall and a fishing hole under the northern lights.
+// Settings for the fourth box of mini games: Christmas morning, a shooting stall and a fishing hole under the northern lights.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { puff } from './world.js';
@@ -24,75 +24,124 @@ const letters = (s, w, h, bg, fg) =>
   );
 
 const BUILD = {
-  // ---- somebody's bedroom floor ---------------------------------------------------------------------------------
+  // ---- Christmas morning, on the living room floor ----------------------------------------------------------------
   [TANKS]() {
-    floor(new T.PlaneGeometry(60, 60), new T.MeshStandardMaterial({ map: img('p_parquet', 1, 7), roughness: 0.45, color: '#d9b48a' }), -0.12);
-    // the battlefield is a play mat
-    const mat1 = paper(TW * 80, TD * 80, (x, W, H) => {
-      x.fillStyle = '#8fcf8a';
+    floor(new T.PlaneGeometry(60, 60), new T.MeshStandardMaterial({ map: img('p_parquet', 1, 7), roughness: 0.45, color: '#c99a78' }), -0.3);
+    // a red rug, and on it the battlefield: a snowy play mat
+    floor(new T.PlaneGeometry(TW + 5, TD + 5), new T.MeshStandardMaterial({ color: '#a82a2a', roughness: 0.95 }), -0.2);
+    const flake = (x, a, b, r, c) => {
+      x.strokeStyle = c;
+      x.lineWidth = 5;
+      for (let k = 0; k < 6; k++) {
+        const q = (k * Math.PI) / 3,
+          at = (d, o = 0) => [a + Math.cos(q + o) * d, b + Math.sin(q + o) * d];
+        x.beginPath();
+        x.moveTo(a, b);
+        x.lineTo(...at(r));
+        x.moveTo(...at(r * 0.95, 0.32));
+        x.lineTo(...at(r * 0.62));
+        x.lineTo(...at(r * 0.95, -0.32));
+        x.stroke();
+      }
+    };
+    const snow = paper(TW * 80, TD * 80, (x, W, H) => {
+      x.fillStyle = '#d3e8f3';
       x.fillRect(0, 0, W, H);
       for (let j = 0; j < TD; j++)
         for (let i = 0; i < TW; i++) {
-          x.fillStyle = (i + j) % 2 ? 'rgba(255,255,255,.1)' : 'rgba(20,80,40,.07)';
+          x.fillStyle = (i + j) % 2 ? 'rgba(255,255,255,.38)' : 'rgba(90,150,190,.08)';
           x.fillRect(i * 80, j * 80, 80, 80);
         }
-      const r = rnd(12);
       x.lineCap = 'round';
-      for (let i = 0; i < 34; i++) {
-        // crayon scribbles
-        x.strokeStyle = ['rgba(255,90,74,.5)', 'rgba(47,139,255,.45)', 'rgba(255,255,255,.55)', 'rgba(255,197,49,.6)'][i % 4];
-        x.lineWidth = 5;
-        const a = r() * W,
-          b = r() * H;
-        x.beginPath();
-        if (i % 3) {
-          for (let k = 0; k < 26; k++) x.lineTo(a + Math.cos(k * 0.62) * (8 + k * 0.9), b + Math.sin(k * 0.62) * (8 + k * 0.9));
-        } else for (let k = 0; k < 11; k++) x.lineTo(a + Math.cos((k * 4 * Math.PI) / 5) * 26, b + Math.sin((k * 4 * Math.PI) / 5) * 26);
-        x.stroke();
-      }
-      x.strokeStyle = '#fff';
-      x.lineWidth = 12;
-      x.strokeRect(6, 6, W - 12, H - 12);
+      const r = rnd(12);
+      for (let i = 0; i < 22; i++) flake(x, (0.3 + ((r() * TW) | 0) + r() * 0.4) * 80, (0.3 + ((r() * TD) | 0) + r() * 0.4) * 80, 15 + r() * 12, i % 3 ? 'rgba(255,255,255,.95)' : 'rgba(110,175,215,.5)');
+      x.strokeStyle = '#ffffff';
+      x.lineWidth = 14;
+      x.strokeRect(7, 7, W - 14, H - 14);
     });
-    floor(new T.PlaneGeometry(TW, TD), new T.MeshStandardMaterial({ map: mat1, roughness: 0.85 }), 0);
-    // walls made of rulers and pencils
-    const L = [];
+    floor(new T.PlaneGeometry(TW, TD), new T.MeshStandardMaterial({ map: snow, roughness: 0.85 }), 0);
+    // candy canes all the way round, with fairy lights on top
+    const L = [],
+      B = [],
+      FAIRY = ['#ff4a3a', '#ffd23a', '#3ddc6a', '#4ab4ff'];
+    const cane = (n, len, put) => {
+      for (let i = 0; i < n; i++) L.push(put(-len / 2 + ((i + 0.5) * len) / n, len / n, i % 2 ? '#fff8f0' : '#d8261f'));
+    };
     for (const s of [-1, 1]) {
-      L.push(
-        col(new T.BoxGeometry(0.36, 0.5, TD + 0.9).translate(s * (TW / 2 + 0.2), 0.14, 0), (q, x, y, z) => q.set(Math.abs(((z * 4 + 400) % 1) - 0.5) > 0.4 && y > 0.3 ? '#3a2a20' : '#ffd86a')),
-        cyl(0.27, 0.27, TW + 0.6, 0, 0.16, s * (TD / 2 + 0.3), s < 0 ? '#ff5a4a' : '#2f8bff', 6, 0, Math.PI / 2),
-      );
-      L.push(col(new T.ConeGeometry(0.27, 0.6, 6).rotateZ(-Math.PI / 2).translate(TW / 2 + 0.6, 0.16, s * (TD / 2 + 0.3)), (q, x) => q.set(x > TW / 2 + 0.75 ? '#22282e' : '#e8c08a')));
+      cane(32, TD + 0.8, (z, d, c) => cyl(0.24, 0.24, d, s * (TW / 2 + 0.26), 0.14, z, c, 14, Math.PI / 2));
+      cane(23, TW + 1.2, (x, d, c) => cyl(0.27, 0.27, d, x, 0.14, s * (TD / 2 + 0.29), c, 14, 0, Math.PI / 2));
+      for (let i = 0; i < 12; i++) B.push(orb(FAIRY[i % 4], s * (TW / 2 + 0.26), 0.43, -TD / 2 + 0.6 + i * 1.07, 0.1, 0.13, 0.1, 10));
+      for (let i = 0; i < 8; i++) B.push(orb(FAIRY[(i + 2) % 4], -TW / 2 + 0.75 + i * 1.07, 0.46, s * (TD / 2 + 0.29), 0.1, 0.13, 0.1, 10));
     }
-    // the toys watching from the edge
+    // teddies in Santa hats
     const bear = (x, z, k, c, c2, ry) =>
-      all([orb(c, 0, 0.75, 0, 0.72, 0.8, 0.62, 18), orb(c, 0, 1.85, 0.05, 0.58, 0.54, 0.52, 18), orb(c2, 0, 1.72, 0.48, 0.24, 0.18, 0.18, 12), orb('#1a1310', 0, 1.8, 0.65, 0.07, 0.05, 0.04, 8), ...[-1, 1].flatMap(s => [orb(c, s * 0.44, 2.28, 0, 0.21, 0.21, 0.12, 12), orb(c, s * 0.74, 0.95, 0.15, 0.22, 0.45, 0.22, 12), orb(c, s * 0.42, 0.18, 0.55, 0.25, 0.25, 0.45, 12), orb('#1a1310', s * 0.2, 1.96, 0.5, 0.055, 0.065, 0.04, 8)])])
+      all([
+        orb(c, 0, 0.75, 0, 0.72, 0.8, 0.62, 18),
+        orb(c, 0, 1.85, 0.05, 0.58, 0.54, 0.52, 18),
+        orb(c2, 0, 1.72, 0.48, 0.24, 0.18, 0.18, 12),
+        orb('#1a1310', 0, 1.8, 0.65, 0.07, 0.05, 0.04, 8),
+        donut('#fffaf2', 0.4, 0.11, 0, 2.22, 0, Math.PI / 2 - 0.12, 24),
+        col(new T.ConeGeometry(0.4, 0.85, 20).rotateZ(-0.25).translate(0.1, 2.62, 0), '#d8261f'),
+        orb('#fffaf2', 0.24, 3.05, 0, 0.13, 0.13, 0.13, 10),
+        ...[-1, 1].flatMap(s => [
+          orb(c, s * 0.5, 2.18, 0, 0.2, 0.2, 0.12, 12),
+          orb(c, s * 0.74, 0.95, 0.15, 0.22, 0.45, 0.22, 12),
+          orb(c, s * 0.42, 0.18, 0.55, 0.25, 0.25, 0.45, 12),
+          orb('#1a1310', s * 0.2, 1.96, 0.5, 0.055, 0.065, 0.04, 8),
+        ]),
+      ])
         .scale(k, k, k)
         .rotateY(ry)
-        .translate(x, -0.1, z);
-    L.push(bear(-3.4, -9.4, 1.35, '#b57a45', '#ecc490', 0.25), bear(3.6, -9.6, 1.15, '#e88ab0', '#ffd6e6', -0.3));
-    const cube = (x, z, y, c, ry) => L.push(box(1.3, 1.3, 1.3, x, y, z, c, 0, 0));
-    cube(0.1, -9.2, 0.55, '#38c95f');
-    cube(1.3, -9.4, 0.55, '#ffc531');
-    cube(0.7, -9.3, 1.85, '#ff5a4a');
+        .translate(x, -0.25, z);
+    L.push(bear(-4.2, -10, 1.25, '#b57a45', '#ecc490', 0.25), bear(4.3, -10.1, 1.1, '#f1ede4', '#ffd6e6', -0.3));
+    // the tree
+    const TX = 0.1,
+      TZ = -12.4;
+    L.push(cyl(0.4, 0.5, 1.4, TX, 0.4, TZ, '#6b4226', 12), cyl(1.0, 0.8, 0.8, TX, 0.1, TZ, '#c23a2a', 20));
+    for (let i = 0; i < 5; i++) {
+      const y = 1.9 + i * 1.25,
+        r = 3.1 - i * 0.56;
+      L.push(col(new T.ConeGeometry(r, 2.1, 26).translate(TX, y, TZ), (q, X, Y) => q.set('#14663a').lerp(C('#2f9a55'), clamp((y + 0.4 - Y) * 0.7))));
+      for (let k = 0; k < 9 - i; k++) {
+        const a = (k / (9 - i)) * TAU + i * 0.7;
+        (k % 2 ? L : B).push(orb(k % 2 ? ['#d8261f', '#ffc531', '#4a8ae0'][(k + i) % 3] : FAIRY[(k + i) % 4], TX + Math.cos(a) * r * 0.86, y - 0.78, TZ + Math.sin(a) * r * 0.86, k % 2 ? 0.24 : 0.13, k % 2 ? 0.24 : 0.13, k % 2 ? 0.24 : 0.13, 12));
+      }
+    }
+    B.push(orb('#ffe27a', TX, 8.4, TZ, 0.42, 0.42, 0.42, 5));
+    // more presents than anybody needs
+    const gift = (x, z, w, h, c, c2) => L.push(box(w, h, w, x, h / 2 - 0.25, z, c), box(w * 0.2, h + 0.06, w + 0.08, x, h / 2 - 0.23, z, c2), box(w + 0.1, h + 0.1, w * 0.18, x, h / 2 - 0.21, z, c2), ...[-1, 1].map(s => orb(c2, x + s * w * 0.16, h - 0.1, z, w * 0.17, w * 0.1, w * 0.1, 10)));
+    gift(-1.7, -9.7, 1.3, 1.2, '#2f6fc4', '#fff3d0');
+    gift(0.0, -9.5, 1.0, 0.8, '#ffcf3f', '#d8261f');
+    gift(1.6, -9.8, 1.4, 1.5, '#1f8a4c', '#ffcf3f');
+    gift(-7.6, -3.6, 1.5, 1.3, '#8a3fb0', '#ffcf3f');
+    gift(7.7, 2.4, 1.7, 1.2, '#d8261f', '#fff3d0');
+    gift(7.9, -4.6, 1.2, 1.6, '#2f6fc4', '#ffffff');
+    // baubles that rolled off
     for (const [x, z, c, r] of [
-      [-6.2, -4, '#ff5a4a', 0.75],
-      [6.4, 1.5, '#2f8bff', 0.9],
-      [-6.4, 5, '#ffc531', 0.6],
+      [-7.4, 3.2, '#d8261f', 0.7],
+      [7.3, 6, '#ffc531', 0.55],
+      [-7.2, 6.2, '#2f8bff', 0.5],
     ])
-      L.push(col(new T.SphereGeometry(r, 26, 18).translate(x, r - 0.1, z), (q, X, y, Z) => q.set(Math.sin(Math.atan2(Z - z, X - x) * 3) > 0 ? c : '#fffaf0')));
-    for (let i = 0; i < 9; i++) L.push(cyl(0.12, 0.12, 1.5, 5.9 + (i % 3) * 0.5, 0.02, -6 + i * 0.32, ['#ff5a4a', '#38c95f', '#a45cff', '#ff8a1f', '#24b3ff'][i % 5], 8, Math.PI / 2 - 0.2 + (i % 4) * 0.13, 0.5 + i * 0.3));
+      L.push(orb(c, x, r - 0.25, z, r, r, r, 26), cyl(r * 0.24, r * 0.24, r * 0.3, x, 2 * r - 0.2, z, '#e0b040', 14));
+    // milk and cookies for Santa
+    L.push(cyl(1.0, 0.8, 0.12, 2.3, -0.12, 8.5, '#ffffff', 30), ...[0, 1, 2].map(i => cyl(0.36, 0.36, 0.12, 2.3 + Math.cos(i * 2.1) * 0.42, 0.02 + i * 0.05, 8.5 + Math.sin(i * 2.1) * 0.42, '#c98a48', 18)), cyl(0.34, 0.28, 0.9, 0.7, 0.2, 8.5, '#f6fbff', 20));
     M(L);
-    // the bed, a long way up
-    M([box(26, 5, 5, 0, 3.4, -15, '#4a78c8'), box(26, 0.5, 5.4, 0, 6, -14.9, '#f4efe2'), ...[-8, 8].map(x => box(1, 3, 1, x, 0.4, -13, '#8a5a30'))], paint, 0);
-    const train = many(all([box(0.9, 0.55, 1.3, 0, 0.45, 0, '#ffffff'), ...[-1, 1].flatMap(s => [-0.4, 0.4].map(z => cyl(0.2, 0.2, 0.12, s * 0.46, 0.18, z, '#22282e', 12, 0, Math.PI / 2)))]), gloss, 4, (o, i, im) => im.setColorAt(i, C(['#ff5a4a', '#ffc531', '#38c95f', '#2f8bff'][i])), 1);
+    M(B, lit, 0);
+    // the fireplace
+    M([box(24, 9, 1.4, 0, 4, -17.4, '#a5473a'), box(9.4, 0.6, 2.4, 0, 6.6, -16.8, '#f4efe2'), ...[-3, -1, 1, 3].flatMap(x => [box(0.6, 1.4, 0.3, x, 5.4, -15.7, x % 3 ? '#d8261f' : '#1f8a4c'), box(0.76, 0.36, 0.36, x, 6.1, -15.7, '#fffaf2')])], paint, 0);
+    // the train, on its track
+    const T2 = [];
+    for (let i = 0; i < 40; i++) T2.push(box(0.25, 0.05, 1.5, -19 + i, -0.17, -7.95, '#7a4a28'));
+    for (const s of [-1, 1]) T2.push(box(40, 0.08, 0.09, 0, -0.1, -7.95 + s * 0.45, '#aab4ba'));
+    M(T2, paint, 0);
+    const train = many(all([box(0.9, 0.55, 1.3, 0, 0.45, 0, '#ffffff'), ...[-1, 1].flatMap(s => [-0.4, 0.4].map(z => cyl(0.2, 0.2, 0.12, s * 0.46, 0.18, z, '#22282e', 12, 0, Math.PI / 2)))]), gloss, 4, (o, i, im) => im.setColorAt(i, C(['#d8261f', '#1f8a4c', '#ffc531', '#d8261f'][i])), 1);
     return (t, dt) => {
       for (let i = 0; i < 4; i++)
         train.at(i, o => {
-          const u = ((t * 0.05 - i * 0.026 + 2) % 1) * 34 - 17;
-          o.position.set(u, 0, -7.9);
+          const u = ((t * 0.05 - i * 0.045 + 2) % 1) * 34 - 17;
+          o.position.set(u, -0.05, -7.95);
           o.rotation.set(0, Math.PI / 2, 0);
-          if (!i && Math.random() < dt * 6) puff(u, 1, -7.9, rn() * 0.3, 0.9, rn() * 0.3, 0.2, 1.2, undefined, -0.3);
+          if (!i && Math.random() < dt * 6) puff(u, 1, -7.95, rn() * 0.3, 0.9, rn() * 0.3, 0.2, 1.2, undefined, -0.3);
         });
     };
   },
@@ -319,7 +368,7 @@ const BUILD = {
   },
 };
 morePlaces(BUILD, {
-  [TANKS]: { sky: 'day', bg: () => C('#c9a27a'), sun: '#fff0d6', i: 3, env: 0.85, fog: '#c9a27a', near: 34, far: 80, dust: '#f4e6d0' },
+  [TANKS]: { sky: 'day', bg: () => C('#8a4a3a'), sun: '#fff0d6', i: 3, env: 0.85, fog: '#8a4a3a', near: 34, far: 80, dust: '#ffffff' },
   [SHOP]: { sky: 'dusk', bg: () => C('#2a2348'), sun: '#ffeccb', i: 3.4, env: 1.5, fog: '#2a2348', near: 26, far: 70, dust: '#ffe8c4' },
   [FISHING]: { sky: 'night', bg: () => C('#0e1c3a'), sun: '#e6efff', i: 2.9, env: 1.5, fog: '#1a2c50', near: 40, far: 90, dust: '#ffffff' },
 });

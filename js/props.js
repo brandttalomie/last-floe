@@ -1192,12 +1192,64 @@ export const thread = () => {
   return m;
 };
 const UP = new T.Vector3(0, 1, 0);
-export const toyBlock = brick =>
-  geo(brick ? 'tbrick' : 'tblock', () =>
-    brick
-      ? [0, 1, 2].flatMap(j => [0, 1].map(i => paint(new T.BoxGeometry(0.47, 0.31, 0.95).translate(j % 2 ? (i - 0.5) * 0.96 * 0.5 : (i - 0.5) * 0.49, 0.165 + j * 0.33, 0), (q, x, y, z) => q.set('#ffffff').multiplyScalar(0.78 + 0.2 * ((i + j) % 2)))))
-      : [boxy('#ffffff', 0.98, 0.98, 0.98, 0, 0.49, 0, 0.07), ...[0, 1, 2, 3].map(i => paint(new T.BoxGeometry(0.62, 0.62, 0.02).translate(0, 0.49, 0.49).rotateY((i * Math.PI) / 2), (q, x, y) => q.set('#ffffff').multiplyScalar(1.0 - 0.28 * (Math.abs(y - 0.49) < 0.2 ? 0 : 1)))), paint(new T.BoxGeometry(0.62, 0.02, 0.62).translate(0, 0.98, 0), '#fff4d8')],
-  );
+// Presents and gingerbread for Tank Attack. Nothing here may share a face with anything else, or it flickers.
+export const present = () => geo('xgift', () => [boxy('#ffffff', 0.9, 0.86, 0.9, 0, 0.43, 0, 0.05)]);
+export const ribbon = () =>
+  geo('xribbon', () => [
+    boxy('#ffffff', 0.17, 0.89, 0.95, 0, 0.445, 0, 0.02),
+    boxy('#ffffff', 0.95, 0.905, 0.16, 0, 0.4525, 0, 0.02),
+    ...[-1, 1].map(s => paint(new T.TorusGeometry(0.12, 0.045, 8, 16).scale(1, 0.75, 1).rotateY(0.5 * s).rotateZ(-0.35 * s).translate(s * 0.14, 0.99, 0), '#ffffff')),
+    ball('#ffffff', 0, 0.96, 0, 0.075, 0.06, 0.075, 0, 0, 10),
+  ]);
+export const ginger = () =>
+  geo('xginger', () => [
+    ...[0, 1, 2].map(j => boxy(j % 2 ? '#a9622c' : '#bb7136', 0.88, 0.24, 0.88, 0, 0.13 + j * 0.28, 0, 0.05)),
+    ...[0, 1].map(j => boxy('#fff6ea', 0.8, 0.06, 0.8, 0, 0.265 + j * 0.28, 0, 0.02)),
+    boxy('#fff6ea', 0.7, 0.05, 0.7, 0, 0.83, 0, 0.02),
+    ...[0, 1, 2, 3].map(i => ball(['#e5341f', '#2fae5a', '#ffc531', '#e5341f'][i], (i % 2 ? 1 : -1) * 0.2, 0.88, (i > 1 ? 1 : -1) * 0.2, 0.075, 0.075, 0.075, 0, 0, 10)),
+  ]);
+export function rink(r) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f7fcff';
+  x.beginPath();
+  x.arc(128, 128, 127, 0, 7);
+  x.fill();
+  const g = x.createLinearGradient(0, 0, 256, 256);
+  g.addColorStop(0, '#8fd3f0');
+  g.addColorStop(1, '#5fb4de');
+  x.fillStyle = g;
+  x.beginPath();
+  x.arc(128, 128, 114, 0, 7);
+  x.fill();
+  x.strokeStyle = 'rgba(255,255,255,.75)';
+  x.lineCap = 'round';
+  x.lineWidth = 5;
+  for (const [a, b, d, e] of [
+    [60, 96, 112, 60],
+    [84, 116, 150, 62],
+    [128, 196, 190, 142],
+    [152, 206, 196, 170],
+  ]) {
+    x.beginPath();
+    x.moveTo(a, b);
+    x.lineTo(d, e);
+    x.stroke();
+  }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 8;
+  const m = new T.Mesh(new T.CircleGeometry(r, 48).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ map: t, roughness: 0.3 }));
+  m.receiveShadow = true;
+  return m;
+}
+// A tank that has just come back sits in a snow globe until it can be hit.
+export function globe() {
+  const m = new T.Mesh(new T.SphereGeometry(0.88, 24, 16), new T.MeshBasicMaterial({ color: '#dff4ff', transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false }));
+  m.renderOrder = 5;
+  return m;
+}
 // ---- the board ---------------------------------------------------------------------------------------------------
 export function goldenEgg() {
   const g = new T.Group(),

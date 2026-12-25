@@ -51,7 +51,7 @@ h1,h2{font-family:var(--fat);font-weight:400;margin:0;line-height:1}
 .four{grid-template-columns:repeat(4,1fr)}#act.r{background:var(--red);color:#fff;box-shadow:0 5px 0 var(--redd)}
 #chat{display:grid;grid-template-columns:1fr auto;gap:8px}#say{font:600 16px Archivo,sans-serif;min-width:0;min-height:46px;border:2px solid var(--ink);border-radius:12px;padding:0 12px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}#say:focus{outline:3px solid var(--yel)}
 #coun{padding-top:12px;gap:8px}#coun .bird{min-height:48px;padding:2px 8px}#coun .bird canvas{width:36px;height:41px}#coun .bird{grid-template-columns:36px 1fr}#coun #talk{height:clamp(120px,21vh,220px)}#coun .two button{min-height:42px;font-size:14px;padding:0 6px}#coun #cV button{min-height:48px;font-size:16px}#coun.typing .roster,#coun.typing #cA,#coun.typing #cV{display:none}
-#film{position:fixed;inset:0;z-index:6;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}#film i{height:11%;background:#0b2b3c}#film b{align-self:center;margin-top:auto;padding:0 14px 18px;color:#fff;text-align:center;font:400 clamp(30px,9vw,54px)/1 var(--fat);-webkit-text-stroke:9px var(--ink);paint-order:stroke fill;rotate:-3deg}
+#film{position:fixed;inset:0;z-index:6;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}#film i{height:11%;background:#0b2b3c}#film small{align-self:flex-end;margin:10px 14px 0;padding:5px 11px;border-radius:12px;background:rgba(11,43,60,.8);color:#fff;font-weight:800;font-size:14px}#film b{align-self:center;margin-top:auto;padding:0 14px 18px;color:#fff;text-align:center;font:400 clamp(30px,9vw,54px)/1 var(--fat);-webkit-text-stroke:9px var(--ink);paint-order:stroke fill;rotate:-3deg}
 #pM{position:relative}#pM svg{width:100%;display:block;background:#bcdcea;border-radius:14px}#pM button{position:absolute;translate:-50% -50%;width:44px;min-height:44px;padding:0;border-radius:50%;background:radial-gradient(circle,#14222b 0 28%,#c8693a 30% 54%,transparent 56%);box-shadow:none;color:#fff;font-size:20px}#pM button:active{transform:scale(.9)}#pM button:disabled{opacity:1;filter:grayscale(.7)}#pM .here,#pM .here:disabled{filter:none;background:radial-gradient(circle,#ffc51f 0 36%,#0b2b3c 38% 56%,transparent 58%)}
 .bird canvas,#intro canvas{border-radius:10px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -64,7 +64,7 @@ h1,h2{font-family:var(--fat);font-weight:400;margin:0;line-height:1}
 </div>
 <div id="pad" hidden><div><button class="pw" id="shiver">Fake shiver</button><button class="pw b" id="pipe"></button><button class="pw r" id="bite"></button></div><button class="y" id="act"></button></div>
 <div id="toast" role="status"></div>
-<div id="film" hidden><i></i><b id="fT"></b><i></i></div>
+<div id="film" hidden><i></i><small>Tap to skip</small><b id="fT"></b><i></i></div>
 <section class="sheet" id="pipes" hidden><b id="pT"></b><div id="pM"></div><button class="big y" id="pO">Pop out here</button></section>
 <section class="sheet" id="home">
     <p><b>One of these penguins is a leopard seal.</b> It looks just like the others. Hatch the eggs, and work out who it is.</p>
@@ -84,5 +84,5 @@ h1,h2{font-family:var(--fat);font-weight:400;margin:0;line-height:1}
 <section class="sheet" id="end" hidden><h2 id="eT" style="font-size:40px"></h2><p id="eP" style="margin:0;font-weight:700"></p><div class="roster" id="eR"></div><button class="big y" id="again">Play again</button><button id="menu">Menu</button></section>
 <div id="intro" hidden><canvas width="380" height="428"></canvas><h2></h2><p></p></div>
 <div id="load"><h1>Fishy<br>Business</h1><div><i></i></div><span>Opening Frostwatch…</span></div>
-<script>window.__where=()=>({g:"Fishy Business"})</script><script type="module" src="fishy.js?v=29969108"></script><script type="module" src="notes.js?v=29970393"></script>
+<script>window.__where=()=>({g:"Fishy Business"})</script><script type="module" src="fishy.js?v=29970423"></script><script type="module" src="notes.js?v=29970423"></script>
 </body></html>

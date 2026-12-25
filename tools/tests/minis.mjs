@@ -150,7 +150,12 @@ for (let s = 1; s < 300; s++) {
     assert(r.bell > r.a + 1.5 && r.end > r.bell && (!i || r.a >= N[i - 1].end - 1e-9));
     r.tricks.forEach(f => assert(f[0] > r.a && f[0] < r.bell - 0.9));
   });
-  // Tank Attack: nothing gets through a wall, and shells always stop
+  // Tank Attack: every start can reach every other one without breaking anything, and no ice under a start
+  const R = M.rinks(s),
+    Z = M.yard(s);
+  M.SPOTS.forEach(([x, z]) => assert(M.route(Z, x, z, ...M.SPOTS[0]) && !M.icy(R, x, z), 'a start that is cut off'));
+  Z.forEach((r, j) => assert.equal(r.join(''), [...Z[12 - j]].reverse().join(''), 'the same from both ends'));
+  // nothing gets through a wall, and shells always stop
   const Y = M.yard(s),
     q = { ...{ x: M.SPOTS[s % 6][0], z: M.SPOTS[s % 6][1] }, vx: Math.cos(s) * M.SHELL, vz: Math.sin(s) * M.SHELL, n: 0 };
   assert.equal(M.wallAt(Y, q.x, q.z), '.', 'a start inside a wall');

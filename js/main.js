@@ -211,6 +211,8 @@ import { taste, setTaste, keepClean } from './taste.js';
 import { HOT, COLD } from './hotbox.js';
 import { EGG } from './acts2.js';
 import { danceTune } from './tunes.js';
+// A picture that was redone gets a new name, so nobody has to download all the others again.
+const miniPic = i => `tex/mini${i === Mini.TANKS ? '17b' : i}.webp?v=${PICS}`;
 const $ = id => document.getElementById(id),
   now = () => performance.now() / 1000;
 const keep = (s, k, v) => {
@@ -7270,7 +7272,7 @@ $('mpick').append(
   ...[{ name: 'Shuffle' }, ...Mini.MINIS].map((m, i) => {
     const b = document.createElement('button'),
       s = document.createElement('span');
-    if (i) b.style.backgroundImage = `linear-gradient(transparent 40%,rgba(3,18,28,.85)),url(tex/mini${i - 1}.webp?v=${PICS})`;
+    if (i) b.style.backgroundImage = `linear-gradient(transparent 40%,rgba(3,18,28,.85)),url(${miniPic(i - 1)})`;
     else b.className = 'any';
     s.textContent = m.name;
     b.append(s);
@@ -7290,7 +7292,7 @@ $('minis').append(
     b.className = 'tg';
     b.setAttribute('role', 'switch');
     im.loading = 'lazy';
-    im.src = `tex/mini${i}.webp?v=${PICS}`;
+    im.src = miniPic(i);
     im.alt = '';
     t.textContent = m.name;
     n.textContent = m.rule;
@@ -7962,7 +7964,7 @@ function partyUp() {
       $('cardR').textContent = m.rule;
       $('cardH').textContent = g.X.k === Mini.EGG && !tiltLive() ? 'Hold the left or right side of the screen to tip it back to the middle.' : m.how;
       if (roleS) $('cardH').textContent = roleS;
-      $('cardI').src = `tex/mini${g.X.k}.webp?v=${PICS}`;
+      $('cardI').src = miniPic(g.X.k);
       snd.box();
       if (mine() < 0) feed('You’ll join the next game.');
     }

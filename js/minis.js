@@ -120,7 +120,7 @@ export const MINIS = [
   },
   {
     name: 'Tank Attack',
-    rule: 'Blow up the other tanks. Shells bounce off walls once, and yours can hit you.',
+    rule: 'Blow up the other tanks. Shells bounce once, yours can hit you, and the ice is slippery.',
     how: 'Drag to drive. Tap anywhere to shoot at that spot, even while you’re driving.',
     T: 60,
     R: 7,
@@ -560,18 +560,37 @@ export function slaps(shots, who) {
 }
 
 // ---- Tank Attack ---------------------------------------------------------------------------------------------------
-// # a wall, o a pile of bricks that a shell knocks down, . floor. Nine wide, thirteen deep, the same from both ends.
+// # a present, o a stack of gingerbread that a shell knocks down, . floor. Nine wide, thirteen deep, the same from both ends.
+// Cover near every start, two ways round everything, and something worth fighting over in the middle.
 export const YARDS = [
-  ['.........', '.........', '..##.##..', '.........', '.o..#..o.', '....#....', '.##...##.', '....#....', '.o..#..o.', '.........', '..##.##..', '.........', '.........'],
-  ['.........', '.........', '.#.ooo.#.', '.#.....#.', '.........', '..o###o..', '.........', '..o###o..', '.........', '.#.....#.', '.#.ooo.#.', '.........', '.........'],
-  ['.........', '.........', '...#.#...', '.o.#.#.o.', '.........', '##..o..##', '....o....', '##..o..##', '.........', '.o.#.#.o.', '...#.#...', '.........', '.........'],
+  // the frozen pond: open ice in the middle, cover all round it
+  ['.........', '.........', '.#.ooo.#.', '.#.....#.', '...#.#...', 'o.......o', '##.....##', 'o.......o', '...#.#...', '.#.....#.', '.#.ooo.#.', '.........', '.........'],
+  // the pile: a stack of presents to circle, a rink at each end
+  ['.........', '...o.o...', '.##...##.', '.#.....#.', '....#....', '.o.....o.', '.o.###.o.', '.o.....o.', '....#....', '.#.....#.', '.##...##.', '...o.o...', '.........'],
+  // the lanes: down the middle, or round the outside over the ice
+  ['.........', '.........', '##.o#o.##', '....o....', '..#...#..', '.##.o.##.', '....o....', '.##.o.##.', '..#...#..', '....o....', '##.o#o.##', '.........', '.........'],
 ];
+// Ice for each map: x, z, radius. Tanks slide on it.
+export const RINKS = [
+  [[0, 0, 1.95]],
+  [
+    [0, -3.6, 1.15],
+    [0, 3.6, 1.15],
+  ],
+  [
+    [-3.4, 0, 0.95],
+    [3.4, 0, 0.95],
+  ],
+];
+const pickYard = seed => (rng(seed + 17)() * YARDS.length) | 0;
+export const rinks = seed => RINKS[pickYard(seed)];
+export const icy = (L, x, z) => L.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
 export const TW = 9,
   TD = 13,
   SHELL = 6.4, // metres a second
   BOUNCES = 1,
   FULL = 3; // shells a tank may have in the air
-export const yard = seed => YARDS[(rng(seed + 17)() * YARDS.length) | 0].map(r => [...r]);
+export const yard = seed => YARDS[pickYard(seed)].map(r => [...r]);
 export const wallAt = (Y, x, z) => {
   const i = Math.floor(x + TW / 2),
     j = Math.floor(z + TD / 2);

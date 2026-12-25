@@ -52,27 +52,33 @@ export function moreStill(E) {
         L = [],
         B = [];
       S.Y = M.yard(E.seed);
+      S.ice = M.rinks(E.seed);
       S.sh = [];
       S.Y.forEach((r, j) => r.forEach((c, i) => c !== '.' && (c === '#' ? L : B).push([i - M.TW / 2 + 0.5, j - M.TD / 2 + 0.5, j * M.TW + i])));
-      const block = (list, c, h) => {
-        const im = new T.InstancedMesh(P.toyBlock(c), P.propMats()[0], Math.max(1, list.length)),
+      const block = (list, shape, tint) => {
+        const im = new T.InstancedMesh(shape, P.propMats()[0], Math.max(1, list.length)),
           o = new T.Object3D();
         im.count = list.length;
         list.forEach(([x, z, id], n) => {
           o.position.set(x, 0, z);
           o.rotation.y = ((id * 7) % 4) * 1.5708;
-          o.scale.set(1, h, 1);
           o.updateMatrix();
           im.setMatrixAt(n, o.matrix);
-          im.setColorAt(n, C(c ? ['#e2a25a', '#d9904a', '#edb878'][id % 3] : ['#ff5a4a', '#2f8bff', '#ffc531', '#38c95f'][(id * 5) % 4]));
+          im.setColorAt(n, C(tint[(id * 5) % tint.length]));
         });
         im.castShadow = im.receiveShadow = true;
         im.frustumCulled = false;
         add(im);
         return im;
       };
-      block(L, 0, 0.9);
-      S.bricks = block(B, 1, 0.75);
+      block(L, P.present(), ['#d3302a', '#1f8a4c', '#2f6fc4', '#8a3fb0']);
+      block(L, P.ribbon(), ['#fff3d0', '#ffcf3f', '#ffffff', '#ffd9e6']);
+      S.bricks = block(B, P.ginger(), ['#ffffff']);
+      for (const [x, z, r] of S.ice) {
+        // well clear of the mat, so the two never fight over the same spot
+        const m = P.rink(r);
+        add(m, x, 0.02, z);
+      }
       S.bid = B.map(q => q[2]);
       for (const r of E.Rs) {
         r.ride = true;
@@ -82,6 +88,7 @@ export function moreStill(E) {
         r.dead = -9;
         r.safe = 1.5;
         r.tank = add(P.tank(COLORS[E.colour(r.o)]), r.x, 0, r.z);
+        r.globe = add(P.globe(), r.x, 0.5, r.z);
         E.pens[r.o].bigTo = 0.62;
       }
       S.dot = add(P.hoop('#ffffff', 0.25, 0.9), 0, -9, 0);
@@ -100,7 +107,7 @@ export function moreStill(E) {
       let l = 0.62;
       while (l > 0.1 && M.wallAt(S.Y, r.x + s * l, r.z + c * l) !== '.') l -= 0.1; // never starts inside a wall
       if (at && r.o === E.me) {
-        S.dot.position.set(at[0], 0.03, at[1]);
+        S.dot.position.set(at[0], 0.06, at[1]);
         S.dotT = 0.45;
       }
       r.n = (r.n + 1) % 200;
@@ -199,7 +206,7 @@ export function moreStill(E) {
         r.vx = r.vz = 0;
         return true;
       }
-      const e = 1 - Math.exp(-dt * 11),
+      const e = 1 - Math.exp(-dt * (M.icy(E.S.ice, r.x, r.z) ? 1.9 : 11)), // on the ice it slides
         v = r.stun > 0 ? 0 : 2.75;
       r.vx += (ix * v - r.vx) * e;
       r.vz += (iz * v - r.vz) * e;
@@ -313,7 +320,7 @@ export function moreStill(E) {
         if (Math.random() < dt * 40) puff(q.x, 0.58, q.z, 0, 0.2, 0, 0.09, 0.4, undefined, -0.2);
       }
       S.dotT = Math.max(0, (S.dotT || 0) - dt);
-      S.dot.position.y = S.dotT > 0 ? 0.03 : -9;
+      S.dot.position.y = S.dotT > 0 ? 0.06 : -9;
       S.dot.scale.setScalar(0.25 + S.dotT * 0.7);
       for (const r of E.Rs) {
         const m = r.tank,
@@ -326,7 +333,11 @@ export function moreStill(E) {
         m.body.rotation.y = r.yw;
         m.gun.rotation.y = r.ta;
         m.gun.position.set(-Math.sin(r.ta) * 0.1 * r.kick, 0, -Math.cos(r.ta) * 0.1 * r.kick);
-        m.visible = dead ? u < 1 : r.safe < E.clock || Math.sin(t * 26) > -0.3;
+        m.visible = !dead || u < 1;
+        const left = r.safe - E.clock; // the snow globe fades as the safe time runs out
+        r.globe.visible = !dead && left > 0;
+        r.globe.position.set(r.x, 0.5, r.z);
+        r.globe.material.opacity = 0.34 * clamp(left / 0.4);
         m.rotation.z = dead ? 0.25 * smooth(u / 0.2) : 0;
         m.scale.set(1, dead ? Math.max(0.2, 1 - smooth(u / 0.25) * 0.55) : 1, 1);
         if (dead && Math.random() < dt * 30) puff(r.x + rn() * 0.4, 0.5, r.z + rn() * 0.4, rn(), 1.6, rn(), 0.25, 0.9, FIRE[2], -0.5);
