@@ -4,7 +4,7 @@
 <h1>Pen Island connection check</h1><p>Open this page on two phones. Each should see the other within a few seconds.</p>
 <p>This phone is <b id="me"></b></p><p>Game service:</p><ul id="r"></ul><p>Other phones here:</p><ul id="p"></ul>
 <script type="module">
-import { net } from './js/link.js?v=29970535';
+import { net } from './js/link.js?v=29970595';
 const id = Array.from({ length: 10 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join(''); document.getElementById('me').textContent = id.slice(0, 4);
 net.publish({ pid: id, nick: id.slice(0, 4), code: 'TEST' });
 const list = (el, a) => document.getElementById(el).replaceChildren(...a.map(t => Object.assign(document.createElement('li'), { textContent: t })));
