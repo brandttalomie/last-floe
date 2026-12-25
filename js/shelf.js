@@ -203,5 +203,5 @@ export function watch(page, version, idle) {
 // The admin password's fingerprint, and whether an outfit or emote ('h:crown', 'd:Worm') may be used on this phone.
 export const ADMIN = '4af0fe013362de539044d9409d97ca8081e7310c3edad991622d9694d213195e';
 // Testers have a code of their own: see js/tester.js.
-export const TESTER = '6b0f4f0629a4c1d741498808e2a9cc5b';
+export const TESTER = 'ee9f89c0ebff6bb93f6b08d01b5a0323';
 export const owns = (id, need) => !need || get('lf-admin') === ADMIN || get('lf-tester') === TESTER || json('lf-own', []).includes(id);
