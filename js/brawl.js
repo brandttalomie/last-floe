@@ -1576,6 +1576,9 @@ function happen2(e, p, v, L, mine) {
       snowPop(p.x, 0.4, p.z, 14, 3);
       if (mine) hint('Steer into rivals to bowl them over');
       break;
+    case 'nogad':
+      pop(e.up ? 'Not on a roof' : 'Land first', p.x, p.y + 2.2, p.z, '#fff', 24);
+      break;
     case 'lay':
       if (L > 0.4) snd.brick(L * 0.7);
       if (e.w !== 'mine') snowPop(e.x, 0.4, e.z, 14, 3);
@@ -2929,7 +2932,7 @@ function decoys(t, dt) {
     let f = fakes.get(d.id);
     if (!f) {
       const v = penguin(d.by, V[d.by].k.wear),
-        p = { ...s.P[d.by], x: d.x, z: d.z, y: 0, yaw: d.a, pows: [...(s.P[d.by].pows || [])] };
+        p = { ...s.P[d.by], x: d.x, z: d.z, y: d.y || 0, yaw: d.a, pows: [...(s.P[d.by].pows || [])] };
       // standing about, whatever its owner is up to by the time this phone hears of it
       for (const k of ['vx', 'vz', 'vy', 'dash', 'chg', 'stun', 'burn', 'flat', 'firing', 'catchT', 'sledT', 'safe', 'exec', 'wolf']) p[k] = 0;
       for (const k of ['frozen', 'dead', 'out', 'down', 'fell', 'hid', 'dug', 'hot', 'chute', 'trip']) p[k] = false;

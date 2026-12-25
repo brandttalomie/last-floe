@@ -269,8 +269,8 @@ export function denTick(s, t, dt, me) {
     if (d.k === 'mine') {
       // sunk in the snow: yours are plain to see, other people's only blink
       const ours = me && s.P[d.by]?.team === me.team;
-      o.children[0].position.y = ours ? 0 : -0.13;
-      o.led.position.y = ours ? 0.24 : 0.1;
+      o.children[0].position.y = (d.y || 0) + (ours ? 0 : d.y ? -0.05 : -0.13);
+      o.led.position.y = (d.y || 0) + (ours ? 0.24 : d.y ? 0.18 : 0.1);
       o.led.visible = sin(t * (d.t < 0.9 ? 30 : 5)) > (ours ? -0.2 : 0.55);
       o.visible = !me || hypot(d.x - me.x, d.z - me.z) < (ours ? 40 : 16);
     } else o.scale.set(1, u * (1 + 0.25 * sin(u * PI)), 1);

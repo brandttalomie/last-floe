@@ -858,6 +858,7 @@ function bullet(s, p, a, range, dmg, kick) {
     const f = s.D.find(
       q =>
         q.k === 'decoy' &&
+        Math.abs((q.y || 0) - p.y) < 1 &&
         Math.abs((q.x - x0) * uz - (q.z - z0) * ux) < 0.5 &&
         (q.x - x0) * ux + (q.z - z0) * uz > 0 &&
         (q.x - x0) * ux + (q.z - z0) * uz < d,
@@ -2092,8 +2093,8 @@ function balls(s, dt) {
         else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
         break;
       }
-    if (!gone && s.D.length && b.y < 1.7) {
-      const f = fakeAt(s, b.x, b.z, 0.5 + b.r);
+    if (!gone && s.D.length) {
+      const f = fakeAt(s, b.x, b.z, 0.5 + b.r, b.y);
       if (f && f.team !== b.team) {
         if (by?.mine) dent(s, f.id, 9);
         s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
@@ -2521,7 +2522,7 @@ function think(s, p, dt) {
   if (wild && !s.seek) {
     const w = wolfAt(s, p.x, p.z, 7);
     if (w) beast = { x: w.x, z: w.z, y: 0, vx: w.vx || 0, vz: w.vz || 0, st: w.st, big: w.big, d: hyp(w.x - p.x, w.z - p.z) || 1 };
-    const f = !beast && fakeAt(s, p.x, p.z, 8);
+    const f = !beast && fakeAt(s, p.x, p.z, 8, p.y);
     if (f && f.team !== p.team && (b.duped !== f.id ? r() < 0.03 && (b.duped = f.id) : true))
       beast = { x: f.x, z: f.z, y: 0, vx: 0, vz: 0, st: 3, d: hyp(f.x - p.x, f.z - p.z) + 4 };
   }

@@ -1739,11 +1739,11 @@ const TICK = {
     Rs.forEach((r, i) => {
       r.bag = Math.max(0, r.bag - dt);
       const m = S.nets[i];
-      m.visible = r.bag > 0 && (r.bag > 1 || t % 0.2 < 0.12);
+      m.visible = r.bag > 0;
       if (m.visible) {
         m.position.set(r.x, 2.35 + 0.08 * Math.sin(t * 6), r.z - 0.1);
         m.rotation.y = t * 3;
-        m.scale.setScalar(1.25);
+        m.scale.setScalar(1.25 * (0.25 + 0.75 * clamp(r.bag))); // shrinks away over its last second
       }
     });
     if (host && S.gt[S.gi] < clock) {
