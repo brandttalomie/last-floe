@@ -555,8 +555,25 @@ const LINES = {
   };
 const COMBO = ['', '', 'Double trouble!', 'Triple chill!', 'Absolute zero!', 'Penguin apocalypse!'],
   COMBOU = ['', '', 'Double kill!', 'Triple kill!', 'Fowl play!', 'Birdemic!'];
+// One line at a time. What matters more stays: 1 somebody else's knockout, 2 Gary and Linda, 3 anything about you.
+// Help (#tip) shares the same spot and beats all of them.
+let line = null;
+const talking = () => !!line || !$('tip').hidden;
+function post(d, rank, ms) {
+  if (!$('tip').hidden || (line && line.rank > rank)) return;
+  clearTimeout(line?.t);
+  $('feed').replaceChildren(d);
+  line = { rank, t: setTimeout(wipeLine, ms) };
+}
+function wipeLine() {
+  clearTimeout(line?.t);
+  line = null;
+  $('feed').replaceChildren();
+}
 function feed(kind, a, b) {
   if (demo) return;
+  const mine = [a, b].some(i => i === me || (i >= 0 && solo() && i === mateOf(me)));
+  if (solo() && !mine) return; // twelve penguins: the number at the top says enough
   const n = i => (i === me ? 'you' : NAMES[i]),
     up = t => t[0].toUpperCase() + t.slice(1),
     d = document.createElement('div');
@@ -572,9 +589,7 @@ function feed(kind, a, b) {
     .replace('Zamboni', solo() ? 'snowcat' : 'Zamboni')
     .replace('You was', 'You were');
   d.style.borderColor = solo() ? tint(b < 0 ? a : b) : TC[b < 0 ? 1 - (a % 2) : b % 2];
-  $('feed').append(d);
-  while ($('feed').children.length > 3) $('feed').firstChild.remove();
-  setTimeout(() => d.remove(), 3400);
+  post(d, mine ? 3 : 1, 2600);
 }
 // Gary and Linda do this one too. big: it was about you, so it is worth cutting in for.
 const booth = {
@@ -582,9 +597,7 @@ const booth = {
     const d = document.createElement('div');
     d.className = x.who;
     d.append(Object.assign(document.createElement('b'), { textContent: x.who }), x.t);
-    $('feed').append(d);
-    while ($('feed').children.length > 3) $('feed').firstChild.remove();
-    setTimeout(() => d.remove(), 3400 + x.t.length * 22);
+    post(d, 2, 2600 + x.t.length * 22);
   },
   get voice() {
     return !audio.mute && Shelf.get('lf-voice') !== '0';
@@ -608,18 +621,16 @@ const jokeKey = new URLSearchParams(location.search).get('j') || Comic.pack();
 let quipT = 0;
 function quip(i, what, p = 0.4) {
   // one of the others has something to say for themselves
-  if (demo || i < 0 || i === me || !s.P[i].bot || quipT > s.t || rnd() > p) return;
-  quipT = s.t + 2.2;
-  bubble(i, lineFor(NAMES[i], what), 2.4);
+  if (demo || i < 0 || i === me || !s.P[i].bot || quipT > s.t || talking() || says.length || rnd() > p) return;
+  quipT = s.t + 6;
+  bubble(i, lineFor(NAMES[i], what), 2.4, true);
 }
 // Something everybody should know, in the same place as the knockouts.
 function news(t) {
   const d = document.createElement('div');
   d.textContent = t;
   d.style.borderColor = '#8dffa0';
-  $('feed').append(d);
-  while ($('feed').children.length > 3) $('feed').firstChild.remove();
-  setTimeout(() => d.remove(), 3400);
+  post(d, 3, 3000);
 }
 // Speech bubbles, and the short things there is time to say in a fight.
 const QUICK = ['Help!', 'Over here!', 'Nice shot!', 'Behind you!', 'Truce?', 'Ha ha!', 'Run!', 'Sorry!'];
@@ -658,16 +669,18 @@ function act(i, n) {
     T0.forEach(clearTimeout);
   };
 }
+const skyline = () => min(250, innerHeight * 0.4); // bubbles stay under the buttons and the line of news
 let says = [],
   quiet = false;
-function bubble(i, t, sec) {
+function bubble(i, t, sec, idle) {
+  // idle: only banter, so it never covers anything
   if (demo || !V[i]) return;
   says = says.filter(q => q.i !== i || (q.d.remove(), false));
   const d = document.createElement('b');
   d.className = 'say';
   d.textContent = t;
   $('tags').append(d);
-  says.push({ i, d, t: sec });
+  says.push({ i, d, t: sec, idle });
 }
 function drawSays(dt) {
   says = says.filter(q => {
@@ -680,7 +693,8 @@ function drawSays(dt) {
     }
     const [x, y] = shown(v.k.x, v.k.y + 3.1, v.k.z),
       w = q.d.offsetWidth / 2 + 10;
-    q.d.style.transform = `translate(${clamp(x, w, innerWidth - w)}px,${clamp(y, 150, innerHeight - 220)}px) translate(-50%,-100%)`;
+    q.d.style.visibility = q.idle && (talking() || y < skyline() || x < 0 || x > innerWidth || y > innerHeight) ? 'hidden' : '';
+    q.d.style.transform = `translate(${clamp(x, w, innerWidth - w)}px,${clamp(y, skyline(), innerHeight - 220)}px) translate(-50%,-100%)`;
     return true;
   });
 }
@@ -697,6 +711,7 @@ function banner(t, sub = '', c = '#fff', sec = 1.4) {
   h.style.color = c;
   p.textContent = sub;
   b.append(h, p);
+  $('toll').className = '';
   b.className = '';
   void b.offsetWidth;
   b.className = 'go';
@@ -1074,7 +1089,7 @@ function happen(e) {
         if (k > 0.45) snd.board(k * 0.8);
         if (s.P[me].nest === e.n) {
           buzz(15);
-          if (e.far && !demo) hint('You’re fidgeting, and rivals can hear it. Move on soon');
+          if (e.far && !demo) hint('Rivals can hear you. Move soon');
         }
       }
       break;
@@ -1927,6 +1942,7 @@ let down = [],
   two = false, // the last two have been announced
   tollT = 0;
 function toll(a, b) {
+  if ($('banner').className) return; // one set of big words at a time
   const d = $('toll');
   d.innerHTML = '';
   const x = document.createElement('b'),
@@ -1946,6 +1962,7 @@ function toll(a, b) {
 // Everyone knocked out since last time, up among the stars.
 const FACE = c =>
   `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 64c0-34 6-58 24-58s24 24 24 58z" fill="#1d2430"/><path d="M15 64c0-22 2-34 8-36 4-1 6 2 9 2s5-3 9-2c6 2 8 14 8 36z" fill="#f4f1ea"/><path d="M12 47c12 7 28 7 40 0v9c-12 7-28 7-40 0z" fill="${c}"/><path d="M19 30l7 6m0-6l-7 6M38 30l7 6m0-6l-7 6" stroke="#1d2430" stroke-width="3.2" stroke-linecap="round"/><path d="M27 37h10l-5 7z" fill="#ff9a3d"/></svg>`;
+let skyT = 0;
 function fallenSky() {
   if (demo || !solo() || s.over || !down.length) return;
   const L = down.splice(0),
@@ -1961,6 +1978,7 @@ function fallenSky() {
       return c;
     }),
   );
+  skyT = nowT + 4.6;
   d.className = '';
   void d.offsetWidth;
   d.className = 'go';
@@ -3876,17 +3894,19 @@ const TIPS = [
 let tip = +(save('tip') || 0),
   tipT = 0;
 function coach(dt) {
+  document.body.classList.toggle('big', nowT < busyT); // the small lines make way for the big words
+  document.body.classList.toggle('stars', nowT < skyT); // and for the fallen
   if (hintT > 0 || (solo() && !tour(dt))) {
     // one thing at a time: a tip waits until the big words are gone
     if (!(solo() && nowT < busyT)) hintT = max(0, hintT - dt);
     $('tip').hidden = !(hintT > 0) || s.over > 0 || (solo() && nowT < busyT);
-    $('feed').classList.toggle('low', !$('tip').hidden);
+    if (!$('tip').hidden) wipeLine();
     return;
   }
   if (solo()) return;
   const on = !solo() && tip < TIPS.length && s.wait <= 0 && !s.over && S.active(s.P[me]) && (tip < 3 || s.P.some(p => p.team && p.frozen));
   $('tip').hidden = !on;
-  $('feed').classList.toggle('low', on);
+  if (on) wipeLine();
   if (!on) return;
   $('tip').textContent = TIPS[tip][0];
   if ((tipT += dt) > 16) learned();
@@ -4377,7 +4397,7 @@ function open(o) {
   tracers = [];
   pops = [];
   shots.clear();
-  $('feed').innerHTML = '';
+  wipeLine();
   stopShow();
   prizes = null;
   busyT = 0;
@@ -4411,6 +4431,7 @@ function open(o) {
   says = [];
   intro = -1;
   $('sky').className = $('toll').className = '';
+  skyT = 0;
   showWarn(0);
   if (!solo()) buildFloe(floeOf(), s.R, s.R);
   setSky(skyNow());
