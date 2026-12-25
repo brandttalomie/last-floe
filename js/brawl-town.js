@@ -434,10 +434,31 @@ export function scenery(G, wallM) {
     // flags along the snowcat's round, and pipes from lab to lab
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * 2 * PI + 0.1,
-        x = cos(a) * 22.6,
-        z = sin(a) * 22.6;
-      if (LAND.houses.some(h => hypot(h.x - x, h.z - z) < h.r + 0.6)) continue;
-      L.push(up('#46525c', 0.03, 1.2, x, 0.6, z), bx(i % 2 ? '#ff7a2f' : '#fdfdf9', 0.42, 0.26, 0.03, x + 0.22, 1.06, z));
+        x = cos(a) * 23.4,
+        z = sin(a) * 23.4,
+        hits = (X, Z, q) => hypot(X - x, Z - z) < q;
+      if (
+        LAND.houses.some(h => hits(h.x, h.z, h.r + 0.9)) ||
+        LAND.hides.some(h => hits(h[0], h[1], 1.7)) ||
+        LAND.trees.some(q => hits(q[0], q[1], (q[2] || 0.6) + 0.8)) ||
+        LAND.loot.some(q => hits(q[0], q[1], 1.2))
+      )
+        continue;
+      // a pennant, blown along the way the snowcat goes round
+      const g = new T.PlaneGeometry(0.62, 0.34, 8, 1).translate(0.31, 0, 0),
+        p = g.attributes.position;
+      for (let n = 0; n < p.count; n++) {
+        const u = p.getX(n) / 0.62;
+        p.setXYZ(n, p.getX(n), p.getY(n) * (1 - 0.85 * u) - 0.05 * u, 0.06 * sin(u * 6 + i) * u);
+      }
+      const back = g.clone(),
+        ix = back.index.array;
+      for (let n = 0; n < ix.length; n += 3) [ix[n], ix[n + 1]] = [ix[n + 1], ix[n]];
+      for (const f of [g, back]) {
+        f.computeVertexNormals();
+        L.push(paint(f.rotateY(-a - PI / 2).translate(x, 1.2, z), i % 2 ? '#ff7a2f' : '#ffc51f'));
+      }
+      L.push(up('#46525c', 0.035, 1.45, x, 0.72, z), ob('#fdfdf9', 0.06, x, 1.47, z));
     }
   }
   if (id === 'village') {

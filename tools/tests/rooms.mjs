@@ -137,7 +137,7 @@ if (run('bots')) {
   const [A] = all;
   await A.shot('bots0');
   ok('the bots are right on the room screen', await A.see("document.getElementById('botS').getBoundingClientRect().height>40"));
-  ok('alone there is nobody to play yet', await A.see("document.getElementById('bStart').disabled"));
+  ok('alone you can start, and it says who joins', /three bots/.test(await A.says('bStart')) && !(await A.see("document.getElementById('bStart').disabled")), await A.says('bStart'));
   for (const n of [1, 2, 3]) {
     await A.tap('botP');
     await A.on(`__lf.g.set.bots===${n}`);
@@ -153,7 +153,11 @@ if (run('bots')) {
   await A.shot('bots2');
   await A.game(4);
   await wait(600);
-  ok('Snowbrawl needs no number', await A.see("document.getElementById('botN').hidden&&!document.getElementById('botS').hidden"));
+  ok(
+    'Snowbrawl works out the number and says why',
+    (await A.see("+document.getElementById('botC').textContent>=5&&document.getElementById('botP').disabled")) && /always (6|12) penguins/.test(await A.says('botW')),
+    await A.says('botW'),
+  );
   const moves = {
     0: "__lf.g.ph==='slide'||__lf.g.T>1",
     1: "__lf.g.C?.p.length>3",

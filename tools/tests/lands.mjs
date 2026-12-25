@@ -211,5 +211,14 @@ ok(
   )[0] === 5 && RAR.length === 3,
   'odds and ends',
 );
+{
+  // a parachute is over once you stand on something, a roof as much as the snow
+  const s = quiet('station'),
+    p = s.P[0],
+    r = landOf('station').tops[0];
+  Object.assign(p, { x: r.x, z: r.z, y: r.y + 3, vy: 0, chute: true });
+  run(s, 3);
+  ok(!p.chute && Math.abs(p.y - r.y) < 0.1, `down on a roof, and the parachute is gone (${p.y.toFixed(1)} m up)`);
+}
 console.log(bad ? bad + ' wrong' : 'all good');
 process.exit(bad ? 1 : 0);

@@ -889,6 +889,11 @@ function act(k, d, from) {
     set.bots = Math.min(set.bots, RULES.maxPlayers - g.pl.filter(p => !p.b).length);
     push({ set, ...(set.pick === 2 && !g.tp ? { tp: g.boss } : {}) });
   }
+  if (k === 'start' && g.ph === 'lobby' && !g.cd && g.pl.length < 2 && g.set.game !== 4) {
+    // nobody to play yet: the same three bots join in, whatever the game
+    push({ set: clean({ ...g.set, bots: 3 }) });
+    push(seats());
+  }
   if (k === 'start' && (g.ph === 'lobby' || g.ph === 'over')) {
     if (g.cd) {
       push({ cd: undefined }); // pressed again: stop the countdown
@@ -4622,19 +4627,34 @@ function lobby() {
   $('bn').textContent = g.set.bots;
   // the same bots, right on the room screen. Snowbrawl fills every empty spot by itself, so there only how good they are matters
   $('botS').hidden = !pick || byVote;
-  $('botN').hidden = g.set.game === 4;
-  $('botT').textContent = g.set.game === 4 ? 'Bots fill the empty spots' : 'Bots';
-  $('botL').textContent = LVLS[g.set.lvl];
-  $('botC').textContent = g.set.bots;
-  $('botM').disabled = !g.set.bots;
-  $('botP').disabled = g.pl.length >= RULES.maxPlayers;
+  // One rule in every game: bots sit in the seats you give them, play like anyone else, and get up when a friend comes in.
+  // Snowbrawl always needs full teams, so there the number is worked out for you.
+  {
+    const brawl = g.set.game === 4,
+      full = ['games', 'seek'].includes(BRAWLS[g.set.bm].id) ? 12 : 6,
+      people = brawl && full === 12 ? everybody().filter(p => !p.b && !p.sit).length : g.pl.filter(p => !p.b).length,
+      n = brawl ? Math.max(0, full - people) : g.set.bots;
+    $('botL').textContent = LVLS[g.set.lvl];
+    $('botC').textContent = n;
+    $('botM').disabled = brawl || !g.set.bots;
+    $('botP').disabled = brawl || g.pl.length >= RULES.maxPlayers;
+    $('botW').textContent = brawl
+      ? n
+        ? `${BRAWLS[g.set.bm].n} is always ${full} penguins, so ${n === 1 ? 'one bot joins' : n + ' bots join'} in. Friends take their places.`
+        : 'Every place is taken by a friend, so no bots this time.'
+      : n
+        ? `${n === 1 ? 'One bot plays' : n + ' bots play'} every round. A friend who joins a full game takes a bot’s place.`
+        : people < 2
+          ? 'Start on your own and three bots join in.'
+          : 'No bots: just the friends in this room.';
+  }
   [...$('maps').children].forEach((b, i) => b.setAttribute('aria-pressed', !!((g.set.maps >> i) & 1)));
   for (const [k, , , , , u] of SL) {
     const r = $('s-' + k);
     if (document.activeElement !== r) r.value = g.set[k];
     r.nextSibling.textContent = r.value + u;
   }
-  const few = g.pl.length < 2 && g.set.game !== 4;
+  const few = g.pl.length < 2 && g.set.game !== 4; // starting alone brings three bots
   const men = g.pl.filter(p => !p.b && !asleep(p) && !isIdle(p)),
     yes = men.filter(isReady).length,
     seat = mine() >= 0,
@@ -4642,7 +4662,7 @@ function lobby() {
     allOk = allReady();
   $('bStart').classList.toggle('gold', pick);
   $('bStart').classList.toggle('yes', !pick && !!mineSays.rdy);
-  $('bStart').disabled = pick ? few || (g.set.go === 1 && !solo && !allOk && !g.cd) : !seat && !mineSays.sit;
+  $('bStart').disabled = pick ? g.set.go === 1 && !solo && !few && !allOk && !g.cd : !seat && !mineSays.sit;
   $('bStart').textContent = !pick
     ? mineSays.sit
       ? 'Join in'
@@ -4658,7 +4678,7 @@ function lobby() {
     : g.cd
       ? 'Stop the countdown'
       : few
-        ? 'Waiting for players'
+        ? 'Start with three bots'
         : 'Start';
   // the strip that says what is next, for everybody
   $('nowI').innerHTML = $('games').children[g.set.game].querySelector('i').innerHTML;

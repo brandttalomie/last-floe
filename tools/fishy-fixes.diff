@@ -298,3 +298,149 @@
    }
    if (H) {
      if (s0 > 0) s0 -= n;
+--- fishy.js with the fixes above
++++ and with the task map, doors that open from inside secret rooms, a wider floe and bots that notice they are stuck
+@@ -29477,7 +29477,7 @@
+     let t = vt(e);
+     return t < 0 ? Nd : Mi[t].n;
+   },
+-  fn = (e, t) => (Math.abs(e) / 29) ** 6 + (Math.abs(t) / 21.5) ** 6,
++  fn = (e, t) => (Math.abs(e) / 30.5) ** 6 + (Math.abs(t) / 23) ** 6,
+   Ah = (e, t, i) => {
+     let r = i[2] - i[0],
+       a = i[3] - i[1],
+@@ -29501,8 +29501,8 @@
+   for (let t = 0; t < 4; t++) {
+     let i = fn(e.x, e.z) - 0.8;
+     if (i < 1e-4) return;
+-    let r = (6 * (e.x / 29) ** 5) / 29,
+-      a = (6 * (e.z / 21.5) ** 5) / 21.5,
++    let r = (6 * (e.x / 30.5) ** 5) / 30.5,
++      a = (6 * (e.z / 23) ** 5) / 23,
+       s = r * r + a * a;
+     ((e.x -= (i * r) / s), (e.z -= (i * a) / s));
+   }
+@@ -29771,7 +29771,11 @@
+   e.shut = [];
+   for (let r of e.doors) {
+     r.hold -= t;
+-    let a = r.dead ? 0 : r.of ? r.hold > 0 : i.some((s) => Math.abs(s.x - r.x) < 1.7 && Math.abs(s.z - r.z) < 1.7);
++    let a = r.of
++      ? // whoever is inside a secret room finds both its doors opening by themselves; only from outside do they need a push
++        (!r.dead && r.hold > 0) ||
++        i.some((s) => Math.hypot(s.x - r.x, s.z - r.z) < 1.7 && (vt(s) === r.of || (r.o > 0.5 && Math.hypot(s.x - r.x, s.z - r.z) < 0.9)))
++      : i.some((s) => Math.abs(s.x - r.x) < 1.7 && Math.abs(s.z - r.z) < 1.7);
+     ((r.o = Math.max(0, Math.min(1, r.o + (a ? 5 : -4) * t))), r.o < 0.5 && e.shut.push(Th(r)));
+   }
+ }
+@@ -29929,7 +29933,7 @@
+   ((t.vx += (i * o - t.vx) * n), (t.vz += (r * o - t.vz) * n), (t.x += t.vx * a), (t.z += t.vz * a));
+   let c = Math.hypot(t.vx, t.vz);
+   if ((c > 0.5 && (t.yaw = Math.atan2(t.vx, t.vz)), t.out)) {
+-    ((t.x = Math.max(-28, Math.min(28, t.x))), (t.z = Math.max(-21, Math.min(21, t.z))));
++    ((t.x = Math.max(-29, Math.min(29, t.x))), (t.z = Math.max(-22, Math.min(22, t.z))));
+     return;
+   }
+   pn(t, e.shut);
+@@ -30039,7 +30043,9 @@
+     let l = e.doors.find((h) => h.of && !h.dead && At(h, t) < 1.5 && h.hold < 1 && t.path.some((c, f) => f < 7 && At(c, h) < 0.8));
+     return (
+       l && (l.hold = 3),
+-      (t.stuck = Math.hypot(t.vx, t.vz) < 1 ? (t.stuck || 0) + i : 0),
++      // where it has really got to in the last half second, not how fast it would like to go
++      (t.chk = (t.chk || 0) + i) > 0.5 &&
++        ((t.stuck = Math.hypot(t.x - (t.wasX ?? 99), t.z - (t.wasZ ?? 99)) < 0.35 ? 1 : 0), (t.chk = 0), (t.wasX = t.x), (t.wasZ = t.z)),
+       t.stuck > 0.5 && ((t.goal = null), (t.stuck = 0), (t.idle = Di(0.6, 0.2))),
+       gn(e, t, (s.x - t.x) / (n || 1), (s.z - t.z) / (n || 1), i)
+     );
+@@ -30608,7 +30614,7 @@
+       let f = (c / 120) * 6.2832,
+         d = Math.cos(f),
+         u = Math.sin(f),
+-        _ = 1 / ((Math.abs(d) / 29) ** 6 + (Math.abs(u) / 21.5) ** 6) ** (1 / 6) + Math.sin(c * 1.7) * 0.25 + Math.sin(c * 0.6) * 0.3;
++        _ = 1 / ((Math.abs(d) / 30.5) ** 6 + (Math.abs(u) / 23) ** 6) ** (1 / 6) + Math.sin(c * 1.7) * 0.25 + Math.sin(c * 0.6) * 0.3;
+       l[c ? "lineTo" : "moveTo"](d * _, -u * _);
+     }
+     let h = new Pt(new Ko(l, { depth: 1.2, bevelEnabled: !1 }), new rt({ color: re.snow, roughness: 0.95 }));
+@@ -31881,6 +31887,73 @@
+     ).join("");
+ }
+ var ff = "";
++// The task map: a small one in the corner, and a big one when you tap it.
++var MAPK = {
++    egg: ["#ff8a9c", "Warm an egg"],
++    fish: ["#2f7df0", "Grab a fish"],
++    fire: ["#f2641c", "Light a fire"],
++    glass: ["#ffc51f", "Aim a mirror"],
++    drop: ["#2f7df0", "Drop your fish here"],
++  },
++  mapOn = !1,
++  mapT = 0;
++function showMap(n) {
++  mapOn = n;
++  Y("#bigmap").hidden = !n;
++  mapT = 0;
++}
++function drawMap(n) {
++  let e = W?.ph === "play" && !Nt && !It && !(zl > 0),
++    t = W?.p[0];
++  Y("#minimap").hidden = !e || mapOn;
++  if ((!e || t.pipe) && mapOn) showMap(!1);
++  if (!e || (mapT -= n) > 0) return;
++  mapT = 0.15;
++  let i = (h) => (h + 30.5) * 6,
++    s = (h) => (h + 23) * 6,
++    r = t.out ? [] : t.carry ? [{ x: Aa.x, z: Aa.z, k: "drop" }] : W.sites.filter((h) => Ts(W, h)),
++    o = [...r].sort((h, p) => At(h, t) - At(p, t))[0],
++    a = vt(t),
++    c = (h) =>
++      `<svg viewBox="0 0 366 276" aria-hidden="true"><rect x="3" y="3" width="360" height="270" rx="46" fill="#dcebf3" stroke="#0b2b3c" stroke-width="${h ? 3 : 6}"/>${Mi.filter(
++        (p) => !p.secret || p.i === a,
++      )
++        .map((p) => {
++          let u = p.n.split(" "),
++            f = `x="${i(p.cx)}" text-anchor="middle" font-size="10.500" font-weight="700" fill="#0b2b3c" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"`;
++          return `<rect x="${i(p.x)}" y="${s(p.z)}" width="${p.w * 6}" height="${p.d * 6}" rx="4" fill="${p.i === a ? "#fff3c4" : "#fff"}" stroke="#0b2b3c" stroke-width="${h ? 2 : 4}"/>`;
++        })
++        .join("")}${r
++        .map((p) => {
++          let u = h ? 7 : 13;
++          return (
++            (p === o ? `<circle cx="${i(p.x)}" cy="${s(p.z)}" r="${u + 5}" fill="none" stroke="#e5341f" stroke-width="${h ? 3 : 5}"/>` : "") +
++            `<circle cx="${i(p.x)}" cy="${s(p.z)}" r="${u}" fill="${MAPK[p.k][0]}" stroke="#0b2b3c" stroke-width="${h ? 2 : 4}"/>`
++          );
++        })
++        .join("")}${
++        h
++          ? Mi.filter((p) => !p.secret)
++              .map((p) => {
++                let u = p.n.split(" "),
++                  f = `x="${i(p.cx)}" text-anchor="middle" font-size="10.500" font-weight="700" fill="#0b2b3c" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"`;
++                return u.map((m, g) => `<text ${f} y="${s(p.z + p.d) - 5 - (u.length - 1 - g) * 11}">${m}</text>`).join("");
++              })
++              .join("")
++          : ""
++      }<path transform="translate(${i(t.x)} ${s(t.z)}) rotate(${180 - (t.yaw * 180) / Math.PI}) scale(${h ? 1 : 2})" d="M0-10 8 8 0 4-8 8Z" fill="#0b2b3c" stroke="#fff" stroke-width="2"/></svg>`;
++  if (!mapOn) return void (Y("#minimap").innerHTML = c(!1));
++  Y("#mapS").innerHTML = c(!0);
++  let l = {};
++  for (let h of r) l[h.k] = (l[h.k] || 0) + 1;
++  Y("#mapK").innerHTML =
++    Object.entries(l)
++      .map(([h, p]) => `<span><i style="background:${MAPK[h][0]}"></i>${MAPK[h][1]}${p > 1 ? " \xD7" + p : ""}</span>`)
++      .join("") || `<span>${t.out ? "Ghosts have no chores" : "Nothing to do right now"}</span>`;
++  Y("#mapN").textContent = o ? (o.k === "drop" ? "Take the fish to the galley." : `Nearest: ${Pl(mo(o))}.`) : "";
++}
++Y("#minimap").onclick = () => showMap(!0);
++Y("#bigmap").onclick = () => showMap(!1);
+ ((Y("#pM").onclick = (e) => {
+   let t = e.target.dataset.p;
+   t !== void 0 && (qd(W, W.p[0], +t), Xt(130, 0.2, "square", 0.05, 90));
+@@ -32393,6 +32466,7 @@
+     }
+     kh > 0 && !Nt && !It && (kh -= e) <= 0 && OE();
+   }
++  drawMap(e);
+   t || TE(e);
+ }
+ window.__fishy = {

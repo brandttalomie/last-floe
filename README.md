@@ -90,3 +90,6 @@ Build with `sh tools/build-notes.sh`, after the game builds. New tester code: `n
 ## Views
 
 `js/eye.js` keeps which view somebody plays in (far, close, first person), for each game, and turns thumbs and mouse into looking around. Snowbrawl's close and first person cameras are `groundCam()` in `js/brawl.js`, the flippers in front of the camera are `handsTick()`. The host can settle one view for everybody (`cam` in the room's rules, `view` on Snowbrawl's own page). Test: `tools/tests/views.mjs`. In the other games it is `ownCam()` in `js/main.js` (Penguin Slide and Crazy Eights), `watch()` in `js/slope.js` and `partyWatch()` in `js/party.js`; only the mini games where it helps have more than one view.
+
+## Bots
+One rule everywhere: bots take the seats the host gives them and hand one over when a friend joins a full game; starting alone brings three. Snowbrawl always needs 6 or 12, so there the same control shows the number it works out (`#botW` in the lobby says it in words). The same five come along to every game, in the same outfits: `robot()` in `js/main.js`, and the first names in `BOTS` and `LOOKS` in `js/brawl.js`. Levels are Easy, Normal and Hard everywhere.

@@ -79,50 +79,51 @@ const MAP0 = MAPS.length;
 for (const shape of ['waist', 'rink', 'claw']) MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape, hole: 0, rocks: [], sky: 'day' });
 const floeOf = () => MAP0 + max(0, ['bay', 'rink', 'ship'].indexOf(s.map)),
   SKIES = ['day', 'dusk', 'night'];
+// The five who sit in every other game (robot() in main.js) come along here too, in the same outfits, before anybody else does.
 const BOTS = [
     'Captain Cod',
-    'Waddles',
     'Pebble',
+    'Biscuit',
+    'Admiral',
+    'Squid',
+    'Waffles',
+    'Waddles',
     'Big Tuna',
     'Flipper',
     'Sir Slips',
     'Mabel',
-    'Tuxedo Ted',
-    'Gravy',
     'Nana Frost',
-    'Biscuit',
-    'Doug',
   ],
   HOMES = [
     'the Fishing Docks',
-    'the Lighthouse',
     'Snowcone Quarter',
+    'Biscuit Bay',
+    'the Post Office',
+    'the Glacier Mines',
+    'the Buffet Car',
+    'the Lighthouse',
     'the Tuna Cannery',
     'Hot Tub Springs',
-    'the Glacier Mines',
-    'the Post Office',
     'the Opera House',
-    'the Buffet Car',
-    'the Knitting Circle',
-    'Biscuit Bay',
     'Accounting',
+    'the Knitting Circle',
   ],
   TEAM = ['Frost', 'Ember'],
   TC = ['#4fc3ff', '#ff8a4c'];
 let NAMES = ['You', ...BOTS.slice(1)];
 const LOOKS = [
   { h: 'beanie', p: 'stripe' },
+  { h: 'santa', p: 'stripe' },
+  { h: 'prop', p: 'dots', e: 'shades' },
+  { h: 'top', p: 'solid' },
+  { h: 'wizard', p: 'check' },
+  { h: 'viking', p: 'stripe', x: 'cape' },
   { h: 'cowboy' },
-  { h: 'viking' },
   { h: 'pirate' },
   { h: 'phones', p: 'dots' },
   { h: 'chef', p: 'check' },
   { h: 'bow', p: 'dots' },
-  { h: 'top', p: 'solid' },
-  { h: 'santa', p: 'candy' },
-  { h: 'wizard', p: 'zig' },
-  { h: 'party', p: 'stripe' },
-  { h: 'prop', p: 'check' },
+  { h: 'party', p: 'zig' },
 ];
 // In the Flipper Games everyone is on their own: twelve teams of one, and six colours to go round.
 let dyes = [];
@@ -276,7 +277,14 @@ function penguin(i, look) {
   deck.add(v.arcC);
   return v;
 }
+// What hangs over a penguin on its own: a parachute and the bounty's crown.
+const bareTop = v => {
+  if (v.brolly) v.brolly.visible = false;
+  if (v.crown) v.crown.visible = false;
+};
 function scrap(v) {
+  if (v.brolly) drop3(v.brolly);
+  if (v.crown) drop3(v.crown);
   v.k.dispose();
   drop3(v.tag);
   drop3(v.blob);
@@ -2568,6 +2576,7 @@ function draw1(v, p, a, t, dt) {
     v.die = null;
     v.blob.visible = false;
   }
+  if (v.die || k.hidden || p.out || p.wolf > 0) bareTop(v);
   if (v.die) {
     dying(v, dt, t);
     v.tag.visible = false;
@@ -2580,7 +2589,7 @@ function draw1(v, p, a, t, dt) {
     const m = s.P[focusOn()],
       see = demo || rep || p === m || !solo() || S.seen(m, p);
     v.hid = p.hid;
-    const dropping = !!p.chute && p.y > 0.3;
+    const dropping = !!p.chute && p.y > 0.3 && see && !k.hidden;
     if (dropping && !v.brolly) {
       v.brolly = track3(chute3());
       v.brolly.scale.setScalar(1.25);
@@ -2909,7 +2918,6 @@ const fakes = new Map();
 function dropFake(id) {
   const f = fakes.get(id);
   scrap(f.v);
-  if (f.v.crown) drop3(f.v.crown);
   f.tag.remove();
   fakes.delete(id);
 }
@@ -3652,7 +3660,9 @@ function nextView() {
   if (look.n < 2) look.yaw = null; // from close to eyes you go on looking the same way
   if (look.n)
     hint(
-      matchMedia('(pointer:fine)').matches ? 'Click to look around with the mouse. Escape lets go.' : 'Drag on the right to look. Tap twice there to turn around.',
+      matchMedia('(pointer:fine)').matches
+        ? 'Click to look around with the mouse. Escape lets go.'
+        : 'Drag on the right to look. Tap twice there to turn around.',
     );
 }
 const viewBtn = () => paintView($('bView'), look.n, look.lock !== null);
@@ -3694,7 +3704,8 @@ function groundCam(dt, t, p, X, Z, tall) {
     const u = min(spinLeft, 11 * dt);
     spinLeft -= u;
     look.yaw += u;
-    if (lookT.id === null && gunT.id === null && !mouseLook && I.sy < 0.45 && abs(I.sx || 0) > 0.3 && t - lookT.last > 0.45) look.yaw -= I.sx * 1.25 * dt;
+    if (lookT.id === null && gunT.id === null && !mouseLook && I.sy < 0.45 && abs(I.sx || 0) > 0.3 && t - lookT.last > 0.45)
+      look.yaw -= I.sx * 1.25 * dt;
     if (lookT.id !== null || gunT.id !== null) lookT.last = t;
   }
   if (!mine) look.yaw += wrapAng(p.yaw - look.yaw) * (1 - Math.exp(-3 * dt));
@@ -4828,7 +4839,8 @@ $('hud').addEventListener(
     }
     mouseLook = false;
     if (downAt() && !e.target.closest('#fire') && e.clientX > innerWidth * 0.45) {
-      if (lookT.id === null) Object.assign(lookT, { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
+      if (lookT.id === null)
+        Object.assign(lookT, { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
       return;
     }
     if (e.target.closest('#fire') || e.clientX > innerWidth * 0.52) {

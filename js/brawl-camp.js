@@ -205,19 +205,30 @@ const moundG = (() => {
   ringG = new T.RingGeometry(0.86, 1.02, 40).rotateX(-PI / 2),
   goM = M.basic('#ffc51f'),
   chuteG = (() => {
-    const g = paint(new T.SphereGeometry(0.95, 20, 8, 0, 2 * PI, 0, 1.25), '#fdfdf9'),
-      p = g.attributes.position,
-      c = [];
-    for (let i = 0; i < p.count; i++) {
-      const q = C((((Math.atan2(p.getZ(i), p.getX(i)) / (2 * PI)) * 10 + 20) | 0) % 2 ? '#ff7a2f' : '#fdfdf9');
-      c.push(q.r, q.g, q.b);
-    }
-    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
-    const lines = [0, 1, 2, 3].map(i => {
-      const a = (i / 4) * 2 * PI + 0.4;
-      return paint(new T.CylinderGeometry(0.012, 0.012, 1.25, 4).rotateZ(0.62).translate(0.45, -0.25, 0).rotateY(a), '#f4f1e8');
-    });
-    return mergeGeometries([g, ...lines]);
+    // ten panels, each one colour from edge to edge, and a darker lining for looking up at it
+    const wedge = (i, r, c, flip) => {
+      const g = new T.SphereGeometry(r, 3, 8, (i / 10) * 2 * PI, PI / 5, 0, 1.25);
+      if (flip) {
+        const x = g.index.array;
+        for (let n = 0; n < x.length; n += 3) [x[n], x[n + 1]] = [x[n + 1], x[n]];
+        g.computeVertexNormals();
+      }
+      return paint(g, c);
+    };
+    const all = [];
+    for (let i = 0; i < 10; i++) all.push(wedge(i, 0.95, i % 2 ? '#ff7a2f' : '#fdfdf9'), wedge(i, 0.93, i % 2 ? '#c9551a' : '#cfdbe2', true));
+    // from the rim (0.9 out, 0.3 up) down to the one hanging from it
+    for (let i = 0; i < 5; i++)
+      all.push(
+        paint(
+          new T.CylinderGeometry(0.012, 0.012, 1.31, 5)
+            .rotateZ(-0.7)
+            .translate(0.48, -0.2, 0)
+            .rotateY((i / 5) * 2 * PI + 0.31),
+          '#f4f1e8',
+        ),
+      );
+    return mergeGeometries(all);
   })();
 export const chute = () => stand(chuteG, M.prop, { cast: true });
 let houses = [],
