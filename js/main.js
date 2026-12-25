@@ -747,11 +747,12 @@ function rule(k, d) {
   }
   if (k === 'tally' && d && typeof d === 'object') {
     // Snowbrawl is over and everybody is on the way back: { player: matches won }
+    if (d._ && g.tl === d._) return; // counted already
     const T = {};
     for (const id in d) if (Number.isFinite(+d[id])) T[id] = Math.min(20, Math.max(0, +d[id]));
     const tw = { ...g.tw };
     for (const id in T) tw[id] = (tw[id] || 0) + T[id];
-    g = { ...g, tw };
+    g = { ...g, tw, tl: typeof d._ === 'string' ? d._.slice(0, 5) : g.tl };
     const order = [...(bigBrawl() ? everybody() : g.pl)].filter(p => !p.sit).sort((a, b) => (T[b.id] || 0) - (T[a.id] || 0));
     if (Object.keys(T).length) {
       finished(order, p => (T[p.id] ? 5 : 1));
@@ -920,7 +921,10 @@ function onward() {
   push({ pl, ...nextRound(g.rd + 1, pl.length) });
 }
 // Snowbrawl keeps its own tally on each phone while the room is over there. Whoever led the way hands it in once home.
-let homeT = 0;
+let homeT = 0,
+  tallyK = '',
+  tallyAt = -9,
+  tallyT = 0;
 function comeHome() {
   if (!keep(sessionStorage, 'lf-bw') || !g || g.ph !== 'lobby') return;
   if (keep(sessionStorage, 'lf-led') === '1' || solo) {
@@ -929,8 +933,18 @@ function comeHome() {
     try {
       T = JSON.parse(keep(sessionStorage, 'lf-bw') || '{}');
     } catch {}
-    keep(sessionStorage, 'lf-bw', '');
-    ask('tally', T);
+    // With a full room walking in, a request is easily missed, or lands in a copy of the room that gives way to the one kept
+    // by whoever stayed behind. So ask again until the room has had these for a while.
+    if (tallyK && g.tl === tallyK) {
+      tallyT ||= now();
+      if (now() - tallyT > 12) tallyK = keep(sessionStorage, 'lf-bw', '') || '';
+      return;
+    }
+    tallyT = 0;
+    if (now() - tallyAt < 2.5) return;
+    tallyAt = now();
+    tallyK ||= uid(5);
+    ask('tally', { ...T, _: tallyK });
   } else if ((homeT += 1) > 60) keep(sessionStorage, 'lf-bw', '');
 }
 function toRoom() {
