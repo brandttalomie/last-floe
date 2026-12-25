@@ -46,6 +46,10 @@ export function eye(game, first = 0) {
       e.yaw -= dx * k * speed.k;
       e.pitch = Math.max(-0.62, Math.min(0.5, e.pitch - dy * k * 0.62 * speed.k));
     },
+    // a thumb on glass: slow moves stay fine for aiming, a quick flick swings right round. hold (0 to 1) slows it on a target
+    swipe(dx, dy, k = 0.0072, hold = 1) {
+      e.turn(dx * (1 + Math.min(1.3, Math.max(0, Math.abs(dx) - 5) / 16)) * hold, dy * hold, k);
+    },
     // the thumb stick (x right, y down) as a direction on the ground
     walk(x, y) {
       const s = Math.sin(e.yaw),

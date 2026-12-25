@@ -2295,14 +2295,14 @@ function aim(dt, snap) {
   if (own && ROAM(kind)) {
     p = [m.x * 0.94, tall ? 4.3 : 3.5, m.z + (tall ? 6.4 : 5.4)];
     l = [m.x * 0.94, 0.4, m.z - (tall ? 1.4 : 2.2)];
-    fov = 56;
+    fov = tall ? 64 : 58;
   } else if (own) {
     p = own === 2 ? [m.x, 1.45, m.z - 0.25] : [m.x + 0.5, 2.5, m.z + (tall ? 4 : 3.3)];
     l = own === 2 ? [m.x * 0.8, 1.2, m.z - 7] : [m.x * 0.7, 1.1, m.z - 5];
-    fov = own === 2 ? 66 : 58;
+    fov = tall ? (own === 2 ? 84 : 72) : own === 2 ? 68 : 60;
   } else if (MORE[kind]?.aim) ({ p, l, fov } = MORE[kind].aim());
   else if (ROAM(kind)) {
-    const w = tall ? (live ? 4 : 5) : 0,
+    const w = tall ? (live ? 4.7 : 5.3) : 0,
       d = tall ? w / half : 13.5,
       k = tall && live ? clamp(1 - w / (R + 0.6)) : 0,
       x = live && tall ? m.x * (k + 0.12) : 0,
@@ -2331,7 +2331,7 @@ function aim(dt, snap) {
     l = [0, tall ? 0.5 : 0.9, 0];
   }
   if (!eye || snap) eye = { p: [...p], l: [...l] };
-  const e = 1 - Math.exp(-(dt || 0) * 4.5);
+  const e = 1 - Math.exp(-(dt || 0) * (own ? 9 : 6));
   for (let i = 0; i < 3; i++) {
     eye.p[i] += (p[i] - eye.p[i]) * e;
     eye.l[i] += (l[i] - eye.l[i]) * e;

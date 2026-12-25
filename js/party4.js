@@ -357,7 +357,7 @@ export function moreStill(E) {
       return true;
     },
     aim() {
-      const [y, z] = wide(4.75, tall() ? 1.12 : 0.95);
+      const [y, z] = wide(5.4, tall() ? 1.12 : 0.95);
       return { p: [0, y, z - 0.3], l: [0, 0, tall() ? -0.3 : 0.2], fov: 50 };
     },
   };
@@ -853,7 +853,7 @@ export function moreStill(E) {
       return true;
     },
     aim() {
-      const [y, z] = wide(4.55, tall() ? 0.98 : 0.86);
+      const [y, z] = wide(5, tall() ? 0.98 : 0.86);
       return { p: [0, y, z + 0.2], l: [0, 0, 0.2], fov: 50 };
     },
   };

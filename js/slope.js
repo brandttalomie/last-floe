@@ -2433,7 +2433,7 @@ function shoot(t, dt) {
     ox = m.x + Math.sin(an) * rad,
     oz = m.z + Math.cos(an) * rad,
     w = Math.max(intro > 0 ? Math.min(1, intro * 3) : 0, clamp(fin * 5)),
-    h = (4.3 + fast * 0.5) * (1 - 0.46 * near3) * (1 - seat3) + 1.12 * seat3 + cam.up * (0.62 + 0.38 * seat3);
+    h = (4.3 + fast * 0.5) * (1 - 0.36 * near3) * (1 - seat3) + 1.4 * seat3 + cam.up * (0.62 + 0.38 * seat3);
   const px = bx + (ox - bx) * w,
     pz = bz + (oz - bz) * w,
     py = Math.max(by, m.y - 0.5 * w) + h - w * 0.9;

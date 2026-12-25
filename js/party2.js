@@ -35,7 +35,7 @@ export function moreGames(E) {
   const tall = () => innerWidth < innerHeight,
     rinkCam = (z, flip = 1) => {
       const asp = innerWidth / innerHeight,
-        d = tall() ? 5 / (Math.tan((25 * Math.PI) / 180) * asp) : 17,
+        d = tall() ? 5.7 / (Math.tan((25 * Math.PI) / 180) * asp) : 17,
         a = tall() ? 1.02 : 0.9,
         z0 = tall() ? clamp(z * 0.16, -0.8, 0.8) - 0.55 * flip : 0.4 * flip;
       return { p: [0, Math.sin(a) * d, z0 + Math.cos(a) * d * flip], l: [0, 0, z0], fov: 50 };

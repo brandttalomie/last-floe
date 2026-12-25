@@ -2059,7 +2059,17 @@ let pens = [],
   falls = [],
   stageKey = '',
   prevPos = [];
+// Big words play again when the layer they sit on is shown again, so they are taken away with the game they belonged to.
+const WORDS = ['land', 'warnR', 'count', 'pop', 'splat'];
+let loudT = 0; // big words are up until then, and the small ones wait
+function hushWords() {
+  for (const id of WORDS) if ($(id)) $(id).className = '';
+  $('feed').replaceChildren();
+  loudT = 0;
+}
+for (const id of WORDS) $(id)?.addEventListener('animationend', e => e.target === $(id) && ($(id).className = ''));
 function clearStage() {
+  hushWords();
   endRafts();
   clearBeasts();
   closeRace();
@@ -2898,16 +2908,29 @@ function banner(h, p, s, again) {
   clearTimeout(banT);
   if (s) banT = setTimeout(() => ($('ban').hidden = true), s * 1000);
 }
+// One line at a time. News beats Gary and Linda, and anything big on the screen (a warning, a rule card, a result) beats both.
+let lineT = 0,
+  lineWho = '';
+const crowded = () =>
+  now() < loudT ||
+  !$('card').hidden ||
+  !$('res').hidden ||
+  ($('banH')?.textContent && $('banH').checkVisibility?.()) ||
+  prac ||
+  (g?.ph === 'race' && !!$('hint').textContent);
 function feed(t, who) {
+  if (crowded() || (who && !lineWho && now() < lineT)) return;
   const d = document.createElement('div');
   d.textContent = t;
   if (who) {
     d.className = who;
     d.prepend(Object.assign(document.createElement('b'), { textContent: who }));
   }
-  $('feed').append(d);
-  setTimeout(() => d.remove(), who ? 3600 + t.length * 22 : 3600);
-  while ($('feed').children.length > (who ? 3 : 4)) $('feed').firstChild.remove();
+  const ms = who ? 3600 + t.length * 22 : 3000;
+  $('feed').replaceChildren(d);
+  lineWho = who || '';
+  lineT = now() + (who ? 1.2 : 1.8);
+  setTimeout(() => d.remove(), ms);
 }
 // ---- rivalries: who dunks whom, remembered on this phone ------------------------------
 let riv = {};
@@ -3058,7 +3081,7 @@ function talking(dt) {
 }
 const botSay = (o, what, key, p = 1) => {
   const q = g?.pl[o];
-  if (!q?.b || !chance(key + what + o, p)) return;
+  if (!q?.b || (g.ph !== 'lobby' && (crowded() || $('feed').children.length)) || !chance(key + what + o, p)) return;
   const line = lineFor(q.n, what, key),
     id = g.id + g.rd;
   setTimeout(() => {
@@ -3636,14 +3659,14 @@ canvas.addEventListener('pointerdown', e => {
   else if (Math.hypot(ballHome(o)[0] - p[0], ballHome(o)[1] - p[1]) < 3) best = 's';
   if (best === null && low) best = lookFrom() >= 0 ? lookFrom() : null; // down here any touch on the ice aims the penguin you look out from
   if (best === null) return;
-  drag = { i: best, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+  drag = { i: best, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, low: low && best !== 's' };
   canvas.setPointerCapture(e.pointerId);
   e.preventDefault();
 });
 // Drag to where you want to land: the arrow and its ring show exactly where that launch stops.
 canvas.addEventListener('pointermove', e => {
   if (spin?.id === e.pointerId) {
-    eyeOf()?.turn(e.clientX - spin.x, e.clientY - spin.y, 0.0062);
+    eyeOf()?.swipe(e.clientX - spin.x, e.clientY - spin.y, 0.0062);
     spin.x = e.clientX;
     spin.y = e.clientY;
     return;
@@ -3658,7 +3681,21 @@ canvas.addEventListener('pointermove', e => {
   lastXY = [e.clientX, e.clientY];
   reAim();
 });
+// Down low the ice is seen edge on, where a hair's breadth of thumb is metres. So there the drag itself is the push:
+// up is straight ahead, further is harder, wherever on the screen it began.
+const howTo = () => (viewNow() ? 'Drag up to launch ahead. Further is harder' : 'Drag from a penguin to where it should land');
+function lowAim() {
+  const x = lastXY[0] - drag.x,
+    y = lastXY[1] - drag.y,
+    l = Math.hypot(x, y),
+    [ux, uz] = eyeOf().walk(x / (l || 1), y / (l || 1)),
+    pw = RULES.launch * Math.min(1, l / (Math.min(innerWidth, innerHeight) * 0.42));
+  aims[drag.i] = l < 16 ? [0, 0] : [q3(ux * pw), q3(uz * pw)];
+  hint();
+  if (now() - sentAt > 0.4) sendAim();
+}
 function reAim() {
+  if (drag.low) return lowAim();
   const p = toIce(...lastXY);
   if (!p) return;
   const b = drag.i === 's',
@@ -3807,7 +3844,7 @@ const waiting = () => {
 // Your very first throw: a finger shows how, and in practice the clock waits until you have had a go.
 let threw = keep(localStorage, 'lf-threw') || (+(keep(localStorage, 'lf-wins') || 0) > 0 ? '1' : '');
 function coach(t) {
-  const o = threw || g?.ph !== 'aim' || g.set.game || locked || pend || rep || drag ? -1 : mine(),
+  const o = threw || g?.ph !== 'aim' || g.set.game || viewNow() || locked || pend || rep || drag ? -1 : mine(),
     i = o < 0 || !canAim(o) || !alive(o) ? -1 : g.P.findIndex(p => p[0] === o && p[3]),
     c = $('coach');
   c.toggleAttribute('hidden', i < 0);
@@ -3868,7 +3905,7 @@ function hint() {
               : solo1 && locked
                 ? 'Away you go…'
                 : solo1 && alive(o) && !aimed
-                  ? 'Drag from a penguin to where it should land'
+                  ? howTo()
                   : locked
                     ? waiting()
                     : !alive(o)
@@ -3877,7 +3914,7 @@ function hint() {
                         ? g.rd === 1 && g.T <= g.pl.length
                           ? 'The dashed ring breaks next.'
                           : ''
-                        : 'Drag from a penguin to where it should land';
+                        : howTo();
   if ($('hint').textContent !== say1) $('hint').textContent = say1;
 }
 function chips() {
@@ -4288,7 +4325,7 @@ $('bView').onclick = () => {
   const n = viewNow();
   hail(
     g.ph === 'aim' && n && !keep(localStorage, 'lf-look1')
-      ? 'Touch the ice to aim. Drag the sky to look around'
+      ? 'Drag on the ice to aim. Drag the sky to look'
       : ['Far view', 'Close view', 'First person'][n],
   );
   if (g.ph === 'aim' && n) keep(localStorage, 'lf-look1', '1');
@@ -4344,7 +4381,7 @@ function ownCam(t, dt) {
     const vx = k.x - (e.ox ?? k.x),
       vz = k.z - (e.oz ?? k.z);
     if (Math.hypot(vx, vz) > 0.8 * dt) e.yaw += wrapA(Math.atan2(vx, vz) - e.yaw) * (1 - Math.exp(-(calmly ? 1.2 : 3) * dt));
-  } else if (drag && lastXY && drag.moved) {
+  } else if (drag && lastXY && drag.moved && !drag.low) {
     // aiming at the edge of the screen turns the view that way
     const u = lastXY[0] / innerWidth,
       s = u < 0.14 ? 1 : u > 0.86 ? -1 : 0;
@@ -4360,7 +4397,7 @@ function ownCam(t, dt) {
     y = Math.max(0, k.y);
   if (n === 2) {
     EC.p = [k.x + f[0] * 0.15, y + 1.55 * big, k.z + f[1] * 0.15];
-    EC.l = [k.x + f[0] * 6, y + 0.35 + e.pitch * 5, k.z + f[1] * 6];
+    EC.l = [k.x + f[0] * 6, y + 0.05 + e.pitch * 5, k.z + f[1] * 6];
     k.p.g.visible = false;
     eyeHid = k;
   } else {
@@ -4368,7 +4405,7 @@ function ownCam(t, dt) {
     EC.l = [k.x + f[0] * 3, y + 0.4 + e.pitch * 4, k.z + f[1] * 3];
   }
   const q = view.shake * 0.4;
-  view.track = { p: EC.p.map(v => v + (Math.random() - 0.5) * q), l: EC.l, w: 1, fov: tall ? (n === 2 ? 76 : 66) : n === 2 ? 60 : 52 };
+  view.track = { p: EC.p.map(v => v + (Math.random() - 0.5) * q), l: EC.l, w: 1, fov: tall ? (n === 2 ? 86 : 74) : n === 2 ? 66 : 56 };
   mineCam = true;
 }
 const wrapA = d => ((((d + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
@@ -4738,9 +4775,11 @@ function hail(t) {
   d.className = '';
   void d.offsetWidth;
   d.className = 'on';
+  document.body.classList.add('hailing');
   clearTimeout(hailT);
   hailT = setTimeout(() => {
     d.className = '';
+    document.body.classList.remove('hailing');
   }, 3200);
 }
 // ---- who is in the room, and what the host can do about it ----------------------------------
@@ -6481,6 +6520,7 @@ const HOOKS = {
     return snd;
   },
   count: x => {
+    loudT = now() + 0.8;
     const c = $('count');
     c.textContent = x;
     c.className = '';
@@ -6488,6 +6528,8 @@ const HOOKS = {
     c.className = 'go';
   },
   warn: x => {
+    loudT = now() + 2.3;
+    $('feed').replaceChildren();
     const c = $('warnR');
     c.textContent = x;
     c.className = '';
@@ -7310,15 +7352,16 @@ const PH = Object.create(
     role: s => {
       $('cardH').textContent = roleS = s;
     },
-    timer: (s, T0) => {
+    timer: (s, T0, unit = '') => {
       const q = $('clock');
       if (s === lastSec) return;
       lastSec = s;
       q.hidden = false;
-      q.textContent = s;
-      q.className = s <= 5 ? 'low' : '';
+      q.textContent = s + unit;
+      q.style.fontSize = unit ? '12.5px' : '';
+      q.className = s <= 5 && !unit ? 'low' : '';
       q.style.setProperty('--p', s / T0);
-      if (s <= 3 && s) snd.tick();
+      if (s <= 3 && s && !unit) snd.tick();
     },
     score: (sc, side, left) => {
       const id = [...sc, side, left].join();
@@ -8990,7 +9033,7 @@ function draw(t, dt) {
   bubbles = bubbles.filter(b => {
     b.t += dt;
     if (b.t < 0) return true;
-    b.s.visible = true;
+    b.s.visible = b.k !== eyeHid; // not in your own face, when you look through its eyes
     if (b.t > 1.7) {
       deck.remove(b.s);
       return false;
@@ -9103,7 +9146,7 @@ function draw(t, dt) {
     if (aim && g.H)
       pens.forEach((p, i) => {
         const k = g.H[i];
-        if (!(k >= 0) || p.dead || p.riding || p.moodT) return;
+        if (!(k >= 0) || p.dead || p.riding || p.moodT || p === eyeHid) return;
         const my = g.P[i][0] === o,
           on = my && !!use[i];
         mark(

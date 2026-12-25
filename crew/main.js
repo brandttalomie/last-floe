@@ -794,7 +794,8 @@ function camera(t, dt) {
   view.track = { p: cp.toArray(), l: cl.toArray(), w: 1, fov };
   const sh = $('#sheet'),
     b = sh && !sh.hidden ? sh.offsetHeight : 0;
-  view.pad = { t: 0, b: b * 0.92, r: 0 };
+  // turned sideways the console is beside the station, not over it
+  view.pad = innerWidth > innerHeight && innerHeight <= 560 ? { t: 0, b: 0, r: b ? sh.offsetWidth * 0.92 : 0 } : { t: 0, b: b * 0.92, r: 0 };
 }
 function tags() {
   const pl = g ? g.pl : [];
@@ -1139,7 +1140,9 @@ function timers() {
     T0.textContent = I.x;
     beep(520, 0.04, 'triangle');
   }
-  const who = I.o === pid ? 'This one is on your console!' : solo ? '' : 'Shout it! Someone else has this control';
+  const at = I.o === pid ? (g.P[pid] || []).findIndex(s => s.c.some(c => c.i === I.c)) : -1;
+  document.querySelectorAll('#tabs button').forEach((b, i) => b.classList.toggle('want', i === at && i !== tab));
+  const who = I.o === pid ? (at < 0 || at === tab ? 'It’s right here!' : `It’s in your ${g.P[pid][at].n}`) : solo ? '' : 'Shout it! Someone else has this control';
   if ($('#ordS').textContent !== who) $('#ordS').textContent = who;
   const left = Math.max(0, (I.e - t) / I.d);
   $('#tm i').style.width = left * 100 + '%';

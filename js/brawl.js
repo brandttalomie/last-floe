@@ -500,7 +500,8 @@ function drawPops(dt) {
       q =
         (p.t < 0.14 ? 0.3 + p.t * 7.5 : 1 + 0.35 * Math.exp(-(p.t - 0.14) * 16)) *
         (downNow ? clamp(9 / max(1, hypot(p.x - cam.position.x, p.z - cam.position.z)), 0.4, 1) : 1);
-    if (x < -999) {
+    if (x < -999 || y < 128 || (y < 190 && x > innerWidth - 130) || (!$('tip').hidden && y < $('tip').getBoundingClientRect().bottom + 22)) {
+      // behind you, or under the scores, the help and the buttons
       p.d.style.opacity = 0;
       return true;
     }
@@ -3601,6 +3602,7 @@ const focusOn = () => {
   return focus < 0 ? me : focus;
 };
 // ---- down on the ice: from behind, or through its eyes ------------------------------------------------
+let spinLeft = 0; // how much of a turn right round is still to come
 let downNow = 0, // the view on screen this frame: 0 far, 1 close, 2 eyes
   backD = 3.2;
 const eyeCam = new T.PerspectiveCamera(),
@@ -3612,12 +3614,10 @@ function nextView() {
   I.aim = I.exact = null;
   mouseLook = false;
   if (document.pointerLockElement && !look.n) document.exitPointerLock();
-  look.yaw = null;
+  if (look.n < 2) look.yaw = null; // from close to eyes you go on looking the same way
   if (look.n)
     hint(
-      matchMedia('(pointer:fine)').matches
-        ? 'Click to look around with the mouse. Escape lets go.'
-        : 'Drag on the right to look around. Hold Throw and drag to aim.',
+      matchMedia('(pointer:fine)').matches ? 'Click to look around with the mouse. Escape lets go.' : 'Drag on the right to look. Tap twice there to turn around.',
     );
 }
 const viewBtn = () => paintView($('bView'), look.n, look.lock !== null);
@@ -3653,7 +3653,15 @@ function sightLine(p) {
 }
 function groundCam(dt, t, p, X, Z, tall) {
   const mine = p.i === me && (!p.out || p.wolf > 0);
-  if (look.yaw === null) look.yaw = s.wait > 0 || !(p.vx || p.vz) ? atan2(-X || 0.01, -Z) : p.yaw;
+  if (look.yaw === null) look.yaw = s.wait > 0 ? atan2(-X || 0.01, -Z) : p.yaw; // the way your penguin already faces
+  if (mine) {
+    // two taps: swing right round. And walking sideways brings the view along, so one thumb is enough to get about
+    const u = min(spinLeft, 11 * dt);
+    spinLeft -= u;
+    look.yaw += u;
+    if (lookT.id === null && gunT.id === null && !mouseLook && I.sy < 0.45 && abs(I.sx || 0) > 0.3 && t - lookT.last > 0.45) look.yaw -= I.sx * 1.25 * dt;
+    if (lookT.id !== null || gunT.id !== null) lookT.last = t;
+  }
   if (!mine) look.yaw += wrapAng(p.yaw - look.yaw) * (1 - Math.exp(-3 * dt));
   // through your own eyes there is no seeing your own emote, so step outside for it
   downNow = look.n === 2 && mine && !(V[me].k.moodT > 0) && S.active(p) && !V[me].die && !(p.nest >= 0) && !p.dug && !p.frozen && !p.fell ? 2 : 1;
@@ -3687,13 +3695,14 @@ function groundCam(dt, t, p, X, Z, tall) {
     backD += (d - backD) * (d < backD ? 1 - Math.exp(-22 * dt) : 1 - Math.exp(-5 * dt));
     const sd = 0.5 * min(1, backD / 1.6);
     P = [X - f[0] * backD * cos(a) + r[0] * sd + j[0], max(0.35, y0 + top + sin(a) * backD * 1.1 + j[1]), Z - f[1] * backD * cos(a) + r[1] * sd];
+    P[1] += clamp((1.7 - backD) / 1) * 0.55; // backed against a wall: look over its head, not into it
     if (home) P[1] = min(P[1], 1.95);
     L = [X + r[0] * sd + f[0] * 5, y0 + (tall ? 0.95 : 1.15) + look.pitch * 5, Z + r[1] * sd + f[1] * 5];
   }
   C.x = X;
   C.z = Z;
   view.track = { p: P, l: L, w: 1 };
-  view.fovR = (downNow === 2 ? (tall ? 78 : 62) : tall ? 70 : 54) + (calm ? 0 : (p.dash > 0 ? 5 : 0) - min(3, q * 4));
+  view.fovR = (downNow === 2 ? (tall ? 88 : 66) : tall ? 76 : 58) + (calm ? 0 : (p.dash > 0 ? 5 : 0) - min(3, q * 4));
   eyeCam.position.set(...P);
   eyeCam.lookAt(...L);
 }
@@ -3728,12 +3737,14 @@ function handsTick(t, dt) {
   hands.quaternion.copy(eyeCam.quaternion);
   const go = min(1, hypot(p.vx, p.vz) / 5),
     b = calm ? 0 : sin(t * 11) * 0.012 * go,
-    asp = min(1, innerWidth / innerHeight),
-    w = min(0.27, 0.27 * (innerWidth / innerHeight)),
+    tall = innerWidth < innerHeight,
+    k1 = tall ? 0.6 : 0.85, // held upright the picture is narrow, so everything in your flippers is smaller
+    w = tall ? 0.17 : 0.27,
     [L, R] = arms,
     g = p.gun,
     c1 = min(1, p.chg / S.TUNE.charge);
   for (const k in held) held[k].visible = false;
+  for (const o of arms) o.scale.setScalar(k1);
   L.position.set(-w - 0.06, -0.36 + b, -0.62);
   L.rotation.set(0.35, -0.25, 0.3);
   R.position.set(w + 0.06, -0.36 - b, -0.62);
@@ -3745,7 +3756,7 @@ function handsTick(t, dt) {
       u = clamp(v.sw / 0.2),
       cut = S.WEAPONS[g].melee && g !== 'saw';
     o.visible = !(g === 'grenade' && v.th < 0.3);
-    o.scale.setScalar(0.62);
+    o.scale.setScalar(0.62 * (tall ? 0.72 : 1));
     o.position.set(w * 0.75, -0.3 - b, -0.62 + v.rec * 0.13);
     o.rotation.set(v.rec * 0.3, PI, 0, 'YXZ');
     if (cut) {
@@ -3766,10 +3777,10 @@ function handsTick(t, dt) {
     R.rotation.set(1.1 - 1.5 * u, 0.3, -0.2);
   } else {
     myBall.visible = p.ammo > 0 || p.chg > 0 || !!p.hot;
-    const q = (has(p, 'giant') ? 0.1 : 0.062) * (1 + 0.3 * c1);
+    const q = (has(p, 'giant') ? 0.1 : 0.062) * (tall ? 0.7 : 0.9) * (1 + 0.3 * c1);
     R.position.set(w + 0.05 + r2() * 0.008 * c1, -0.36 + 0.13 * c1 - b, -0.62 + 0.04 * c1);
     R.rotation.set(0.35 + 0.8 * c1, 0.25, -0.3);
-    myBall.position.set(R.position.x - 0.01, R.position.y + 0.06 + q, R.position.z - 0.17 + 0.08 * c1);
+    myBall.position.set(R.position.x - 0.04 * k1, R.position.y + 0.07 * k1 + q * 0.8, R.position.z - 0.17 * k1 + 0.08 * c1);
     myBall.scale.setScalar(q);
   }
 }
@@ -3920,7 +3931,7 @@ const TOUR = [
 ];
 let tour1 = +(save('tour') || 0);
 function tour() {
-  if (demo || s.wait > 0 || tour1 >= TOUR.length || s.P[me].out) return false;
+  if (demo || s.wait > 0 || tour1 >= TOUR.length || s.seek || s.P[me].out) return false;
   if (S.LEN.games - s.clock >= TOUR[tour1][0]) {
     $('tip').textContent = TOUR[tour1][1];
     hintT = 6;
@@ -4305,7 +4316,7 @@ function point(d, X, Z, c, always) {
     a = downNow
       ? atan2(-(sin(look.yaw) * (X - p.x) + cos(look.yaw) * (Z - p.z)), sin(look.yaw) * (Z - p.z) - cos(look.yaw) * (X - p.x))
       : atan2(Z - p.z, X - p.x),
-    q = min((w / 2 - 30) / max(0.01, abs(cos(a))), (sin(a) < 0 ? cy - 150 : h - cy - 210) / max(0.01, abs(sin(a))));
+    q = min((w / 2 - 30) / max(0.01, abs(cos(a))), (sin(a) < 0 ? cy - (h < 560 ? 84 : 150) : h - cy - (h < 560 ? 40 : 210)) / max(0.01, abs(sin(a))));
   d.style.display = '';
   d.style.color = c;
   d.style.transform = `translate(${cx + cos(a) * q - 13}px,${cy + sin(a) * q - 13}px) rotate(${a + PI / 2}rad) scale(1.25)`;
@@ -4703,7 +4714,7 @@ function results() {
 // ---- fingers and keys --------------------------------------------------------------------------
 let mouseLook = false,
   canGrab = !!HTMLElement.prototype.requestPointerLock;
-const lookT = { id: null };
+const lookT = { id: null, last: -9, tap: 0 };
 // On a computer the mouse turns the view, so it is held inside the window until Escape or the pause button.
 function grab() {
   if (!canGrab) return;
@@ -4780,7 +4791,7 @@ $('hud').addEventListener(
     }
     mouseLook = false;
     if (downAt() && !e.target.closest('#fire') && e.clientX > innerWidth * 0.45) {
-      if (lookT.id === null) Object.assign(lookT, { id: e.pointerId, x: e.clientX, y: e.clientY });
+      if (lookT.id === null) Object.assign(lookT, { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
       return;
     }
     if (e.target.closest('#fire') || e.clientX > innerWidth * 0.52) {
@@ -4794,7 +4805,7 @@ $('hud').addEventListener(
     if (stick.id === null) {
       Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY });
       const q = $('pad');
-      q.style.left = clamp(e.clientX, 70, innerWidth * 0.5) - 62 + 'px';
+      q.style.left = clamp(e.clientX, 70, innerWidth * 0.5) - 62 - $('hud').getBoundingClientRect().left + 'px';
       q.style.top = clamp(e.clientY, 160, innerHeight - 70) - 62 + 'px';
       q.style.bottom = 'auto';
     }
@@ -4810,7 +4821,7 @@ addEventListener('pointermove', e => {
   }
   if (e.pointerId === lookT.id || (downAt() && e.pointerId === gunT.id)) {
     const q = e.pointerId === lookT.id ? lookT : gunT;
-    if (live()) look.turn(e.clientX - q.x, e.clientY - q.y);
+    if (live()) look.swipe(e.clientX - q.x, e.clientY - q.y, undefined, $('xh').classList.contains('on') ? 0.62 : 1); // it slows over a rival
     q.x = e.clientX;
     q.y = e.clientY;
     return;
@@ -4848,7 +4859,16 @@ addEventListener('pointermove', e => {
   }
 });
 const lift = e => {
-  if (e.pointerId === lookT.id) return (lookT.id = null);
+  if (e.pointerId === lookT.id) {
+    const n = performance.now();
+    lookT.id = null;
+    if (n - lookT.t0 > 260 || hypot(e.clientX - lookT.x0, e.clientY - lookT.y0) > 14) lookT.tap = 0;
+    else if (n - lookT.tap < 380) {
+      lookT.tap = 0;
+      if (live()) spinLeft = PI;
+    } else lookT.tap = n;
+    return;
+  }
   if (e.pointerType === 'mouse') {
     if (I.block) I.block = false;
     else if (I.hold && e.button === 0 && live()) {
