@@ -664,6 +664,93 @@ if (run('games')) {
   }
   await close(all);
 }
+// The race between phones: a snowball lands even when one phone came back late and its race clock is behind, and a second box waits its turn.
+if (run('dash')) {
+  const { all, code } = await room('Brandt', 'Tyler');
+  const [A, B] = all;
+  await A.game(2);
+  await wait(1200);
+  await A.tap('bStart');
+  for (const p of all) await p.on(PLAYING);
+  await A.on('__lf.race().length>1&&__lf.race()[0].v>5');
+  await wait(4000);
+  await B.open('#' + code);
+  if (await B.see("!document.getElementById('home').hidden")) await B.tap('bInvite');
+  await B.on('__lf.race().length>1&&__lf.race().some(r=>r.v>5&&!r.net)');
+  const seat = await A.see('__lf.g.pl.findIndex(p=>p.id===__lf.pid)'),
+    other = 1 - seat;
+  await B.g.evaluate(o => {
+    const r = __lf.race()[o];
+    window.__hits = 0;
+    setInterval(() => {
+      const t = r.tum > 0;
+      if (t && !window.__was && r.gag === 0) window.__hits++;
+      window.__was = t;
+    }, 10);
+  }, other);
+  await A.g.evaluate(o => {
+    const r = __lf.race()[o];
+    r.spin = 0;
+    r.item = 1;
+    r.spare = 0;
+  }, seat);
+  await wait(400);
+  await A.g.evaluate(() => document.getElementById('bItem').onpointerdown(new PointerEvent('pointerdown')));
+  ok('the second item moves up', (await A.g.evaluate(o => __lf.race()[o].item, seat)) === 0);
+  await B.on('window.__hits>0');
+  ok('a snowball reaches the other phone', true);
+  await close(all);
+}
+// Testers: their code opens everything, and what they write turns up on the owner's phone. Needs the code: TESTER=XXXXX-XXXXX
+if (run('tester') && process.env.TESTER) {
+  const A = await phone('Brandt'),
+    B = await phone('Tyler');
+  await A.open();
+  const fp = /ADMIN = '(\w+)'/.exec(fs.readFileSync(ROOT + '/js/shelf.js', 'utf8'))[1];
+  await A.g.evaluate(f => localStorage.setItem('lf-admin', f), fp);
+  await A.open();
+  await B.open();
+  const type = (p, form, box, text) =>
+    p.g.evaluate(
+      (form, box, text) => {
+        document.getElementById(box).value = text;
+        document.getElementById(form).requestSubmit();
+      },
+      form,
+      box,
+      text,
+    );
+  await B.tap('bTest');
+  await type(B, 'admF', 'admP', 'WRONG-CODE9');
+  await B.on("/not a password/.test(document.getElementById('admE').textContent)");
+  ok('a wrong code opens nothing', await B.see("document.getElementById('admOn').hidden"));
+  await type(B, 'admF', 'admP', process.env.TESTER.toLowerCase());
+  await B.on("!document.getElementById('admOn').hidden");
+  ok('a tester does not get the owner’s page', await B.see("document.getElementById('admC').hidden"));
+  await B.shot('tester');
+  // written before the owner's phone is listening
+  await B.tap('admFb');
+  await B.shot('feedback');
+  await type(B, 'fbF', 'fbT', 'Steering feels <b>great</b> now');
+  await wait(1500);
+  await A.tap('bAdmin');
+  await type(A, 'admCF', 'admCP', process.env.TESTER);
+  await A.on("/great/.test(document.getElementById('admNL').textContent)");
+  ok(
+    'the note reaches the owner, as plain text',
+    await A.see("!document.querySelector('#admNL b b')&&/<b>great/.test(document.getElementById('admNL').textContent)"),
+  );
+  await A.shot('owner');
+  await B.on("JSON.parse(localStorage.getItem('lf-sent'))[0].ok===1");
+  ok('the tester’s phone knows it was delivered', true);
+  await A.open();
+  await wait(2500);
+  ok('it is there once after a reload', (await A.see("JSON.parse(localStorage.getItem('lf-notes')).length")) === 1);
+  await A.tap('bAdmin');
+  await A.g.evaluate(() => document.querySelector('#admNL button').click());
+  ok('and can be removed', (await A.see("JSON.parse(localStorage.getItem('lf-notes')).length")) === 0);
+  await close([A, B]);
+}
 ok('no script errors', !errors.length, [...new Set(errors)].slice(0, 5).join('\n'));
 console.log(`${good} passed, ${bad} failed`);
 await browser.close();

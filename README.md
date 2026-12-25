@@ -71,6 +71,9 @@ Changes the host makes in the middle of a game (chat, mutes, the door) go throug
 
 The host's lobby extras: `g.vo` is the vote before a game (host's phone counts, `votePanel()` shows it), `ga` is the Gather up message (sealed like chat), `g.mg` is a lobby mini game (`miniTick()` on the host's phone, `mini()` in `js/hangout.js` on every phone). Saved house rules stay on the host's own phone (`lf-house`).
 
+## Testers
+Two kinds of admin, both signed in under the menu. The owner's password opens everything and the inbox. The tester code opens everything and the feedback form. `js/tester.js` has the rules: notes are scrambled with the code, sent over the relays, and sent again until the owner's phone has answered. New code: `node tools/tester-code.mjs`, put the fingerprint in `TESTER` in `js/shelf.js`, rebuild all three pages. Never write the code itself into this folder. Test: `TESTER=the-code node tools/tests/rooms.mjs tester`, and `rooms.mjs dash` for snowballs between two phones.
+
 ## Jokes
 - `js/jokes.js` has everything Gary and Linda say. Small letters are clean, capitals come out with ultra violence. Nobody is named in a line, so all of them can be recorded.
 - `js/comic.js` deals them out: the host picks and every phone in the room says it, nothing twice until the pile is empty, lines marked Funny twice as often, lines marked Cut it never again.
