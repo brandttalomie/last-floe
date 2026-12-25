@@ -6208,6 +6208,7 @@ function adminUp() {
   $('bAdmin').classList.toggle('on', admin);
   $('bAdmin').setAttribute('aria-label', admin ? 'Admin, everything unlocked' : 'Admin');
   $('bAdmin').hidden = !admin;
+  $('lab').hidden = !admin; // games still being tested: only testers and the owner see them
   $('admF').hidden = admin;
   $('admOn').hidden = !admin;
   $('admW').textContent = owner

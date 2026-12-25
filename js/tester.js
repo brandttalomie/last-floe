@@ -19,7 +19,7 @@ const TOP = 'last-floe/notes/',
   WEEK = 604800;
 export const KINDS = ['Bug', 'Idea', 'Feels off', 'Love it'];
 export const STATES = ['New', 'Working on it', 'Fixed', 'Not now'];
-export const PLACES = [...Object.values(Shelf.GAMES), 'Rooms and menus', 'Something else'];
+export const PLACES = [...Object.values(Shelf.GAMES), 'Fishy Business', 'Rooms and menus', 'Something else'];
 const B64 = b => {
     let s = '';
     for (const x of b) s += String.fromCharCode(x);
@@ -189,7 +189,7 @@ const phone = () => /iPhone|iPad|Android|Mac|Windows/.exec(navigator.userAgent)?
 // The version is the minute it was built
 export const version = () => {
   for (const s of document.scripts) {
-    const m = /(?:app|brawl|crew)\.js\?v=(\d+)/.exec(s.src);
+    const m = /(?:app|brawl|crew|fishy)\.js\?v=(\d+)/.exec(s.src);
     if (m) return +m[1];
   }
   return 0;
