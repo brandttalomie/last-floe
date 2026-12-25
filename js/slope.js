@@ -826,8 +826,10 @@ let pens = [],
   seen = {},
   evs = [],
   evN = 0,
+  told = {},
+  waits = [],
   lastPack = 0,
-  seq = 0,
+  seq = Date.now() % 1e9, // keeps climbing if this phone reloads mid-race, or the others would ignore it
   chase = 0,
   fins = {},
   host = () => false,
@@ -873,6 +875,8 @@ export function openRace(seed, len, land, pl, mine, wears, hooks) {
   seen = {};
   evs = [];
   evN = 0;
+  told = {};
+  waits = [];
   hunt = null;
   chase = 0;
   cam = null;
@@ -956,14 +960,22 @@ const leader = () => ranks().find(o => !fins[o]),
   };
 export function fire(o = me) {
   const r = Rc[o];
-  if (!r || clock < 0 || (o === me && r.spin > 0)) return;
+  if (!r || clock < 0) return;
+  if (o === me && (r.spin > 0 || r.tum > 0)) {
+    r.want = r.item >= 0; // too early: it goes off by itself the moment it can
+    return;
+  }
+  const to = target(o);
+  if (to < 0 && (r.item === K.SNOW || r.item === K.TRIPLE)) {
+    if (o === me) H.pop('Nobody to hit');
+    return;
+  }
   const i = K.useItem(r);
   if (i < 0) return;
   if (o === me) {
     H.snd.power();
     H.item(i);
   }
-  const to = target(o);
   if (i === K.SNOW && to >= 0) say('ball', o, to);
   if (i === K.HAWK) {
     const l = leader();
@@ -983,7 +995,8 @@ export function fire(o = me) {
     else K.boost(r, 1.4);
   }
 }
-// Who a snowball goes for: the nearest racer ahead, or whoever is closest behind if nobody is.
+// Who a snowball goes for: the nearest racer ahead, or whoever is closest behind if nobody is. Somebody it would bounce off
+// (just hit, ghost, giant, snowmobile) only if there is nobody else.
 export const target = o => {
   const r = Rc[o];
   let to = -1,
@@ -992,7 +1005,7 @@ export const target = o => {
   Rc.forEach((q, i) => {
     if (i === o || fins[i]) return;
     const d = q.s - r.s,
-      w = d > -1 ? d : 5000 - d;
+      w = (d > -1 ? d : 5000 - d) + (K.safe(q) ? 20000 : 0);
     if (w < bd) {
       bd = w;
       to = i;
@@ -1093,11 +1106,16 @@ function hurtBy(o, by, kind = 'ball', lx = 0) {
   const r = Rc[o],
     n = kind === 'hawk' ? 1 : 0;
   if (!r || !drives(o)) return;
-  if (n ? Math.abs(r.x - lx) > 1.35 || r.a > 1.2 : r.a > 0.7) return say('got', by, o, 2, n);
+  // a hop at the right moment dodges a snowball. Being up in the air off a ramp does not: it follows
+  if (n ? Math.abs(r.x - lx) > 1.35 || r.a > 1.2 : r.a > 0.6 && !r.jmp) return say('got', by, o, 2, n);
   const had = r.ring;
   say('got', by, o, K.hurt(r, kind) ? 1 : had ? 0 : 3, n);
 }
 function landed(o, by, how, hawk) {
+  if (by === me && !hawk) {
+    told[o] = clock;
+    waits = waits.filter(w => w.o !== o);
+  }
   H.tag(o, how === 1 ? 1 : 0);
   if (hawk) {
     const q = birds.find(q => q.b === o && q.a === by);
@@ -1164,7 +1182,7 @@ export function packet(isHost, key) {
         fins[o] ? Math.round(fins[o] * 1000) : 0,
       ]);
   });
-  return [key, ++seq, L, evs];
+  return [key, ++seq, L, evs, Math.round(clock * 10)];
 }
 export function hear(from, d, key) {
   // where everyone else is
@@ -1189,6 +1207,7 @@ export function hear(from, d, key) {
       nv: q[4] / 10,
       nvx: q[5] / 10,
       boost: f & 2 ? 0.5 : 0,
+      inv: f & 16 ? 0.5 : 0,
       ring: f & 4 ? 1 : 0,
       big: f & 8 ? 0.5 : 0,
       ghost: f & 32 ? 0.5 : 0,
@@ -1218,7 +1237,12 @@ export function hear(from, d, key) {
   for (const e of Array.isArray(d[3]) ? d[3] : [])
     if (Array.isArray(e) && !S.e.has(e[4])) {
       S.e.add(e[4]);
-      if (e[1] === 'drop' || !(Math.abs(e[7] / 10 - clock) > 5)) happen(e);
+      // Phones start their race clocks at slightly different moments (a slow one can be many seconds late). How old something
+      // is goes by the sender's own clock, or a late phone would throw away every snowball in the race.
+      const off = Number.isFinite(d[4]) ? clock * 10 - d[4] : 0,
+        q = [...e];
+      q[7] = e[7] + off;
+      if (e[1] === 'drop' || !(Math.abs(q[7] / 10 - clock) > 5)) happen(q);
     }
 }
 function crashed(r) {
@@ -1344,7 +1368,8 @@ export function raceTick(t, dt, u) {
     if (clock >= 0)
       Rc.forEach((r, o) => {
         if (!drives(o)) return;
-        if (o === me) r.u = u;
+        if (o === me)
+          r.u += clamp(u - r.u, -h * (u * r.u < r.u * r.u ? 11 : 7), h * (u * r.u < r.u * r.u ? 11 : 7)); // eases in, so a tap isn't a swerve
         else {
           K.steer(C, r, clock);
           const gap = (mineR && !mineR.fin ? mineR.s : r.s) - r.s;
@@ -1373,6 +1398,15 @@ export function raceTick(t, dt, u) {
         }
       });
   }
+  if (mineR?.want && !(mineR.spin > 0) && !(mineR.tum > 0)) {
+    mineR.want = 0;
+    fire();
+  }
+  waits = waits.filter(w => {
+    if (clock - w.t < 1.6) return true;
+    H.splat('Missed!', H.name(w.o), w.o); // their phone never answered
+    return false;
+  });
   pulls(dt);
   mates(dt);
   Rc.forEach((r, o) => {
@@ -1426,7 +1460,7 @@ export function raceTick(t, dt, u) {
       x = b.x0 + (z.x - b.x0) * u,
       hopN = Math.max(1, Math.round(b.T * 1.7)),
       big = 0.75 + 1.1 * u,
-      o = ground(s, x, 0.42 * big + Math.abs(Math.sin(u * hopN * Math.PI)) * (1.9 - 1.3 * u));
+      o = ground(s, x, 0.42 * big + Math.abs(Math.sin(u * hopN * Math.PI)) * (1.9 - 1.3 * u) + (z.jmp ? z.a * u * u : 0));
     b.position.set(o.x, o.y, o.z);
     b.scale.setScalar(big);
     b.rotation.x += dt * 15;
@@ -1436,6 +1470,7 @@ export function raceTick(t, dt, u) {
         puff(o.x + rn() * 0.5, o.y + rn() * 0.5, o.z + rn() * 0.5, rn() * 1.5, 1 + rn(), rn() * 1.5, 0.16 + Math.random() * 0.16, 0.55);
     if (u < 1) return true;
     deck.remove(b);
+    if (b.a === me && !drives(b.b) && !(clock - (told[b.b] ?? -9) < 1.5)) waits.push({ o: b.b, t: clock });
     hurtBy(b.b, b.a);
     return false;
   });
@@ -1880,8 +1915,17 @@ function happened(r, o, e) {
     if (b) burst(b.position.x, b.position.y, b.position.z, 22, 4);
     mineOnly(o, () => {
       snd.box();
-      if (e.i === K.SHIELD) H.feed('Life ring on. It blocks the next hit.');
-      else if (e.i >= 0) {
+      if (e.i === K.SHIELD) {
+        H.pop('Life ring!');
+        H.feed('It blocks the next hit.');
+      } else if (e.sp) {
+        H.pop('Saved!');
+        H.feed(`${K.ITEMS[e.i].name} is up next.`);
+        H.item();
+      } else if (e.i < 0) {
+        H.pop('Bonus fish!');
+        H.fish();
+      } else {
         r.spin = 0.9;
         H.item();
       }

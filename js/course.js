@@ -384,6 +384,7 @@ export const racer = (o, n) => ({
   ring: 0,
   big: 0,
   item: -1,
+  spare: -1, // a second box waits here until the first item is used
   fin: 0,
   air: 0,
   got: {},
@@ -456,7 +457,7 @@ function carve(C, r, u, dt, W) {
   }
   if (Math.abs(u) > 0.74 || (r.ht >= 9 && Math.abs(u) > 0.4)) {
     r.ht += dt;
-    if (r.ht > 0.3) {
+    if (r.ht > 0.45) {
       r.dr = Math.sign(u);
       r.ch = 0;
       r.ev.push({ k: 'drift' });
@@ -493,7 +494,9 @@ export function useItem(r) {
   const i = r.item;
   if (i < 0 || r.tum > 0 || r.fin) return -1;
   if (i === TRIPLE && --r.ammo > 0) return SNOW;
-  r.item = -1;
+  r.item = r.spare;
+  r.spare = -1;
+  r.ammo = 3;
   if (i === ROCKET) {
     boost(r, 1.9);
     r.ev.push({ k: 'boost' });
@@ -531,7 +534,7 @@ export function ride(C, r, dt, T, luck) {
   else if (done) r.v = Math.max(0, r.v - (r.v * 0.55 + 2.5) * dt);
   else {
     r.v += (g - 0.4 - (0.0032 * r.v * r.v) / (r.skill * (1 + 0.004 * r.fish) * (r.dazed > 0 ? 0.93 : 1)) ** 2) * dt;
-    if (r.v < 9) r.v += 7 * dt;
+    if (r.v < 23) r.v += 13 * Math.min(1, (23 - r.v) / 11) * dt; // a shove off the line, and back up to speed after a fall
     if (sled) r.v += (43 - r.v) * Math.min(1, dt * 3);
     else if (r.boost > 0) r.v += (37.5 - r.v) * Math.min(1, dt * 3.4);
   }
@@ -549,7 +552,9 @@ export function ride(C, r, dt, T, luck) {
         if (r.boost > 0 || r.sled > 0 || r.big > 0) continue;
         hurt(r, 'burn');
       }
-  r.vx += ((r.dr ? r.dr * (1.6 + 8.6 * clamp((u * r.dr - 0.25) / 0.75, 0, 1)) : u * (8.5 + 0.27 * r.v)) - r.vx) * Math.min(1, grip * dt);
+  // how fast it goes sideways. Carving bites a little harder than plain steering at full lock, never softer, so a held turn doesn't go slack
+  const side = 8.5 + 0.15 * r.v;
+  r.vx += ((r.dr ? r.dr * side * (0.28 + 0.8 * clamp((u * r.dr - 0.25) / 0.75, 0, 1)) : u * side) - r.vx) * Math.min(1, grip * dt);
   if (down) {
     r.v -= Math.abs(u * r.vx) * 0.05 * dt * Math.min(1, r.v / 10);
     r.x += k * r.v * r.v * 0.13 * dt;
@@ -664,26 +669,34 @@ export function ride(C, r, dt, T, luck) {
         }
         continue;
       }
-      if (q.t === ICE || q.t === LAVA || Math.abs(ds) > q.r + size || dx > q.r + size) continue;
       if (q.t === CRATE) {
-        if (r.a < 1.6 && !(T - (r.got[q.id] ?? -9) < 3)) {
+        // easy to catch, and it always gives something
+        if (Math.abs(ds) < 1.6 && dx < 1.7 + (size - 0.48) && r.a < 2.4 && !(T - (r.got[q.id] ?? -9) < 3)) {
           r.got[q.id] = T;
           {
-            let i = -1;
-            if (r.item < 0) {
+            let i = -1,
+              sp = 0;
+            if (r.item < 0 || r.spare < 0) {
               i = luck();
               if (i === SHIELD && r.ring) i = ROCKET;
               if (i === SHIELD) r.ring = 1;
-              else {
+              else if (r.item < 0) {
                 r.item = i;
                 r.ammo = 3;
+              } else {
+                r.spare = i;
+                sp = 1;
               }
+            } else {
+              r.fish = Math.min(MAXFISH, r.fish + 2);
+              boost(r, 0.5);
             }
-            r.ev.push({ k: 'crate', id: q.id, i });
+            r.ev.push({ k: 'crate', id: q.id, i, sp });
           }
         }
         continue;
       }
+      if (q.t === ICE || q.t === LAVA || Math.abs(ds) > q.r + size || dx > q.r + size) continue;
       if (r.got[q.id] !== undefined || r.ghost > 0 || r.a > (q.t === TREE ? 3 : 1.05)) continue;
       if (Math.hypot(ds, dx) > q.r + size) continue;
       if (q.t === SNOWMAN) {

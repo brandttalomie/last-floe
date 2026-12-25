@@ -157,6 +157,7 @@ import {
   watch as raceWatch,
 } from './slope.js';
 import { ITEMS, LENGTHS, LANDS } from './course.js';
+import * as Tester from './tester.js';
 import * as Mini from './minis.js';
 import * as Trip from './trip.js';
 import {
@@ -322,7 +323,8 @@ if (own.has('x:shades')) {
 } // sunglasses moved from gear to faces
 // Admin: the password (kept only as a fingerprint, since this code is public) opens every outfit and dance on this phone.
 // Nothing is bought or spent, so locking again puts things back as they were.
-let admin = keep(localStorage, 'lf-admin') === Shelf.ADMIN;
+let owner = keep(localStorage, 'lf-admin') === Shelf.ADMIN,
+  admin = owner || Tester.isTester(); // testers have everything open too
 const has = (kind, v, need) => !need || admin || own.has(idOf(kind, v)),
   purse = () => {
     for (const id of ['wal', 'wal2']) $(id).textContent = fish;
@@ -4331,7 +4333,7 @@ $('bView').onclick = () => {
   if (g.ph === 'aim' && n) keep(localStorage, 'lf-look1', '1');
 };
 addEventListener('keydown', e => {
-  if (e.key.toLowerCase() === 'v' && !e.repeat && !e.target.closest('input') && !$('bView').hidden) $('bView').click();
+  if (e.key.toLowerCase() === 'v' && !e.repeat && !TYPING.test(e.target.tagName) && !$('bView').hidden) $('bView').click();
 });
 // The penguin you are looking out from: the one being aimed, or the first still on the ice.
 const lookFrom = () => {
@@ -6205,15 +6207,153 @@ $('tFps').onclick = () => {
 function adminUp() {
   $('bAdmin').classList.toggle('on', admin);
   $('bAdmin').setAttribute('aria-label', admin ? 'Admin, everything unlocked' : 'Admin');
+  $('bAdmin').hidden = !admin;
   $('admF').hidden = admin;
   $('admOn').hidden = !admin;
+  $('admW').textContent = owner
+    ? 'You’re the owner. Everything is unlocked on this phone.'
+    : 'You’re a tester. Everything is unlocked on this phone.';
+  $('admC').hidden = !owner;
+  const c = Tester.code();
+  $('admCS').hidden = !c;
+  $('admCF').hidden = !!c;
+  $('admCode').textContent = c;
+  $('bFb').hidden = !admin;
+  $('bTest').hidden = admin;
+  $('admCE').textContent = $('admCP').value = '';
+  notesUp();
   $('admE').textContent = '';
   $('admP').value = '';
 }
-function setAdmin(on) {
+// The owner's inbox, or what became of a tester's own notes.
+function notesUp() {
+  const L = owner ? Tester.inbox() : Tester.outbox(),
+    n = owner ? Tester.fresh() : 0;
+  $('bAdmin').textContent = n ? `${owner ? 'Admin' : 'Tester'} (${n})` : owner ? 'Admin' : 'Tester';
+  if ($('adm').hidden || !admin) return;
+  $('admN').hidden = owner && !Tester.code();
+  $('admNT').textContent = owner ? 'Feedback from testers' : 'Your feedback';
+  $('admNC').hidden = !owner || !L.length;
+  const none = document.createElement('li');
+  none.textContent = owner ? 'Nothing yet. Notes arrive while your game is open.' : 'Nothing yet.';
+  $('admNL').replaceChildren(
+    ...(L.length
+      ? L.map(q => {
+          const li = document.createElement('li'),
+            b = document.createElement('b'),
+            p = document.createElement('p'),
+            s = document.createElement('small');
+          b.textContent = `${q.k}: ${q.g}`;
+          p.textContent = q.x;
+          s.textContent = owner
+            ? `${q.n || 'Somebody'}, ${new Date(q.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. ${q.i}`
+            : q.ok
+              ? 'Delivered'
+              : 'Waiting. It arrives when the owner opens the game.';
+          li.append(b, p, s);
+          if (owner) {
+            const x = document.createElement('button');
+            x.textContent = 'Remove';
+            x.onclick = () => {
+              Tester.drop(q.id);
+              notesUp();
+            };
+            li.append(x);
+          }
+          return li;
+        })
+      : [none]),
+  );
+}
+const FKIND = ['Bug', 'Idea', 'Feels off', 'Love it'];
+let fkind = FKIND[0];
+$('fbG').append(...[...Object.values(Shelf.GAMES), 'Rooms and menus', 'Something else'].map(n => new Option(n)));
+$('fbK').append(
+  ...FKIND.map(k => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'seg';
+    b.textContent = k;
+    b.setAttribute('aria-pressed', k === fkind);
+    b.onclick = () => {
+      fkind = k;
+      for (const q of $('fbK').children) q.setAttribute('aria-pressed', q === b);
+    };
+    return b;
+  }),
+);
+const pass = async (text, done) => {
+  // the phone's own share sheet, or the clipboard
+  try {
+    if (navigator.share) return void (await navigator.share({ text }));
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    done('Copied');
+  } catch {
+    done('Couldn’t copy');
+  }
+};
+const blip = b => t => {
+  const was = b.textContent;
+  b.textContent = t;
+  setTimeout(() => (b.textContent = was), 1600);
+};
+$('bFb').onclick = $('admFb').onclick = () => {
+  audio();
+  menu(false);
+  $('adm').hidden = true;
+  $('fbE').textContent = '';
+  const now0 = g && ['slide', 'cards', 'dash', 'party', 'brawl'][g.set.game];
+  if (now0) $('fbG').value = Shelf.GAMES[now0];
+  $('fb').hidden = false;
+};
+$('fbX').onclick = () => {
+  $('fb').hidden = true;
+};
+$('fbF').onsubmit = async e => {
+  e.preventDefault();
+  const x = $('fbT').value.trim();
+  if (!x) {
+    $('fbE').textContent = 'Write a few words first.';
+    return $('fbT').focus();
+  }
+  const where = g?.X && g.set.game === 2 ? `${LANDS[g.X.land].name}, ` : '',
+    ph = /iPhone|iPad|Android|Mac|Windows/.exec(navigator.userAgent)?.[0] ?? 'other';
+  const from = keep(localStorage, 'lf-nick') || '';
+  $('fbT').value = '';
+  await Tester.note({ x, n: from, g: $('fbG').value, k: fkind, i: `${where}${ph}, version ${__V__}` });
+  $('fbE').textContent = 'Thanks! Got it.';
+  snd.pick();
+  setTimeout(() => $('fbX').onclick(), 1100);
+};
+$('admCF').onsubmit = async e => {
+  e.preventDefault();
+  $('admCE').textContent = 'Checking…';
+  if (await Tester.enter($('admCP').value)) {
+    snd.pick();
+    adminUp();
+  } else $('admCE').textContent = 'That’s not the tester code.';
+};
+$('admSh').onclick = () =>
+  pass(
+    `Help me test Pen Island. Open ${location.origin + location.pathname}, tap the menu, then “I have a tester code” and type ${Tester.code()}`,
+    blip($('admSh')),
+  );
+$('admNC').onclick = () => pass(Tester.asText(), blip($('admNC')));
+$('bTest').onclick = () => {
+  menu(false);
+  $('bAdmin').onclick();
+};
+function setAdmin(on, tester) {
   admin = on;
+  owner = on && !tester;
   asked = '';
-  keep(localStorage, 'lf-admin', on ? Shelf.ADMIN : '');
+  keep(localStorage, 'lf-admin', owner ? Shelf.ADMIN : '');
+  if (!on) Tester.leave();
+  else Tester.start(owner, notesUp);
   if (!on) {
     const free = (L, k) => {
       const x = L.find(x => x[0] === fit[k]);
@@ -6240,15 +6380,17 @@ function setAdmin(on) {
 }
 $('bAdmin').onclick = () => {
   audio();
-  adminUp();
   $('adm').hidden = false;
+  adminUp();
+  if (owner) Tester.seen();
   if (!admin) $('admP').focus();
 };
 $('admX').onclick = () => {
   $('adm').hidden = true;
+  notesUp();
 };
 $('adm').onclick = e => {
-  if (e.target === $('adm')) $('adm').hidden = true;
+  if (e.target === $('adm')) $('admX').onclick();
 };
 $('admL').onclick = () => {
   setAdmin(false);
@@ -6262,13 +6404,18 @@ $('admF').onsubmit = async e => {
     $('admP').blur();
     setAdmin(true);
     snd.pick();
+  } else if (($('admE').textContent = 'Checking…') && (await Tester.enter($('admP').value))) {
+    $('admP').blur();
+    setAdmin(true, true);
+    snd.pick();
   } else {
-    $('admE').textContent = 'That’s not the password.';
+    $('admE').textContent = 'That’s not a password or tester code.';
     $('admP').select();
     snd.tick();
   }
 };
 adminUp();
+if (admin) Tester.start(owner, notesUp);
 for (const id of ['bMenu', 'bMenuH', 'bMenuL']) {
   $(id).innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg>';
@@ -6922,10 +7069,11 @@ canvas.addEventListener('pointermove', e => {
 function point(x) {
   const u = (x - innerWidth / 2) / Math.min(150, innerWidth * 0.3),
     a = Math.abs(u);
-  steerTo = a < 0.12 ? 0 : Math.sign(u) * Math.min(1, (a - 0.12) / 0.75);
+  steerTo = a < 0.1 ? 0 : Math.sign(u) * Math.min(1, (a - 0.1) / 0.85) ** 1.35; // gentle near the middle, full lock at the edge
 }
+// Off unless somebody switches it on: with both going, the phone's lean fights the thumb.
 // Tilt steering: how far the phone leans to the side, worked out from gravity, so it doesn't matter how upright you hold it.
-let tiltOn = keep(localStorage, 'lf-tilt') !== '0',
+let tiltOn = keep(localStorage, 'lf-tilt') === '1',
   tiltU = 0,
   tiltAt = -9,
   tiltAsk = 0;
@@ -6986,10 +7134,11 @@ for (const n of ['pointerup', 'pointercancel'])
     wheel = null;
     steerTo = 0;
   });
+const TYPING = /INPUT|TEXTAREA|SELECT/;
 const KEY = { ArrowLeft: -1, a: -1, ArrowRight: 1, d: 1 };
 for (const n of ['keydown', 'keyup'])
   addEventListener(n, e => {
-    if (!raceOn() || e.target.tagName === 'INPUT') return;
+    if (!raceOn() || TYPING.test(e.target.tagName)) return;
     if (KEY[e.key]) {
       keysX = n === 'keydown' ? KEY[e.key] : keysX === KEY[e.key] ? 0 : keysX;
       e.preventDefault();
@@ -7022,6 +7171,8 @@ function places() {
       '.' +
       (r?.item >= 0 ? target(mine()) : '') +
       (r?.ammo ?? '') +
+      ',' +
+      (r?.spare ?? '') +
       (r?.spin > 0 ? Math.random() : '') +
       '|' +
       (r?.fish ?? 0) +
@@ -7091,7 +7242,7 @@ function places() {
       aim = [1, 4, 9].includes(it);
     $('bItem').className = spin ? 'spin' : '';
     $('bItem').innerHTML =
-      `<svg viewBox="0 0 24 24">${ICONS[it]}</svg><span>${spin ? '' : q.name}<small></small></span>${!spin && it === 4 ? `<em>${r.ammo}</em>` : ''}`;
+      `<svg viewBox="0 0 24 24">${ICONS[it]}</svg><span>${spin ? '' : q.name}<small></small></span>${!spin && it === 4 ? `<em>${r.ammo}</em>` : ''}${r.spare >= 0 ? `<svg class="nx" viewBox="0 0 24 24" aria-label="Next: ${ITEMS[r.spare].name}">${ICONS[r.spare]}</svg>` : ''}`;
     $('bItem').querySelector('small').textContent = spin ? '' : !aim ? q.blurb : !n ? 'Nobody to hit' : it === 9 ? `Reel in ${n}` : `Throw at ${n}`;
   }
 }
@@ -7116,7 +7267,12 @@ let lastLead = -1,
   shakeUI = 0;
 const raceEndAt = () => LENGTHS[g.X.len] * 0.82;
 function racing(t, sdt, dt) {
-  const k = window.__auto ? pilot() : keysX || (wheel && (!tiltLive() || wheel.far > 14 || now() - wheel.t > 0.3) ? steerTo : tiltLive() ? tiltU : 0);
+  const tap = wheel && wheel.far < 14 && now() - wheel.t < 0.1; // maybe just a tap to hop: don't swerve for it
+  const k = window.__auto
+    ? pilot()
+    : tap && !tiltLive()
+      ? 0
+      : keysX || (wheel && (!tiltLive() || wheel.far > 14 || now() - wheel.t > 0.3) ? steerTo : tiltLive() ? tiltU : 0);
   if (wheel && steerTo === 0 && now() - wheel.t > 0.3) point(wheel.x);
   if (g.ph === 'race' || g.ph === 'round' || g.ph === 'over') raceTick(t, sdt, k);
   if (g.ph === 'race') {
@@ -7986,7 +8142,7 @@ for (const n of ['pointerup', 'pointercancel'])
 const PK = { ArrowLeft: 0, a: 0, ArrowRight: 1, d: 1, ArrowUp: 2, w: 2, ArrowDown: 3, s: 3 };
 for (const n of ['keydown', 'keyup'])
   addEventListener(n, e => {
-    if (!partyOn() || e.target.tagName === 'INPUT') return;
+    if (!partyOn() || TYPING.test(e.target.tagName)) return;
     const k = PK[e.key],
       down = n === 'keydown';
     if (k !== undefined) {

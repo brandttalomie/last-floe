@@ -22,7 +22,8 @@ let clients = [],
   last = 0,
   queued = false;
 const subs = new Set();
-let onFast = () => {};
+let onFast = () => {},
+  aside = null; // [topic, what to do with it, what to do once connected]: testers' notes, outside any room
 const tell = () => subs.forEach(f => f()),
   up = () => clients.filter(c => c.connected);
 export const load = () =>
@@ -63,9 +64,14 @@ async function connect() {
     });
     c.on('connect', () => {
       if (sent.code) enter(c);
+      listen(c);
     });
     c.on('error', () => {});
     c.on('message', (topic, buf) => {
+      if (topic.startsWith('last-floe/notes/')) {
+        if (aside && buf.length < 6000) aside[1](topic, buf.toString());
+        return;
+      }
       if (topic.endsWith('/f')) {
         const id = topic.split('/')[3];
         if (sent.code && topic.startsWith(base(sent.code)) && id !== sent.pid && buf.length < 3000)
@@ -96,6 +102,11 @@ async function connect() {
     });
     return c;
   });
+}
+// Notes wait on a relay until the other phone turns up. Only relays that will also throw them away again are used.
+const tidyUp = c => window.__relays || c.options.protocolVersion === 5;
+function listen(c) {
+  if (aside && tidyUp(c)) c.subscribe(aside[0], { qos: 0 }, e => !e && aside?.[2]());
 }
 function enter(c) {
   c.subscribe(base(sent.code) + '+/f', { qos: 0 });
@@ -151,6 +162,20 @@ export const net = {
     const s = JSON.stringify(d);
     for (const c of up().slice(0, 3)) c.publish(base(sent.code) + sent.pid + '/f', s, { qos: 0 });
   }, // quick, throwaway positions during a race
+  stray(topic, f, then) {
+    if (aside) for (const c of up()) c.unsubscribe(aside[0]);
+    aside = topic ? [topic, f, then] : null;
+    if (aside) up().forEach(listen);
+  },
+  leave(topic, s) {
+    for (const c of up())
+      if (tidyUp(c))
+        c.publish(topic, s, {
+          qos: 0,
+          retain: true,
+          ...(c.options.protocolVersion === 5 && s ? { properties: { messageExpiryInterval: 604800 } } : {}),
+        });
+  }, // kept for a week at most
   onFast: f => {
     onFast = f;
   },
