@@ -1273,6 +1273,7 @@ setInterval(() => {
   }
   if (g && g.ph === 'lobby') lobby();
 }, 1000);
+window.__where = () => ({ g: 'Colony Crew' });
 window.__cc = {
   get g() {
     return g;

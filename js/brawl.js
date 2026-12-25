@@ -5196,6 +5196,7 @@ const shout = () =>
     code: room ? 'SB' + room : null,
     g: room && G?.host === pid ? G : null,
   });
+window.__where = () => ({ g: 'Snowbrawl', w: [S.MODES[G?.set.mode ?? opt.mode], LAND?.name].filter(Boolean).join(', ') }); // for the notebook
 const others = () =>
   net.peers().filter(p => p.code === 'SB' + room && p.pid !== pid && (net.age(p.pid) < 8500 || Date.now() - (fastAt[p.pid] || 0) < 3500));
 const okG = g =>
