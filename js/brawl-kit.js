@@ -442,7 +442,8 @@ export function buildWalls(C, BANKS, map = 'bay') {
     );
     put(mergeGeometries(B), snowM, x, z);
   }
-  if (map !== 'rink' && map !== 'valley')
+  if (map === 'bay' || map === 'ship')
+    // the team flags belong to the little rinks, not to the big maps
     for (const [z, col] of [
       [10.1, '#4fc3ff'],
       [-10.1, '#ff8a4c'],

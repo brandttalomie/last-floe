@@ -79,6 +79,8 @@ The tester code opens everything and puts a pencil on every game page: the noteb
 
 Build with `sh tools/build-notes.sh`, after the game builds. New tester code: `node tools/tester-code.mjs`, put the fingerprint in `TESTER` in `js/shelf.js`, then run all four builds. Never write the code itself into this folder. Test: `TESTER=the-code node tools/tests/rooms.mjs tester`, and `rooms.mjs dash` for snowballs between two phones.
 
+Fixed notes move to Completed by themselves. Whoever publishes a repair first runs `node tools/fixed.mjs` with the repaired lines of the fix list, and publishes `fixed.json` with it. The dashboard compares fingerprints with its own notes (`repaired()` in `js/tester.js`), so nobody's words end up in this public folder.
+
 ## Jokes
 - `js/jokes.js` has everything Gary and Linda say. Small letters are clean, capitals come out with ultra violence. Nobody is named in a line, so all of them can be recorded.
 - `js/comic.js` deals them out: the host picks and every phone in the room says it, nothing twice until the pile is empty, lines marked Funny twice as often, lines marked Cut it never again.
@@ -90,3 +92,6 @@ Build with `sh tools/build-notes.sh`, after the game builds. New tester code: `n
 ## Views
 
 `js/eye.js` keeps which view somebody plays in (far, close, first person), for each game, and turns thumbs and mouse into looking around. Snowbrawl's close and first person cameras are `groundCam()` in `js/brawl.js`, the flippers in front of the camera are `handsTick()`. The host can settle one view for everybody (`cam` in the room's rules, `view` on Snowbrawl's own page). Test: `tools/tests/views.mjs`. In the other games it is `ownCam()` in `js/main.js` (Penguin Slide and Crazy Eights), `watch()` in `js/slope.js` and `partyWatch()` in `js/party.js`; only the mini games where it helps have more than one view.
+
+## Bots
+One rule everywhere: bots take the seats the host gives them and hand one over when a friend joins a full game; starting alone brings three. Snowbrawl always needs 6 or 12, so there the same control shows the number it works out (`#botW` in the lobby says it in words). The same five come along to every game, in the same outfits: `robot()` in `js/main.js`, and the first names in `BOTS` and `LOOKS` in `js/brawl.js`. Levels are Easy, Normal and Hard everywhere.

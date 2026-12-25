@@ -1,7 +1,7 @@
 // What makes a Flipper Games match worth finishing: one second chance, tracks in the snow and a price on the leader's head.
 // Rules only, run by brawl-games.js on every phone. Whoever owns a penguin decides for it; the host decides for everyone.
 import { active, tell, say, standing, spawn, hurt, knock } from './brawl-sim.js';
-import { LAND, inside } from './brawl-maps.js';
+import { LAND, inside, floorAt } from './brawl-maps.js';
 import { elapsed, zone, reach, wear } from './brawl-games.js';
 const hyp = Math.hypot,
   r1 = v => Math.round(v * 10) / 10;
@@ -47,7 +47,7 @@ export function dropIn(s, i, x, z) {
 }
 export function comebacks(s, dt) {
   for (const p of s.P) {
-    if (p.chute && p.y <= 0.05) {
+    if (p.chute && (p.out || p.dead || p.y <= floorAt(LAND, p.x, p.z, p.y) + 0.05)) {
       p.chute = false;
       p.safe = Math.min(p.safe, 1.5);
     }

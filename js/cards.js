@@ -35,6 +35,7 @@ function shuffle(a, sd) {
   }
   return [a, sd];
 }
+export const LAPS = 4; // once the deck has been reshuffled this often the hand is called, or a rare one would never end
 export const handSize = n => (n < 3 ? 7 : 5);
 export function deal(n, first, seed, wild = 0) {
   let [d, sd] = shuffle([...Array.from({ length: 52 + wild }, (_, i) => i), 60, 61, 62, 63], seed | 0);
@@ -49,7 +50,7 @@ export const fits = (C, c) =>
 export const playable = (C, o = C.t) => C.h[o].filter(c => fits(C, c));
 function take(C, o, n) {
   // draw n cards; the discards are reshuffled when the deck runs dry
-  let { d, p, sd } = C;
+  let { d, p, sd, sh = 0 } = C;
   d = [...d];
   const got = [];
   while (got.length < n) {
@@ -57,10 +58,11 @@ function take(C, o, n) {
       if (p.length < 2) break;
       [d, sd] = shuffle(p.slice(0, -1), sd);
       p = p.slice(-1);
+      sh++;
     }
     got.push(d.pop());
   }
-  return { ...C, d, p, sd, h: C.h.map((x, i) => (i === o ? [...x, ...got] : x)), got };
+  return { ...C, d, p, sd, sh, h: C.h.map((x, i) => (i === o ? [...x, ...got] : x)), got };
 }
 const step = (C, by = 1) => {
   const n = C.h.length;
@@ -128,12 +130,12 @@ export function play(C, m) {
     N.dr = more ? 1 : 0;
     if (!more) N.t = step(C);
     N.no = got.length ? 0 : (C.no || 0) + 1;
-    if (N.no >= n) {
+    if (N.no >= n || N.sh >= LAPS) {
       const l = N.h.map((h, i) => (N.x[i] ? 99 : h.length));
       N.w = l.indexOf(Math.min(...l));
       N.dry = 1;
     }
-    return N; // no cards left anywhere and nobody can play: fewest cards wins
+    return N; // no cards left anywhere and nobody can play, or the same few cards keep going round: fewest cards wins
   }
   if (m.k && C.dr) return { ...C, dr: 0, t: step(C), ev: { k: 'keep', o } };
   if (m.z) return { ...C, dr: 0, pd: 0, t: step(C), ev: { k: 'nap', o } };

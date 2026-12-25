@@ -121,10 +121,15 @@ export function gadget(s, p) {
     spend(p);
     return true;
   }
-  if (p.y > 0.1) return false;
+  // a roof is ground too. In the air, or a wall up on a roof: no, and say so
+  const fl = floorAt(LAND, p.x, p.z, p.y);
+  if (p.y > fl + 0.1 || (fl > 0 && k === 'wallkit')) {
+    if (p.mine && !p.bot) s.events.push({ k: 'nogad', i: p.i, w: k, up: fl > 0 && p.y <= fl + 0.1 });
+    return false;
+  }
   const f = k === 'wallkit' ? 1.35 : 0,
     a = p.aim ? Math.atan2(...p.aim) : p.yaw,
-    m = ['g', p.i, s.base + ++s.id, k, r2(p.x + Math.sin(a) * f), r2(p.z + Math.cos(a) * f), r2(a)];
+    m = ['g', p.i, s.base + ++s.id, k, r2(p.x + Math.sin(a) * f), r2(p.z + Math.cos(a) * f), r2(a), r2(fl)];
   if (k === 'wallkit' && (sight(s, p.x, p.z, m[4], m[5], 0.8) || s.P.some(q => q !== p && active(q) && hyp(q.x - m[4], q.z - m[5]) < 0.7)))
     return false;
   tell(s, m);
@@ -134,21 +139,21 @@ export function gadget(s, p) {
 const spend = p => {
   if (--p.gadN <= 0) p.gad = null;
 };
-export function lay(s, i, id, k, x, z, a) {
+export function lay(s, i, id, k, x, z, a, y = 0) {
   const p = s.P[i];
   if (!p || !LIFE[k] || s.D.some(d => d.id === id)) return;
   if (p.gad === k) spend(p);
-  const d = { id, k, x, z, a, by: i, team: p.team, t: 0, hp: k === 'wallkit' ? 5 : 1 };
+  const d = { id, k, x, z, y, a, by: i, team: p.team, t: 0, hp: k === 'wallkit' ? 5 : 1 };
   s.D.push(d);
   if (k === 'wallkit') s.wall.push({ x, z, a, hu: 1.3, hw: 0.22, low: 1, gid: id });
-  s.events.push({ k: 'lay', i, w: k, x, z, id });
+  s.events.push({ k: 'lay', i, w: k, x, z, y, id });
 }
 export function unlay(s, id, how = '') {
   const d = s.D.find(d => d.id === id);
   if (!d) return;
   s.D = s.D.filter(q => q !== d);
   if (d.k === 'wallkit') s.wall = s.wall.filter(w => w.gid !== id);
-  s.events.push({ k: 'unlay', w: d.k, x: d.x, z: d.z, id, how });
+  s.events.push({ k: 'unlay', w: d.k, x: d.x, z: d.z, y: d.y || 0, id, how });
 }
 const away = (s, id, how) => {
   tell(s, ['gx', id, how]);
@@ -163,7 +168,9 @@ export function dent(s, id, n = 1) {
   if (d.hp <= 0) away(s, id, 'broken');
   else if (d.k === 'wallkit') say(s, { k: 'dent', x: d.x, z: d.z });
 }
-export const fakeAt = (s, x, z, r) => s.D.find(d => d.k === 'decoy' && hyp(d.x - x, d.z - z) < r);
+// y: only one on the same level, if it matters
+export const fakeAt = (s, x, z, r, y) =>
+  s.D.find(d => d.k === 'decoy' && hyp(d.x - x, d.z - z) < r && (y === undefined || (y > (d.y || 0) - 0.3 && y < (d.y || 0) + 1.7)));
 export function devices(s, dt) {
   for (const d of [...s.D]) {
     d.t += dt;
@@ -174,7 +181,15 @@ export function devices(s, dt) {
     if (d.k !== 'mine' || d.t < 0.9) continue;
     const by = s.P[d.by],
       p = s.P.find(
-        p => p.mine && active(p) && p.team !== by.team && p !== by && p.y < 0.4 && !p.trip && !(p.nest >= 0) && hyp(p.x - d.x, p.z - d.z) < 0.95,
+        p =>
+          p.mine &&
+          active(p) &&
+          p.team !== by.team &&
+          p !== by &&
+          Math.abs(p.y - (d.y || 0)) < 0.4 &&
+          !p.trip &&
+          !(p.nest >= 0) &&
+          hyp(p.x - d.x, p.z - d.z) < 0.95,
       );
     if (!p) continue;
     away(s, d.id, 'boom');

@@ -337,7 +337,7 @@ function merge(m) {
   const L = records(),
     i = L.findIndex(q => q.id === m.id);
   if (i >= 0 && num(L[i].u) >= m.u) return false;
-  const r = { ...clean(m), u: m.u, s: STATES[m.s] ? m.s : 0, r: str(m.r, 600), au: num(m.au), dup: str(m.dup, 60) };
+  const r = { ...clean(m), u: m.u, s: STATES[m.s] ? m.s : 0, r: str(m.r, 600), au: num(m.au), dup: str(m.dup, 60), fx: str(m.fx, 40), da: num(m.da) };
   for (const k of ['seen', 'del', 'done']) if (m[k]) r[k] = 1;
   i < 0 ? L.unshift(r) : (L[i] = r);
   store(L);
@@ -357,7 +357,9 @@ async function arrived(m) {
   await reply(old || n);
 }
 // What the tester gets to see: a new state, or a few words. Notes marked as the same get it too.
+// da: when it was completed.
 export function answer(id, o) {
+  if ('s' in o) o = { ...o, da: o.s === 2 ? Date.now() : 0 };
   const au = Date.now(),
     all = records();
   for (const n of all)
@@ -365,6 +367,23 @@ export function answer(id, o) {
       const r = change({ ...o, id: n.id, au: Math.max(au, num(n.au) + 1), seen: 1 });
       if (r.d !== Shelf.did) reply(r);
     }
+}
+// fixed.json says which notes a published update has repaired. It is public, so it holds fingerprints (tools/fixed.mjs), not words.
+// Each note is only moved once, so one that is opened again stays open, and the same words written after the repair are a new problem.
+export const tale = (g, x) => g + '|' + x.replace(/\s+/g, ' ').trim().toLowerCase();
+export const print = async (g, x) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', E.encode(tale(g, x))))).slice(0, 24);
+export async function repaired(L) {
+  if (!isOwner() || !Array.isArray(L) || !L.length) return 0;
+  const by = new Map(L.map(f => [f?.h, f]));
+  let c = 0;
+  for (const { id, g, x } of notes().filter(n => (n.s || 0) < 2 && n.k !== 'Crash')) {
+    const f = by.get(await print(g, x)),
+      n = f && notes().find(n => n.id === id);
+    if (!n || (n.s || 0) > 1 || n.fx === f.h + num(f.at) || !(n.at < num(f.at))) continue;
+    answer(id, { s: 2, fx: f.h + num(f.at) });
+    c++;
+  }
+  return c;
 }
 export const see = () => {
   for (const n of notes()) if (!n.seen) change({ id: n.id, seen: 1 });

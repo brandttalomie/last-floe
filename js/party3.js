@@ -875,7 +875,7 @@ export function evenMore(E) {
         const p = E.pens[r.o];
         r.tag.visible = !r.out;
         r.tag.position.set(p.x, 2.0 + (r.o % 2) * 0.12, p.z + 0.1);
-        r.tag.set(r.note?.[0] ?? '', r.note?.[1] ?? '', r.hp, r.lost && E.clock - r.lost < 1.6 && Math.sin(t * 24) > 0);
+        r.tag.set(r.note?.[0] ?? '', r.note?.[1] ?? '', r.hp, r.lost && E.clock - r.lost < 0.9);
       }
     },
     draw(r, k, t, dt) {

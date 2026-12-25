@@ -771,29 +771,33 @@ export function confetti(x = 0, z = 0, n = 70) {
 export function hearts(x, z) {
   for (let n = 0; n < 10; n++) puff(x, 1.4, z, rn() * 2, 1 + Math.random() * 2, rn() * 2, 0.12, 0.8, PARTY[0], 1);
 }
-// ---- swap: a spinning whirl under each penguin that is trading places -----------------------------
+// ---- swap: two arrows going round under each penguin that is trading places -----------------------------
 const swirlT = (() => {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const x = c.getContext('2d');
   x.translate(128, 128);
   x.lineCap = 'round';
-  for (let n = 0; n < 3; n++) {
-    x.rotate(2.0944);
-    for (let m = 0; m < 40; m++) {
-      const k = m / 40,
-        a = k * 3.6,
-        q = 18 + k * 98,
-        a2 = ((m + 1.2) / 40) * 3.6,
-        q2 = 18 + ((m + 1.2) / 40) * 98;
-      x.strokeStyle = `rgba(255,255,255,${Math.sin(k * Math.PI) ** 0.7})`;
-      x.lineWidth = 5 + 15 * Math.sin(k * Math.PI);
+  // two arrows, each running after the other round one circle
+  for (const col of ['rgba(20,8,50,.55)', '#fff'])
+    for (let n = 0; n < 2; n++) {
+      x.rotate(Math.PI);
+      x.strokeStyle = x.fillStyle = col;
+      x.lineWidth = col === '#fff' ? 20 : 34;
       x.beginPath();
-      x.moveTo(Math.cos(a) * q, Math.sin(a) * q);
-      x.lineTo(Math.cos(a2) * q2, Math.sin(a2) * q2);
+      x.arc(0, 0, 84, 0.45, 2.45);
       x.stroke();
+      const k = col === '#fff' ? 1 : 1.3;
+      x.save();
+      x.rotate(0.45);
+      x.translate(84, 0);
+      x.beginPath();
+      x.moveTo(-30 * k, 8);
+      x.lineTo(30 * k, 8);
+      x.lineTo(0, -40 * k);
+      x.fill();
+      x.restore();
     }
-  }
   const t = new T.CanvasTexture(c);
   return t;
 })();
