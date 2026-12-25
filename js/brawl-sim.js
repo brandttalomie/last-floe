@@ -28,6 +28,7 @@ import { reach as outline } from './sim.js';
 import { chance, pause, dropIn, give } from './brawl-extra.js';
 import { asked, join, split, whack, wolfAt, beasts, fence } from './brawl-pack.js';
 import { travel, crawl, dark, ways } from './brawl-ride.js';
+import { PLAIN, spiritOf, mix } from './spirit.js';
 import { RAR, takeGun, put, swap, next, hook, gadget, lay, unlay, dent, fakeAt, wits } from './brawl-gear.js';
 import { prowl, shoo, spill, slam } from './brawl-yeti.js';
 import { SEEK, sides, caught, turn as tagged, outcome, settle, counting, hiders } from './brawl-seek.js';
@@ -226,6 +227,7 @@ export function makeBrawl(o = {}) {
       comboT: 0,
       fins: 0,
       lastBy: -1,
+      soul: o.cast ? spiritOf(o.cast[i]) : PLAIN, // how it plays, when it is a bot
     });
   round(s);
   return s;
@@ -2459,8 +2461,15 @@ function think(s, p, dt) {
     lv = p.skill ?? s.skill,
     sk = [0.35, 0.65, 0.95][lv],
     r = s.rnd;
+  const me = p.soul || PLAIN;
   b.t -= dt;
   b.st += dt;
+  // who hit it last, and for how long it minds
+  if (p.lastBy >= 0 && p.lastBy !== p.i && (b.mad !== p.lastBy || p.chill > (b.felt || 0) + 5)) {
+    b.mad = p.lastBy;
+    b.madT = s.t + mix(me.temper, 0, 26);
+  }
+  b.felt = p.chill;
   b.shot = (b.shot || 0) - dt;
   const o = { mx: b.mx, mz: b.mz };
   if (p.frozen || p.stun > 0 || p.exec > 0) return { mx: 0, mz: 0 };
@@ -2488,7 +2497,7 @@ function think(s, p, dt) {
         q.seen0 ||= {};
         if (q.seen0[p.i]) continue;
         q.seen0[p.i] = 1;
-        if (r() < [0.12, 0.3, 0.6][lv]) {
+        if (r() < [0.12, 0.3, 0.6][lv] * mix((me.sly + me.quick) / 2, 0.45, 1.55)) {
           const f = r() < 0.5 ? 1 : -1;
           let mx = (-q.vz / l) * f,
             mz = (q.vx / l) * f;
@@ -2532,16 +2541,18 @@ function think(s, p, dt) {
       .map(q => [
         q,
         hyp(q.x - p.x, q.z - p.z) -
-          q.chill * 0.012 -
-          q.fish * 0.7 +
-          r() * 2 +
-          3.2 * s.P.filter(o => o !== p && o.team === p.team && o.bot && active(o) && o.brain.target === q.i).length,
+          q.chill * mix(me.sly, 0, 0.024) -
+          q.fish * 0.7 -
+          (q.i === b.mad && b.madT > s.t ? mix(me.temper, 0, 9) : 0) +
+          r() * mix(me.whim, 0.5, 3.5) +
+          // on the same side they spread out; on their own, a rival with a crowd round them is somebody else's business
+          3.2 * s.P.filter(o => o !== p && (o.team === p.team || wild) && o.bot && active(o) && o.brain.target === q.i).length,
       ])
       .sort((x, y) => x[1] - y[1])[0]?.[0];
     b.target = T?.i;
   }
   if (b.t <= 0) {
-    b.t = 0.14 + (1 - sk) * 0.22 + r() * 0.1;
+    b.t = (0.14 + (1 - sk) * 0.22 + r() * 0.1) * mix(me.quick, 1.45, 0.55);
     let gx = 0,
       gz = 0,
       go = null,
@@ -2550,7 +2561,7 @@ function think(s, p, dt) {
     const helper = mate && nearest(s, mate, q => q.team === p.team && active(q)) === p,
       box = !p.gun && p.pows.length < 2 && s.X.map(c => [c, hyp(c.x - p.x, c.z - p.z)]).sort((x, y) => x[1] - y[1])[0],
       prey = foes.find(q => q.frozen && hyp(q.x - p.x, q.z - p.z) < 4.5);
-    if (prey && prey.hunter === undefined) prey.hunter = r() < [0.2, 0.35, 0.5][lv] ? p.i : -1;
+    if (prey && prey.hunter === undefined) prey.hunter = r() < [0.2, 0.35, 0.5][lv] * mix(me.brave, 0.5, 1.5) ? p.i : -1;
     if (ripe) {
       go = ripe;
       near = 1.1;
@@ -2580,7 +2591,7 @@ function think(s, p, dt) {
     } else if (s.mode === 'fish' && p.fish >= 5) {
       go = { x: p.x * 0.6, z: (p.team ? -1 : 1) * 7.6 };
       near = 0.8;
-    } else if (box && box[1] < (s.uv ? 9 : 5)) {
+    } else if (box && box[1] < (s.uv ? 9 : 5) * mix(me.greed, 0.4, 1.6)) {
       go = box[0];
       near = 0;
     } else if (prey && !(p.gun && T) && s.mode === 'freeze' && r() < 0.22) {
@@ -2602,14 +2613,17 @@ function think(s, p, dt) {
       const dx = T.x - p.x,
         dz = T.z - p.z,
         d = hyp(dx, dz) || 1,
-        want = W ? W.want : p.ammo ? 5.2 : 7.5,
+        sore = s.uv ? 1 - p.hp / TUNE.hp : p.chill / 100,
+        want =
+          (W ? W.want : p.ammo ? 5.2 : 7.5) * (W?.melee ? 1 : mix(me.close, 1.3, 0.7)) +
+          (W?.melee ? 0 : Math.max(0, sore - mix(me.brave, 0.15, 0.95)) * 9), // had enough: backs off
         f = clamp((d - want) / 1.6, -1, 1),
-        q = Math.sin(s.t * 1.1 + p.i * 2) > 0 ? b.side : -b.side,
+        q = Math.sin(s.t * mix(me.whim, 0.5, 1.9) + p.i * 2.4) > 0 ? b.side : -b.side, // each to its own rhythm
         z = W?.melee ? 0.15 : 0.85;
       gx = (dx / d) * f - (dz / d) * q * z;
       gz = (dz / d) * f + (dx / d) * q * z;
       if (p.gun === 'saw' && d < 5 && p.dashC <= 0 && d > 2 && r() < 0.25) return { mx: dx, mz: dz, dash: true };
-      if (!p.gun && d < 2.3 && p.dashC <= 0 && r() < [0.02, 0.06, 0.13][lv]) return { mx: dx, mz: dz, dash: true };
+      if (!p.gun && d < 2.3 && p.dashC <= 0 && r() < [0.02, 0.06, 0.13][lv] * mix(me.brave, 0.2, 1.8)) return { mx: dx, mz: dz, dash: true };
     }
     if (wild) wits(s, p, T || null, s.uv ? 1 - p.hp / TUNE.hp : p.chill / 100);
     if (beast && beast.d < (beast.big ? 4.8 : 3.6) && p.chg <= 0) {
@@ -2689,9 +2703,9 @@ function think(s, p, dt) {
   // Shooting. Snowballs are wound up in plain sight, so a rival who is watching has time to move.
   const aimAt =
       beast && beast.d < 6 ? beast : T && active(T) ? T : p.gun ? nearest(s, p, q => foe(p, q) && alive(q) && (!wild || seen(p, q)), 6) : null,
-    slop = [0.3, 0.17, 0.07][lv];
+    slop = [0.3, 0.17, 0.07][lv] * mix(me.aim, 1.6, 0.4);
   if (!aimAt || b.st < 0.8) return o;
-  const wait = [1.5, 0.85, 0.4][lv],
+  const wait = [1.5, 0.85, 0.4][lv] * mix(me.calm, 0.65, 1.35),
     simple = !W && !has(p, 'rapid'),
     [x, z] = lead(p, aimAt, simple ? power(b.goal || 0.4).v : 17, [0.35, 0.7, 0.95][lv]),
     d = hyp(x, z),

@@ -85,6 +85,7 @@ Fixed notes move to Completed by themselves. Whoever publishes a repair first ru
 - `js/jokes.js` has everything Gary and Linda say. Small letters are clean, capitals come out with ultra violence. Nobody is named in a line, so all of them can be recorded.
 - `js/comic.js` deals them out: the host picks and every phone in the room says it, nothing twice until the pile is empty, lines marked Funny twice as often, lines marked Cut it never again.
 - `jokes-new.json` is fetched fresh each day and added on top, in the shape of `JOKES`: `{ "tree": { "l": ["..."], "L": ["..."] } }`. New material needs no rebuild, only recordings.
+- `js/spirit.js` is how each bot plays (brave, greedy, holds a grudge...), used by Snowbrawl for now. Who turns up is `CREW` and `deal()` in `js/brawl.js`: the same twelve on every phone in a room. Test: `tools/tests/souls.mjs` prints how each one plays and how often it wins.
 - `js/chat.js` is what the penguins say. `js/taste.js` decides clean or dirty, `js/hotbox.js` is the emote and its clean twin.
 - Test: `node --experimental-default-type=module tools/tests/jokes.mjs`
 - `say/` has a recording of every line, `g` for Gary or `l` for Linda and then `idOf(line)`. A line without one is only shown. Make them with `tools/say/record.py` (it says how); raise `TAKE` in comic.js if existing lines are recorded again.

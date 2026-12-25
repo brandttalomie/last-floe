@@ -79,52 +79,45 @@ const MAP0 = MAPS.length;
 for (const shape of ['waist', 'rink', 'claw']) MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape, hole: 0, rocks: [], sky: 'day' });
 const floeOf = () => MAP0 + max(0, ['bay', 'rink', 'ship'].indexOf(s.map)),
   SKIES = ['day', 'dusk', 'night'];
-// The five who sit in every other game (robot() in main.js) come along here too, in the same outfits, before anybody else does.
-const BOTS = [
-    'Captain Cod',
-    'Pebble',
-    'Biscuit',
-    'Admiral',
-    'Squid',
-    'Waffles',
-    'Waddles',
-    'Big Tuna',
-    'Flipper',
-    'Sir Slips',
-    'Mabel',
-    'Nana Frost',
-  ],
-  HOMES = [
-    'the Fishing Docks',
-    'Snowcone Quarter',
-    'Biscuit Bay',
-    'the Post Office',
-    'the Glacier Mines',
-    'the Buffet Car',
-    'the Lighthouse',
-    'the Tuna Cannery',
-    'Hot Tub Springs',
-    'the Opera House',
-    'Accounting',
-    'the Knitting Circle',
-  ],
-  TEAM = ['Frost', 'Ember'],
+// Everybody there is: name, where they are from, and what they wear.
+const CREW = [
+  ['Captain Cod', 'the Fishing Docks', { h: 'beanie', p: 'stripe' }],
+  // the five who sit in every other game too (robot() in main.js), in the same outfits
+  ['Pebble', 'Snowcone Quarter', { h: 'santa', p: 'stripe' }],
+  ['Biscuit', 'Biscuit Bay', { h: 'prop', p: 'dots', e: 'shades' }],
+  ['Admiral', 'the Post Office', { h: 'top', p: 'solid' }],
+  ['Squid', 'the Glacier Mines', { h: 'wizard', p: 'check' }],
+  ['Waffles', 'the Buffet Car', { h: 'viking', p: 'stripe', x: 'cape' }],
+  // six of these nine turn up for each match with twelve
+  ['Waddles', 'the Lighthouse', { h: 'cowboy' }],
+  ['Big Tuna', 'the Tuna Cannery', { h: 'pirate' }],
+  ['Flipper', 'Hot Tub Springs', { h: 'phones', p: 'dots' }],
+  ['Sir Slips', 'the Opera House', { h: 'chef', p: 'check' }],
+  ['Mabel', 'the Bingo Hall', { h: 'bow', p: 'dots' }],
+  ['Nana Frost', 'the Knitting Circle', { h: 'party', p: 'zig' }],
+  ['Tuxedo Ted', 'the Grand Hotel', { h: 'top', p: 'candy' }],
+  ['Gravy', 'the Bottom of the Hill', { h: 'none', p: 'solid' }],
+  ['Doug', 'Accounting', { h: 'none', p: 'stripe', e: 'dork' }],
+];
+let BOTS = [],
+  HOMES = [],
+  LOOKS = [];
+// Who turns up this time. The same word gives the same twelve on every phone.
+function deal(word) {
+  let h = 7;
+  for (const c of String(word)) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0;
+  const rest = CREW.slice(6),
+    L = CREW.slice(0, 6);
+  while (L.length < 12) {
+    h = (Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0;
+    L.push(rest.splice(h % rest.length, 1)[0]);
+  }
+  [BOTS, HOMES, LOOKS] = [0, 1, 2].map(n => L.map(q => q[n]));
+}
+deal('');
+const TEAM = ['Frost', 'Ember'],
   TC = ['#4fc3ff', '#ff8a4c'];
 let NAMES = ['You', ...BOTS.slice(1)];
-const LOOKS = [
-  { h: 'beanie', p: 'stripe' },
-  { h: 'santa', p: 'stripe' },
-  { h: 'prop', p: 'dots', e: 'shades' },
-  { h: 'top', p: 'solid' },
-  { h: 'wizard', p: 'check' },
-  { h: 'viking', p: 'stripe', x: 'cape' },
-  { h: 'cowboy' },
-  { h: 'pirate' },
-  { h: 'phones', p: 'dots' },
-  { h: 'chef', p: 'check' },
-  { h: 'bow', p: 'dots' },
-  { h: 'party', p: 'zig' },
-];
 // In the Flipper Games everyone is on their own: twelve teams of one, and six colours to go round.
 let dyes = [];
 const colorOf = i => dyes[i] ?? i % 6,
@@ -4469,7 +4462,7 @@ function open(o) {
     [...fakes.keys()].forEach(dropFake);
     V = [];
     dye();
-    s = S.makeBrawl(o);
+    s = S.makeBrawl({ ...o, cast: BOTS });
     setTaste(o.uv);
     if (!demo) {
       Comic.hush();
@@ -4531,6 +4524,7 @@ function play() {
   keepOpts();
   sky = opt.uv ? 1 : 0;
   me = 0;
+  deal(rnd());
   NAMES = ['You', ...BOTS.slice(1)];
   looks = [fitNow()];
   if (opt.mode === 'games' && champ > 0) looks[champ] = { ...LOOKS[champ], h: 'crown' };
@@ -5478,6 +5472,7 @@ function follow() {
     openVote();
   } else closeVote();
   if (G.ph === 'play' && at >= 0) {
+    deal(G.id);
     NAMES = G.who.map((w, i) => (i === at ? 'You' : w ? w.n : BOTS[i]));
     {
       const L = BOTS.slice();

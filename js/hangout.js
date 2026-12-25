@@ -8,7 +8,8 @@ import { HOT } from './hotbox.js';
 import { BATTLE } from './acts.js';
 const { sin, cos, hypot, max, min, PI } = Math,
   rn = () => Math.random() - 0.5;
-export const R = 5.1,
+// The room's ice (main.js draws it with this very number). It used to be drawn half a metre wider, and people fell through it.
+export const R = 5.6,
   FIRE = [-2.7, -2.5];
 const H = new Map(); // everybody, by id
 let ball = null,
@@ -425,7 +426,12 @@ export function crowd(t, dt, demos, folk, o) {
       }
       const r = hypot(h.x, h.z);
       const inIt = king && game.L.includes(p.id);
-      if (r > (inIt ? safe : R + 0.05)) {
+      if (r > (inIt ? safe : R + 0.12)) {
+        // over the lip first, so nobody sinks through what is still ice
+        if (!inIt && r < R + 0.45) {
+          h.x *= (R + 0.45) / r;
+          h.z *= (R + 0.45) / r;
+        }
         if (inIt && ours(p)) o.out(p.id);
         const v = max(2.2, hypot(vx, vz) * 0.6);
         if (r > 0.01) Object.assign(h, { wet: 0.001, wx: (h.x / r) * v, wz: (h.z / r) * v, loop: -1, sx: 0, sz: 0 });

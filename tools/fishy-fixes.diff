@@ -551,3 +551,451 @@
  window.__fishy = {
    get g() {
      return W;
+
+--- fishy.js with everything above
++++ and with buttons that work while steering, scenes of a second and a half, two new ones, and pipes with arrows
+@@ -29643,7 +29643,7 @@
+   Gd = 330,
+   Ll = 31,
+   xg = 24,
+-  _g = 1.9,
++  _g = 2.25, // near enough to grab somebody on the move
+   Lh = 3.9,
+   yg = 10,
+   Nh = [
+@@ -29850,22 +29850,24 @@
+   let r = pt(i),
+     a = e.pipes.some((l) => St(l, i) < 3.4),
+     n = r === 10 || r === 17,
+-    s = Math.random(),
+-    o = e.ultra
+-      ? r === 7
+-        ? "cooked"
+-        : n || (r < 0 && s < 0.6)
+-          ? "shatter"
+-          : a && s < 0.75
+-            ? "yanked"
+-            : "bones"
+-      : r < 0
+-        ? s < 0.5
+-          ? "snowman"
+-          : "snowball"
+-        : r === 1 || s < 0.35
+-          ? "spin"
+-          : "barrel";
++    s = Math.random();
++  let o = e.ultra
++    ? r === 7
++      ? "cooked"
++      : n || (r < 0 && s < 0.6)
++        ? "shatter"
++        : a && s < 0.75
++          ? "yanked"
++          : "bones"
++    : r < 0
++      ? s < 0.5
++        ? "snowman"
++        : "snowball"
++      : r === 1 || s < 0.3
++        ? "spin"
++        : "barrel";
++  let gag = Math.random();
++  r >= 0 || gag > 0.45 ? gag < 0.3 && r !== 1 && r !== 7 && (o = "pancake") : (o = gag < 0.28 ? "yeet" : "pancake");
+   ((i.out = "eaten"),
+     (i.carry = 0),
+     (i.pipe = null),
+@@ -29886,7 +29888,7 @@
+     ? !1
+     : (Pg(e, t),
+       sr(e, "pipe", { p: t.i, x: i.x, z: i.z }),
+-      (t.pipe = { at: i.i, left: yg, go: 0 }),
++      (t.pipe = { at: i.i, left: t.bot ? yg : 1e9, go: 0 }),
+       (t.x = i.x),
+       (t.z = i.z),
+       (t.vx = t.vz = 0),
+@@ -29899,20 +29901,43 @@
+     ? !1
+     : (sr(e, "rattle", { x: t.x, z: t.z, x2: r.x, z2: r.z }),
+       (t.pipe.at = i),
+-      (t.pipe.go = t.pipe.all = 0.6 + Math.hypot(r.x - t.x, r.z - t.z) / 16),
++      (t.pipe.go = t.pipe.all = t.bot ? 0.6 + Math.hypot(r.x - t.x, r.z - t.z) / 16 : 0.16),
+       (t.pipe.left = Math.max(t.pipe.left, t.pipe.go + 2)),
+       (t.x = r.x),
+       (t.z = r.z),
+       !0);
+ }
++// Out onto a spot beside the pipe with room to walk away from it: the way you came in or are pushing, or the nearest free one.
++function beside(e, t, i) {
++  let r = Math.atan2(t.vx || 0, t.vz || 1);
++  for (let a of [1.45, 1.6, 1.3])
++    for (let n = 0; n < 16; n++) {
++      let s = r + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.3927,
++        o = i.x + Math.sin(s) * a,
++        l = i.z + Math.cos(s) * a;
++      if (Vd(o, l, e.shut, 0.5) && pt({ x: o, z: l }) === pt(i) && Rn(i.x, i.z, o, l, ca) === 1) return ((t.x = o), (t.z = l), (t.yaw = s));
++    }
++  ((t.x = i.x), (t.z = i.z + 1.4), mo(t, e.shut));
++}
++// Which pipes each pipe has an arrow to: the nearest one in each direction, and always both ways.
++var HOPS = (() => {
++  let e = An.map(() => new Set());
++  An.forEach((t) => {
++    let i = [];
++    for (let r of An.filter((a) => a !== t).sort((a, n) => St(a, t) - St(n, t))) {
++      let a = Math.atan2(r.x - t.x, r.z - t.z);
++      i.length < 3 && i.every((n) => Math.abs(Math.atan2(Math.sin(a - n), Math.cos(a - n))) > 1) && (i.push(a), e[t.i].add(r.i), e[r.i].add(t.i));
++    }
++  });
++  return e;
++})();
+ function Dh(e, t) {
+   if (!t.pipe || t.pipe.go > 0) return;
+   let i = e.pipes[t.pipe.at];
+   ((i.block = 0),
+     (t.pipe = null),
+-    (t.gap = 20),
+-    (t.z = i.z + 1.4),
+-    mo(t, e.shut),
++    (t.gap = t.bot ? 20 : 0.6),
++    beside(e, t, i),
+     e.puddles.push({ x: i.x, z: i.z + 1.1, t: e.t }),
+     Pg(e, t),
+     sr(e, "popout", { p: t.i, x: i.x, z: i.z }));
+@@ -31031,14 +31056,16 @@
+ }
+ var rf = 4.1,
+   Xg = {
+-    snowman: "Stuffed in a snowman",
+-    barrel: "Corked",
+-    snowball: "Rolled away",
+-    spin: "Spin cycle",
+-    bones: "Down in one",
+-    cooked: "Extra crispy",
+-    yanked: "Down the pipe",
+-    shatter: "Chilled to pieces",
++    snowman: ["Snow problem!", "Do you want to BE a snowman?", "Carrot not included", "Chill out!"],
++    barrel: ["Put a cork in it!", "Vintage penguin", "Barrel of laughs", "Best before: yesterday"],
++    snowball: ["That's how he rolls", "Snowball's chance", "Strike!", "Rolling out!"],
++    spin: ["Delicates cycle", "Do not tumble dry", "Fresh and fluffy", "Lost: one sock"],
++    bones: ["Finger-lickin' flipper", "BUUURP!", "Five stars, would eat again", "Hold the pickles"],
++    cooked: ["Ding! Order up!", "Extra crispy", "Smells like chicken", "Well done, you"],
++    yanked: ["Mind the gap!", "Flushed!", "Plumber wanted", "Return to sender"],
++    shatter: ["Ice to meet you", "Some assembly required", "Shaken, not stirred", "That's a cold cut"],
++    pancake: ["Flat out amazing", "Pass the syrup", "Squash and squeeze", "Now in travel size"],
++    yeet: ["And stay out!", "Frequent flyer", "To infinity, and the bin", "Weather: mostly penguin"],
+   },
+   EE = {
+     snowman: ["#3d8fd1", "#2f7ab8", "#e8f4fa"],
+@@ -31049,6 +31076,8 @@
+     cooked: ["#f07b28", "#d2601a", "#43302a"],
+     yanked: ["#7d3f8f", "#6a3279", "#3b2545"],
+     shatter: ["#2f86b8", "#226f9d", "#bfe6f5"],
++    pancake: ["#f2b632", "#e3a31f", "#fff0c4"],
++    yeet: ["#4aa3e0", "#3a8fca", "#e8f4fa"],
+   },
+   wi = 90,
+   ut = -1.15,
+@@ -31144,6 +31173,11 @@
+       c("lid", new Rt().add(qe(1, 1, 0.12), ht.org, 0, 0, 0).add(je(0.12), ht.cream, 0, 0.12, 0.6)),
+       c("scarf", new Rt().add(Ir(0.38, 0.14), "#ffffff", 0, 0, 0, [an, 0, 0])));
+   }
++  if (e === "yeet") {
++    let x = new Rt();
++    for (let _ = 0; _ < 4; _++) x.lit(je(0.16), "#fff6b0", 0, 0, 0, [0, 0, _ * 0.785], [5.4, 0.42, 0.4]);
++    c("star", x, ut - 0.7, 4.9, -4.3);
++  }
+   if (e === "shatter") {
+     let x = new Pt(Ke(1.55, 2.2, 1.35), new rt({ color: "#8fdcf8", transparent: !0, opacity: 0.55, roughness: 0.15 }));
+     (x.position.set(ut, 1.2, 0), a.add(x), (h.cube = x), (h.bits = []));
+@@ -31325,6 +31359,44 @@
+           (y.lean = 0.55 * ui(b)),
+           (y.arm = 0.6 * Math.abs(Math.sin(b * 12))));
+       },
++      pancake(x, _, y) {
++        // up, up, a look at the camera, and down flat on top
++        let M = nn(Dt(x, 0.05, 0.3)),
++          b = Dt(x, 0.42, 0.55),
++          E = b >= 1,
++          T = Dt(x, 0.66, 0.8);
++        ((y.x = E ? ut + (or - ut) * nn(T) : or + (ut - or) * M),
++          (y.y = E ? ui(T) * 1.4 : M * 3.4 * (1 - b * b)),
++          (y.arm = E ? 0 : M),
++          (y.squash = E ? ui(Dt(x, 0.55, 0.66)) * 0.9 : 0),
++          (y.lean = E ? 0 : -0.2 * M),
++          d(g, ut, 0, E ? 0.25 : 0, 0.1 + (E ? 0 : Math.sin(_ * 34) * 0.14), 1),
++          (g.flat = E ? 0.12 + 0.05 * Math.abs(Math.sin((x - 0.55) * 26)) * (1 - T) : 1),
++          f("flop", E, () => {
++            (m(0.85), gr(ut, 0.5, wi + 0.6, 30, _o, 6), Xt(90, 0.35, "square", 0.16, 40));
++          }));
++      },
++      yeet(x, _, y) {
++        // winds up, whacks, and the penguin leaves by way of the sky
++        let M = nn(Dt(x, 0.05, 0.32)),
++          b = Dt(x, 0.36, 0.44),
++          E = Dt(x, 0.42, 0.78);
++        ((y.x = or - 0.7 * b),
++          (y.yaw = -0.75 + 1.5 * M * (1 - b) - 1.2 * b),
++          (y.arm = 0.9 * M),
++          (y.lean = -0.4 * M * (1 - b) + 0.6 * b * (1 - Dt(x, 0.5, 0.7))),
++          d(g, ut - E * 0.7, 4.6 * Math.sin(E * 1.75), -E * 4.4, 0.1, 1 - 0.8 * E, E * 26),
++          v(g, x < 0.78),
++          f("whack", x > 0.42, () => {
++            (m(0.7), gr(ut, 1.2, wi + 0.4, 26), Xt(500, 0.4, "triangle", 0.12, 1500));
++          }),
++          f("ding", x > 0.78, () => {
++            for (let T = 0; T < 7; T++)
++              Oi(ut - 0.7, 4.9, wi - 4.3, Math.cos(T * 0.9) * 2.2, Math.sin(T * 0.9) * 2.2, 0, 0.3, 0.5, new ie("#fff6b0"), 0);
++            Xt(1760, 0.3, "triangle", 0.1);
++          }),
++          h.star && ((h.star.visible = x > 0.78 && x < 0.97), h.star.scale.setScalar(ui(Dt(x, 0.78, 0.95))), (h.star.rotation.z = x * 5)));
++      },
+       shatter(x, _, y) {
+         let M = nn(Dt(x, 0.05, 0.3)),
+           b = x > 0.56,
+@@ -31351,7 +31423,7 @@
+     }[e];
+   return (
+     (u.step = (x, _, y) => {
+-      ((u.t = x), (l.rotation.z = x * 0.25), (g.look = t.look = null), (g.roll = 0));
++      ((u.t = x), (l.rotation.z = x * 0.25), (g.look = t.look = null), (g.roll = 0), (g.flat = 1));
+       for (let T in h) T !== "bits" && (h[T].visible = !1);
+       let M = x > 1.05,
+         b = Dt(x, 1.75, 3.45);
+@@ -31389,6 +31461,7 @@
+         x > 3.45 && ((E.lean = Math.sin(y * 6) * 0.06), (E.roar = Math.max(E.roar, 0.18))),
+         g.pose(y, _),
+         g.roll && (g.p.tilt.rotation.z = g.roll),
++        g.flat < 1 && g.p.g.scale.set(1.5, g.flat, 1.5),
+         (r.g.visible = M),
+         r.g.position.set(E.x, 0.1 + E.y, wi + E.z),
+         r.g.rotation.set(0, E.yaw, 0),
+@@ -31502,13 +31575,14 @@
+     i.effect(t.kind === "cooked" ? "coal" : ""),
+     (i.scared = 0),
+     (i.spin = 0),
++    (i.flat = t.kind === "pancake"),
+     (i.x = t.x),
+     (i.z = t.z),
+     (i.yaw = i.face = 0.2),
+     (i.y = t.kind === "snowman" ? 0.72 : t.kind === "barrel" ? 0.42 : t.kind === "spin" ? 0.52 : Ln),
+     (i.big = i.bigTo = t.kind === "spin" ? 0.55 : 1),
+     t.kind === "spin" && (i.z += 0.08),
+-    (i.gone = ["yanked", "snowball", "shatter"].includes(t.kind)));
++    (i.gone = ["yanked", "snowball", "shatter", "yeet"].includes(t.kind)));
+ }
+ function Jg() {
+   (Fl.forEach((e) => {
+@@ -31637,7 +31711,9 @@
+             (d.yaw = d.face = Math.atan2(M.x - v.b.x, M.z - v.b.z)),
+             (d.scared = 1));
+         }
+-        (d.pose(Pi, e), v.set && v.b.kind === "bones" && (d.p.tilt.rotation.x = 0.12));
++        (d.pose(Pi, e),
++          v.set && v.b.kind === "bones" && (d.p.tilt.rotation.x = 0.12),
++          v.set && v.b.kind === "pancake" && d.p.g.scale.set(1.5, 0.13, 1.5));
+         continue;
+       }
+       if (f.out) {
+@@ -31717,7 +31793,7 @@
+       : ((n = -4.4), (s = 8), (o = i ? 20 : 12), (l = 0.42), (h = -0.75), (Ae.pad.b = X("#home").offsetHeight * (i ? 0.95 : 0))),
+     Lt)
+   )
+-    (wr.forEach((f, d) => sn(d, !1)), Eo.forEach((f) => (f.visible = !1)), Lt.f.step(Lt.t, e, Pi), (Ae.track = Yg(i)), (xi.jump = 1));
++    (wr.forEach((f, d) => sn(d, !1)), Eo.forEach((f) => (f.visible = !1)), Lt.f.step(Lt.t, e * (rf / 1.5), Pi), (Ae.track = Yg(i)), (xi.jump = 1));
+   else if (It) {
+     let f = It.t,
+       d = 36 + f * 0.5;
+@@ -31818,8 +31894,7 @@
+   if (!(e.repeat || e.target.tagName === "INPUT")) {
+     if (Lt) return t2();
+     ((Hl[t] = 1),
+-      !(!W || W.ph !== "play" || Re || wo > 0 || !X("#pipes").hidden) &&
+-        ((t === " " || t === "e") && (e.preventDefault(), mf()), t === "q" && Qg(), t === "f" && e2()));
++      !(!W || W.ph !== "play" || Re || wo > 0) && ((t === " " || t === "e") && (e.preventDefault(), mf()), t === "q" && Qg(), t === "f" && e2()));
+   }
+ }),
+   addEventListener("keyup", (e) => (Hl[e.key.toLowerCase()] = 0)),
+@@ -31846,49 +31921,53 @@
+ }
+ function e2() {
+   let e = W.p[0];
+-  Re || (e.out ? Cg(W, e) : W.seal === 0 ? Jd(W, e) : Tg(W, e));
++  Re || (e.out ? Cg(W, e) : e.pipe ? Dh(W, e) : W.seal === 0 ? Jd(W, e) : Tg(W, e));
+ }
+-((X("#act").onclick = mf),
+-  (X("#bite").onclick = Qg),
+-  (X("#pipe").onclick = e2),
+-  (X("#shiver").onclick = () => {
+-    ((W.p[0].fake = 3.5), qi("Brrr. Very convincing."));
+-  }));
++// Phones only turn the first finger into a click, and that one is steering. So these answer to a touch, and to a click from a keyboard.
++function press(e, t) {
++  let i = X(e);
++  i.addEventListener("pointerdown", (r) => {
++    (r.preventDefault(), r.stopPropagation(), i.disabled || W?.ph !== "play" || t());
++  });
++  i.addEventListener("click", (r) => r.detail === 0 && !i.disabled && W?.ph === "play" && t());
++}
++press("#act", mf);
++press("#bite", Qg);
++press("#pipe", e2);
++press("#shiver", () => {
++  ((W.p[0].fake = 3.5), qi("Brrr. Very convincing."));
++});
++// In a pipe: the view stays on it, with an arrow toward each pipe you can reach. One tap and you are there.
+ function zE() {
+   let e = W.p[0],
+-    t = !!e.pipe && W.ph === "play" && !Lt;
+-  if ((X("#pipes").hidden === t && (X("#pipes").hidden = !t), !t)) {
++    t = !!e.pipe && W.ph === "play" && !Lt,
++    i = X("#vents");
++  if ((i.hidden === t && (i.hidden = !t), !t)) {
+     gf = "";
+     return;
+   }
+-  let i = e.pipe.at + "|" + (e.pipe.go > 0) + W.pipes.map((n) => +(n.block > 0));
+-  if (
+-    ((X("#pT").textContent =
+-      e.pipe.go > 0 ? `Crawling to ${go(Pn(W.pipes[e.pipe.at]))}\u2026` : `You are under ${go(Pn(e))}. ${Math.ceil(e.pipe.left)}s of breath`),
+-    i === gf)
+-  )
+-    return;
+-  gf = i;
+-  let r = (n) => (n + 28) * 6,
+-    a = (n) => (n + 20.5) * 6;
+-  X("#pM").innerHTML =
+-    `<svg viewBox="0 0 336 256">${ci
+-      .filter((n) => !n.secret)
+-      .map(
+-        (n) => `<rect x="${r(n.x)}" y="${a(n.z)}" width="${n.w * 6}" height="${n.d * 6}" rx="4" fill="#fdfdf9" stroke="#0b2b3c" stroke-width="2"/>`,
+-      )
+-      .join("")}${An.map((n) =>
+-      An.filter((s) => s.i > n.i && Math.hypot(s.x - n.x, s.z - n.z) < 24)
+-        .map(
+-          (s) =>
+-            `<path d="M${r(n.x)} ${a(n.z)}L${r(s.x)} ${a(s.z)}" stroke="#c8693a" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>`,
+-        )
+-        .join(""),
+-    ).join("")}</svg>` +
+-    An.map(
+-      (n) =>
+-        `<button data-p="${n.i}" style="left:${(r(n.x) / 336) * 100}%;top:${(a(n.z) / 256) * 100}%" class="${n.i === e.pipe.at ? "here" : ""}" ${e.pipe.go > 0 || n.i === e.pipe.at || W.pipes[n.i].block > 0 ? "disabled" : ""} aria-label="Pipe to ${Pn(n)}">${W.pipes[n.i].block > 0 ? "\xD7" : ""}</button>`,
+-    ).join("");
++  let r = e.pipe.at + "|" + W.pipes.map((o) => +(o.block > 0)),
++    [a, n] = Vl(e.x, 1, e.z);
++  ((i.style.left = Math.max(112, Math.min(innerWidth - 112, a)) + "px"), (i.style.top = Math.max(230, Math.min(innerHeight - 250, n)) + "px"));
++  if (r === gf) return;
++  gf = r;
++  i.replaceChildren(
++    ...[...HOPS[e.pipe.at]].map((o) => {
++      let l = An[o],
++        h = Math.atan2(l.z - e.z, l.x - e.x),
++        c = document.createElement("button"),
++        u = W.pipes[o].block > 0;
++      ((c.style.transform = `translate(-50%,-50%) translate(${Math.cos(h) * 86}px,${Math.sin(h) * 86}px)`),
++        (c.innerHTML = `<svg viewBox="0 0 24 24" style="rotate:${h}rad"><path d="M3 9h9V3l10 9-10 9v-6H3z"/></svg>`),
++        (c.disabled = u),
++        c.setAttribute("aria-label", `${u ? "Blocked: " : "Go to "}${go(Pn(l))}`),
++        c.addEventListener("pointerdown", (f) => {
++          (f.preventDefault(), f.stopPropagation(), $d(W, W.p[0], o) && Xt(170, 0.12, "square", 0.05, 260));
++        }),
++        c.addEventListener("click", (f) => f.detail === 0 && $d(W, W.p[0], o)));
++      return c;
++    }),
++  );
+ }
+ var gf = "",
+   vf = {
+@@ -31951,13 +32030,7 @@
+       .join("") || `<span>${i.out ? "Ghosts have no chores" : "Nothing to do right now"}</span>`),
+     (X("#mapN").textContent = s ? (s.k === "drop" ? "Take the fish to the galley." : `Nearest: ${go(Pn(s))}.`) : ""));
+ }
+-((X("#minimap").onclick = () => _f(!0)),
+-  (X("#bigmap").onclick = () => _f(!1)),
+-  (X("#pM").onclick = (e) => {
+-    let t = e.target.dataset.p;
+-    t !== void 0 && ($d(W, W.p[0], +t), Xt(130, 0.2, "square", 0.05, 90));
+-  }),
+-  (X("#pO").onclick = mf));
++((X("#minimap").onclick = () => _f(!0)), (X("#bigmap").onclick = () => _f(!1)), 0);
+ function t2() {
+   Lt && Lt.t > 0.6 && (Lt.t = Math.max(Lt.t, rf));
+ }
+@@ -32110,6 +32183,8 @@
+     yanked: "yanked down a pipe, mostly",
+     spin: "stuck on spin cycle",
+     shatter: "frozen and in pieces",
++    pancake: "squashed flat as a pancake",
++    yeet: "gone, apart from one boot. The rest is in orbit",
+   };
+ function BE() {
+   (Re && da(!1), Hh(), (Na = -1));
+@@ -32289,7 +32364,6 @@
+   }
+ }
+ function VE(e, t) {
+-  Hh();
+   let i = wr[e.v],
+     r = wr[e.a];
+   for (let a of [i, r]) (a.effect(""), a.bare(!1), a.haunt(!1));
+@@ -32309,7 +32383,7 @@
+     (X("#hud").hidden = X("#pad").hidden = !1),
+     t || qi("You are a ghost now. Haunt the station.", 4e3));
+ }
+-addEventListener("pointerdown", () => Lt && Lt.t > 0.8 && c2());
++
+ function HE() {
+   let e = W.p[0],
+     t = W.seal === 0,
+@@ -32333,7 +32407,7 @@
+     (X("#shiver").hidden = X("#bite").hidden || pt(e) >= 0),
+     (X("#bite").textContent = e.bite > 0 ? `Attack ${Math.ceil(e.bite)}` : "Attack"),
+     (X("#bite").disabled = !zh(W, e)));
+-  let n = Uh(W, e),
++  let n = e.pipe ? { block: 0 } : Uh(W, e),
+     s = X("#pipe");
+   ((s.hidden = e.out ? !1 : t ? !n : !(n && e.crate && n.block <= 0)),
+     (s.textContent = e.out
+@@ -32341,7 +32415,9 @@
+       : t
+         ? n?.block > 0
+           ? "Blocked"
+-          : "Pipe" + (e.gap > 0 ? " " + Math.ceil(e.gap) : "")
++          : e.pipe
++            ? "Climb out"
++            : "Pipe"
+         : "Block pipe"),
+     (s.disabled = (e.out || t) && (e.gap > 0 || n?.block > 0)));
+ }
+@@ -32365,7 +32441,7 @@
+     }),
+     Dl(),
+     (Lt = null),
+-    (X("#film").hidden = X("#pipes").hidden = !0),
++    (X("#film").hidden = X("#vents").hidden = !0),
+     (jr.p.g.visible = !1),
+     (br.g.visible = !1),
+     pd(0));
+@@ -32422,7 +32498,7 @@
+ function Ef(e, t) {
+   if (((Pi += e), Lt)) {
+     let i = Lt.t;
+-    Lt.t += e * (i < 3.45 ? 2 : 1);
++    Lt.t += e * (rf / 1.5);
+     let r = (a, n) => i < a && Lt.t >= a && n();
+     (r(0.7, () => Xt(320, 0.35, "sawtooth", 0.05, 700)),
+       r(1.05, () => {
+@@ -32433,8 +32509,11 @@
+       }),
+       r(2.3, () => Xt(240, 0.2, "triangle", 0.1, 90)),
+       r(2.8, () => Xt(120, 0.3, "square", 0.1, 45)),
+-      r(3.45, () => {
+-        ((X("#fT").textContent = Xg[Lt.f.kind]), xs(330, 262, 196));
++      r(2.35, () => {
++        // the punchline, and a honk to go with it
++        ((X("#fT").textContent = Xg[Lt.f.kind][((Lt.v * 7 + W.bodies.length * 3 + W.t) | 0) % Xg[Lt.f.kind].length]),
++          Xt(330, 0.12, "square", 0.08, 250),
++          setTimeout(() => Xt(210, 0.28, "square", 0.08, 120), 130));
+       }),
+       Lt.t >= rf && c2());
+   }
