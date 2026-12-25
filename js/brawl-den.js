@@ -1,4 +1,5 @@
-// The Yeti and its golden chest, and the gadgets penguins put down: mines, instant walls and decoys. Pictures only.
+// The Yeti and its golden chest, and the gadgets penguins put down: mines and instant walls. Pictures only.
+// (A decoy is a whole penguin, dressed like whoever left it: decoys() in brawl.js.)
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stand, track3, drop3 } from './batch.js';
@@ -65,23 +66,7 @@ export const KIT = {
     ]),
   ]),
 };
-// A penguin with nobody in it, close enough to fool somebody in a hurry
-const fakeG = all([
-    ob('#23282e', 0.48, 0, 0.55, 0, 0.95, 1.12, 0.9),
-    ob('#f7f4ec', 0.4, 0, 0.5, 0.15, 0.9, 1.08, 0.82),
-    ob('#23282e', 0.35, 0, 1.12, 0, 1, 0.95, 1),
-    ob('#f7f4ec', 0.13, -0.13, 1.16, 0.24, 1, 1.25, 0.7),
-    ob('#f7f4ec', 0.13, 0.13, 1.16, 0.24, 1, 1.25, 0.7),
-    ob('#111418', 0.05, -0.12, 1.17, 0.335),
-    ob('#111418', 0.05, 0.12, 1.17, 0.335),
-    ob('#ff9a3d', 0.09, 0, 1.05, 0.36, 1.1, 0.7, 1.4),
-    ...[-1, 1].flatMap(s => [ob('#23282e', 0.2, s * 0.47, 0.66, 0, 0.35, 1.5, 0.8), ob('#ff9a3d', 0.15, s * 0.18, 0.05, 0.14, 1, 0.4, 1.5)]),
-    up('#d8321e', 0.34, 0.16, 0, 1.34, 0, 0.32),
-    ob('#d8321e', 0.32, 0, 1.4, 0, 1, 0.75, 1),
-    ob('#ffffff', 0.1, 0, 1.68, 0),
-    paint(new T.TorusGeometry(0.33, 0.07, 8, 22).rotateX(PI / 2).translate(0, 0.86, 0), '#2f7db8'),
-  ]),
-  wallG = (() => {
+const wallG = (() => {
     const L = [];
     for (let y = 0; y < 4; y++)
       for (let i = -2; i <= 2; i++)
@@ -181,7 +166,7 @@ export const samples = () => {
   const g = track3(new T.Group()),
     K = parts();
   for (const k in K) g.add(stand(K[k], M.prop, { cast: true }));
-  for (const q of [fakeG, wallG, chestG, lidG]) g.add(stand(q, q === wallG ? snowM : M.prop, { cast: true }));
+  for (const q of [wallG, chestG, lidG]) g.add(stand(q, q === wallG ? snowM : M.prop, { cast: true }));
   g.add(stand(gleamG, gleamM, { order: 3 }), stand(ledG, ledM));
   return g;
 };
@@ -264,6 +249,7 @@ export function denTick(s, t, dt, me) {
   // ---- what penguins have put down
   const live = new Set();
   for (const d of s.D || []) {
+    if (d.k === 'decoy') continue;
     live.add(d.id);
     let o = put.get(d.id);
     if (!o) {
@@ -273,7 +259,7 @@ export function denTick(s, t, dt, me) {
         o.led = stand(ledG, ledM);
         o.led.position.y = 0.24;
         o.add(o.led);
-      } else o.add(stand(d.k === 'wallkit' ? wallG : fakeG, d.k === 'wallkit' ? M.prop : M.prop, { cast: true, receive: true }));
+      } else o.add(stand(wallG, M.prop, { cast: true, receive: true }));
       o.position.set(d.x, 0, d.z);
       o.rotation.y = d.a;
       put.set(d.id, o);
@@ -287,12 +273,7 @@ export function denTick(s, t, dt, me) {
       o.led.position.y = ours ? 0.24 : 0.1;
       o.led.visible = sin(t * (d.t < 0.9 ? 30 : 5)) > (ours ? -0.2 : 0.55);
       o.visible = !me || hypot(d.x - me.x, d.z - me.z) < (ours ? 40 : 16);
-    } else if (d.k === 'wallkit') o.scale.set(1, u * (1 + 0.25 * sin(u * PI)), 1);
-    else {
-      o.scale.set(1, u, 1);
-      o.rotation.set(0.05 * sin(t * 2.2), d.a + 0.5 * sin(t * 0.8), 0.07 * sin(t * 3));
-      o.position.y = 0.05 * abs(sin(t * 3));
-    }
+    } else o.scale.set(1, u * (1 + 0.25 * sin(u * PI)), 1);
   }
   for (const [id, o] of put)
     if (!live.has(id)) {
