@@ -27,7 +27,7 @@ The twelve-penguin maps and what is on them:
 - `js/brawl-ride.js`: lifts, crane, zip lines, ladders, the snowcat, swim holes, vents, thin ice and the light switch
 - `js/brawl-gear.js`: two weapons at a time, rare and golden ones, the harpoon, mines, walls, decoys and the sled
 - `js/brawl-yeti.js`: the Yeti and its chest, and coming back as a wolf. `js/brawl-seek.js`: Hide and Seek
-- `js/brawl-town.js` and `js/brawl-den.js` draw all of it. `js/brawl-show.js`: the replay and the podium
+- `js/brawl-town.js` and `js/brawl-den.js` draw all of it, except decoys: `decoys()` in `js/brawl.js` draws those as a full copy of their owner. Test: `tools/tests/decoy.mjs` `js/brawl-show.js`: the replay and the podium
 - Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
 
 ## Penguin Party

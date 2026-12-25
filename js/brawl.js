@@ -2903,6 +2903,41 @@ function draw1(v, p, a, t, dt) {
     });
   }
 }
+// Decoys: a second copy of whoever left it, drawn like any other penguin, with the outfit, weapon, health and name they had at that
+// moment. Only the one who left it can tell: theirs has no ring.
+const fakes = new Map();
+function dropFake(id) {
+  const f = fakes.get(id);
+  scrap(f.v);
+  if (f.v.crown) drop3(f.v.crown);
+  f.tag.remove();
+  fakes.delete(id);
+}
+function decoys(t, dt) {
+  const live = new Set();
+  for (const d of pod ? [] : s.D) {
+    if (d.k !== 'decoy' || !V[d.by]) continue;
+    live.add(d.id);
+    let f = fakes.get(d.id);
+    if (!f) {
+      const v = penguin(d.by, V[d.by].k.wear),
+        p = { ...s.P[d.by], x: d.x, z: d.z, y: 0, yaw: d.a, pows: [...(s.P[d.by].pows || [])] };
+      // standing about, whatever its owner is up to by the time this phone hears of it
+      for (const k of ['vx', 'vz', 'vy', 'dash', 'chg', 'stun', 'burn', 'flat', 'firing', 'catchT', 'sledT', 'safe', 'exec', 'wolf']) p[k] = 0;
+      for (const k of ['frozen', 'dead', 'out', 'down', 'fell', 'hid', 'dug', 'hot', 'chute', 'trip']) p[k] = false;
+      p.nest = -1;
+      v.px = d.x;
+      v.pz = d.z;
+      v.k.yaw = d.a;
+      const tag = document.createElement('b');
+      $('tags').append(tag);
+      fakes.set(d.id, (f = { v, p, tag, i: d.by }));
+    }
+    draw1(f.v, f.p, 1, t, dt);
+    if (f.i === me && !demo) f.v.ring.visible = f.v.bar.visible = false;
+  }
+  for (const id of [...fakes.keys()]) if (!live.has(id)) dropFake(id);
+}
 // ---- finishing moves ----------------------------------------------------------------------
 // A frozen rival, somebody standing over them, and about a second to think about it. ex is on the one doing it and vic on the one
 // it is done to. The blow lands when the kill event comes in, and executed() takes it from there.
@@ -3905,7 +3940,8 @@ const TIPS = [
 let tip = +(save('tip') || 0),
   tipT = 0;
 function coach(dt) {
-  document.body.classList.toggle('big', nowT < busyT); // the small lines make way for the big words
+  // the small lines make way for the big words. Not called 'big': that is a button's class, and changed the font of everything
+  document.body.classList.toggle('shout', nowT < busyT);
   document.body.classList.toggle('stars', nowT < skyT); // and for the fallen
   if (hintT > 0 || (solo() && !tour(dt))) {
     // one thing at a time: a tip waits until the big words are gone
@@ -4416,6 +4452,7 @@ function open(o) {
   school.clear();
   if (o) {
     V.forEach(scrap);
+    [...fakes.keys()].forEach(dropFake);
     V = [];
     dye();
     s = S.makeBrawl(o);
@@ -5685,27 +5722,25 @@ function labels() {
   });
 }
 function moveTags() {
-  TAGS.forEach((d, i) => {
+  const place = (d, v, p, i) => {
     if (!d.textContent) return;
-    const v = V[i],
-      p = s.P[i],
-      on =
-        v &&
-        (room || solo()) &&
-        !demo &&
-        !(
-          solo() &&
-          (s.wait > 5 ||
-            v.gone ||
-            p.dug ||
-            p.nest >= 0 ||
-            (p.house >= 0 && p.house !== s.P[me].house) ||
-            (hypot(p.x - C.x, p.z - C.z) > (downNow ? 16 : 9) && p.team !== s.P[me].team))
-        ) &&
-        S.alive(p) &&
-        !v.k.hidden &&
-        !(downNow === 2 && i === me) &&
-        $('result').hidden;
+    const on =
+      v &&
+      (room || solo()) &&
+      !demo &&
+      !(
+        solo() &&
+        (s.wait > 5 ||
+          v.gone ||
+          p.dug ||
+          p.nest >= 0 ||
+          (p.house >= 0 && p.house !== s.P[me].house) ||
+          (hypot(p.x - C.x, p.z - C.z) > (downNow ? 16 : 9) && p.team !== s.P[me].team))
+      ) &&
+      S.alive(p) &&
+      !v.k.hidden &&
+      !(downNow === 2 && i === me) &&
+      $('result').hidden;
     if (!on) {
       d.style.opacity = 0;
       return;
@@ -5713,6 +5748,12 @@ function moveTags() {
     const [x, y] = shown(v.k.x, v.k.y + 2.75 + min(6, p.fish) * 0.2, v.k.z);
     d.style.opacity = 1;
     d.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+  };
+  TAGS.forEach((d, i) => place(d, V[i], s.P[i], i));
+  fakes.forEach(f => {
+    f.tag.textContent = TAGS[f.i].textContent;
+    f.tag.style.color = TAGS[f.i].style.color;
+    place(f.tag, f.v, f.p, f.i);
   });
 }
 paintOpts();
@@ -5826,6 +5867,7 @@ export function tickBy(dt, t) {
       });
     }
     if (solo()) {
+      decoys(t, d);
       F.tick(s, t, d, rep ? rep.R.P[rep.ko.by] : s.P[focusOn()], demo);
       wolfTick(s, t, d, tint);
       if (!demo && t > chartT) {
@@ -6038,6 +6080,7 @@ window.brawl = {
     return s;
   },
   V: () => V,
+  fakes,
   I,
   opt,
   play,
