@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Pen Island connection check</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;padding:24px 18px;background:#06283a;color:#f3f9fc;font:17px/1.5 system-ui,sans-serif}h1{font-size:28px;line-height:1.1}li{margin:4px 0}b{color:#8fe3f0}</style></head><body>
+<h1>Pen Island connection check</h1><p>Open this page on two phones. Each should see the other within a few seconds.</p>
+<p>This phone is <b id="me"></b></p><p>Game service:</p><ul id="r"></ul><p>Other phones here:</p><ul id="p"></ul>
+<script type="module">
+import { net } from './js/link.js?v=29970632';
+const id = Array.from({ length: 10 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join(''); document.getElementById('me').textContent = id.slice(0, 4);
+net.publish({ pid: id, nick: id.slice(0, 4), code: 'TEST' });
+const list = (el, a) => document.getElementById(el).replaceChildren(...a.map(t => Object.assign(document.createElement('li'), { textContent: t })));
+setInterval(() => { list('r', net.status().map(([h, ok]) => h + ': ' + (ok ? 'connected' : 'not connected'))); const p = net.peers(); list('p', p.length ? p.map(x => String(x.nick).slice(0, 12)) : ['None yet']); }, 500);
+</script></body></html>

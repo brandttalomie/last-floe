@@ -1,0 +1,105 @@
+> **This folder is Pen Island v1**, a separate version being tested at `/last-floe/v1/`. The live game is the folder above and does not use anything in here. Run the build and test commands from inside this folder.
+
+# Pen Island
+
+A penguin game for 2 to 15 phones, six at a time. Take turns knocking everyone else off the ice.
+
+The room has a host (`g.boss`): they pick games, change settings, start, end a game early, choose who can join (anyone, knock first, nobody new), mute somebody for everyone, sort out the queue, remove players or hand the job on. `g.host` is just the phone doing the sums. Colors are in `COLORS` in `js/config.js`.
+
+- Maps, player colors and rules: `js/config.js`
+- Physics: `js/sim.js`
+- Penguins, their outfits and dances: `js/penguin.js` and `js/newgear.js`. Items, names and prices (need x 20 fish): `HATS`, `FACES`, `SCARVES`, `GEAR`, `SHOES` and `EMOTES` in `js/config.js`. The newest gear, shoes and everything on a penguin that moves by itself: `js/drip.js`. Emotes that bring props (the dog, the oven): `js/acts.js`, and the ten with a dirty and a clean version: `js/acts2.js`, sounds in `js/tunes.js` (shared by every page). Snowbrawl plays them from `act()` in `js/brawl.js`
+- Phone-to-phone connections: `js/link.js` (uses MQTT.js, MIT license)
+
+Phones exchange game moves through free public message relays, so don't put anything private in your name.
+
+## Version 1 and Labs
+Players see three games: Penguin Slide, Downhill Dash and Snowbrawl. Everything else is Labs. Who sees what is in `js/access.js`; the separate pages (`crew.html`, `fishy.html`, `founder.html`) are turned away by `gate.js`. The owner sees everything and has "View as a player" in the Admin sheet. Testers see the Labs games ticked on the dashboard's Testers page. A room carries what its host may open (`set.lab`), so friends can join the owner's Labs room. All of this is only what a phone shows: until there is a server, it stops nobody who reads the code. Test: `rooms.mjs v1`.
+
+This test version meets on its own relay address (`base` in `js/link.js`), so its rooms never mix with the live game's.
+
+## Snowbrawl
+Snowball battles on their own page, `brawl.html`, picked in a room like the other games (the whole room moves there and back together): 3v3 modes, and The Flipper Games for twelve (`js/brawl-games.js`), alone or in pairs, with up to twelve people. Add a room code after `#` to join friends.
+- Rules, maps and bots: `js/brawl-sim.js`
+- Finishing moves: `finish` in `js/brawl-sim.js` decides, `strike`, `suffer` and `executed` in `js/brawl.js` show it, one per weapon and three for bare flippers
+- The finish camera: `startCut` in `js/brawl.js`. Only the picture slows down, never the match, so nobody waits for anybody
+- Playing together: `js/brawl-net.js` (each phone runs its own penguin, the host runs the bots)
+- Picture, controls and rooms: `js/brawl.js`, with props in `js/brawl-kit.js` and sounds in `js/brawl-sound.js`
+- Build with `sh tools/build-brawl.sh N`. Tests: `tools/tests/brawl.mjs` and `tools/tests/brawl-net.mjs`; `tools/tests/sideways.mjs` checks the phone turned sideways, notch included, and the low views; `tools/tests/words.mjs` checks that messages never pile up (`post` in `js/brawl.js` shows one at a time)
+
+The Flipper Games, in more detail: the ground, buildings, hiding places, loot and bots' route-finding are in `js/brawl-maps.js` (add a map there), the storm, hiding, searching and bots in `js/brawl-games.js`, and the look of buildings and hiding places in `js/brawl-camp.js`. Second chances, tracks, the bounty, the surprise of each match and what you can do once you are out are in `js/brawl-extra.js`; goals, ranks and awards in `js/brawl-prize.js`. Test: `tools/tests/flipper.mjs`; how fair it is: `tools/tests/balance.mjs`. Mode descriptions, for both menus: `BRAWLS` in `js/config.js`; their pictures are `tex/mode0.webp` to `mode3.webp`.
+
+The twelve-penguin maps and what is on them:
+- `js/brawl-lands.js`: the four places as plain lists (outline, buildings, holes, rides). Add a map there; `js/brawl-maps.js` grows it, and `DYE` in `js/brawl-town.js` colours its ground
+- `js/brawl-ride.js`: lifts, crane, zip lines, ladders, the snowcat, swim holes, vents, thin ice and the light switch
+- `js/brawl-gear.js`: two weapons at a time, rare and golden ones, the harpoon, mines, walls, decoys and the sled
+- `js/brawl-yeti.js`: the Yeti and its chest, and coming back as a wolf. `js/brawl-seek.js`: Hide and Seek
+- `js/brawl-town.js` and `js/brawl-den.js` draw all of it, except decoys: `decoys()` in `js/brawl.js` draws those as a full copy of their owner. Test: `tools/tests/decoy.mjs` `js/brawl-show.js`: the replay and the podium
+- Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
+
+## Penguin Party
+The board (`g.set.bd`): `js/trip.js` is the rules (everybody rolls at once, the host's phone turns that into a script with `play()`, every phone acts it out from `beats()`), `js/board.js` draws it, `js/places5.js` is the island, and `boardUp()`/`boardHost()` in `js/main.js` run it. Fish are `g.pl[].s`; eggs, items and places are in `g.B`. Test: `tools/tests/trip.mjs`.
+
+Twenty mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`, `js/party2.js`, `js/party3.js`, `js/party4.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
+
+## Ultra violence
+`js/deaths.js` holds the deaths every game shares (torn in half, blown up, icicle, orca, squid and so on). To add one, write it in `fateTick` and put its name in `FATES`. The match itself decides who gets which, so every phone and the replay agree.
+
+## Picking a game
+The room screen and its sheet are built from `PICK` in `js/config.js`: each game's modes are just named settings. Whoever is in charge picks; for everyone else the same cards are votes, shown as colored dots and on the room screen. Snowbrawl and Colony Crew are separate pages, and the whole room moves there and back with the same code.
+
+## Fishy Business (in testing)
+The hidden-seal game is on its own page, `fishy.html`, for one player and six bots. Only testers and the owner see its button (`#lab` in `index.html`, shown by `js/main.js`). To open it to everybody, move the button into `V1` in `js/access.js`. `fishy.js` is a finished bundle brought in from the game's own project: its source is not in this folder yet, so nothing here rebuilds it. Fixes made straight to the bundle are in `tools/fishy-fixes.diff` (readable names lost, comments kept): put them into the source before replacing `fishy.js`, or they are lost. When replacing it, raise the number after `fishy.js?v=` in `fishy.html`.
+
+## Building
+The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, run `sh tools/build.sh`, then publish. (Likewise `build-brawl.sh` and `build-crew.sh`.) Each build numbers itself by the minute it was made, so two people publishing at once never share a number.
+
+## Shared between the games
+`js/shelf.js` keeps what follows a player from game to game on their phone: name, fish, wins, trophies, daily challenges, volumes, vibration, keeping the screen awake, and the "new version" notice. Founder Mode is one stand-alone file and writes the same entries itself.
+
+## Before publishing
+    export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
+    for t in emotes brawl-emotes brawl brawl-net flipper lands cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
+    for p in host name rules manners eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
+The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
+If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
+
+## Pictures
+Pictures have their own number, `PICS` in `js/assets.js`, shared by every page. New code does not change it, so nobody downloads the pictures again for every update. Raise it only when a picture that already exists has changed. Phones load the half-size `_s` copies of the four biggest ones (`tex/ice_*_s.webp`, `tex/skin_n_s.webp`): remake those too if the originals change.
+
+## Snowbrawl extras
+`js/brawl-pack.js` has the rules for teaming up and the wolves in the Flipper Games (teaming up is for solo matches; Pairs has fixed partners), `js/brawl-wolf.js` draws the wolves. Map outlines (`waist`, `rink`, `claw`) are in `reach()` in `js/sim.js` and, for the shoreline, in the water shader in `js/world.js`.
+
+## The look
+Storybook is the standard look; "Art style" in the menu switches a phone back to Classic (`lf-look` in localStorage). `js/look.js` rewords three.js's lighting for every game at once: two bands of light, coloured shade per time of day (`PAL`), and ink outlines, which `js/batch.js` adds to everything solid that casts a shadow. For a shape drawn on its own, wrap it in `ink()`. Outlines switch off by themselves on the two lowest quality steps. Light and water per sky: `SKY` in `js/world.js`. Backdrops with a painted twin (`day2`, `dusk2`, `night2`, `ice_c2`, `p_*2`) are made by `tools/skies.py`; `art()` in `js/assets.js` picks the right one.
+
+## The room
+Up to fifteen people (`RULES.room`): `g.pl` holds the six seats, `g.bench` the rest, next in line first, and `g.line` is the order of the queue (`seats()` in `js/main.js`). After a game `wrap()` hands out game night points, moves on whose turn it is to pick, and swaps in whoever waited. The host's rules are the settings in `ROOM`; only the host's phone may change them.
+`js/hangout.js` is the ice between games: walking, dancing in step, shoving, snowballs, the ball and the fire. `js/talk.js` is typed chat: scrambled separately for every person in the room, with the length limit, link blocking and word filter.
+
+Changes the host makes in the middle of a game (chat, mutes, the door) go through `slip()`: the state is pushed with `so` set to its own version, and phones take it in without restarting the turn.
+
+The host's lobby extras: `g.vo` is the vote before a game (host's phone counts, `votePanel()` shows it), `ga` is the Gather up message (sealed like chat), `g.mg` is a lobby mini game (`miniTick()` on the host's phone, `mini()` in `js/hangout.js` on every phone). Saved house rules stay on the host's own phone (`lf-house`).
+
+## Testers and the owner's dashboard
+The tester code opens everything and puts a pencil on every game page: the notebook (`js/notes.js`, also `notes.html`). The owner's password opens the dashboard (`js/admin.js`, `admin.html`). `js/tester.js` has the rules for both: what is kept on which phone, and how notes, answers, crash reports and the owner's records travel over the relays. There is no database. A page tells the notebook where the player is with `window.__where`.
+
+Build with `sh tools/build-notes.sh`, after the game builds. New tester code: `node tools/tester-code.mjs`, put the fingerprint in `TESTER` in `js/shelf.js`, then run all four builds. Never write the code itself into this folder. Test: `TESTER=the-code node tools/tests/rooms.mjs tester`, and `rooms.mjs dash` for snowballs between two phones.
+
+Fixed notes move to Completed by themselves. Whoever publishes a repair first runs `node tools/fixed.mjs` with the repaired lines of the fix list, and publishes `fixed.json` with it. The dashboard compares fingerprints with its own notes (`repaired()` in `js/tester.js`), so nobody's words end up in this public folder.
+
+## Jokes
+- `js/jokes.js` has everything Gary and Linda say. Small letters are clean, capitals come out with ultra violence. Nobody is named in a line, so all of them can be recorded.
+- `js/comic.js` deals them out: the host picks and every phone in the room says it, nothing twice until the pile is empty, lines marked Funny twice as often, lines marked Cut it never again.
+- `jokes-new.json` is fetched fresh each day and added on top, in the shape of `JOKES`: `{ "tree": { "l": ["..."], "L": ["..."] } }`. New material needs no rebuild, only recordings.
+- `js/spirit.js` is how each bot plays (brave, greedy, holds a grudge...), used by Snowbrawl for now. Who turns up is `CREW` and `deal()` in `js/brawl.js`: the same twelve on every phone in a room. Test: `tools/tests/souls.mjs` prints how each one plays and how often it wins.
+- `js/chat.js` is what the penguins say. `js/taste.js` decides clean or dirty, `js/hotbox.js` is the emote and its clean twin.
+- Test: `node --experimental-default-type=module tools/tests/jokes.mjs`
+- `say/` has a recording of every line, `g` for Gary or `l` for Linda and then `idOf(line)`. A line without one is only shown. Make them with `tools/say/record.py` (it says how); raise `TAKE` in comic.js if existing lines are recorded again.
+
+## Views
+
+`js/eye.js` keeps which view somebody plays in (far, close, first person), for each game, and turns thumbs and mouse into looking around. Snowbrawl's close and first person cameras are `groundCam()` in `js/brawl.js`, the flippers in front of the camera are `handsTick()`. The host can settle one view for everybody (`cam` in the room's rules, `view` on Snowbrawl's own page). Test: `tools/tests/views.mjs`. In the other games it is `ownCam()` in `js/main.js` (Penguin Slide and Crazy Eights), `watch()` in `js/slope.js` and `partyWatch()` in `js/party.js`; only the mini games where it helps have more than one view.
+
+## Bots
+One rule everywhere: bots take the seats the host gives them and hand one over when a friend joins a full game; starting alone brings three. Snowbrawl always needs 6 or 12, so there the same control shows the number it works out (`#botW` in the lobby says it in words). The same five come along to every game, in the same outfits: `robot()` in `js/main.js`, and the first names in `BOTS` and `LOOKS` in `js/brawl.js`. Levels are Easy, Normal and Hard everywhere.

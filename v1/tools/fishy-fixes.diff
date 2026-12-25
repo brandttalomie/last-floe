@@ -1,0 +1,1001 @@
+--- fishy.js as first published, tidied with prettier
++++ fishy.js with the fixes
+@@ -22255,6 +22255,7 @@
+   ZS = xr("ice_d"),
+   zo = xr("ice_n"),
+   $S = xr("water_n"),
++  noSeam = [l2, ZS].forEach((q) => (q.wrapS = q.wrapT = 1002)),
+   c2 = new Ve({ map: l2, roughnessMap: ZS, normalMap: zo, normalScale: new ie(0.7, 0.7), roughness: 1, transparent: !0 }),
+   vf = document.createElement("canvas");
+ vf.width = vf.height = 512;
+@@ -29500,7 +29501,17 @@
+   for (let s of ts) i(...nu(n.x, n.z, s.s), t + 0.14);
+   for (let s of e) i(...nu(n.x, n.z, s), t + 0.14);
+   for (let s of Wx) i(s[0], s[1], s[2] + t);
+-  for (let s = 0; s < 20 && Vc(n.x, n.z) > 0.8; s++) ((n.x *= 0.99), (n.z *= 0.99));
++  toShore(n);
++}
++function toShore(n) {
++  for (let k = 0; k < 4; k++) {
++    let v = Vc(n.x, n.z) - 0.8;
++    if (v < 1e-4) return;
++    let gx = (6 * (n.x / 29) ** 5) / 29,
++      gz = (6 * (n.z / 21.5) ** 5) / 21.5,
++      q = gx * gx + gz * gz;
++    ((n.x -= (v * gx) / q), (n.z -= (v * gz) / q));
++  }
+ }
+ function Bp(n, e, t, i = 0.5) {
+   let s = { x: n, z: e };
+@@ -29556,7 +29567,7 @@
+     for (let r = 0; r < 6 && t > 1e8; r++)
+       for (let o = s - r; o <= s + r; o++)
+         for (let a = i - r; a <= i + r; a++)
+-          if (a >= 0 && a < _n && o >= 0 && o < Xo && Ar[o * _n + a]) {
++          if (a >= 0 && a < _n && o >= 0 && o < Xo && Ar[o * _n + a] && Cr(n.x, n.z, a * Di + 0.25 - 30, o * Di + 0.25 - 25.5, ts) === 1) {
+             let c = Math.hypot(a * Di + 0.25 - 30 - n.x, o * Di + 0.25 - 25.5 - n.z);
+             c < t && ((t = c), (e = o * _n + a));
+           }
+@@ -29611,14 +29622,28 @@
+       }
+   }
+   if (Gc[s] < 0 && i !== s) return null;
+-  let p = [{ x: e.x, z: e.z }],
++  let at = (f) => ({ x: (f % _n) * Di + 0.25 - 30, z: ((f / _n) | 0) * Di + 0.25 - 25.5, f }),
++    p = [Bp(e.x, e.z, [], 0.4) && Vc(e.x, e.z) < 0.78 ? { x: e.x, z: e.z } : at(s)],
+     u = Gc[s];
+-  for (; u !== -1 && u !== i;) (p.unshift({ x: (u % _n) * Di + 0.25 - 30, z: ((u / _n) | 0) * Di + 0.25 - 25.5 }), (u = Gc[u]));
+-  return p;
++  for (; u !== -1 && u !== i;) (p.unshift(at(u)), (u = Gc[u]));
++  // cut the corners off: go straight wherever the way is clear
++  let open = (a, b) => {
++      let k = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.2);
++      for (let j = 0; j <= k; j++) if (Ar[(((a.z + ((b.z - a.z) * j) / k + 25.5) / Di) | 0) * _n + (((a.x + ((b.x - a.x) * j) / k + 30) / Di) | 0)] !== 1) return !1;
++      return !0;
++    },
++    q = [],
++    from = { x: n.x, z: n.z };
++  for (let j = 0; j < p.length;) {
++    let k = j;
++    for (let m = Math.min(p.length - 1, j + 24); m > j; m--) if (open(from, p[m])) { k = m; break; }
++    (q.push((from = p[k])), (j = k + 1));
++  }
++  return q;
+ }
+ var ru = 13,
+   ou = 330,
+-  al = 26,
++  al = 31,
+   qx = 24,
+   Zx = 1.9,
+   Xc = 3.9,
+@@ -29901,13 +29926,22 @@
+   r > 1 && ((t /= r), (i /= r));
+   let o = Yc[n.pace][1] * (e.out ? 8 : (e.carry ? Xc * 0.82 : Xc) * (e.warm < 25 ? 0.82 : 1)),
+     a = Math.min(1, s * 11);
++  let ox = e.x, oz = e.z;
+   ((e.vx += (t * o - e.vx) * a), (e.vz += (i * o - e.vz) * a), (e.x += e.vx * s), (e.z += e.vz * s));
+   let c = Math.hypot(e.vx, e.vz);
+   if ((c > 0.5 && (e.yaw = Math.atan2(e.vx, e.vz)), e.out)) {
+     ((e.x = Math.max(-28, Math.min(28, e.x))), (e.z = Math.max(-21, Math.min(21, e.z))));
+     return;
+   }
+-  if ((sl(e, n.shut), (e.step += c * s), e.step > 0.62 && ((e.step = 0), (e.side = !e.side), gt(e) < 0))) {
++  sl(e, n.shut);
++  {
++    // wedged between a wall and the water: stay put, do not shake
++    let mx = e.x - ox, mz = e.z - oz, qx = e.x, qz = e.z;
++    sl(e, n.shut);
++    if (Math.hypot(e.x - qx, e.z - qz) > 0.02 || (c > 0.5 && mx * e.vx + mz * e.vz < -1e-4 && Vc(ox, oz) > 0.7)) ((e.x = ox), (e.z = oz));
++    c = Math.min(c, Math.hypot(e.x - ox, e.z - oz) / Math.max(s, 1e-4));
++  }
++  if (((e.step += c * s), e.step > 0.62 && ((e.step = 0), (e.side = !e.side), gt(e) < 0))) {
+     let l = e.side ? 0.16 : -0.16;
+     (n.prints.push({ x: e.x + Math.cos(e.yaw) * l, z: e.z - Math.sin(e.yaw) * l, a: e.yaw, k: e.smear > 0 ? 4 : e.feet, t: n.t }),
+       n.prints.length > 700 && n.prints.shift());
+@@ -30005,7 +30039,7 @@
+     return (
+       c && (c.hold = 3),
+       (e.stuck = Math.hypot(e.vx, e.vz) < 1 ? (e.stuck || 0) + t : 0),
+-      e.stuck > 1.3 && ((e.goal = null), (e.stuck = 0)),
++      e.stuck > 0.5 && ((e.goal = null), (e.stuck = 0), (e.idle = Kn(0.6, 0.2))),
+       rl(n, e, (r.x - e.x) / (a || 1), (r.z - e.z) / (a || 1), t)
+     );
+   }
+@@ -30083,6 +30117,53 @@
+         ? t("seal", "There was nobody left to outvote it.")
+         : n.t >= ou && t("seal", "Sunrise came and the nests were still cold.");
+ }
++
++// What the birds say in the council. Each list is worked through before anything comes round again.
++var TALK = {
++  seal: ["I heard {a} rummaging around. Just saying.", "I was in {w}, being a regular bird.", "Has anybody checked {a} for a zipper?", "{a} walks funny. Funnier than usual, I mean.", "I would never eat a friend. {a} might.", "Does {a} smell like herring to anyone else?", "I counted the eggs in {w}. All normal. Move along.", "{a} was very quiet today. Too quiet.", "I say we vote quickly and never speak of it.", "I was in {w} with nobody, which is not suspicious.", "Strange how {a} always turns up after the screaming.", "I love being a penguin. Flippers. Waddling. All of it.", "{a} asked me how penguins taste. As a joke, they said.", "I saw {a} near {w}, licking their lips. Beak. Lips."],
++  saw: ["I got a glimpse of fur, and {a} was standing right there.", "Something bit someone. I think it was {a}. It was quick!", "{a} did something no penguin does. I need a minute.", "{a} has whiskers. I know what I saw.", "It was {a}! I saw teeth. Penguins don't do teeth!", "I watched {a} unzip. I can't unsee it.", "I'm still shaking. It was {a}.", "{a} is not a bird. Please, somebody believe me."],
++  near: ["I saw {a} around {w} earlier.", "{a} was hanging about {w} just before.", "Wasn't {a} in {w}? I'm fairly sure.", "Last I looked, {a} was heading for {w}.", "{a} and {w}. That's all I'm going to say.", "I waved at {a} by {w}. They didn't wave back.", "Ask {a} what they were doing in {w}."],
++  pass: ["I passed {a} at {w}.", "{a} and I crossed paths in {w}. Seemed normal.", "{a} was in {w}, minding their own beak.", "I can vouch for {a}, sort of. We were both in {w}.", "{a} held the door for me at {w}.", "Me and {a} were in {w}. Lovely chat about gravel.", "I bumped into {a} at {w}. We both apologised.", "{a} was in {w}. Humming."],
++  hunch: ["I have a feeling about {a}.", "My gut says {a}. My gut also says lunch.", "I keep looking at {a}, and I keep not liking it.", "{a}. I can't prove it. But {a}.", "If it isn't {a}, I'll eat my hat.", "Something about {a} is off.", "I wouldn't share a bunk with {a} tonight."],
++  idle: ["I saw a wall. Then another wall.", "I was busy. Eggs don't sit on themselves.", "I only came in for the heating.", "I heard pipes. Could be plumbing. Could be teeth.", "I got lost. The station has too many corners.", "I dropped my fish and then I was sad for a while.", "I saw nothing, and I saw it very clearly.", "Is this going to take long? I left the stove on.", "I followed some footprints. They were mine.", "I've been outside. It's still cold.", "I was napping. Professionally.", "Who keeps moving the snowshoes?", "I counted us twice and got two different numbers.", "I thought this meeting was about the biscuits."],
++  idleX: ["I was on the toilet. For ages. Ask anyone.", "I saw nothing, but my butt is frozen solid.", "Whoever it is, they also clogged the toilet.", "I ran so fast I peed a little."],
++  deny: ["Me? I have a scarf and everything.", "Rude. I was in {w}.", "That is exactly what a seal would say.", "Check my feet. Regular feet.", "I was in {w}, and I resent this.", "Pull my face. Go on. It doesn't come off.", "I cried at the egg documentary. Seals don't cry.", "Based on what? My posture?", "I've known you all for years. Well, minutes.", "Wow. After I warmed your eggs."],
++  agree: ["I'm with you. {a} it is.", "I had a feeling about {a}.", "Finally somebody says it. {a}.", "Yep. {a}. Get the floe ready.", "{a} has been on my list all day."],
++  doubt: ["{a}? What did you actually see?", "Not sure about {a} yet.", "That's a big claim about {a}.", "{a} seems all right to me.", "I need more than that on {a}.", "Did you see it, or do you just not like {a}?"],
++  thanks: ["Thank you. Finally, some respect.", "See? Regular bird.", "I'll remember this. Kindly.", "You're my favourite now.", "Good. Can we go back to work?"],
++  still: ["I still don't trust {a}.", "Hmm. I'm keeping one eye on {a}.", "You vouch for {a}? Bold.", "If {a} eats me, that's on you."],
++  pick: ["If I had to pick? {a}.", "{a}. Don't ask me to explain.", "My money's on {a}.", "All right, all right. {a}.", "I'd start with {a}."],
++  noidea: ["Honestly, no idea.", "Could be anybody. Could be me. It isn't me.", "I've got nothing. Sorry.", "Ask me after a fish.", "I can't tell any of you apart."],
++  lie: ["{W}. Doing penguin things.", "{W}, warming my flippers.", "I was in {w}. Alone, but innocently.", "Around {w}. Why? Who's asking?", "{W}. You can check. Actually, don't."],
++  back: ["{W}. {a} can back me up.", "{W}, with {a} right there.", "I was in {w}. {a} saw me.", "{W}. Me and {a} both."],
++  alone: ["On my own. I know how that sounds.", "By myself, doing chores. Boring but true.", "Nobody saw me. That's the problem.", "Outside, regretting it."],
++  yes: ["True. I saw you in {w}.", "That checks out. You were in {w}.", "Yep, {w}. I was there too."],
++  no: ["Funny. I saw you in {w}.", "Really? Because you were in {w}.", "Odd. I remember you in {w}."],
++  who: ["Can anybody confirm that?", "Says you. Anyone else?", "Any witnesses?", "Noted, with a raised eyebrow."],
++  skip: ["Fine by me. Waiting.", "Waiting is how you get eaten.", "Let's not throw out a friend by mistake.", "Skip it. I've got eggs to sit on.", "All right, but I'm sleeping with the light on."],
++  pipes: ["I heard rattling too.", "Somebody should plug those pipes.", "Pipes don't giggle. That one giggled.", "I put my ear to one. It breathed.", "Follow the puddles, I say."],
++  hm: ["Noted.", "Bold words for a bird.", "Is that a clue or a feeling?", "Go on.", "I'm listening. Mostly.", "Can you say that again, but slower?", "Interesting. Suspicious, but interesting.", "What does that have to do with the herring?", "I'll think about it. Done. No.", "You've given me a lot to waddle on."],
++};
++var talkAt = {},
++  talkN = 0;
++function tk(k, v = {}, ultra) {
++  let you = /^you$/i.test(v.a || ""),
++    L = (ultra && TALK[k + "X"] ? TALK[k].concat(TALK[k + "X"]) : TALK[k]).filter((t) => !you || !t.includes("Ask {a}")),
++    W = (talkAt[k] ||= {}),
++    order = L.map((t) => [W[t] ?? -Math.random(), t]).sort((a, b) => a[0] - b[0]),
++    t = order[(Math.random() * Math.max(1, Math.ceil(L.length / 4))) | 0][1];
++  W[t] = ++talkN;
++  let w = v.w ? ns(v.w) : "";
++  if (you)
++    t = t
++      .replace(/\{a\} (always )?(was|is|has|walks|turns|smells?|seems|eats)\b/g, (_, q, x) => "{a} " + (q || "") + ({ was: "were", is: "are", has: "have" }[x] || x.replace(/s$/, "")))
++      .replace("Wasn't {a}", "Weren't {a}")
++      .replace("Does {a}", "Do {a}")
++      .replace(/\btheir\b/g, "your")
++      .replace(/\bthey\b/g, "you")
++      .replace(/\bThey\b/g, "You");
++  return t.replaceAll("{a}", you ? "you" : v.a || "").replaceAll("{w}", w).replaceAll("{W}", w && w[0].toUpperCase() + w.slice(1)).replace(/(^|[.!?] )you\b/g, "$1You");
++}
+ function ol(n, e, t) {
+   ((n.ph = "council"), (n.lastC = n.t));
+   let i = ni(n),
+@@ -30101,44 +30182,31 @@
+       let u = Hn(h.filter((f) => o.includes(f.feet)).concat(h));
+       r(
+         l,
+-        Hn([
+-          `I heard ${u.n} rummaging around. Just saying.`,
+-          `I was in ${ns(Hn(fn.slice(0, 14)).n)}, being a regular bird.`,
+-          `Has anybody checked ${u.n} for a zipper?`,
+-        ]),
++        tk("seal", { a: u.n, w: Hn(fn.slice(0, 14)).n }),
+       );
+       for (let f of i) f !== l && f !== u && (f.sus[u.i] += Kn(12, 2));
+     } else if (l.knows >= 0 && !n.p[l.knows].out) {
+       let u = n.p[l.knows];
+       r(
+         l,
+-        Hn([
+-          `I got a glimpse of fur, and ${u.n} was standing right there.`,
+-          `Something bit someone. I think it was ${u.n}. It was quick!`,
+-          `${u.n} did something no penguin does. I need a minute.`,
+-        ]),
++        tk("saw", { a: u.n }),
+       );
+       for (let f of i) f !== l && f !== u && (f.sus[u.i] += Kn(36, 14));
+     } else {
+       let u = a && p.find((f) => l.log[f.i].at === a);
+       if (u) {
+-        (r(l, `I saw ${u.n} around ${ns(a)} earlier.`), (l.sus[u.i] += 20));
++        (r(l, tk("near", { a: u.n, w: a })), (l.sus[u.i] += 20));
+         for (let f of i) f !== l && f !== u && (f.sus[u.i] += Kn(16, 5));
+       } else if (p.length && Math.random() < 0.6) {
+         let f = Hn(p);
+-        (r(l, `I passed ${f.n} at ${ns(l.log[f.i].at)}.`), a && (l.sus[f.i] -= 9));
++        (r(l, tk("pass", { a: f.n, w: l.log[f.i].at })), a && (l.sus[f.i] -= 9));
+       } else {
+         let f = [...h].sort((m, g) => l.sus[g.i] - l.sus[m.i])[0];
+         r(
+           l,
+           l.sus[f.i] > 32
+-            ? `I have a feeling about ${f.n}.`
+-            : Hn([
+-                "I saw a wall. Then another wall.",
+-                "I was busy. Eggs don't sit on themselves.",
+-                "I only came in for the heating.",
+-                "I heard pipes. Could be plumbing. Could be teeth.",
+-              ]),
++            ? tk("hunch", { a: f.n })
++            : tk("idle", {}, n.ultra),
+         );
+       }
+     }
+@@ -30216,26 +30284,21 @@
+       m > 0
+         ? (r(
+             f,
+-            Hn([
+-              "Me? I have a scarf and everything.",
+-              `Rude. I was in ${ns(Xx(n, f)?.at || "galley")}.`,
+-              "That is exactly what a seal would say.",
+-              "Check my feet. Regular feet.",
+-            ]),
++            tk("deny", { w: Xx(n, f)?.at || "Galley" }),
+           ),
+           y &&
+             r(
+               y,
+               y.sus[f.i] > 46
+-                ? Hn([`I'm with you. ${f.n} it is.`, `I had a feeling about ${f.n}.`])
+-                : Hn([`${f.n}? What did you actually see?`, `Not sure about ${f.n} yet.`]),
++                ? tk("agree", { a: f.n })
++                : tk("doubt", { a: f.n }),
+             ))
+-        : (r(f, Hn(["Thank you. Finally, some respect.", "See? Regular bird."])), y && y.sus[f.i] > 40 && r(y, `I still don't trust ${f.n}.`));
++        : (r(f, tk("thanks")), y && y.sus[f.i] > 40 && r(y, tk("still", { a: f.n })));
+     }
+   else if (h && /\bwho\b/.test(t) && !a.length)
+     for (let f of [...i].sort(() => Math.random() - 0.5).slice(0, 2)) {
+       let m = [...ni(n)].filter((g) => g !== f).sort((g, x) => f.sus[x.i] - f.sus[g.i])[0];
+-      r(f, f.sus[m.i] > 26 ? `If I had to pick? ${m.i ? m.n : "You"}.` : "Honestly, no idea.");
++      r(f, f.sus[m.i] > 26 ? tk("pick", { a: m.i ? m.n : "You" }) : tk("noidea"));
+     }
+   else if (h)
+     for (let f of a.length ? a : [...i].sort(() => Math.random() - 0.5).slice(0, 3)) {
+@@ -30244,10 +30307,10 @@
+       r(
+         f,
+         g
+-          ? `${Yx(ns(Hn(fn.slice(0, 14)).n))}. Doing penguin things.`
++          ? tk("lie", { w: Hn(fn.slice(0, 14)).n })
+           : m
+-            ? `${Yx(ns(m.at))}. ${m.i ? n.p[m.i].n : "You"} can back me up.`
+-            : "On my own. I know how that sounds.",
++            ? tk("back", { a: m.i ? n.p[m.i].n : "You", w: m.at })
++            : tk("alone"),
+       );
+     }
+   else if ((c || l) && !n.c.alibi) {
+@@ -30259,14 +30322,14 @@
+       let d = x.log[0];
+       !d || n.t - d.t > 45 || (d.at === f ? ((x.sus[0] -= 14), (m = x)) : n.t - d.t < 20 && ((x.sus[0] += 10), (g = [x, d.at])));
+     }
+-    (m && r(m, `True. I saw you in ${ns(f)}.`), g && r(g[0], `Funny. I saw you in ${ns(g[1])}.`), !m && !g && r(o(), "Can anybody confirm that?"));
++    (m && r(m, tk("yes", { w: f })), g && r(g[0], tk("no", { w: g[1] })), !m && !g && r(o(), tk("who")));
+   } else if (/\b(skip|wait)\b/.test(t)) {
+     for (let f of i) f.sus = f.sus.map((m) => m * 0.93);
+-    r(o(), Hn(["Fine by me. Waiting.", "Waiting is how you get eaten."]));
++    r(o(), tk("skip"));
+   } else
+     /\b(pipe|pipes|puddle|rattle|rattling)\b/.test(t)
+-      ? r(o(), Hn(["I heard rattling too.", "Somebody should plug those pipes."]))
+-      : r(o(), Hn(["Noted.", "Bold words for a bird.", "Is that a clue or a feeling?", "Go on."]));
++      ? r(o(), tk("pipes"))
++      : r(o(), tk("hm"));
+   return s;
+ }
+ var Yx = (n) => n[0].toUpperCase() + n.slice(1);
+@@ -32065,6 +32128,7 @@
+     (Y("#hud").hidden = Y("#pad").hidden = !1),
+     e || ii("You are a ghost now. Haunt the station.", 4e3));
+ }
++addEventListener("pointerdown", () => Gt && Gt.t > 0.8 && oT());
+ function aT() {
+   let n = H.p[0],
+     e = H.seal === 0,
+@@ -32177,7 +32241,7 @@
+ function Py(n, e) {
+   if (((Fn += n), Gt)) {
+     let t = Gt.t;
+-    Gt.t += n;
++    Gt.t += n * (t < 3.45 ? 2 : 1);
+     let i = (s, r) => t < s && Gt.t >= s && r();
+     (i(0.7, () => nn(320, 0.35, "sawtooth", 0.05, 700)),
+       i(1.05, () => {
+@@ -32191,7 +32255,7 @@
+       i(3.45, () => {
+         ((Y("#fT").textContent = sm[Gt.f.kind]), $o(330, 262, 196));
+       }),
+-      Gt.t >= du + (Gt.t > t + 1 ? 0 : 0.5) && oT());
++      Gt.t >= du && oT());
+   }
+   if (H) {
+     if (s0 > 0) s0 -= n;
+--- fishy.js with the fixes above
++++ and with the task map, doors that open from inside secret rooms, a wider floe and bots that notice they are stuck
+@@ -29477,7 +29477,7 @@
+     let t = vt(e);
+     return t < 0 ? Nd : Mi[t].n;
+   },
+-  fn = (e, t) => (Math.abs(e) / 29) ** 6 + (Math.abs(t) / 21.5) ** 6,
++  fn = (e, t) => (Math.abs(e) / 30.5) ** 6 + (Math.abs(t) / 23) ** 6,
+   Ah = (e, t, i) => {
+     let r = i[2] - i[0],
+       a = i[3] - i[1],
+@@ -29501,8 +29501,8 @@
+   for (let t = 0; t < 4; t++) {
+     let i = fn(e.x, e.z) - 0.8;
+     if (i < 1e-4) return;
+-    let r = (6 * (e.x / 29) ** 5) / 29,
+-      a = (6 * (e.z / 21.5) ** 5) / 21.5,
++    let r = (6 * (e.x / 30.5) ** 5) / 30.5,
++      a = (6 * (e.z / 23) ** 5) / 23,
+       s = r * r + a * a;
+     ((e.x -= (i * r) / s), (e.z -= (i * a) / s));
+   }
+@@ -29771,7 +29771,11 @@
+   e.shut = [];
+   for (let r of e.doors) {
+     r.hold -= t;
+-    let a = r.dead ? 0 : r.of ? r.hold > 0 : i.some((s) => Math.abs(s.x - r.x) < 1.7 && Math.abs(s.z - r.z) < 1.7);
++    let a = r.of
++      ? // whoever is inside a secret room finds both its doors opening by themselves; only from outside do they need a push
++        (!r.dead && r.hold > 0) ||
++        i.some((s) => Math.hypot(s.x - r.x, s.z - r.z) < 1.7 && (vt(s) === r.of || (r.o > 0.5 && Math.hypot(s.x - r.x, s.z - r.z) < 0.9)))
++      : i.some((s) => Math.abs(s.x - r.x) < 1.7 && Math.abs(s.z - r.z) < 1.7);
+     ((r.o = Math.max(0, Math.min(1, r.o + (a ? 5 : -4) * t))), r.o < 0.5 && e.shut.push(Th(r)));
+   }
+ }
+@@ -29929,7 +29933,7 @@
+   ((t.vx += (i * o - t.vx) * n), (t.vz += (r * o - t.vz) * n), (t.x += t.vx * a), (t.z += t.vz * a));
+   let c = Math.hypot(t.vx, t.vz);
+   if ((c > 0.5 && (t.yaw = Math.atan2(t.vx, t.vz)), t.out)) {
+-    ((t.x = Math.max(-28, Math.min(28, t.x))), (t.z = Math.max(-21, Math.min(21, t.z))));
++    ((t.x = Math.max(-29, Math.min(29, t.x))), (t.z = Math.max(-22, Math.min(22, t.z))));
+     return;
+   }
+   pn(t, e.shut);
+@@ -30039,7 +30043,9 @@
+     let l = e.doors.find((h) => h.of && !h.dead && At(h, t) < 1.5 && h.hold < 1 && t.path.some((c, f) => f < 7 && At(c, h) < 0.8));
+     return (
+       l && (l.hold = 3),
+-      (t.stuck = Math.hypot(t.vx, t.vz) < 1 ? (t.stuck || 0) + i : 0),
++      // where it has really got to in the last half second, not how fast it would like to go
++      (t.chk = (t.chk || 0) + i) > 0.5 &&
++        ((t.stuck = Math.hypot(t.x - (t.wasX ?? 99), t.z - (t.wasZ ?? 99)) < 0.35 ? 1 : 0), (t.chk = 0), (t.wasX = t.x), (t.wasZ = t.z)),
+       t.stuck > 0.5 && ((t.goal = null), (t.stuck = 0), (t.idle = Di(0.6, 0.2))),
+       gn(e, t, (s.x - t.x) / (n || 1), (s.z - t.z) / (n || 1), i)
+     );
+@@ -30608,7 +30614,7 @@
+       let f = (c / 120) * 6.2832,
+         d = Math.cos(f),
+         u = Math.sin(f),
+-        _ = 1 / ((Math.abs(d) / 29) ** 6 + (Math.abs(u) / 21.5) ** 6) ** (1 / 6) + Math.sin(c * 1.7) * 0.25 + Math.sin(c * 0.6) * 0.3;
++        _ = 1 / ((Math.abs(d) / 30.5) ** 6 + (Math.abs(u) / 23) ** 6) ** (1 / 6) + Math.sin(c * 1.7) * 0.25 + Math.sin(c * 0.6) * 0.3;
+       l[c ? "lineTo" : "moveTo"](d * _, -u * _);
+     }
+     let h = new Pt(new Ko(l, { depth: 1.2, bevelEnabled: !1 }), new rt({ color: re.snow, roughness: 0.95 }));
+@@ -31881,6 +31887,73 @@
+     ).join("");
+ }
+ var ff = "";
++// The task map: a small one in the corner, and a big one when you tap it.
++var MAPK = {
++    egg: ["#ff8a9c", "Warm an egg"],
++    fish: ["#2f7df0", "Grab a fish"],
++    fire: ["#f2641c", "Light a fire"],
++    glass: ["#ffc51f", "Aim a mirror"],
++    drop: ["#2f7df0", "Drop your fish here"],
++  },
++  mapOn = !1,
++  mapT = 0;
++function showMap(n) {
++  mapOn = n;
++  Y("#bigmap").hidden = !n;
++  mapT = 0;
++}
++function drawMap(n) {
++  let e = W?.ph === "play" && !Nt && !It && !(zl > 0),
++    t = W?.p[0];
++  Y("#minimap").hidden = !e || mapOn;
++  if ((!e || t.pipe) && mapOn) showMap(!1);
++  if (!e || (mapT -= n) > 0) return;
++  mapT = 0.15;
++  let i = (h) => (h + 30.5) * 6,
++    s = (h) => (h + 23) * 6,
++    r = t.out ? [] : t.carry ? [{ x: Aa.x, z: Aa.z, k: "drop" }] : W.sites.filter((h) => Ts(W, h)),
++    o = [...r].sort((h, p) => At(h, t) - At(p, t))[0],
++    a = vt(t),
++    c = (h) =>
++      `<svg viewBox="0 0 366 276" aria-hidden="true"><rect x="3" y="3" width="360" height="270" rx="46" fill="#dcebf3" stroke="#0b2b3c" stroke-width="${h ? 3 : 6}"/>${Mi.filter(
++        (p) => !p.secret || p.i === a,
++      )
++        .map((p) => {
++          let u = p.n.split(" "),
++            f = `x="${i(p.cx)}" text-anchor="middle" font-size="10.500" font-weight="700" fill="#0b2b3c" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"`;
++          return `<rect x="${i(p.x)}" y="${s(p.z)}" width="${p.w * 6}" height="${p.d * 6}" rx="4" fill="${p.i === a ? "#fff3c4" : "#fff"}" stroke="#0b2b3c" stroke-width="${h ? 2 : 4}"/>`;
++        })
++        .join("")}${r
++        .map((p) => {
++          let u = h ? 7 : 13;
++          return (
++            (p === o ? `<circle cx="${i(p.x)}" cy="${s(p.z)}" r="${u + 5}" fill="none" stroke="#e5341f" stroke-width="${h ? 3 : 5}"/>` : "") +
++            `<circle cx="${i(p.x)}" cy="${s(p.z)}" r="${u}" fill="${MAPK[p.k][0]}" stroke="#0b2b3c" stroke-width="${h ? 2 : 4}"/>`
++          );
++        })
++        .join("")}${
++        h
++          ? Mi.filter((p) => !p.secret)
++              .map((p) => {
++                let u = p.n.split(" "),
++                  f = `x="${i(p.cx)}" text-anchor="middle" font-size="10.500" font-weight="700" fill="#0b2b3c" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"`;
++                return u.map((m, g) => `<text ${f} y="${s(p.z + p.d) - 5 - (u.length - 1 - g) * 11}">${m}</text>`).join("");
++              })
++              .join("")
++          : ""
++      }<path transform="translate(${i(t.x)} ${s(t.z)}) rotate(${180 - (t.yaw * 180) / Math.PI}) scale(${h ? 1 : 2})" d="M0-10 8 8 0 4-8 8Z" fill="#0b2b3c" stroke="#fff" stroke-width="2"/></svg>`;
++  if (!mapOn) return void (Y("#minimap").innerHTML = c(!1));
++  Y("#mapS").innerHTML = c(!0);
++  let l = {};
++  for (let h of r) l[h.k] = (l[h.k] || 0) + 1;
++  Y("#mapK").innerHTML =
++    Object.entries(l)
++      .map(([h, p]) => `<span><i style="background:${MAPK[h][0]}"></i>${MAPK[h][1]}${p > 1 ? " \xD7" + p : ""}</span>`)
++      .join("") || `<span>${t.out ? "Ghosts have no chores" : "Nothing to do right now"}</span>`;
++  Y("#mapN").textContent = o ? (o.k === "drop" ? "Take the fish to the galley." : `Nearest: ${Pl(mo(o))}.`) : "";
++}
++Y("#minimap").onclick = () => showMap(!0);
++Y("#bigmap").onclick = () => showMap(!1);
+ ((Y("#pM").onclick = (e) => {
+   let t = e.target.dataset.p;
+   t !== void 0 && (qd(W, W.p[0], +t), Xt(130, 0.2, "square", 0.05, 90));
+@@ -32393,6 +32466,7 @@
+     }
+     kh > 0 && !Nt && !It && (kh -= e) <= 0 && OE();
+   }
++  drawMap(e);
+   t || TE(e);
+ }
+ window.__fishy = {
+
+--- fishy.js with everything above
++++ and with Easy, Normal and Hard bots
+@@ -29676,7 +29676,10 @@
+   let a = pt(i);
+   return a >= 0 && a !== pt(t) ? !1 : An(t.x, t.z, i.x, i.z, ca) === 1 && An(t.x, t.z, i.x, i.z, e.shut) === 1;
+ }
+-function yg({ role: e = "any", human: t = !0, ultra: i = !1, pace: r = 1 } = {}) {
++// How good the bots are, 0 easy to 2 hard. It is about whoever plays against you: the seal if you are a penguin, the colony if you
++// are the seal. Your own side is always normal.
++var lvOf = (e, t) => ((t.i === e.seal) !== (e.seal === 0) ? (e.lvl ?? 1) : 1);
++function yg({ role: e = "any", human: t = !0, ultra: i = !1, pace: r = 1, lvl: lvl = 1 } = {}) {
+   let a = Xr.length,
+     n = e === "seal" ? 0 : e === "penguin" ? 1 + ((Math.random() * (a - 1)) | 0) : (Math.random() * a) | 0,
+     s = [0, 1, 2, 3, 0, 1, 2].sort(() => Math.random() - 0.5),
+@@ -29690,6 +29693,7 @@
+     seal: n,
+     ultra: i,
+     pace: r,
++    lvl,
+     human: t,
+     ev: [],
+     prints: [],
+@@ -29844,7 +29848,7 @@
+ var go = 1.9;
+ function qd(e, t, i) {
+   (rE(e, t, i), (t.vx = t.vz = i.vx = i.vz = 0));
+-  for (let l of Yi(e)) l !== t && l !== i && ua(e, l, t, 10) && ((l.knows = t.i), (l.sus[t.i] = Math.max(l.sus[t.i], 80)));
++  for (let l of Yi(e)) l !== t && l !== i && ua(e, l, t, [6, 10, 12][lvOf(e, l)]) && ((l.knows = t.i), (l.sus[t.i] = Math.max(l.sus[t.i], 80)));
+   let r = pt(i),
+     a = e.pipes.some((l) => St(l, i) < 3.4),
+     n = r === 10 || r === 17,
+@@ -29867,7 +29871,7 @@
+   ((i.out = "eaten"),
+     (i.carry = 0),
+     (i.pipe = null),
+-    (t.bite = gg),
++    (t.bite = gg * (t.bot ? [1.4, 1, 0.8][lvOf(e, t)] : 1)),
+     (t.show = go),
+     (t.work = 0),
+     (t.yaw = Math.atan2(i.x - t.x, i.z - t.z)),
+@@ -29876,7 +29880,7 @@
+ }
+ var Yd = (e, t) => (t.pipe ? e.pipes.filter((i) => i.i !== t.pipe.at) : []),
+   Ag = (e, t) => {
+-    for (let i of Yi(e)) i !== t && ua(e, i, t, 11) && ((i.knows = t.i), (i.sus[t.i] = Math.max(i.sus[t.i], 80)));
++    for (let i of Yi(e)) i !== t && ua(e, i, t, [6, 11, 13][lvOf(e, i)]) && ((i.knows = t.i), (i.sus[t.i] = Math.max(i.sus[t.i], 80)));
+   };
+ function jd(e, t) {
+   let i = Ph(e, t);
+@@ -30003,9 +30007,11 @@
+   }
+   if (r) {
+     if (t.bite <= 0 && (t.look = (t.look || 0) - i) < 0) {
+-      t.look = 0.3;
++      t.look = [1.3, 0.3, 0.12][lvOf(e, t)];
+       let o = Yi(e)
+-        .filter((l) => l !== t && ua(e, t, l, 10) && !Yi(e).some((h) => h !== t && h !== l && (ua(e, h, l, 11) || ua(e, h, t, 11))))
++        .filter(
++          (l) => l !== t && ua(e, t, l, [7, 10, 13][lvOf(e, t)]) && !Yi(e).some((h) => h !== t && h !== l && (ua(e, h, l, 11) || ua(e, h, t, 11))),
++        )
+         .sort((l, h) => St(t, l) - St(t, h))[0];
+       o
+         ? ((t.goal = { x: o.x, z: o.z, s: "hunt", v: o }),
+@@ -30374,7 +30380,7 @@
+       .filter((l) => l !== s)
+       .map((l) => [s.sus[l.i] + Ui(9), l.i])
+       .sort((l, h) => h[0] - l[0])[0];
+-    r.push([s.i, o[0] > (s.i === e.seal ? 24 : 46) ? o[1] : -1]);
++    r.push([s.i, o[0] > (s.i === e.seal ? [34, 24, 18][lvOf(e, s)] : [60, 46, 38][lvOf(e, s)]) ? o[1] : -1]);
+   }
+   let a = {};
+   r.forEach(([, s]) => (a[s] = (a[s] || 0) + 1));
+@@ -31419,6 +31425,7 @@
+   W = null,
+   af = Ln("fb-role") || "any",
+   yo = Ln("fb-ultra") === "1",
++  botLv = Math.min(2, Math.max(0, +(Ln("fb-lvl") ?? 1) | 0)),
+   Re = null,
+   La = -1,
+   Nt = null,
+@@ -32369,7 +32376,7 @@
+   if (!nf) return;
+   (Xt(440, 0.05),
+     h2(),
+-    (W = yg({ role: af, ultra: yo, pace: wo })),
++    (W = yg({ role: af, ultra: yo, pace: wo, lvl: botLv })),
+     (kh = 0),
+     (xi.jump = 1),
+     (X("#home").hidden = X("#end").hidden = X("#title").hidden = !0));
+@@ -32462,6 +32469,16 @@
+   }
+   (UE(e), t || IE(e));
+ }
++{
++  let e = () =>
++    document
++      .querySelectorAll("#lvl button")
++      .forEach((t, i) => (t.classList.toggle("on", i === botLv), t.setAttribute("aria-pressed", String(i === botLv))));
++  X("#lvl").onclick = (t) => {
++    t.target.dataset.l && ((botLv = +t.target.dataset.l), Ln("fb-lvl", botLv), e());
++  };
++  e();
++}
+ window.__fishy = {
+   get g() {
+     return W;
+
+--- fishy.js with everything above
++++ and with buttons that work while steering, scenes of a second and a half, two new ones, and pipes with arrows
+@@ -29643,7 +29643,7 @@
+   Gd = 330,
+   Ll = 31,
+   xg = 24,
+-  _g = 1.9,
++  _g = 2.25, // near enough to grab somebody on the move
+   Lh = 3.9,
+   yg = 10,
+   Nh = [
+@@ -29850,22 +29850,24 @@
+   let r = pt(i),
+     a = e.pipes.some((l) => St(l, i) < 3.4),
+     n = r === 10 || r === 17,
+-    s = Math.random(),
+-    o = e.ultra
+-      ? r === 7
+-        ? "cooked"
+-        : n || (r < 0 && s < 0.6)
+-          ? "shatter"
+-          : a && s < 0.75
+-            ? "yanked"
+-            : "bones"
+-      : r < 0
+-        ? s < 0.5
+-          ? "snowman"
+-          : "snowball"
+-        : r === 1 || s < 0.35
+-          ? "spin"
+-          : "barrel";
++    s = Math.random();
++  let o = e.ultra
++    ? r === 7
++      ? "cooked"
++      : n || (r < 0 && s < 0.6)
++        ? "shatter"
++        : a && s < 0.75
++          ? "yanked"
++          : "bones"
++    : r < 0
++      ? s < 0.5
++        ? "snowman"
++        : "snowball"
++      : r === 1 || s < 0.3
++        ? "spin"
++        : "barrel";
++  let gag = Math.random();
++  r >= 0 || gag > 0.45 ? gag < 0.3 && r !== 1 && r !== 7 && (o = "pancake") : (o = gag < 0.28 ? "yeet" : "pancake");
+   ((i.out = "eaten"),
+     (i.carry = 0),
+     (i.pipe = null),
+@@ -29886,7 +29888,7 @@
+     ? !1
+     : (Pg(e, t),
+       sr(e, "pipe", { p: t.i, x: i.x, z: i.z }),
+-      (t.pipe = { at: i.i, left: yg, go: 0 }),
++      (t.pipe = { at: i.i, left: t.bot ? yg : 1e9, go: 0 }),
+       (t.x = i.x),
+       (t.z = i.z),
+       (t.vx = t.vz = 0),
+@@ -29899,20 +29901,43 @@
+     ? !1
+     : (sr(e, "rattle", { x: t.x, z: t.z, x2: r.x, z2: r.z }),
+       (t.pipe.at = i),
+-      (t.pipe.go = t.pipe.all = 0.6 + Math.hypot(r.x - t.x, r.z - t.z) / 16),
++      (t.pipe.go = t.pipe.all = t.bot ? 0.6 + Math.hypot(r.x - t.x, r.z - t.z) / 16 : 0.16),
+       (t.pipe.left = Math.max(t.pipe.left, t.pipe.go + 2)),
+       (t.x = r.x),
+       (t.z = r.z),
+       !0);
+ }
++// Out onto a spot beside the pipe with room to walk away from it: the way you came in or are pushing, or the nearest free one.
++function beside(e, t, i) {
++  let r = Math.atan2(t.vx || 0, t.vz || 1);
++  for (let a of [1.45, 1.6, 1.3])
++    for (let n = 0; n < 16; n++) {
++      let s = r + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.3927,
++        o = i.x + Math.sin(s) * a,
++        l = i.z + Math.cos(s) * a;
++      if (Vd(o, l, e.shut, 0.5) && pt({ x: o, z: l }) === pt(i) && Rn(i.x, i.z, o, l, ca) === 1) return ((t.x = o), (t.z = l), (t.yaw = s));
++    }
++  ((t.x = i.x), (t.z = i.z + 1.4), mo(t, e.shut));
++}
++// Which pipes each pipe has an arrow to: the nearest one in each direction, and always both ways.
++var HOPS = (() => {
++  let e = An.map(() => new Set());
++  An.forEach((t) => {
++    let i = [];
++    for (let r of An.filter((a) => a !== t).sort((a, n) => St(a, t) - St(n, t))) {
++      let a = Math.atan2(r.x - t.x, r.z - t.z);
++      i.length < 3 && i.every((n) => Math.abs(Math.atan2(Math.sin(a - n), Math.cos(a - n))) > 1) && (i.push(a), e[t.i].add(r.i), e[r.i].add(t.i));
++    }
++  });
++  return e;
++})();
+ function Dh(e, t) {
+   if (!t.pipe || t.pipe.go > 0) return;
+   let i = e.pipes[t.pipe.at];
+   ((i.block = 0),
+     (t.pipe = null),
+-    (t.gap = 20),
+-    (t.z = i.z + 1.4),
+-    mo(t, e.shut),
++    (t.gap = t.bot ? 20 : 0.6),
++    beside(e, t, i),
+     e.puddles.push({ x: i.x, z: i.z + 1.1, t: e.t }),
+     Pg(e, t),
+     sr(e, "popout", { p: t.i, x: i.x, z: i.z }));
+@@ -31031,14 +31056,16 @@
+ }
+ var rf = 4.1,
+   Xg = {
+-    snowman: "Stuffed in a snowman",
+-    barrel: "Corked",
+-    snowball: "Rolled away",
+-    spin: "Spin cycle",
+-    bones: "Down in one",
+-    cooked: "Extra crispy",
+-    yanked: "Down the pipe",
+-    shatter: "Chilled to pieces",
++    snowman: ["Snow problem!", "Do you want to BE a snowman?", "Carrot not included", "Chill out!"],
++    barrel: ["Put a cork in it!", "Vintage penguin", "Barrel of laughs", "Best before: yesterday"],
++    snowball: ["That's how he rolls", "Snowball's chance", "Strike!", "Rolling out!"],
++    spin: ["Delicates cycle", "Do not tumble dry", "Fresh and fluffy", "Lost: one sock"],
++    bones: ["Finger-lickin' flipper", "BUUURP!", "Five stars, would eat again", "Hold the pickles"],
++    cooked: ["Ding! Order up!", "Extra crispy", "Smells like chicken", "Well done, you"],
++    yanked: ["Mind the gap!", "Flushed!", "Plumber wanted", "Return to sender"],
++    shatter: ["Ice to meet you", "Some assembly required", "Shaken, not stirred", "That's a cold cut"],
++    pancake: ["Flat out amazing", "Pass the syrup", "Squash and squeeze", "Now in travel size"],
++    yeet: ["And stay out!", "Frequent flyer", "To infinity, and the bin", "Weather: mostly penguin"],
+   },
+   EE = {
+     snowman: ["#3d8fd1", "#2f7ab8", "#e8f4fa"],
+@@ -31049,6 +31076,8 @@
+     cooked: ["#f07b28", "#d2601a", "#43302a"],
+     yanked: ["#7d3f8f", "#6a3279", "#3b2545"],
+     shatter: ["#2f86b8", "#226f9d", "#bfe6f5"],
++    pancake: ["#f2b632", "#e3a31f", "#fff0c4"],
++    yeet: ["#4aa3e0", "#3a8fca", "#e8f4fa"],
+   },
+   wi = 90,
+   ut = -1.15,
+@@ -31144,6 +31173,11 @@
+       c("lid", new Rt().add(qe(1, 1, 0.12), ht.org, 0, 0, 0).add(je(0.12), ht.cream, 0, 0.12, 0.6)),
+       c("scarf", new Rt().add(Ir(0.38, 0.14), "#ffffff", 0, 0, 0, [an, 0, 0])));
+   }
++  if (e === "yeet") {
++    let x = new Rt();
++    for (let _ = 0; _ < 4; _++) x.lit(je(0.16), "#fff6b0", 0, 0, 0, [0, 0, _ * 0.785], [5.4, 0.42, 0.4]);
++    c("star", x, ut - 0.7, 4.9, -4.3);
++  }
+   if (e === "shatter") {
+     let x = new Pt(Ke(1.55, 2.2, 1.35), new rt({ color: "#8fdcf8", transparent: !0, opacity: 0.55, roughness: 0.15 }));
+     (x.position.set(ut, 1.2, 0), a.add(x), (h.cube = x), (h.bits = []));
+@@ -31325,6 +31359,44 @@
+           (y.lean = 0.55 * ui(b)),
+           (y.arm = 0.6 * Math.abs(Math.sin(b * 12))));
+       },
++      pancake(x, _, y) {
++        // up, up, a look at the camera, and down flat on top
++        let M = nn(Dt(x, 0.05, 0.3)),
++          b = Dt(x, 0.42, 0.55),
++          E = b >= 1,
++          T = Dt(x, 0.66, 0.8);
++        ((y.x = E ? ut + (or - ut) * nn(T) : or + (ut - or) * M),
++          (y.y = E ? ui(T) * 1.4 : M * 3.4 * (1 - b * b)),
++          (y.arm = E ? 0 : M),
++          (y.squash = E ? ui(Dt(x, 0.55, 0.66)) * 0.9 : 0),
++          (y.lean = E ? 0 : -0.2 * M),
++          d(g, ut, 0, E ? 0.25 : 0, 0.1 + (E ? 0 : Math.sin(_ * 34) * 0.14), 1),
++          (g.flat = E ? 0.12 + 0.05 * Math.abs(Math.sin((x - 0.55) * 26)) * (1 - T) : 1),
++          f("flop", E, () => {
++            (m(0.85), gr(ut, 0.5, wi + 0.6, 30, _o, 6), Xt(90, 0.35, "square", 0.16, 40));
++          }));
++      },
++      yeet(x, _, y) {
++        // winds up, whacks, and the penguin leaves by way of the sky
++        let M = nn(Dt(x, 0.05, 0.32)),
++          b = Dt(x, 0.36, 0.44),
++          E = Dt(x, 0.42, 0.78);
++        ((y.x = or - 0.7 * b),
++          (y.yaw = -0.75 + 1.5 * M * (1 - b) - 1.2 * b),
++          (y.arm = 0.9 * M),
++          (y.lean = -0.4 * M * (1 - b) + 0.6 * b * (1 - Dt(x, 0.5, 0.7))),
++          d(g, ut - E * 0.7, 4.6 * Math.sin(E * 1.75), -E * 4.4, 0.1, 1 - 0.8 * E, E * 26),
++          v(g, x < 0.78),
++          f("whack", x > 0.42, () => {
++            (m(0.7), gr(ut, 1.2, wi + 0.4, 26), Xt(500, 0.4, "triangle", 0.12, 1500));
++          }),
++          f("ding", x > 0.78, () => {
++            for (let T = 0; T < 7; T++)
++              Oi(ut - 0.7, 4.9, wi - 4.3, Math.cos(T * 0.9) * 2.2, Math.sin(T * 0.9) * 2.2, 0, 0.3, 0.5, new ie("#fff6b0"), 0);
++            Xt(1760, 0.3, "triangle", 0.1);
++          }),
++          h.star && ((h.star.visible = x > 0.78 && x < 0.97), h.star.scale.setScalar(ui(Dt(x, 0.78, 0.95))), (h.star.rotation.z = x * 5)));
++      },
+       shatter(x, _, y) {
+         let M = nn(Dt(x, 0.05, 0.3)),
+           b = x > 0.56,
+@@ -31351,7 +31423,7 @@
+     }[e];
+   return (
+     (u.step = (x, _, y) => {
+-      ((u.t = x), (l.rotation.z = x * 0.25), (g.look = t.look = null), (g.roll = 0));
++      ((u.t = x), (l.rotation.z = x * 0.25), (g.look = t.look = null), (g.roll = 0), (g.flat = 1));
+       for (let T in h) T !== "bits" && (h[T].visible = !1);
+       let M = x > 1.05,
+         b = Dt(x, 1.75, 3.45);
+@@ -31389,6 +31461,7 @@
+         x > 3.45 && ((E.lean = Math.sin(y * 6) * 0.06), (E.roar = Math.max(E.roar, 0.18))),
+         g.pose(y, _),
+         g.roll && (g.p.tilt.rotation.z = g.roll),
++        g.flat < 1 && g.p.g.scale.set(1.5, g.flat, 1.5),
+         (r.g.visible = M),
+         r.g.position.set(E.x, 0.1 + E.y, wi + E.z),
+         r.g.rotation.set(0, E.yaw, 0),
+@@ -31502,13 +31575,14 @@
+     i.effect(t.kind === "cooked" ? "coal" : ""),
+     (i.scared = 0),
+     (i.spin = 0),
++    (i.flat = t.kind === "pancake"),
+     (i.x = t.x),
+     (i.z = t.z),
+     (i.yaw = i.face = 0.2),
+     (i.y = t.kind === "snowman" ? 0.72 : t.kind === "barrel" ? 0.42 : t.kind === "spin" ? 0.52 : Ln),
+     (i.big = i.bigTo = t.kind === "spin" ? 0.55 : 1),
+     t.kind === "spin" && (i.z += 0.08),
+-    (i.gone = ["yanked", "snowball", "shatter"].includes(t.kind)));
++    (i.gone = ["yanked", "snowball", "shatter", "yeet"].includes(t.kind)));
+ }
+ function Jg() {
+   (Fl.forEach((e) => {
+@@ -31637,7 +31711,9 @@
+             (d.yaw = d.face = Math.atan2(M.x - v.b.x, M.z - v.b.z)),
+             (d.scared = 1));
+         }
+-        (d.pose(Pi, e), v.set && v.b.kind === "bones" && (d.p.tilt.rotation.x = 0.12));
++        (d.pose(Pi, e),
++          v.set && v.b.kind === "bones" && (d.p.tilt.rotation.x = 0.12),
++          v.set && v.b.kind === "pancake" && d.p.g.scale.set(1.5, 0.13, 1.5));
+         continue;
+       }
+       if (f.out) {
+@@ -31717,7 +31793,7 @@
+       : ((n = -4.4), (s = 8), (o = i ? 20 : 12), (l = 0.42), (h = -0.75), (Ae.pad.b = X("#home").offsetHeight * (i ? 0.95 : 0))),
+     Lt)
+   )
+-    (wr.forEach((f, d) => sn(d, !1)), Eo.forEach((f) => (f.visible = !1)), Lt.f.step(Lt.t, e, Pi), (Ae.track = Yg(i)), (xi.jump = 1));
++    (wr.forEach((f, d) => sn(d, !1)), Eo.forEach((f) => (f.visible = !1)), Lt.f.step(Lt.t, e * (rf / 1.5), Pi), (Ae.track = Yg(i)), (xi.jump = 1));
+   else if (It) {
+     let f = It.t,
+       d = 36 + f * 0.5;
+@@ -31818,8 +31894,7 @@
+   if (!(e.repeat || e.target.tagName === "INPUT")) {
+     if (Lt) return t2();
+     ((Hl[t] = 1),
+-      !(!W || W.ph !== "play" || Re || wo > 0 || !X("#pipes").hidden) &&
+-        ((t === " " || t === "e") && (e.preventDefault(), mf()), t === "q" && Qg(), t === "f" && e2()));
++      !(!W || W.ph !== "play" || Re || wo > 0) && ((t === " " || t === "e") && (e.preventDefault(), mf()), t === "q" && Qg(), t === "f" && e2()));
+   }
+ }),
+   addEventListener("keyup", (e) => (Hl[e.key.toLowerCase()] = 0)),
+@@ -31846,49 +31921,53 @@
+ }
+ function e2() {
+   let e = W.p[0];
+-  Re || (e.out ? Cg(W, e) : W.seal === 0 ? Jd(W, e) : Tg(W, e));
++  Re || (e.out ? Cg(W, e) : e.pipe ? Dh(W, e) : W.seal === 0 ? Jd(W, e) : Tg(W, e));
+ }
+-((X("#act").onclick = mf),
+-  (X("#bite").onclick = Qg),
+-  (X("#pipe").onclick = e2),
+-  (X("#shiver").onclick = () => {
+-    ((W.p[0].fake = 3.5), qi("Brrr. Very convincing."));
+-  }));
++// Phones only turn the first finger into a click, and that one is steering. So these answer to a touch, and to a click from a keyboard.
++function press(e, t) {
++  let i = X(e);
++  i.addEventListener("pointerdown", (r) => {
++    (r.preventDefault(), r.stopPropagation(), i.disabled || W?.ph !== "play" || t());
++  });
++  i.addEventListener("click", (r) => r.detail === 0 && !i.disabled && W?.ph === "play" && t());
++}
++press("#act", mf);
++press("#bite", Qg);
++press("#pipe", e2);
++press("#shiver", () => {
++  ((W.p[0].fake = 3.5), qi("Brrr. Very convincing."));
++});
++// In a pipe: the view stays on it, with an arrow toward each pipe you can reach. One tap and you are there.
+ function zE() {
+   let e = W.p[0],
+-    t = !!e.pipe && W.ph === "play" && !Lt;
+-  if ((X("#pipes").hidden === t && (X("#pipes").hidden = !t), !t)) {
++    t = !!e.pipe && W.ph === "play" && !Lt,
++    i = X("#vents");
++  if ((i.hidden === t && (i.hidden = !t), !t)) {
+     gf = "";
+     return;
+   }
+-  let i = e.pipe.at + "|" + (e.pipe.go > 0) + W.pipes.map((n) => +(n.block > 0));
+-  if (
+-    ((X("#pT").textContent =
+-      e.pipe.go > 0 ? `Crawling to ${go(Pn(W.pipes[e.pipe.at]))}\u2026` : `You are under ${go(Pn(e))}. ${Math.ceil(e.pipe.left)}s of breath`),
+-    i === gf)
+-  )
+-    return;
+-  gf = i;
+-  let r = (n) => (n + 28) * 6,
+-    a = (n) => (n + 20.5) * 6;
+-  X("#pM").innerHTML =
+-    `<svg viewBox="0 0 336 256">${ci
+-      .filter((n) => !n.secret)
+-      .map(
+-        (n) => `<rect x="${r(n.x)}" y="${a(n.z)}" width="${n.w * 6}" height="${n.d * 6}" rx="4" fill="#fdfdf9" stroke="#0b2b3c" stroke-width="2"/>`,
+-      )
+-      .join("")}${An.map((n) =>
+-      An.filter((s) => s.i > n.i && Math.hypot(s.x - n.x, s.z - n.z) < 24)
+-        .map(
+-          (s) =>
+-            `<path d="M${r(n.x)} ${a(n.z)}L${r(s.x)} ${a(s.z)}" stroke="#c8693a" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>`,
+-        )
+-        .join(""),
+-    ).join("")}</svg>` +
+-    An.map(
+-      (n) =>
+-        `<button data-p="${n.i}" style="left:${(r(n.x) / 336) * 100}%;top:${(a(n.z) / 256) * 100}%" class="${n.i === e.pipe.at ? "here" : ""}" ${e.pipe.go > 0 || n.i === e.pipe.at || W.pipes[n.i].block > 0 ? "disabled" : ""} aria-label="Pipe to ${Pn(n)}">${W.pipes[n.i].block > 0 ? "\xD7" : ""}</button>`,
+-    ).join("");
++  let r = e.pipe.at + "|" + W.pipes.map((o) => +(o.block > 0)),
++    [a, n] = Vl(e.x, 1, e.z);
++  ((i.style.left = Math.max(112, Math.min(innerWidth - 112, a)) + "px"), (i.style.top = Math.max(230, Math.min(innerHeight - 250, n)) + "px"));
++  if (r === gf) return;
++  gf = r;
++  i.replaceChildren(
++    ...[...HOPS[e.pipe.at]].map((o) => {
++      let l = An[o],
++        h = Math.atan2(l.z - e.z, l.x - e.x),
++        c = document.createElement("button"),
++        u = W.pipes[o].block > 0;
++      ((c.style.transform = `translate(-50%,-50%) translate(${Math.cos(h) * 86}px,${Math.sin(h) * 86}px)`),
++        (c.innerHTML = `<svg viewBox="0 0 24 24" style="rotate:${h}rad"><path d="M3 9h9V3l10 9-10 9v-6H3z"/></svg>`),
++        (c.disabled = u),
++        c.setAttribute("aria-label", `${u ? "Blocked: " : "Go to "}${go(Pn(l))}`),
++        c.addEventListener("pointerdown", (f) => {
++          (f.preventDefault(), f.stopPropagation(), $d(W, W.p[0], o) && Xt(170, 0.12, "square", 0.05, 260));
++        }),
++        c.addEventListener("click", (f) => f.detail === 0 && $d(W, W.p[0], o)));
++      return c;
++    }),
++  );
+ }
+ var gf = "",
+   vf = {
+@@ -31951,13 +32030,7 @@
+       .join("") || `<span>${i.out ? "Ghosts have no chores" : "Nothing to do right now"}</span>`),
+     (X("#mapN").textContent = s ? (s.k === "drop" ? "Take the fish to the galley." : `Nearest: ${go(Pn(s))}.`) : ""));
+ }
+-((X("#minimap").onclick = () => _f(!0)),
+-  (X("#bigmap").onclick = () => _f(!1)),
+-  (X("#pM").onclick = (e) => {
+-    let t = e.target.dataset.p;
+-    t !== void 0 && ($d(W, W.p[0], +t), Xt(130, 0.2, "square", 0.05, 90));
+-  }),
+-  (X("#pO").onclick = mf));
++((X("#minimap").onclick = () => _f(!0)), (X("#bigmap").onclick = () => _f(!1)), 0);
+ function t2() {
+   Lt && Lt.t > 0.6 && (Lt.t = Math.max(Lt.t, rf));
+ }
+@@ -32110,6 +32183,8 @@
+     yanked: "yanked down a pipe, mostly",
+     spin: "stuck on spin cycle",
+     shatter: "frozen and in pieces",
++    pancake: "squashed flat as a pancake",
++    yeet: "gone, apart from one boot. The rest is in orbit",
+   };
+ function BE() {
+   (Re && da(!1), Hh(), (Na = -1));
+@@ -32289,7 +32364,6 @@
+   }
+ }
+ function VE(e, t) {
+-  Hh();
+   let i = wr[e.v],
+     r = wr[e.a];
+   for (let a of [i, r]) (a.effect(""), a.bare(!1), a.haunt(!1));
+@@ -32309,7 +32383,7 @@
+     (X("#hud").hidden = X("#pad").hidden = !1),
+     t || qi("You are a ghost now. Haunt the station.", 4e3));
+ }
+-addEventListener("pointerdown", () => Lt && Lt.t > 0.8 && c2());
++
+ function HE() {
+   let e = W.p[0],
+     t = W.seal === 0,
+@@ -32333,7 +32407,7 @@
+     (X("#shiver").hidden = X("#bite").hidden || pt(e) >= 0),
+     (X("#bite").textContent = e.bite > 0 ? `Attack ${Math.ceil(e.bite)}` : "Attack"),
+     (X("#bite").disabled = !zh(W, e)));
+-  let n = Uh(W, e),
++  let n = e.pipe ? { block: 0 } : Uh(W, e),
+     s = X("#pipe");
+   ((s.hidden = e.out ? !1 : t ? !n : !(n && e.crate && n.block <= 0)),
+     (s.textContent = e.out
+@@ -32341,7 +32415,9 @@
+       : t
+         ? n?.block > 0
+           ? "Blocked"
+-          : "Pipe" + (e.gap > 0 ? " " + Math.ceil(e.gap) : "")
++          : e.pipe
++            ? "Climb out"
++            : "Pipe"
+         : "Block pipe"),
+     (s.disabled = (e.out || t) && (e.gap > 0 || n?.block > 0)));
+ }
+@@ -32365,7 +32441,7 @@
+     }),
+     Dl(),
+     (Lt = null),
+-    (X("#film").hidden = X("#pipes").hidden = !0),
++    (X("#film").hidden = X("#vents").hidden = !0),
+     (jr.p.g.visible = !1),
+     (br.g.visible = !1),
+     pd(0));
+@@ -32422,7 +32498,7 @@
+ function Ef(e, t) {
+   if (((Pi += e), Lt)) {
+     let i = Lt.t;
+-    Lt.t += e * (i < 3.45 ? 2 : 1);
++    Lt.t += e * (rf / 1.5);
+     let r = (a, n) => i < a && Lt.t >= a && n();
+     (r(0.7, () => Xt(320, 0.35, "sawtooth", 0.05, 700)),
+       r(1.05, () => {
+@@ -32433,8 +32509,11 @@
+       }),
+       r(2.3, () => Xt(240, 0.2, "triangle", 0.1, 90)),
+       r(2.8, () => Xt(120, 0.3, "square", 0.1, 45)),
+-      r(3.45, () => {
+-        ((X("#fT").textContent = Xg[Lt.f.kind]), xs(330, 262, 196));
++      r(2.35, () => {
++        // the punchline, and a honk to go with it
++        ((X("#fT").textContent = Xg[Lt.f.kind][((Lt.v * 7 + W.bodies.length * 3 + W.t) | 0) % Xg[Lt.f.kind].length]),
++          Xt(330, 0.12, "square", 0.08, 250),
++          setTimeout(() => Xt(210, 0.28, "square", 0.08, 120), 130));
+       }),
+       Lt.t >= rf && c2());
+   }

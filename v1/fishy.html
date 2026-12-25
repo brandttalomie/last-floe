@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><script src="gate.js" data-lab="fishy"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b2b3c">
+<title>Fishy Business · Pen Island</title>
+<style>
+@font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--ink:#0b2b3c;--snow:#eff6f7;--board:#fdfdf9;--soft:#48646f;--yel:#ffc51f;--yeld:#c98c00;--red:#e5341f;--redd:#9c1d0f;--blu:#1f78b4;--blud:#114c77;--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px);--fat:Bagel,'Bagel Fat One',Archivo,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b2b3c;overscroll-behavior:none}
+body{color:var(--ink);font:500 16px/1.35 Archivo,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+[hidden]{display:none!important}
+button{font:inherit;font-weight:800;color:var(--ink);cursor:pointer;border:0;min-height:46px;border-radius:12px;background:var(--board);box-shadow:0 4px 0 #b9ccd3;padding:0 14px;touch-action:manipulation}
+button:active{transform:translateY(3px)}button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}button:disabled{opacity:.45}
+h1,h2{font-family:var(--fat);font-weight:400;margin:0;line-height:1}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+.big{font:400 22px/1 var(--fat);min-height:58px;width:100%}.y{background:var(--yel);box-shadow:0 5px 0 var(--yeld)}
+.sheet{position:fixed;left:50%;bottom:0;translate:-50% 0;width:min(100%,540px);max-height:100%;overflow:auto;touch-action:pan-y;background:var(--snow);border-radius:24px 24px 0 0;padding:16px 16px calc(var(--bot) + 18px);display:grid;gap:11px;z-index:4}
+#home h1{font-size:clamp(46px,14vw,64px);color:var(--ink);line-height:.9}
+#home p{margin:0}
+.how{display:grid;gap:7px;font-size:15px}.how div{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:center}.how svg{width:34px;height:34px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.seg button{padding:0 4px;font-size:15px}.seg .on{background:var(--ink);color:#fff;box-shadow:0 4px 0 #000}
+#hud{position:fixed;left:10px;right:10px;top:calc(var(--top) + 8px);z-index:2;pointer-events:none;color:#fff;display:grid;gap:6px;max-width:620px;margin:auto}
+.line{display:flex;gap:7px;align-items:center}.pill{background:rgba(11,43,60,.86);border-radius:14px;padding:5px 11px;font-weight:800;font-size:14px;white-space:nowrap}
+.pill.seal{background:var(--red)}.bar{flex:1;height:22px;border-radius:12px;background:rgba(11,43,60,.86);position:relative;overflow:hidden}.bar i{position:absolute;inset:0 auto 0 0;background:var(--yel)}.bar b{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:#fff;text-shadow:0 1px 3px #0b2b3c,0 0 3px #0b2b3c}
+#warm i{background:#ff7b45}#warm.low i{background:#7fd4ff}
+.bar{min-width:0}#hud{grid-template-columns:minmax(0,1fr)}#hud #room{overflow:hidden;text-overflow:ellipsis;min-width:0}#hud button{pointer-events:auto;min-height:36px;font-size:13px;padding:0 9px}
+#act{white-space:nowrap}#pad{position:fixed;right:14px;bottom:calc(var(--bot) + 20px);z-index:2;display:grid;gap:10px;justify-items:end}
+#pad div{display:flex;gap:10px}#act{font:400 21px/1 var(--fat);min-width:150px;min-height:74px;border-radius:26px}
+.pw{width:88px;height:62px;border-radius:20px;font-size:14px;line-height:1.1;padding:0 4px}.pw.r{background:var(--red);color:#fff;box-shadow:0 5px 0 var(--redd)}.pw.b{background:var(--blu);color:#fff;box-shadow:0 5px 0 var(--blud)}
+#toast{position:fixed;left:50%;top:calc(var(--top) + 100px);translate:-50% 0;z-index:3;background:var(--board);border-radius:14px;padding:8px 14px;font-weight:800;text-align:center;width:max-content;max-width:88vw;opacity:0;transition:opacity .25s;pointer-events:none}#toast.on{opacity:1}
+#mini .play{position:relative;height:150px;border-radius:16px;background:#bcdcea;overflow:hidden;touch-action:none}
+#mini svg{width:100%;height:100%;display:block}
+.roster{display:grid;grid-template-columns:1fr 1fr;gap:7px}.bird{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center;text-align:left;min-height:60px;padding:4px 8px;font-weight:700;line-height:1.15;position:relative}
+.bird small{display:block;font-weight:600;font-size:13px;color:var(--soft)}.bird canvas{width:44px;height:50px}.bird.on{background:var(--ink);color:#fff}.bird.on small{color:#c5d8de}.bird:disabled{opacity:1}.bird.gone,.bird.gone:disabled{opacity:.45}
+.bird em{position:absolute;right:6px;top:5px;display:flex;gap:2px}.bird em i{width:11px;height:11px;border-radius:50%;border:2px solid var(--ink)}
+#talk{display:grid;gap:6px;height:168px;overflow:auto;touch-action:pan-y;align-content:start;font-size:15px}#talk div{background:#fff;border-radius:4px 14px 14px 14px;padding:6px 10px;justify-self:start;border-left:6px solid var(--c)}#talk div.fact{background:var(--ink);color:#fff;border-radius:12px;border:0;justify-self:stretch}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#intro{position:fixed;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;text-align:center;gap:12px;padding:24px;background:#0b2b3c;color:#fff}#intro.bad{background:#7d1a10}#intro h2{font-size:clamp(34px,10vw,54px)}#intro p{margin:0;max-width:330px;font-size:17px}#intro canvas{width:190px;height:216px}
+#dark,#tags{position:fixed;inset:0;pointer-events:none;z-index:1}#dark{width:100%;height:100%}#view{touch-action:none}
+.tag{position:absolute;left:0;top:0;background:var(--board);border-bottom:4px solid var(--c);border-radius:6px;padding:2px 8px 1px;font:400 14px/1.1 var(--fat);white-space:nowrap}
+.mark{position:absolute;left:-11px;top:-16px;border:11px solid transparent;border-top:15px solid var(--yel);filter:drop-shadow(0 2px 0 var(--ink)) drop-shadow(0 -1px 0 var(--ink))}
+.pop{position:absolute;translate:-50% -50%;font:400 27px var(--fat);-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;white-space:nowrap;animation:up 1.2s forwards}@keyframes up{to{transform:translateY(-46px);opacity:0}}
+#stick{position:fixed;left:0;top:0;z-index:2;pointer-events:none}#stick:before,#stick i{content:"";position:absolute;width:104px;height:104px;margin:-52px;border-radius:50%;background:rgba(255,255,255,.28);border:3px solid rgba(11,43,60,.5)}#stick i{width:48px;height:48px;margin:-24px;background:#fff}
+#title,#load h1{color:#fff}#title{position:fixed;left:18px;top:calc(var(--top) + 16px);z-index:2;pointer-events:none}#title h1,#load h1{font-size:clamp(42px,12vw,60px);line-height:.92;-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;rotate:-2deg}
+#cap{position:fixed;left:0;right:0;bottom:14%;z-index:3;text-align:center;color:#fff;font:400 clamp(24px,7vw,38px)/1.1 var(--fat);-webkit-text-stroke:8px var(--ink);paint-order:stroke fill;padding:0 14px}
+#ultra{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:8px 14px}#ultra small{display:block;font-weight:500;color:var(--soft);font-size:14px}#ultra>i{width:52px;height:30px;border-radius:15px;background:#8fa4ad;position:relative;flex:none}#ultra>i:after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff}#ultra[aria-checked=true]>i{background:var(--red)}#ultra[aria-checked=true]>i:after{left:25px}
+#load{position:fixed;inset:0;z-index:9;background:#0b2b3c;color:#fff;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center}#load div{width:220px;height:10px;border-radius:6px;background:rgba(255,255,255,.16);overflow:hidden}#load i{display:block;height:100%;width:5%;background:var(--yel)}
+.four{grid-template-columns:repeat(4,1fr)}.lbl{display:grid;grid-template-columns:52px 1fr;gap:8px;align-items:center;font-size:15px}#act.r{background:var(--red);color:#fff;box-shadow:0 5px 0 var(--redd)}
+#chat{display:grid;grid-template-columns:1fr auto;gap:8px}#say{font:600 16px Archivo,sans-serif;min-width:0;min-height:46px;border:2px solid var(--ink);border-radius:12px;padding:0 12px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}#say:focus{outline:3px solid var(--yel)}
+#coun{padding-top:12px;gap:8px}#coun .bird{min-height:48px;padding:2px 8px}#coun .bird canvas{width:36px;height:41px}#coun .bird{grid-template-columns:36px 1fr}#coun #talk{height:clamp(120px,21vh,220px)}#coun .two button{min-height:42px;font-size:14px;padding:0 6px}#coun #cV button{min-height:48px;font-size:16px}#coun.typing .roster,#coun.typing #cA,#coun.typing #cV{display:none}
+#film{position:fixed;inset:0;z-index:6;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}#film i{height:11%;background:#0b2b3c}#film small{align-self:flex-end;margin:10px 14px 0;padding:5px 11px;border-radius:12px;background:rgba(11,43,60,.8);color:#fff;font-weight:800;font-size:14px}#film b{align-self:center;margin-top:auto;padding:0 14px 18px;color:#fff;text-align:center;font:400 clamp(30px,9vw,54px)/1 var(--fat);-webkit-text-stroke:9px var(--ink);paint-order:stroke fill;rotate:-3deg}
+#pM{position:relative}#pM svg{width:100%;display:block;background:#bcdcea;border-radius:14px}#pM button{position:absolute;translate:-50% -50%;width:44px;min-height:44px;padding:0;border-radius:50%;background:radial-gradient(circle,#14222b 0 28%,#c8693a 30% 54%,transparent 56%);box-shadow:none;color:#fff;font-size:20px}#pM button:active{transform:scale(.9)}#pM button:disabled{opacity:1;filter:grayscale(.7)}#pM .here,#pM .here:disabled{filter:none;background:radial-gradient(circle,#ffc51f 0 36%,#0b2b3c 38% 56%,transparent 58%)}
+.bird canvas,#intro canvas{border-radius:10px}
+#minimap{position:fixed;left:10px;top:calc(var(--top) + 84px);z-index:2;width:104px;min-height:0;height:82px;padding:3px;border-radius:14px;background:rgba(11,43,60,.86);box-shadow:none}#minimap svg,#mapS svg{display:block;width:100%;height:auto}
+#bigmap{position:fixed;left:50%;translate:-50% 0;top:calc(var(--top) + 84px);z-index:3;width:min(calc(100vw - 20px),440px);background:var(--snow);border-radius:20px;padding:10px;display:grid;gap:7px;box-shadow:0 6px 0 rgba(11,43,60,.45);cursor:pointer}#mapK{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;font-weight:700}#mapK span{display:flex;gap:6px;align-items:center}#mapK i{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink)}#mapN{font-size:15px}#mapN:empty{display:none}
+@media(orientation:landscape) and (max-height:520px){#bigmap{left:10px;translate:0 0;top:calc(var(--top) + 8px);width:min(52vw,360px);max-height:calc(100vh - 16px);overflow:auto}}
+#vents{position:fixed;z-index:3;width:0;height:0}#vents button{position:absolute;left:0;top:0;width:66px;height:66px;min-height:0;padding:0;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px #fff,0 6px 0 4px rgba(11,43,60,.5);display:grid;place-items:center}#vents button:disabled{background:#8fa4ad}#vents svg{width:38px;height:38px;fill:#fff}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<canvas id="view" aria-label="Frostwatch station"></canvas><canvas id="dark"></canvas><div id="tags"></div><div id="stick" hidden><i></i></div>
+<div id="title"><h1>Fishy<br>Business</h1></div><div id="cap" hidden></div>
+<div id="hud" hidden>
+  <div class="line"><span class="pill" id="who"></span><span class="pill" id="room"></span><span style="flex:1"></span><button id="spd"></button><button id="snd">Sound</button><button id="quit">Quit</button></div>
+  <div class="line"><span class="pill" id="clock"></span><div class="bar" id="eggs"><i></i><b></b></div><div class="bar" id="warm" style="flex:.55"><i></i><b>Warmth</b></div></div>
+</div>
+<div id="pad" hidden><div><button class="pw" id="shiver">Fake shiver</button><button class="pw b" id="pipe"></button><button class="pw r" id="bite"></button></div><button class="y" id="act"></button></div>
+<button id="minimap" aria-label="Open the map" hidden></button>
+<div id="bigmap" role="button" aria-label="Close the map" hidden><div class="line"><b>What needs doing</b><span class="pill" style="color:#fff;margin-left:auto">Tap to close</span></div><div id="mapS"></div><div id="mapK"></div><b id="mapN"></b></div>
+<div id="toast" role="status"></div>
+<div id="film" hidden><i></i><b id="fT"></b><i></i></div>
+<div id="vents" hidden></div>
+<section class="sheet" id="home">
+    <p><b>One of these penguins is a leopard seal.</b> It looks just like the others. Hatch the eggs, and work out who it is.</p>
+  <div class="how">
+    <div><svg viewBox="0 0 34 34"><path d="M17 4c6 0 10 10 10 16a10 10 0 0 1-20 0C7 14 11 4 17 4Z" fill="#fff3d6" stroke="#0b2b3c" stroke-width="2.5"/></svg><span>Chores hatch eggs. The seal's chores spoil them.</span></div>
+    <div><svg viewBox="0 0 34 34"><path d="M17 3c2 7 10 9 10 18a10 10 0 0 1-20 0c0-5 4-7 5-11 2 2 3 3 3 5 2-3 3-7 2-12Z" fill="#ff7b45" stroke="#0b2b3c" stroke-width="2.5"/></svg><span>Inside is warm. Outside, stay near a fire or a friend.</span></div>
+    <div><svg viewBox="0 0 34 34"><g fill="#0b2b3c"><path d="m9 6 2 5 4-3-1 7H6L3 8l4 3Z"/><path d="m24 18 2 5 4-3-1 7h-8l-3-7 4 3Z"/></g></svg><span>Snow keeps tracks, floors don't. Slap the red herring to call a meeting.</span></div>
+  </div>
+  <div class="seg" id="role"><button data-r="any">Surprise me</button><button data-r="penguin">Penguin</button><button data-r="seal">Seal</button></div>
+  <div class="lbl"><b>Bots</b><div class="seg" id="lvl" role="group" aria-label="How good the bots are"><button data-l="0">Easy</button><button data-l="1">Normal</button><button data-l="2">Hard</button></div></div>
+  <div class="lbl"><b>Speed</b><div class="seg four" id="pace"><button data-s="0">Slow</button><button data-s="1">Normal</button><button data-s="2">Fast</button><button data-s="3">Turbo</button></div></div>
+  <button id="ultra" role="switch" aria-checked="false"><span><b>Ultra violence</b><small id="uS"></small></span><i></i></button>
+  <button class="big y" id="go">Play with six bots</button>
+  <button id="back">Back to Pen Island</button>
+</section>
+<section class="sheet" id="mini" hidden><h2 id="mT" style="font-size:24px"></h2><div class="play" id="mP"></div><button id="mX">Walk away</button></section>
+<section class="sheet" id="coun" hidden><div class="line"><h2 style="font-size:28px;flex:1" id="cT">Squawk Council</h2><span class="pill" style="color:#fff" id="cS"></span></div><div id="talk" aria-live="polite"></div><div class="roster" id="ros"></div><div class="two" id="cA"><button id="acc">Accuse</button><button id="vou">Vouch for</button><button id="ask">Where were you all?</button><button id="whoQ">Who is it?</button></div><form id="chat"><input id="say" maxlength="120" placeholder="Say what you think" aria-label="Say what you think" autocomplete="off" enterkeyhint="send"><button>Send</button></form><div class="two" id="cV"><button class="y" id="vote">Vote</button><button id="wait">Wait it out</button></div></section>
+<section class="sheet" id="end" hidden><h2 id="eT" style="font-size:40px"></h2><p id="eP" style="margin:0;font-weight:700"></p><div class="roster" id="eR"></div><button class="big y" id="again">Play again</button><button id="menu">Menu</button></section>
+<div id="intro" hidden><canvas width="380" height="428"></canvas><h2></h2><p></p></div>
+<div id="load"><h1>Fishy<br>Business</h1><div><i></i></div><span>Opening Frostwatch…</span></div>
+<script>window.__where=()=>({g:"Fishy Business"})</script><script type="module" src="fishy.js?v=29970535"></script><script type="module" src="notes.js?v=29970632"></script>
+</body></html>
