@@ -6218,70 +6218,27 @@ function adminUp() {
   $('admCS').hidden = !c;
   $('admCF').hidden = !!c;
   $('admCode').textContent = c;
-  $('bFb').hidden = !admin;
+  $('bFb').hidden = !admin || !Tester.code();
+  $('admFb').hidden = !Tester.code();
+  $('admD').hidden = !owner;
   $('bTest').hidden = admin;
   $('admCE').textContent = $('admCP').value = '';
   notesUp();
   $('admE').textContent = '';
   $('admP').value = '';
 }
-// The owner's inbox, or what became of a tester's own notes.
+// How many notes are waiting for the owner. The notebook (notes.js) collects them.
 function notesUp() {
-  const L = owner ? Tester.inbox() : Tester.outbox(),
-    n = owner ? Tester.fresh() : 0;
-  $('bAdmin').textContent = n ? `${owner ? 'Admin' : 'Tester'} (${n})` : owner ? 'Admin' : 'Tester';
-  if ($('adm').hidden || !admin) return;
-  $('admN').hidden = owner && !Tester.code();
-  $('admNT').textContent = owner ? 'Feedback from testers' : 'Your feedback';
-  $('admNC').hidden = !owner || !L.length;
-  const none = document.createElement('li');
-  none.textContent = owner ? 'Nothing yet. Notes arrive while your game is open.' : 'Nothing yet.';
-  $('admNL').replaceChildren(
-    ...(L.length
-      ? L.map(q => {
-          const li = document.createElement('li'),
-            b = document.createElement('b'),
-            p = document.createElement('p'),
-            s = document.createElement('small');
-          b.textContent = `${q.k}: ${q.g}`;
-          p.textContent = q.x;
-          s.textContent = owner
-            ? `${q.n || 'Somebody'}, ${new Date(q.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. ${q.i}`
-            : q.ok
-              ? 'Delivered'
-              : 'Waiting. It arrives when the owner opens the game.';
-          li.append(b, p, s);
-          if (owner) {
-            const x = document.createElement('button');
-            x.textContent = 'Remove';
-            x.onclick = () => {
-              Tester.drop(q.id);
-              notesUp();
-            };
-            li.append(x);
-          }
-          return li;
-        })
-      : [none]),
-  );
+  const n = owner && Tester.code() ? Tester.unread() : 0;
+  $('bAdmin').textContent = n ? `Admin (${n})` : owner ? 'Admin' : 'Tester';
 }
-const FKIND = ['Bug', 'Idea', 'Feels off', 'Love it'];
-let fkind = FKIND[0];
-$('fbG').append(...[...Object.values(Shelf.GAMES), 'Rooms and menus', 'Something else'].map(n => new Option(n)));
-$('fbK').append(
-  ...FKIND.map(k => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'seg';
-    b.textContent = k;
-    b.setAttribute('aria-pressed', k === fkind);
-    b.onclick = () => {
-      fkind = k;
-      for (const q of $('fbK').children) q.setAttribute('aria-pressed', q === b);
-    };
-    return b;
-  }),
-);
+addEventListener('pen-notes', notesUp);
+// Where this player is, for the notebook
+window.__where = () => {
+  if (!g || $('hud').hidden) return { g: g && !$('lobby').hidden ? 'Rooms and menus' : '', w: '' };
+  const n = Shelf.GAMES[['slide', 'cards', 'dash', 'party', 'brawl'][g.set.game]];
+  return { g: n, w: g.set.game === 2 && g.X ? LANDS[g.X.land].name : '' };
+};
 const pass = async (text, done) => {
   // the phone's own share sheet, or the clipboard
   try {
@@ -6302,47 +6259,24 @@ const blip = b => t => {
   setTimeout(() => (b.textContent = was), 1600);
 };
 $('bFb').onclick = $('admFb').onclick = () => {
-  audio();
   menu(false);
   $('adm').hidden = true;
-  $('fbE').textContent = '';
-  const now0 = g && ['slide', 'cards', 'dash', 'party', 'brawl'][g.set.game];
-  if (now0) $('fbG').value = Shelf.GAMES[now0];
-  $('fb').hidden = false;
-};
-$('fbX').onclick = () => {
-  $('fb').hidden = true;
-};
-$('fbF').onsubmit = async e => {
-  e.preventDefault();
-  const x = $('fbT').value.trim();
-  if (!x) {
-    $('fbE').textContent = 'Write a few words first.';
-    return $('fbT').focus();
-  }
-  const where = g?.X && g.set.game === 2 ? `${LANDS[g.X.land].name}, ` : '',
-    ph = /iPhone|iPad|Android|Mac|Windows/.exec(navigator.userAgent)?.[0] ?? 'other';
-  const from = keep(localStorage, 'lf-nick') || '';
-  $('fbT').value = '';
-  await Tester.note({ x, n: from, g: $('fbG').value, k: fkind, i: `${where}${ph}, version ${__V__}` });
-  $('fbE').textContent = 'Thanks! Got it.';
-  snd.pick();
-  setTimeout(() => $('fbX').onclick(), 1100);
+  if (!window.PenNotes?.open('mine')) location.href = 'notes.html';
 };
 $('admCF').onsubmit = async e => {
   e.preventDefault();
   $('admCE').textContent = 'Checking…';
   if (await Tester.enter($('admCP').value)) {
     snd.pick();
+    window.PenNotes?.refresh();
     adminUp();
   } else $('admCE').textContent = 'That’s not the tester code.';
 };
 $('admSh').onclick = () =>
   pass(
-    `Help me test Pen Island. Open ${location.origin + location.pathname}, tap the menu, then “I have a tester code” and type ${Tester.code()}`,
+    `Help me test Pen Island. Open ${location.origin + location.pathname}, tap the menu, then “I have a tester code” and type ${Tester.code()}. Then tap the pencil in any game to send me notes.`,
     blip($('admSh')),
   );
-$('admNC').onclick = () => pass(Tester.asText(), blip($('admNC')));
 $('bTest').onclick = () => {
   menu(false);
   $('bAdmin').onclick();
@@ -6353,7 +6287,7 @@ function setAdmin(on, tester) {
   asked = '';
   keep(localStorage, 'lf-admin', owner ? Shelf.ADMIN : '');
   if (!on) Tester.leave();
-  else Tester.start(owner, notesUp);
+  window.PenNotes?.refresh();
   if (!on) {
     const free = (L, k) => {
       const x = L.find(x => x[0] === fit[k]);
@@ -6382,7 +6316,6 @@ $('bAdmin').onclick = () => {
   audio();
   $('adm').hidden = false;
   adminUp();
-  if (owner) Tester.seen();
   if (!admin) $('admP').focus();
 };
 $('admX').onclick = () => {
@@ -6401,6 +6334,8 @@ $('admF').onsubmit = async e => {
   const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode($('admP').value.trim().toLowerCase()))),
     h = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
   if (h === Shelf.ADMIN) {
+    $('admE').textContent = 'Checking…';
+    await Tester.enterOwner($('admP').value);
     $('admP').blur();
     setAdmin(true);
     snd.pick();
@@ -6415,7 +6350,6 @@ $('admF').onsubmit = async e => {
   }
 };
 adminUp();
-if (admin) Tester.start(owner, notesUp);
 for (const id of ['bMenu', 'bMenuH', 'bMenuL']) {
   $(id).innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg>';

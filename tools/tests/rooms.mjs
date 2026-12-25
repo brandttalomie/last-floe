@@ -760,15 +760,13 @@ if (run('dash')) {
   ok('a snowball reaches the other phone', true);
   await close(all);
 }
-// Testers: their code opens everything, and what they write turns up on the owner's phone. Needs the code: TESTER=XXXXX-XXXXX
+// Testers and the owner's dashboard. Needs the tester code: TESTER=code node tools/tests/rooms.mjs tester
 if (run('tester') && process.env.TESTER) {
-  const A = await phone('Brandt'),
+  const A = await phone('Brandt', 6, 390, 760),
+    D = await phone('Brandt', 6, 1200, 850), // the owner's computer
     B = await phone('Tyler');
-  await A.open();
-  const fp = /ADMIN = '(\w+)'/.exec(fs.readFileSync(ROOT + '/js/shelf.js', 'utf8'))[1];
-  await A.g.evaluate(f => localStorage.setItem('lf-admin', f), fp);
-  await A.open();
-  await B.open();
+  const fp = /ADMIN = '(\w+)'/.exec(fs.readFileSync(ROOT + '/js/shelf.js', 'utf8'))[1],
+    okey = Buffer.from(crypto.getRandomValues(new Uint8Array(56))).toString('base64');
   const type = (p, form, box, text) =>
     p.g.evaluate(
       (form, box, text) => {
@@ -779,36 +777,142 @@ if (run('tester') && process.env.TESTER) {
       box,
       text,
     );
+  // inside the notebook
+  const N = "[...document.querySelectorAll('*')].find(e=>e.shadowRoot)?.shadowRoot",
+    nb = (p, id) => p.g.evaluate(`${N}.getElementById('${id}').click()`),
+    nsee = (p, q) => p.g.evaluate(`${N}.querySelector('.r').innerText`).then(t => (q ? q.test(t) : t)),
+    non = (p, re) => p.on(`${re}.test(${N}?.querySelector('.r').innerText||'')`),
+    write = async (p, text, how = 'send') => {
+      await nb(p, 'pen');
+      await p.g.evaluate(`{const t=${N}.getElementById('tx');t.value=${JSON.stringify(text)};t.oninput()}`);
+      await nb(p, how);
+      if (!(await nsee(p, how === 'send' ? /Sent/ : /Saved/))) throw new Error('not taken: ' + (await nsee(p)) + errors.join('\n'));
+    },
+    text = p => p.g.evaluate(() => document.querySelector('main')?.innerText || ''),
+    don = (p, re) => p.on(`${re}.test(document.querySelector('main')?.innerText||'')`),
+    press = (p, t) => p.g.evaluate(t => [...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(t)).click(), t);
+
+  await B.open();
+  ok('nobody else sees the pencil', !(await B.g.evaluate(`!!${N}`)));
   await B.tap('bTest');
   await type(B, 'admF', 'admP', 'WRONG-CODE9');
   await B.on("/not a password/.test(document.getElementById('admE').textContent)");
   ok('a wrong code opens nothing', await B.see("document.getElementById('admOn').hidden"));
-  await type(B, 'admF', 'admP', process.env.TESTER.toLowerCase());
+  await type(B, 'admF', 'admP', process.env.TESTER.toUpperCase() + ' ');
   await B.on("!document.getElementById('admOn').hidden");
-  ok('a tester does not get the owner’s page', await B.see("document.getElementById('admC').hidden"));
-  await B.shot('tester');
-  // written before the owner's phone is listening
-  await B.tap('admFb');
-  await B.shot('feedback');
-  await type(B, 'fbF', 'fbT', 'Steering feels <b>great</b> now');
-  await wait(1500);
-  await A.tap('bAdmin');
-  await type(A, 'admCF', 'admCP', process.env.TESTER);
-  await A.on("/great/.test(document.getElementById('admNL').textContent)");
-  ok(
-    'the note reaches the owner, as plain text',
-    await A.see("!document.querySelector('#admNL b b')&&/<b>great/.test(document.getElementById('admNL').textContent)"),
-  );
-  await A.shot('owner');
-  await B.on("JSON.parse(localStorage.getItem('lf-sent'))[0].ok===1");
-  ok('the tester’s phone knows it was delivered', true);
-  await A.open();
+  ok('a tester gets no dashboard link', await B.see("document.getElementById('admD').hidden"));
+  await B.tap('admX');
+  await B.on(`!!${N}?.getElementById('pen')`);
+  await B.shot('n-home');
+
+  // written before the owner is anywhere, in different games
+  await write(B, 'Steering feels <b>great</b> now');
+  await nb(B, 'shut').catch(() => {});
+  await wait(1800);
+  await write(B, 'An idea for later', 'keep');
+  await wait(1900);
+  for (const [f, game] of [
+    ['brawl.html', 'Snowbrawl'],
+    ['crew.html', 'Colony Crew'],
+    ['founder.html', 'Founder Mode'],
+  ]) {
+    await B.g.goto(URL0 + f);
+    await B.on(`!!${N}?.getElementById('pen')`);
+    await wait(SHOTS ? 9000 : 2500);
+    await B.shot('n-' + f.split('.')[0]);
+    await nb(B, 'pen');
+    ok(`the notebook knows it is in ${game}`, (await B.g.evaluate(`${N}.getElementById('gm').value`)) === game);
+    if (f === 'brawl.html') await B.shot('n-write');
+    await nb(B, 'shut');
+    await write(B, 'Seen in ' + game);
+    await wait(1900);
+  }
+  await nb(B, 'pen');
+  await nb(B, 'tMine');
+  ok('drafts follow from game to game', await nsee(B, /An idea for later/));
+  await B.g.addScriptTag({ content: "setTimeout(()=>{throw new Error('penguin fell through the floor')})" });
+  await wait(500);
+  errors.splice(0, errors.length, ...errors.filter(e => !/fell through/.test(e)));
+
+  // the owner's phone. Its password is not in here, so sign in by hand
+  const boss = async p => {
+    await p.g.goto(URL0 + 'admin.html');
+    await p.on("!!document.getElementById('pw')");
+    await p.g.evaluate(() => {
+      document.getElementById('pw').value = 'not it';
+      document.getElementById('in').requestSubmit();
+    });
+    await p.on('/not the owner/.test(document.body.innerText)');
+    await p.g.evaluate((f, k) => (localStorage.setItem('lf-admin', f), localStorage.setItem('lf-okey', k)), fp, okey);
+    await p.g.goto(URL0 + 'notes.html');
+    await p.on(`!!${N}?.getElementById('code')`);
+    await p.g.evaluate(`{const r=${N};r.getElementById('code').value=${JSON.stringify(process.env.TESTER)};r.querySelector('form').requestSubmit()}`);
+    await p.on(`!!${N}?.getElementById('tx')`);
+    await p.g.goto(URL0 + 'admin.html');
+    await p.on("!!document.querySelector('main')");
+  };
+  await boss(A);
+  ok('a wrong owner password opens nothing', true);
+  await don(A, /<b>great<\/b>[^]*Founder|Founder[^]*<b>great<\/b>/);
+  ok('notes from every game reach the dashboard, as plain text', !(await A.see("!!document.querySelector('main .t b')")));
+  ok('drafts stay with the tester', !/idea for later/.test(await text(A)));
+  await A.shot('d-today');
+  await A.tap('t-health');
+  await don(A, /fell through the floor/);
+  ok('a crash reports itself', true);
+  await A.shot('d-health');
+  await A.tap('t-testers');
+  await don(A, /Tyler/);
+  ok('the owner sees who is testing', true);
+  await A.shot('d-testers');
+
+  // an answer goes back
+  await A.tap('t-feedback');
+  await A.g.evaluate(() => [...document.querySelectorAll('.row')].find(r => /great/.test(r.innerText)).click());
+  await press(A, 'Working on it');
+  await A.g.evaluate(() => {
+    const t = document.querySelector('.more textarea');
+    t.value = 'Thank you Tyler!';
+    t.oninput();
+  });
+  await A.g.evaluate(() => document.querySelector('.open').scrollIntoView());
+  await A.shot('d-note');
+  await press(A, 'Send reply');
+  await non(B, /Working on it[^]*Thank you Tyler/);
+  ok('the tester sees the answer and where it stands', true);
+  await B.shot('n-mine');
+
+  // the owner's computer catches up, and what it does shows on the phone
+  await boss(D);
+  await don(D, /Founder/);
+  await D.tap('t-feedback');
+  await don(D, /great/);
+  ok('a second device of the owner has the same notes', /Working on it/.test(await text(D)));
+  await D.shot('d-wide');
+  await D.g.evaluate(() => [...document.querySelectorAll('.row')].find(r => /Colony Crew/.test(r.innerText)).click());
+  await press(D, 'Fixed');
+  await don(A, /great/);
+  await A.on("!/Seen in Colony/.test(document.querySelector('main').innerText)");
+  ok('and what it changes reaches the first one', true);
+  await D.tap('t-today');
+  await D.shot('d-today-wide');
+
+  // muted: nothing new from that phone
+  await A.tap('t-testers');
+  await press(A, 'Mute');
+  await nb(B, 'shut');
+  await write(B, 'Let me back in');
+  await wait(3000);
+  ok('a muted phone gets nothing through', !/Let me back in/.test(await A.see("localStorage.getItem('lf-notes')")));
+  const back = await A.see("localStorage.getItem('lf-notes')");
+  await A.g.reload();
+  await A.on("!!document.querySelector('main')");
   await wait(2500);
-  ok('it is there once after a reload', (await A.see("JSON.parse(localStorage.getItem('lf-notes')).length")) === 1);
-  await A.tap('bAdmin');
-  await A.g.evaluate(() => document.querySelector('#admNL button').click());
-  ok('and can be removed', (await A.see("JSON.parse(localStorage.getItem('lf-notes')).length")) === 0);
-  await close([A, B]);
+  ok(
+    'it is all there after a reload, once',
+    JSON.parse(await A.see("localStorage.getItem('lf-notes')")).filter(n => /great/.test(n.x)).length === 1 && back.length > 100,
+  );
+  await close([A, B, D]);
 }
 ok('no script errors', !errors.length, [...new Set(errors)].slice(0, 5).join('\n'));
 console.log(`${good} passed, ${bad} failed`);
