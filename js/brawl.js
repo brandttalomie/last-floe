@@ -5277,15 +5277,17 @@ const shout = () =>
 window.__where = () => ({ g: 'Snowbrawl', w: [S.MODES[G?.set.mode ?? opt.mode], LAND?.name].filter(Boolean).join(', ') }); // for the notebook
 const others = () =>
   net.peers().filter(p => p.code === 'SB' + room && p.pid !== pid && (net.age(p.pid) < 8500 || Date.now() - (fastAt[p.pid] || 0) < 3500));
+const SEATS = 12, // the big modes give every penguin to a person if there are enough; the others play three a side
+  seatsIn = m => (big(m) ? SEATS : 6);
 const okG = g =>
   g &&
   typeof g === 'object' &&
   Number.isFinite(g.v) &&
   typeof g.host === 'string' &&
   Array.isArray(g.slots) &&
-  g.slots.length === 6 &&
+  g.slots.length === SEATS &&
   Array.isArray(g.who) &&
-  g.who.length === 6 &&
+  g.who.length === SEATS &&
   g.set &&
   S.MODES[g.set.mode];
 function change(o) {
@@ -5417,12 +5419,18 @@ function leaveRoom() {
   attract();
   paintOpts();
 }
+// If the host goes, the next one is somebody who is playing. A phone that is only waiting for a seat cannot run a vote or a match.
+const heir = ps => {
+  const here = [pid, ...ps.map(p => p.pid)];
+  return G.slots.find(x => here.includes(x)) || here.sort()[0];
+};
 function seat() {
   // the host gives everyone a penguin, evens up the teams, and leaves the rest to bots
-  const ps = [{ pid, nick: nick(), fit: fitNow(), born, tm: wantT }, ...others()].sort((a, b) => a.born - b.born),
-    S1 = G.slots.map(x => (ps.some(p => p.pid === x) ? x : null)),
+  const ps = [{ pid, nick: nick(), fit: fitNow(), born, tm: wantT }, ...others()].sort((a, b) => (b.pid === pid) - (a.pid === pid) || a.born - b.born), // the host always gets a penguin
+    cap = seatsIn(G.ph === 'play' ? G.set.mode : opt.mode),
+    S1 = G.slots.map((x, i) => (i < cap && ps.some(p => p.pid === x) ? x : null)),
     n = t => S1.filter((x, i) => x && i % 2 === t).length,
-    spot = t => S1.findIndex((x, i) => !x && i % 2 === t);
+    spot = t => S1.findIndex((x, i) => !x && i < cap && i % 2 === t);
   for (const p of ps) {
     const at = S1.indexOf(p.pid);
     if (at >= 0) {
@@ -5464,10 +5472,6 @@ function follow() {
   } else closeVote();
   if (G.ph === 'play' && at >= 0) {
     NAMES = G.who.map((w, i) => (i === at ? 'You' : w ? w.n : BOTS[i]));
-    {
-      const L = BOTS.slice();
-      NAMES.push(...L.slice(6));
-    }
     looks = G.who.map(w =>
       w?.f && typeof w.f === 'object'
         ? {
@@ -5565,8 +5569,8 @@ setInterval(() => {
       id: '',
       map: 'bay',
       set: { ...opt },
-      slots: Array(6).fill(null),
-      who: Array(6).fill(null),
+      slots: Array(SEATS).fill(null),
+      who: Array(SEATS).fill(null),
     };
     seat();
     paintOpts();
@@ -5574,7 +5578,7 @@ setInterval(() => {
   if (G && G.host !== pid) {
     if (ps.some(p => p.pid === G.host)) lostT = 0;
     else if (!lostT) lostT = Date.now();
-    else if (Date.now() - lostT > 2000 && [pid, ...ps.map(p => p.pid)].sort()[0] === pid) {
+    else if (Date.now() - lostT > 2000 && heir(ps) === pid) {
       lostT = 0;
       change({ host: pid });
     }
@@ -5590,7 +5594,7 @@ setInterval(() => {
   paintRoom();
 }, 350);
 function wireOut(now) {
-  if (!sync || !match || now - sentT < 78) return;
+  if (!sync || !match || now - sentT < (G.slots.filter(Boolean).length > 6 ? 110 : 78)) return;
   sentT = now;
   if (G.host !== pid && !pod) Comic.follow(G.host, net.peers().find(p => p.pid === G.host)?.jn);
   const d = sync.send(now / 1000);
@@ -5622,7 +5626,7 @@ function paintRoom() {
   if (!room) return;
   $('code').textContent = room;
   $('bLeave').textContent = partyOn() ? 'Go back' : 'Leave';
-  const full = G && G.slots.indexOf(pid) < 0 && G.slots.every(Boolean);
+  const full = G && G.slots.indexOf(pid) < 0 && G.slots.slice(0, seatsIn(opt.mode)).every(Boolean);
   $('roomN').textContent = full
     ? 'This room is full. You’ll get a spot when someone leaves.'
     : partyOn() && G?.ph === 'lobby'
@@ -5638,7 +5642,7 @@ function paintRoom() {
   if (opt.mode === 'games' && opt.pairs) {
     // who is with whom: the first two in are a pair, then the next two
     $('who').replaceChildren(
-      ...[0, 1, 2].flatMap(n =>
+      ...[0, 1, 2, 3, 4, 5].filter(n => n < 3 || G?.who[n * 2] || G?.who[n * 2 + 1]).flatMap(n =>
         [0, 1].map(t => {
           const i = n * 2 + t,
             w = G?.who[i],
@@ -5650,6 +5654,21 @@ function paintRoom() {
           return c;
         }),
       ),
+    );
+    return;
+  }
+  if (big(opt.mode)) {
+    // everybody for themselves: just who is in
+    const L = (G?.who || []).map((w, i) => w && [w.n + (G.slots[i] === G.host ? ' (host)' : ''), G.slots[i] === pid]).filter(Boolean);
+    if (L.length < SEATS) L.push([`+${SEATS - L.length} bots`, null]);
+    $('who').replaceChildren(
+      ...[0, 1].map(t => {
+        const c = document.createElement('div');
+        L.forEach(([n, me], i) => {
+          if (i % 2 === t) c.append(Object.assign(document.createElement('span'), { textContent: n, className: me === null ? 'bot' : me ? 'mine' : '' }));
+        });
+        return c;
+      }),
     );
     return;
   }

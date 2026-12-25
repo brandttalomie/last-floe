@@ -1,6 +1,6 @@
 # Pen Island
 
-A penguin game for 2 to 6 phones. Take turns knocking everyone else off the ice.
+A penguin game for 2 to 15 phones, six at a time. Take turns knocking everyone else off the ice.
 
 The room has a host (`g.boss`): they pick games, change settings, start, end a game early, choose who can join (anyone, knock first, nobody new), mute somebody for everyone, sort out the queue, remove players or hand the job on. `g.host` is just the phone doing the sums. Colors are in `COLORS` in `js/config.js`.
 
@@ -12,7 +12,7 @@ The room has a host (`g.boss`): they pick games, change settings, start, end a g
 Phones exchange game moves through free public message relays, so don't put anything private in your name.
 
 ## Snowbrawl
-Snowball battles on their own page, `brawl.html`, picked in a room like the other games (the whole room moves there and back together): 3v3 modes, and The Flipper Games for twelve (`js/brawl-games.js`), alone or in pairs. Add a room code after `#` to join friends.
+Snowball battles on their own page, `brawl.html`, picked in a room like the other games (the whole room moves there and back together): 3v3 modes, and The Flipper Games for twelve (`js/brawl-games.js`), alone or in pairs, with up to twelve people. Add a room code after `#` to join friends.
 - Rules, maps and bots: `js/brawl-sim.js`
 - Finishing moves: `finish` in `js/brawl-sim.js` decides, `strike`, `suffer` and `executed` in `js/brawl.js` show it, one per weapon and three for bare flippers
 - The finish camera: `startCut` in `js/brawl.js`. Only the picture slows down, never the match, so nobody waits for anybody
@@ -67,7 +67,7 @@ Pictures have their own number, `PICS` in `js/assets.js`, shared by every page. 
 Storybook is the standard look; "Art style" in the menu switches a phone back to Classic (`lf-look` in localStorage). `js/look.js` rewords three.js's lighting for every game at once: two bands of light, coloured shade per time of day (`PAL`), and ink outlines, which `js/batch.js` adds to everything solid that casts a shadow. For a shape drawn on its own, wrap it in `ink()`. Outlines switch off by themselves on the two lowest quality steps. Light and water per sky: `SKY` in `js/world.js`. Backdrops with a painted twin (`day2`, `dusk2`, `night2`, `ice_c2`, `p_*2`) are made by `tools/skies.py`; `art()` in `js/assets.js` picks the right one.
 
 ## The room
-Up to twelve people: `g.pl` holds the six seats, `g.bench` the rest, next in line first, and `g.line` is the order of the queue (`seats()` in `js/main.js`). After a game `wrap()` hands out game night points, moves on whose turn it is to pick, and swaps in whoever waited. The host's rules are the settings in `ROOM`; only the host's phone may change them.
+Up to fifteen people (`RULES.room`): `g.pl` holds the six seats, `g.bench` the rest, next in line first, and `g.line` is the order of the queue (`seats()` in `js/main.js`). After a game `wrap()` hands out game night points, moves on whose turn it is to pick, and swaps in whoever waited. The host's rules are the settings in `ROOM`; only the host's phone may change them.
 `js/hangout.js` is the ice between games: walking, dancing in step, shoving, snowballs, the ball and the fire. `js/talk.js` is typed chat: scrambled separately for every person in the room, with the length limit, link blocking and word filter.
 
 Changes the host makes in the middle of a game (chat, mutes, the door) go through `slip()`: the state is pushed with `so` set to its own version, and phones take it in without restarting the turn.

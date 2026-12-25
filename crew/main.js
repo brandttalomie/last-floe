@@ -264,6 +264,11 @@ function pub() {
   net.publish({ pid, nick: nick(), fit, code: solo ? null : code, in: me, g: isHost() && !solo ? g : null });
 }
 const peers = () => net.peers().filter(p => p.code === code);
+// Whoever is running things: the one heard from last, because a host who left stays in the list for a while.
+const hostPeer = () =>
+  peers()
+    .filter(p => p.g && p.g.host === p.pid)
+    .sort((a, b) => net.age(a.pid) - net.age(b.pid))[0];
 const NONE = { c: {}, t: {}, h: 0, l: 0 };
 function inputOf(id) {
   if (id === pid) return me;
@@ -439,9 +444,46 @@ function chaos() {
   } else g.E = { k, e: t + (k === 'blizzard' ? 14000 : 11000), t: tgt };
   g.nev = t + 17000 + Math.random() * 12000 - Math.min(6000, g.q * 700);
 }
+// The host's phone is gone: the next one in the crew runs the station from here. Every time in g is on the old host's clock.
+let lostT = 0;
+const gone = id => {
+  const p = net.peers().find(q => q.pid === id && q.code === code);
+  return !p || net.age(id) > 9000;
+};
+function takeOver() {
+  if (!g || solo || !code || isHost() || !gone(g.host) || !net.connected()) return (lostT = 0);
+  lostT ||= Date.now();
+  if (Date.now() - lostT < 1500 || g.pl.find(p => p.id !== g.host && (p.id === pid || !gone(p.id)))?.id !== pid) return;
+  lostT = 0;
+  const old = g.host,
+    d = -off;
+  off = 0;
+  g = structuredClone(g);
+  for (const I of Object.values(g.I)) if (I) ((I.s += d), (I.e += d));
+  if (g.M) ((g.M.s += d), (g.M.e += d));
+  if (g.E) g.E.e += d;
+  for (const k of ['nev', 'nmis', 'qe']) if (g[k]) g[k] += d;
+  g.host = pid;
+  if (g.ph === 'play') drop(old);
+  g.now = Date.now();
+  toast('The host left. You’re running the station now');
+  pub();
+  onState();
+}
+setInterval(takeOver, 500);
 function hostTick() {
   if (!isHost()) return;
   const t = Date.now();
+  if (!solo && t - g.now > 6000) {
+    // back from another app, and somebody else has been running things in the meantime
+    const hp = peers().find(p => p.pid !== pid && p.g?.host === p.pid && net.age(p.pid) < 6000);
+    if (hp) {
+      off = hp.g.now - t;
+      lastNow = hp.g.now;
+      g = hp.g;
+      return onState();
+    }
+  }
   let ch = false;
   if (g.ph === 'lobby') {
     const pl = [
@@ -572,7 +614,7 @@ setInterval(hostTick, 90);
 // ---------- joining ----------
 net.onChange(() => {
   if (!code || isHost() || solo) return;
-  const hp = peers().find(p => p.g && p.g.host === p.pid);
+  const hp = hostPeer();
   if (hp && hp.g.now !== lastNow) {
     lastNow = hp.g.now;
     off = hp.g.now - Date.now();
@@ -582,8 +624,7 @@ net.onChange(() => {
 });
 
 // ---------- reacting to the game ----------
-let seen = { fx: {}, run: 10, q: 0, ph: '', E: '' },
-  awarded = false;
+let seen = { fx: {}, run: 10, q: 0, ph: '', E: '' };
 function onState() {
   if (!g) return;
   for (const p of g.pl) {
@@ -708,16 +749,12 @@ function phaseChange(a, b) {
   if (b === 'q') {
     for (let i = 0; i < 3; i++) setTimeout(() => beep([523, 659, 784][i], 0.15), i * 120);
     cheerAll();
-    if (g.q >= 3 && !awarded && !solo) {
-      awarded = true;
-      ls('lf-wins', String((+ls('lf-wins') || 0) + 1));
-      toast('+1 Pen Island win toward new outfits');
-    }
   }
   if (b === 'over') {
     beep(110, 0.6, 'triangle', 0.08);
     const q = Math.max(0, g.q - 1);
-    ls('cc-best', Math.max(q, +ls('cc-best') || 0));
+    bestWas = +ls('cc-best') || 0;
+    ls('cc-best', Math.max(q, bestWas));
   }
   if (b === 'play') {
     tab = 0;
@@ -910,7 +947,8 @@ function qscr() {
   $('#qS').innerHTML =
     `<div><small>Valuation</small><b>${fmt(g.val)}</b></div><div><small>Ice sheet</small><b>${g.run}/10</b></div><div><small>Orders done</small><b>${g.ok}</b></div><div><small>Missed</small><b>${g.miss}</b></div>`;
 }
-let paidFor = '';
+let paidFor = '',
+  bestWas = 0; // before this game, so matching it is not beating it
 function over() {
   const q = Math.max(0, g.q - 1),
     best = Math.max(q, +ls('cc-best') || 0);
@@ -921,7 +959,7 @@ function over() {
   if (paidFor !== g.ok + ':' + g.val && g.pl.length) {
     paidFor = g.ok + ':' + g.val;
     const n = 10 + q * 8 + Math.min(40, g.ok),
-      news = Shelf.finish({ game: 'crew', won: q > 0 && q >= best, friends: g.pl.length > 1, fish: n });
+      news = Shelf.finish({ game: 'crew', won: q >= 3 || q > bestWas, friends: g.pl.length > 1, fish: n });
     $('#oF').textContent = [`+${n} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
   }
   $('#bAgain').hidden = !isHost();
@@ -1161,7 +1199,6 @@ function enterRoom(c) {
   g = null;
   lastNow = 0;
   panelKey = '';
-  awarded = false;
   reset();
   show('lobby');
   $('#cCode').textContent = c;
@@ -1222,7 +1259,6 @@ $('#bStart').onclick = () => {
 $('#bAgain').onclick = () => {
   if (!isHost()) return;
   panelKey = '';
-  awarded = false;
   g.run = 10;
   g.ok = g.miss = g.val = 0;
   if (solo) {
@@ -1271,7 +1307,7 @@ $('#bBack').onclick = () => {
 setInterval(() => {
   $('#netS').textContent = net.connected() ? `Playing as ${nick()}` : 'Connecting to the colony…';
   if (code && !solo && g && !isHost()) {
-    const hp = peers().find(p => p.g && p.g.host === p.pid);
+    const hp = hostPeer();
     if (!hp || net.age(hp.pid) > 15000) $('#lobT').textContent = 'Lost the host. Waiting for them to come back…';
   }
   if (g && g.ph === 'lobby') lobby();

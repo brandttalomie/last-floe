@@ -1,4 +1,4 @@
-// The room between games: up to twelve penguins on one floe who walk, dance, shove each other, throw snowballs, kick a
+// The room between games: up to fifteen penguins on one floe who walk, dance, shove each other, throw snowballs, kick a
 // beach ball and warm up by the fire. Every phone moves everybody the same way from the same few short messages: where
 // somebody is heading, who shoved whom, who kicked the ball. Each phone has the last word on its own penguin.
 import * as T from 'three';
@@ -22,8 +22,10 @@ export const ears = { splash() {}, thud() {}, squeak() {}, kick() {}, up() {}, d
 export const crowdOf = id => H.get(id);
 // Newcomers walk on from the nearest side and settle in a loose half ring facing the camera.
 const seat = n => {
-  const a = PI / 2 + ((n % 7) - 3) * 0.42 + (n > 6 ? 0.2 : 0),
-    r = n > 6 ? 1 : 3;
+  // rows of seven, close enough together to fit an upright phone
+  const row = (n / 7) | 0,
+    a = PI / 2 + ((n % 7) - 3) * [0.36, 0.5, 0.5][row] + (row ? 0.2 : 0),
+    r = [3, 1.9, 0.7][row] ?? 0.7;
   return [cos(a) * r, sin(a) * r];
 };
 function person(id, n) {
@@ -31,7 +33,7 @@ function person(id, n) {
   if (!h) {
     const used = [...H.values()].map(q => [q.tx, q.tz]);
     let s = seat(n);
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 15; i++) {
       const q = seat(i);
       if (used.every(u => hypot(u[0] - q[0], u[1] - q[1]) > 0.9)) {
         s = q;
@@ -81,7 +83,7 @@ export function landing() {
 // Everybody round the fire: one row close in, a second behind it.
 export function gather(id, i) {
   const back = i >= 7,
-    n = back ? 5 : 7,
+    n = back ? 8 : 7,
     j = back ? i - 7 : i,
     a = Math.atan2(-FIRE[1], -FIRE[0]) + (j / (n - 1) - 0.5) * (back ? 2.6 : 3.8),
     r = back ? 2.45 : 1.5;

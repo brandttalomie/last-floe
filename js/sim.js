@@ -99,6 +99,8 @@ export function makeSim(g) {
     M: g.M && B[g.M[1]]?.on ? g.M : null,
   };
 }
+// Rounded, because phones do not agree on the last digits of a sine
+const AROUND = Array.from({ length: 24 }, (_, n) => [Math.cos(n * 0.2618), Math.sin(n * 0.2618)].map(v => Math.round(v * 1e4) / 1e4));
 // Where a life ring throws you: the nearest clear spot that will still be ice after the next melt.
 function haven(s, b) {
   const m = { ...s.map, hole: s.map.hole && s.map.hole + 0.5 };
@@ -107,8 +109,8 @@ function haven(s, b) {
   for (const gap of [0.25, 0, -9]) {
     for (let r = 0; r < s.safe; r += 0.3)
       for (let n = 0; n < 24; n++) {
-        const x = Math.cos(n * 0.2618) * r,
-          z = Math.sin(n * 0.2618) * r,
+        const x = AROUND[n][0] * r,
+          z = AROUND[n][1] * r,
           d = (x - b.x) * (x - b.x) + (z - b.z) * (z - b.z);
         if (d >= bd || !onIce(m, s.safe * 0.88, x, z)) continue;
         if (

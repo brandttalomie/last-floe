@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="icon" href="icon/192.png"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b2b3c">
 <title>Colony Crew · Pen Island</title>
 <meta property="og:title" content="Colony Crew: Pen Island"><meta property="og:description" content="Co-op for friends: shout at each other to keep the colony alive."><meta property="og:type" content="website"><meta property="og:url" content="https://brandttalomie.github.io/last-floe/crew.html"><meta property="og:image" content="https://brandttalomie.github.io/last-floe/icon/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
@@ -37,7 +37,7 @@ input{width:100%;height:56px;border-radius:10px;border:3px solid var(--ink);back
 .bars{display:grid;grid-template-columns:auto 1fr auto;gap:5px 8px;align-items:center;background:rgba(11,43,60,.72);border-radius:12px;padding:6px 10px;color:#fff;font-weight:800;font-size:12px}
 .bar{height:10px;border-radius:6px;background:rgba(255,255,255,.2);overflow:hidden}.bar i{display:block;height:100%;border-radius:6px;transition:width .3s}
 #iceB i{background:#bfe9fb}#iceB.low i{background:#ff8a7a}#prgB i{background:var(--yel)}
-#bQuit{pointer-events:auto;min-height:30px;font-size:12px;padding:0 10px;background:rgba(255,255,255,.9)}
+#bQuit{pointer-events:auto;min-height:40px;font-size:12px;padding:0 10px;background:rgba(255,255,255,.9)}
 #tags{position:fixed;inset:0;pointer-events:none;z-index:1}
 .tag{position:absolute;left:0;top:0;background:var(--board);border-bottom:4px solid var(--c);border-radius:6px;padding:2px 8px 1px;font:400 14px/1.1 Bagel,sans-serif;text-align:center;white-space:nowrap}
 .tag small{display:block;font:700 10px/1.2 Archivo,sans-serif;color:var(--soft)}.tag.me{background:var(--ink);color:#fff}.tag.me small{color:#c5d8de}
@@ -156,5 +156,5 @@ input{width:100%;height:56px;border-radius:10px;border:3px solid var(--ink);back
 <div id="load"><h1>Colony<br>Crew</h1><div><i></i></div><span class="muted" style="color:#bcd3dc">Building Floe Station…</span></div>
 
 <script>{ const r = new URLSearchParams(location.search).get('relay'); if (r && /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(r)) window.__relays = [r]; }</script>
-<script type="module" src="crew.js?v=29970428"></script><script type="module" src="notes.js?v=29970428"></script>
+<script type="module" src="crew.js?v=29970539"></script><script type="module" src="notes.js?v=29970428"></script>
 </body></html>

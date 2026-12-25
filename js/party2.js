@@ -876,7 +876,9 @@ export function moreGames(E) {
       if (!(S.cnt > E.clock)) {
         S.cnt = E.clock + 0.3;
         const c = M.shares(S.who, E.Rs.length, E.R);
-        E.Rs.forEach((r, i) => (r.score = c[i]));
+        S.own = c;
+        const h = S.hAt > E.clock - 1.5 ? S.hs : null;
+        E.Rs.forEach((r, i) => (r.score = h?.[i] ?? c[i]));
       }
       E.H.timer(Math.max(0, Math.ceil(T0 - E.clock)), T0);
       if (E.clock > T0 && !S.told) {
@@ -887,7 +889,12 @@ export function moreGames(E) {
       }
     },
     frozen: () => E.clock > M.MINIS[PAINT].T,
-    ownScore: true, // every phone counts the floor for itself; the host's count is the one that decides
+    ownScore: true, // every phone counts the floor for itself, but shows the host's count, which is the one that decides
+    pack: () => E.S.own || [],
+    unpack(a) {
+      E.S.hs = a;
+      E.S.hAt = E.clock;
+    },
     happen(k, r, b) {
       if (k === 'shove') {
         const z = E.Rs[b];

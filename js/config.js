@@ -350,7 +350,8 @@ export const LIMITS = {
 };
 
 export const RULES = {
-  maxPlayers: 6,
+  maxPlayers: 6, // in a game
+  room: 15, // in the room, waiting ones included
   penguins: { 1: 3, 2: 4, 3: 3, 4: 2, 5: 2, 6: 2 }, // each player's penguins, by player count
   radius: { 1: 6.6, 2: 6.6, 3: 6.9, 4: 7.1, 5: 7.6, 6: 8 }, // starting floe radius
   minRadius: 2.6,
@@ -388,8 +389,8 @@ export const BRAWLS = [
     n: 'The Flipper Games',
     line: 'Twelve penguins, one winner. Grab gear, hide, hunt and outrun the storm.',
     pairs: 'Six pairs, and you win together. Gear up, hide and outrun the storm. Thaw your partner out once if they fall.',
-    facts: ['Up to 6 friends', 'About 4 min', 'Second chance'],
-    factsP: ['Up to 6 friends', 'About 4 min', 'One rescue each'],
+    facts: ['Up to 12 friends', 'About 4 min', 'Second chance'],
+    factsP: ['Up to 12 friends', 'About 4 min', 'One rescue each'],
   },
   {
     id: 'freeze',
@@ -413,6 +414,6 @@ export const BRAWLS = [
     id: 'seek',
     n: 'Hide and Seek',
     line: 'Two hunters count while ten hide. Whoever they catch hunts too. Stay hidden to the end and you win.',
-    facts: ['Up to 6 friends', '3 min', 'On the big maps'],
+    facts: ['Up to 12 friends', '3 min', 'On the big maps'],
   },
 ];

@@ -752,11 +752,11 @@ function rule(k, d) {
     const tw = { ...g.tw };
     for (const id in T) tw[id] = (tw[id] || 0) + T[id];
     g = { ...g, tw };
-    const order = [...(g.set.bm ? g.pl : everybody())].filter(p => !p.sit).sort((a, b) => (T[b.id] || 0) - (T[a.id] || 0));
+    const order = [...(bigBrawl() ? everybody() : g.pl)].filter(p => !p.sit).sort((a, b) => (T[b.id] || 0) - (T[a.id] || 0));
     if (Object.keys(T).length) {
       finished(order, p => (T[p.id] ? 5 : 1));
       const L = g.line || [];
-      if (g.set.bm)
+      if (!bigBrawl())
         swap(
           L.slice(0, 6),
           L.slice(6).filter(id => awake(id) && letIn(id) && !saysOf(id).sit),
@@ -963,8 +963,10 @@ function freshStart() {
   Object.assign(mineSays, none);
   net.publish(none);
 }
+let typed = ''; // a code somebody typed in. A link opens its room again even when nobody is there yet; a typing mistake should not
 function join(c) {
   audio();
+  typed = '';
   c = c.trim().toUpperCase();
   if (c.length !== 4) return say('Codes are four letters.');
   solo = false;
@@ -1044,7 +1046,11 @@ function seats() {
   for (const p of [...all].sort((a, b) => (b.id === g.boss) - (a.id === g.boss))) p.n = lone(p.n, taken); // the host keeps their name
   let play = all.filter(p => !says(p));
   const wait = play.splice(RULES.maxPlayers),
-    bench = [...wait, ...all.filter(says).map(p => ({ ...p, sit: 1 }))].slice(0, 6);
+    rest = [...wait, ...all.filter(says).map(p => ({ ...p, sit: 1 }))],
+    spots = RULES.room - RULES.maxPlayers,
+    him = rest.findIndex(p => p.id === g.boss);
+  if (him >= spots) rest.splice(spots - 1, 0, ...rest.splice(him, 1)); // whoever is in charge never drops off the end of the list
+  const bench = rest.slice(0, spots);
   if (g.set.team && !g.set.game) {
     // even seats are Frost and odd seats are Ember, so sides are a matter of who sits where
     const side = p => g.sd?.[p.id] ?? (g.pl.findIndex(q => q.id === p.id) + 2) % 2,
@@ -1122,7 +1128,7 @@ function valid(s) {
     Number.isFinite(s.v) &&
     Array.isArray(s.pl) &&
     s.pl.length <= 6 &&
-    (s.bench === undefined || (Array.isArray(s.bench) && s.bench.length <= 6)) &&
+    (s.bench === undefined || (Array.isArray(s.bench) && s.bench.length <= RULES.room - RULES.maxPlayers)) &&
     (s.nite === undefined || (Array.isArray(s.nite?.L) && typeof s.nite.pts === 'object')) &&
     Array.isArray(s.P) &&
     s.P.length <= 24 &&
@@ -1230,7 +1236,7 @@ function hop(first) {
   const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&vw=${g.set.cam}&hp=${g.set.bhp}&j=${encodeURIComponent(g.jk || '')}`,
     to = solo
       ? `brawl.html?${how}&go=1`
-      : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${(g.set.bm ? g.pl : everybody().filter(p => !p.sit)).filter(p => !p.b && !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
+      : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${brawlers().filter(p => !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
   $('bStart').disabled = true;
   $('bStart').textContent = 'Off to Snowbrawl…';
   setTimeout(
@@ -1240,8 +1246,10 @@ function hop(first) {
     solo ? 0 : first ? 900 : 100,
   );
 }
-// The Flipper Games has room for twelve. The other Snowbrawl modes take the six who are playing.
-const inBrawl = () => (g.set.bm ? mine() >= 0 : !mineSays.sit && meAt() >= 0);
+// The Flipper Games and Hide and Seek have room for twelve. The other Snowbrawl modes take the six who are playing.
+const bigBrawl = () => g.set.bm === 0 || g.set.bm === 4,
+  brawlers = () => (bigBrawl() ? everybody().filter(p => !p.sit && !p.b).slice(0, 12) : g.pl.filter(p => !p.b)),
+  inBrawl = () => brawlers().some(p => p.id === pid);
 const called = prev =>
   !solo &&
   !isHost() &&
@@ -1576,7 +1584,12 @@ function tick() {
   lockWatch();
   if (!solo && g && document.hidden && g.pl.some(p => !p.b && p.id !== pid && awake(p.id))) return; // in the background: let someone else run things
   if (!g) {
-    if (joinAt && net.connected() && now() - joinAt > 4) open(0);
+    if (joinAt && net.connected() && now() - joinAt > 4) {
+      if (!typed || typed === keep(localStorage, 'lf-room')) return open(0);
+      const c = code;
+      leave();
+      say(`Nobody is in room ${c}. Check the code, or start a room of your own.`);
+    }
     else if (joinAt && now() - joinAt > 9) say('This phone can’t reach the game service. Check your connection or try cell data.');
     return;
   } // nobody there: open the room ourselves
@@ -2089,6 +2102,7 @@ function clearStage() {
   hunted = null;
   $('hand').replaceChildren();
   $('suits').hidden = true;
+  $('bFree').hidden = true;
   sim = null;
   pens.forEach(p => p.dispose());
   balls.forEach(b => deck.remove(b));
@@ -4285,12 +4299,21 @@ $('bFit').onclick = $('bFitH').onclick = () => {
 };
 $('bFitX').onclick = () => dress(false);
 addEventListener('resize', () => raise());
+let fromDrw = false; // settings were opened from the "What's next?" sheet, which comes back afterwards
 function sheet(on) {
   $('set').hidden = !on;
   if (on) $('set').scrollTop = 0;
 }
-$('bSet').onclick = () => sheet(true);
-$('bSetX').onclick = $('bSetY').onclick = () => sheet(false);
+$('bSet').onclick = () => {
+  $('drw').hidden = true;
+  fromDrw = true;
+  sheet(true);
+};
+$('bSetX').onclick = $('bSetY').onclick = () => {
+  sheet(false);
+  if (fromDrw && g?.ph === 'lobby') $('drw').hidden = false;
+  fromDrw = false;
+};
 // ---- far, close or through your penguin's eyes, for each game ---------------------------------------------------
 const EYES = { aim: makeEye('slide'), race: makeEye('dash'), party: makeEye('party'), card: makeEye('cards') };
 EYES.slide = EYES.aim;
@@ -5595,7 +5618,11 @@ function withName(f) {
 }
 $('bCreate').onclick = withName(() => create(false));
 $('bSolo').onclick = withName(() => create(true));
-$('bJoin').onclick = withName(() => join($('code').value));
+$('bJoin').onclick = withName(() => {
+  const c = $('code').value;
+  join(c);
+  typed = c.trim().toUpperCase();
+});
 $('code').onkeydown = e => {
   if (e.key === 'Enter') $('bJoin').click();
 };
@@ -6778,7 +6805,7 @@ function raceEnd() {
 }
 // ---- after a race: the podium, who scored what, and where to next --------------------------
 const POINTS = [10, 8, 6, 5, 4, 3],
-  WAIT = 26,
+  WAIT = 16,
   OVER = 30,
   clockOf = ms => {
     const c = Math.round(ms / 10);
@@ -6950,7 +6977,7 @@ function picks() {
   $('resN').textContent = over ? 'Start the next cup on' : 'Next mountain';
   nextLabel();
 }
-const waitS = () => (g?.set.game === 3 ? 12 : WAIT);
+const waitS = () => (g?.set.game === 3 ? 9 : WAIT);
 function nextLabel() {
   const over = g.ph === 'over',
     left = Math.max(0, Math.ceil(waitS() - (now() - doneAt))),
@@ -8401,7 +8428,7 @@ function move(m) {
   }
   $('suits').hidden = true;
   if (isHost()) return commit(N);
-  sentMoves = [...sentMoves.filter(x => x[3] === g.id + g.rd).slice(-5), [g.T, m, key(), g.id + g.rd]];
+  sentMoves = [...sentMoves.filter(x => x[3] === g.id + g.rd).slice(-39), [g.T, m, key(), g.id + g.rd]];
   net.publish({ cm: { i: g.id + g.rd, l: sentMoves.map(x => [x[0], x[1]]) } });
   if (N.w === undefined) predict(N);
   else {
@@ -9372,7 +9399,7 @@ async function boot(d) {
       ok
         ? web && invite()
           ? 'Type your name, then join.'
-          : 'Up to 12 friends, each on their own phone.'
+          : `Up to ${RULES.room} friends, each on their own phone.`
         : 'Practice works here. To link phones, open this page signed in to Claude.',
     );
     home();
