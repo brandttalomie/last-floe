@@ -57,6 +57,7 @@ h1,h2{font-family:var(--fat);font-weight:400;margin:0;line-height:1}
 #minimap{position:fixed;left:10px;top:calc(var(--top) + 84px);z-index:2;width:104px;min-height:0;height:82px;padding:3px;border-radius:14px;background:rgba(11,43,60,.86);box-shadow:none}#minimap svg,#mapS svg{display:block;width:100%;height:auto}
 #bigmap{position:fixed;left:50%;translate:-50% 0;top:calc(var(--top) + 84px);z-index:3;width:min(calc(100vw - 20px),440px);background:var(--snow);border-radius:20px;padding:10px;display:grid;gap:7px;box-shadow:0 6px 0 rgba(11,43,60,.45);cursor:pointer}#mapK{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;font-weight:700}#mapK span{display:flex;gap:6px;align-items:center}#mapK i{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink)}#mapN{font-size:15px}#mapN:empty{display:none}
 @media(orientation:landscape) and (max-height:520px){#bigmap{left:10px;translate:0 0;top:calc(var(--top) + 8px);width:min(52vw,360px);max-height:calc(100vh - 16px);overflow:auto}}
+#vents{position:fixed;z-index:3;width:0;height:0}#vents button{position:absolute;left:0;top:0;width:66px;height:66px;min-height:0;padding:0;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px #fff,0 6px 0 4px rgba(11,43,60,.5);display:grid;place-items:center}#vents button:disabled{background:#8fa4ad}#vents svg{width:38px;height:38px;fill:#fff}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <canvas id="view" aria-label="Frostwatch station"></canvas><canvas id="dark"></canvas><div id="tags"></div><div id="stick" hidden><i></i></div>
@@ -69,8 +70,8 @@ h1,h2{font-family:var(--fat);font-weight:400;margin:0;line-height:1}
 <button id="minimap" aria-label="Open the map" hidden></button>
 <div id="bigmap" role="button" aria-label="Close the map" hidden><div class="line"><b>What needs doing</b><span class="pill" style="color:#fff;margin-left:auto">Tap to close</span></div><div id="mapS"></div><div id="mapK"></div><b id="mapN"></b></div>
 <div id="toast" role="status"></div>
-<div id="film" hidden><i></i><small>Tap to skip</small><b id="fT"></b><i></i></div>
-<section class="sheet" id="pipes" hidden><b id="pT"></b><div id="pM"></div><button class="big y" id="pO">Pop out here</button></section>
+<div id="film" hidden><i></i><b id="fT"></b><i></i></div>
+<div id="vents" hidden></div>
 <section class="sheet" id="home">
     <p><b>One of these penguins is a leopard seal.</b> It looks just like the others. Hatch the eggs, and work out who it is.</p>
   <div class="how">
@@ -90,5 +91,5 @@ h1,h2{font-family:var(--fat);font-weight:400;margin:0;line-height:1}
 <section class="sheet" id="end" hidden><h2 id="eT" style="font-size:40px"></h2><p id="eP" style="margin:0;font-weight:700"></p><div class="roster" id="eR"></div><button class="big y" id="again">Play again</button><button id="menu">Menu</button></section>
 <div id="intro" hidden><canvas width="380" height="428"></canvas><h2></h2><p></p></div>
 <div id="load"><h1>Fishy<br>Business</h1><div><i></i></div><span>Opening Frostwatch…</span></div>
-<script>window.__where=()=>({g:"Fishy Business"})</script><script type="module" src="fishy.js?v=29970494"></script><script type="module" src="notes.js?v=29970556"></script>
+<script>window.__where=()=>({g:"Fishy Business"})</script><script type="module" src="fishy.js?v=29970535"></script><script type="module" src="notes.js?v=29970535"></script>
 </body></html>

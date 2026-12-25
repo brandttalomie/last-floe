@@ -1,5 +1,6 @@
 // The Flipper Games: twelve penguins, one crashed cargo plane, one winner. The loot, the closing blizzard, hiding and searching,
 // and how bots go about surviving. brawl-sim.js calls in here; nothing in here draws anything. The ground itself is in brawl-maps.js.
+import { PLAIN, mix } from './spirit.js';
 import { palOf, pacts, wolves } from './brawl-pack.js';
 import { comebacks, tracks, scent, bounty, twists, twistOn, twistOf, slide, buried, wanted, flask, FOG, TWIST, BAND } from './brawl-extra.js';
 import { grounds, nearby, board, flip, isDark, ways } from './brawl-ride.js';
@@ -499,7 +500,11 @@ export function pedestals(s, p, m) {
 }
 // ---- where a bot goes ---------------------------------------------------------------------------------
 // Bots know only what a player could see: seen() decides who, and lumps, rattles and noise decide where to look.
-const boldness = (s, p) => [0.95, 0.3, 0.6, 0.15, 0.8, 0.45][(p.i * 5 + s.round) % 6],
+// how bold it feels: mostly who it is, partly the day it is having
+const boldness = (s, p) =>
+    p.soul && p.soul !== PLAIN
+      ? 0.12 + p.soul.brave * 0.72 + 0.14 * Math.sin(p.i * 2.4 + s.seed * 9)
+      : [0.95, 0.3, 0.6, 0.15, 0.8, 0.45][(p.i * 5 + s.round) % 6],
   inZone = (s, Z, x, z, k = 1) => hyp(x - Z.x, z - Z.z) < Z.r - k,
   ahead = s => {
     const Z = s.zone || zone(s);
@@ -526,7 +531,7 @@ export function lurk(s, p) {
     if (d < 7 && p.nest >= 0 && ways(p.nest).length && s.rnd() < 0.03) return { mx: p.x - T.x, mz: p.z - T.z, dash: true };
     return o;
   }
-  b.lurk ??= e + 8 + s.rnd() * 16;
+  b.lurk ??= e + (8 + s.rnd() * 16) * mix(p.soul.sly, 0.4, 1.6);
   if (p.nest >= 0 && ways(p.nest).length && !(p.crawl > 0) && s.rnd() < 0.006) return { mx: s.rnd() - 0.5, mz: s.rnd() - 0.5, dash: true };
   if (p.outside || !inZone(s, N, p.x, p.z, 0.5) || e > b.lurk || (p.dug && p.air < 1.2 && d > 5)) {
     b.lurk = undefined;
@@ -622,7 +627,11 @@ function scheme(s, p, T) {
     if (c.t <= -1) continue;
     const q = hyp(c.x - p.x, c.z - p.z);
     if (q > 30 || c.y || !useful(s, p, c.k, c) || !inZ(c.x, c.z, 0.3)) continue;
-    const v = q - (tier(c.k) + (c.r || 0) * 0.8) * 5 * bold - (c.k === 'cocoa' ? hurt * 12 : 0) + (e < 20 && hyp(c.x, c.z) < 6 ? (1 - bold) * 11 : 0);
+    const v =
+      q -
+      (tier(c.k) + (c.r || 0) * 0.8) * 5 * (p.soul === PLAIN ? bold : 0.4 * bold + 0.75 * p.soul.greed) -
+      (c.k === 'cocoa' ? hurt * 12 : 0) +
+      (e < 20 && hyp(c.x, c.z) < 6 ? (1 - bold) * 11 : 0);
     if (v < lb) {
       lb = v;
       L = c;

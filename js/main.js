@@ -39,6 +39,7 @@ import * as Shelf from './shelf.js';
 import { onBack } from './back.js';
 import * as Talk from './talk.js';
 import {
+  R as HANG_R,
   open as hangOpen,
   crowd,
   crowdOf,
@@ -5884,7 +5885,7 @@ function sideOf() {
   ask('side', { id: pid, s });
 }
 let walked = false;
-const R0 = 5.6;
+const R0 = HANG_R; // drawn exactly as big as it is to walk on
 function redemo() {
   // the lineup behind the menus wears everyone's outfits
   const lob = g?.ph === 'lobby';
