@@ -79,6 +79,8 @@ The tester code opens everything and puts a pencil on every game page: the noteb
 
 Build with `sh tools/build-notes.sh`, after the game builds. New tester code: `node tools/tester-code.mjs`, put the fingerprint in `TESTER` in `js/shelf.js`, then run all four builds. Never write the code itself into this folder. Test: `TESTER=the-code node tools/tests/rooms.mjs tester`, and `rooms.mjs dash` for snowballs between two phones.
 
+Fixed notes move to Completed by themselves. Whoever publishes a repair first runs `node tools/fixed.mjs` with the repaired lines of the fix list, and publishes `fixed.json` with it. The dashboard compares fingerprints with its own notes (`repaired()` in `js/tester.js`), so nobody's words end up in this public folder.
+
 ## Jokes
 - `js/jokes.js` has everything Gary and Linda say. Small letters are clean, capitals come out with ultra violence. Nobody is named in a line, so all of them can be recorded.
 - `js/comic.js` deals them out: the host picks and every phone in the room says it, nothing twice until the pile is empty, lines marked Funny twice as often, lines marked Cut it never again.

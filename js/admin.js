@@ -19,6 +19,8 @@ let tab = 'today',
   toastT = 0,
   F = { q: '', g: '', k: '', d: '', s: 'open' },
   site = { live: 0, ok: null, log: null, brawl: 0 },
+  fixes = [], // what published updates have repaired (fixed.json)
+  shownDone = {}, // which Completed sections are unfolded
   typed = {}; // answers being written, by note
 const toast = t => {
   $('toast').textContent = t;
@@ -82,6 +84,17 @@ const go = (t, o) => () => {
   draw();
 };
 
+// What is finished goes here, folded away under the list it came from.
+function finished(k, L, body) {
+  if (!L.length) return null;
+  const d = h('details', { class: 'fin', id: 'fin-' + k }, h('summary', {}, `Completed (${L.length})`), body(L));
+  d.open = !!shownDone[k];
+  d.ontoggle = () => (shownDone[k] = d.open);
+  return d;
+}
+const doneAt = n => n.da || n.au || n.at,
+  byDone = (a, b) => doneAt(b) - doneAt(a);
+
 // ---- one note ----------------------------------------------------------------------------------------------------------------
 function item(n, jump) {
   const D = dups(n),
@@ -111,7 +124,8 @@ function item(n, jump) {
         D.length ? h('b', {}, `${D.length + 1} people`) : null,
       ),
       h('span', { class: 't' }, n.x),
-      h('span', { class: 'meta' }, `${name(n)}, ${ago(n.at)}`),
+      h('span', { class: 'meta' }, `${name(n)}, ${ago(n.at)}`, n.s === 2 ? h('span', {}, `completed ${ago(doneAt(n))}`) : null),
+      n.s === 2 && n.fx ? h('span', { class: 'meta' }, fixes.find(f => n.fx === f.h + f.at)?.w || 'Repaired in an update') : null,
     ),
   );
   if (!on) return li;
@@ -149,7 +163,18 @@ function item(n, jump) {
         N.STATES.map((s, i) =>
           h(
             'button',
-            { class: (n.s || 0) === i ? 'on' : '', 'aria-pressed': String((n.s || 0) === i), onclick: () => (N.answer(n.id, { s: i }), draw()) },
+            {
+              class: (n.s || 0) === i ? 'on' : '',
+              'aria-pressed': String((n.s || 0) === i),
+              onclick: () => {
+                N.answer(n.id, { s: i });
+                if (i === 2) {
+                  openId = '';
+                  toast('Moved to Completed');
+                }
+                draw();
+              },
+            },
             s,
           ),
         ),
@@ -254,11 +279,12 @@ function today() {
           I,
           h('button', { class: 'go' }, 'Add'),
         ),
-        td.length
-          ? h(
+        [td.filter(n => !n.done), td.filter(n => n.done)].map((L, i) => {
+          const rows = L =>
+            h(
               'ul',
               { class: 'list' },
-              td.map(n => {
+              L.map(n => {
                 const c = h('input', { type: 'checkbox', onchange: () => (N.change({ id: n.id, done: n.done ? 0 : 1 }), draw()) });
                 c.checked = !!n.done;
                 return h(
@@ -268,8 +294,9 @@ function today() {
                   n.done ? h('button', { class: 'quiet', onclick: () => (N.drop(n.id), draw()) }, 'Clear') : null,
                 );
               }),
-            )
-          : null,
+            );
+          return i ? finished('todo', L, rows) : L.length ? rows(L) : null;
+        }),
         h('h2', {}, 'Run the game'),
         h(
           'div',
@@ -283,17 +310,16 @@ function today() {
     ),
   ];
 }
+const pass1 = n =>
+  !n.dup &&
+  (!F.g || n.g === F.g) &&
+  (!F.k || n.k === F.k) &&
+  (!F.d || n.d === F.d) &&
+  (!F.q || (n.x + ' ' + n.n + ' ' + n.w).toLowerCase().includes(F.q.toLowerCase()));
 const hits = () =>
   feedback()
-    .filter(n => !n.dup)
-    .filter(n => (F.s === 'open' ? isOpen(n) : F.s === 'new' ? !n.s && !n.seen : F.s === '' || (n.s || 0) === +F.s) || n.id === openId)
-    .filter(
-      n =>
-        (!F.g || n.g === F.g) &&
-        (!F.k || n.k === F.k) &&
-        (!F.d || n.d === F.d) &&
-        (!F.q || (n.x + ' ' + n.n + ' ' + n.w).toLowerCase().includes(F.q.toLowerCase())),
-    )
+    .filter(pass1)
+    .filter(n => (F.s === 'open' ? isOpen(n) : F.s === 'new' ? !n.s && !n.seen : F.s === '' || (n.s || 0) === +F.s) || (n.id === openId && n.s !== 2))
     .sort((a, b) => b.at - a.at);
 function fixList() {
   const by = {};
@@ -331,7 +357,19 @@ function feed() {
   Q.value = F.q;
   const R = h('div', {});
   const fill = () =>
-    R.replaceChildren(list(hits(), all.length ? 'Nothing matches.' : 'No notes yet. Invite a tester, and what they write shows up here.'));
+    R.replaceChildren(
+      ...[
+        list(
+          hits(),
+          !all.length
+            ? 'No notes yet. Invite a tester, and what they write shows up here.'
+            : F.s === 'open' && !F.q && !F.g && !F.k && !F.d
+              ? 'Nothing left to fix.'
+              : 'Nothing matches.',
+        ),
+        F.s === 'open' ? finished('notes', all.filter(n => n.s === 2 && pass1(n)).sort(byDone), L => list(L, '')) : null,
+      ].filter(Boolean),
+    );
   Q.oninput = () => ((F.q = Q.value), fill());
   fill();
   return [
@@ -342,7 +380,12 @@ function feed() {
         'div',
         { class: 'fil' },
         Q,
-        pick('s', 'Status', [['open', 'Open'], ['new', 'New only'], ...N.STATES.slice(1).map((s, i) => [String(i + 1), s]), ['', 'Everything']]),
+        pick('s', 'Status', [
+          ['open', 'Open'],
+          ['new', 'New only'],
+          ...N.STATES.slice(1).map((s, i) => [String(i + 1), i === 1 ? 'Completed' : s]),
+          ['', 'Everything'],
+        ]),
         pick('g', 'Game', [['', 'All games'], ...N.PLACES.map(g => [g, g])]),
         pick('k', 'Kind', [['', 'All kinds'], ...N.KINDS.map(k => [k, k])]),
         pick('d', 'Tester', [['', 'Everybody'], ...who]),
@@ -425,8 +468,9 @@ function health() {
         'section',
         {},
         h('h2', {}, 'Crashes'),
-        C.length
-          ? h(
+        [C.filter(L => isOpen(L[0])), C.filter(L => !isOpen(L[0]))].map((C, i) => {
+          const rows = C =>
+            h(
               'ul',
               { class: 'list' },
               C.map(L => {
@@ -464,8 +508,13 @@ function health() {
                   ),
                 );
               }),
-            )
-          : h('p', { class: 'emp' }, 'No crashes reported. Testers’ phones send them in by themselves.'),
+            );
+          return i
+            ? finished('crash', C, rows)
+            : C.length
+              ? rows(C)
+              : h('p', { class: 'emp' }, 'No open crashes. Testers’ phones send them in by themselves.');
+        }),
       ),
       h(
         'section',
@@ -604,7 +653,29 @@ function draw() {
 }
 // Something arrived. Never redraw under somebody's fingers.
 const typing = () => document.activeElement?.matches('input:not([type=checkbox]),textarea,select');
-const news = () => (typing() ? (late = true) : draw());
+const news = () => (typing() ? (late = true) : draw(), sweep());
+// Moves what a published update has repaired over to Completed.
+let sweeping = false;
+async function sweep() {
+  if (sweeping || !fixes.length) return;
+  sweeping = true;
+  try {
+    const n = await N.repaired(fixes);
+    if (n) {
+      typing() ? (late = true) : draw();
+      toast(`${n} fixed ${n === 1 ? 'note' : 'notes'} moved to Completed`);
+    }
+  } finally {
+    sweeping = false;
+  }
+}
+async function mended() {
+  try {
+    const L = await (await fetch('fixed.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (Array.isArray(L)) fixes = L.filter(f => typeof f?.h === 'string' && Number.isFinite(f.at));
+  } catch {}
+  sweep();
+}
 document.addEventListener('focusout', () => setTimeout(() => late && !typing() && draw(), 250));
 async function look() {
   try {
@@ -632,6 +703,7 @@ function begin() {
   draw();
   look();
   log();
+  mended();
 }
-setInterval(() => !document.hidden && N.synced() && look(), 300000);
+setInterval(() => !document.hidden && N.synced() && (look(), mended()), 300000);
 N.synced() && N.isTester() ? begin() : draw();
