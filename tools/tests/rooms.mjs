@@ -131,6 +131,65 @@ async function room(...names) {
 }
 const close = all => Promise.all(all.map(p => p.g.browserContext().close()));
 
+// Bots from the room screen: added with one tap, playing in every room game, and making way for a friend.
+if (run('bots')) {
+  const { all, code } = await room('Brandt');
+  const [A] = all;
+  await A.shot('bots0');
+  ok('the bots are right on the room screen', await A.see("document.getElementById('botS').getBoundingClientRect().height>40"));
+  ok('alone there is nobody to play yet', await A.see("document.getElementById('bStart').disabled"));
+  for (const n of [1, 2, 3]) {
+    await A.tap('botP');
+    await A.on(`__lf.g.set.bots===${n}`);
+  }
+  await A.tap('botM');
+  await A.on('__lf.g.set.bots===2&&__lf.g.pl.length===3');
+  await wait(400);
+  ok('and then there is', !(await A.see("document.getElementById('bStart').disabled")));
+  const was = await A.see('__lf.g.set.lvl');
+  await A.tap('botL');
+  await A.on(`__lf.g.set.lvl===${(was + 1) % 3}`);
+  ok('one tap makes them better or worse', true);
+  await A.shot('bots2');
+  await A.game(4);
+  await wait(600);
+  ok('Snowbrawl needs no number', await A.see("document.getElementById('botN').hidden&&!document.getElementById('botS').hidden"));
+  const moves = {
+    0: "__lf.g.ph==='slide'||__lf.g.T>1",
+    1: "__lf.g.C?.p.length>3",
+    2: "__lf.g.ph==='race'",
+    3: "['party','board'].includes(__lf.g.ph)",
+  };
+  for (const i of [0, 1, 2, 3]) {
+    await A.game(i);
+    await wait(700);
+    await A.tap('bStart');
+    await A.on(PLAYING);
+    await A.on(moves[i]);
+    ok(`game ${i} runs with bots`, (await A.see('__lf.g.pl.filter(p=>p.b).length')) === 2);
+    await A.tap('bMenu');
+    await A.tap('bEnd');
+    await A.tap('bEnd');
+    await A.on(LOBBY);
+    await wait(1200);
+  }
+  for (let i = 0; i < 6; i++) {
+    await A.tap('botP');
+    await wait(250);
+  }
+  ok('six penguins at most', (await A.see('__lf.g.pl.length')) === 6);
+  const B = await phone('Mia');
+  await B.open('#' + code);
+  await B.tap('bInvite');
+  await B.on(LOBBY);
+  await A.on("__lf.g.pl.some(p=>p.n==='Mia')");
+  await wait(1200);
+  ok('a friend takes a bot\u2019s place', (await A.see('__lf.g.pl.length')) === 6 && (await A.see('__lf.g.pl.filter(p=>p.b).length')) === 4);
+  ok('a guest cannot add bots', await B.see("document.getElementById('botS').hidden"));
+  await A.shot('botsfull');
+  await close([A, B]);
+}
+
 if (run('host')) {
   const { all, code } = await room('Brandt', 'Tyler');
   const [A, B] = all;

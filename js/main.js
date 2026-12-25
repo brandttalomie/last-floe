@@ -568,6 +568,7 @@ function me() {
   });
 }
 
+const LVLS = ['Easy', 'Normal', 'Hard']; // how good the bots are
 function create(practice) {
   audio();
   solo = practice;
@@ -4578,6 +4579,14 @@ function lobby() {
   $('bLink').classList.toggle('calm', g.pl.filter(p => !p.b).length > 1);
   tags();
   $('bn').textContent = g.set.bots;
+  // the same bots, right on the room screen. Snowbrawl fills every empty spot by itself, so there only how good they are matters
+  $('botS').hidden = !pick || byVote;
+  $('botN').hidden = g.set.game === 4;
+  $('botT').textContent = g.set.game === 4 ? 'Bots fill the empty spots' : 'Bots';
+  $('botL').textContent = LVLS[g.set.lvl];
+  $('botC').textContent = g.set.bots;
+  $('botM').disabled = !g.set.bots;
+  $('botP').disabled = g.pl.length >= RULES.maxPlayers;
   [...$('maps').children].forEach((b, i) => b.setAttribute('aria-pressed', !!((g.set.maps >> i) & 1)));
   for (const [k, , , , , u] of SL) {
     const r = $('s-' + k);
@@ -5512,7 +5521,7 @@ function tabs() {
     );
 }
 for (const [id, k, L] of [
-  ['lvls', 'lvl', ['Easy', 'Normal', 'Hard']],
+  ['lvls', 'lvl', LVLS],
   ['bms', 'bm', BRAWLS.map(m => m.n)],
   ['bduo', 'bpr', ['Solo', 'Pairs']],
   ['bmaps', 'bmap', ['Glacier Bay', 'Hockey Night', 'Shipwreck', 'Surprise']],
@@ -5585,6 +5594,9 @@ $('bQuit').onclick = () => {
 $('bStart').onclick = () => (g && !mayPick() ? (mineSays.sit ? sitOut(false) : declare({ rdy: mineSays.rdy ? null : 1 })) : ask('start'));
 $('bAgain').onclick = () => ask('start');
 $('bRoom').onclick = () => ask('room');
+$('botL').onclick = () => tune({ lvl: (g.set.lvl + 1) % LVLS.length });
+$('botM').onclick = () => $('bm').click();
+$('botP').onclick = () => $('bp').click();
 $('bm').onclick = () => tune({ bots: Math.max(0, g.set.bots - 1) });
 $('bp').onclick = () => tune({ bots: Math.min(5, g.pl.filter(p => !p.b).length + g.set.bots < 6 ? g.set.bots + 1 : g.set.bots) });
 let demos = [];
