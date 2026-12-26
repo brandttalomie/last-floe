@@ -5272,7 +5272,7 @@ const lift = (id, on) => {
   snd.tick();
   $(id).hidden = !on;
 };
-for (const id of ['drw', 'nit', 'rul', 'chat', 'hst', 'labs']) {
+for (const id of ['drw', 'nit', 'rul', 'chat', 'hst']) {
   $(id).querySelector('[data-x]').onclick = () => lift(id, false);
   $(id).onclick = e => {
     if (e.target === $(id)) $(id).hidden = true;
@@ -5699,10 +5699,10 @@ $('nick').onchange = () => {
 };
 // ---- the front page's row of games, today's challenges and the trophy shelf ----------------------------
 const chosen = () => {
-  // what Play starts: the last game somebody picked, if it is one of the three
+  // what Play starts: the last game somebody picked, if this phone may still open it
   try {
     const i = JSON.parse(keep(localStorage, 'lf-set5') || '{}').game;
-    return Access.V1.includes(i) ? i : 0;
+    return Access.allowed(i) ? i : 0;
   } catch {
     return 0;
   }
@@ -5714,68 +5714,40 @@ function choose(i) {
   } catch {}
 }
 const HCARDS = { 0: ['Knock them off', 'v1_slide'], 2: ['Race to the bottom', 'v1_dash'], 4: ['Win the snowball war', 'v1_brawl'] };
-$('hgames').append(
-  ...Access.V1.map(i => {
-    const c = document.createElement('button'),
-      b = document.createElement('b'),
-      s = document.createElement('small');
-    c.dataset.i = i;
-    c.style.backgroundImage = `url(tex/${HCARDS[i][1]}.webp?v=${PICS})`;
-    b.append(GAMES[i]);
-    s.textContent = HCARDS[i][0];
-    c.append(b, s);
-    c.onclick = () => {
-      audio();
-      snd.pick();
-      choose(i);
-      playUp();
-    };
-    return c;
-  }),
-);
+// Everybody gets the three games of v1. The owner gets every game made so far, and a tester the ones switched on for them.
+function gamesUp() {
+  const L = [...Access.V1.map(i => ({ game: i, n: GAMES[i], s: HCARDS[i][0], pic: HCARDS[i][1] })), ...Access.mine().map(x => ({ ...x, pic: 'v1_' + x.k }))];
+  $('hgames').classList.toggle('all', L.length > 3);
+  $('hgames').replaceChildren(
+    ...L.map(x => {
+      const c = document.createElement('button'),
+        b = document.createElement('b'),
+        s = document.createElement('small');
+      if (x.page) c.setAttribute('aria-label', `Open ${x.n}`);
+      else c.dataset.i = x.game;
+      c.style.backgroundImage = `url(tex/${x.pic}.webp?v=${PICS})`;
+      b.append(x.n);
+      s.textContent = x.s;
+      c.append(b, s);
+      c.onclick = () => {
+        audio();
+        snd.pick();
+        if (x.page) return void (location.href = x.page); // a game with a page of its own opens at once
+        choose(x.game);
+        playUp();
+      };
+      return c;
+    }),
+  );
+  playUp();
+}
 function playUp(inv = !!(web && invite())) {
   const i = chosen();
-  for (const c of $('hgames').children) c.setAttribute('aria-pressed', !inv && +c.dataset.i === i);
+  for (const c of $('hgames').children) if (c.dataset.i) c.setAttribute('aria-pressed', !inv && +c.dataset.i === i);
   $('hgames').hidden = inv;
   $('playW').textContent = offline ? `${GAMES[i]} with bots` : GAMES[i];
 }
-// Labs: the games that are not part of v1. Only the owner, and testers it has been switched on for, ever see this.
-function labsUp() {
-  const L = Access.mine();
-  $('bLabs').hidden = !L.length;
-  $('labL').replaceChildren(
-    ...L.map(x => {
-      const li = document.createElement('li'),
-        t = document.createElement('span'),
-        b = document.createElement('button');
-      t.append(x.n, Object.assign(document.createElement('small'), { textContent: x.s }));
-      b.textContent = x.page ? 'Open' : 'Start a room';
-      b.onclick = x.page
-        ? () => (location.href = x.page)
-        : withName(() => {
-            $('labs').hidden = true;
-            choose(x.game);
-            create(offline);
-          });
-      li.append(t);
-      if (x.k === 'crew') {
-        const q = document.createElement('button');
-        q.textContent = 'Invite';
-        q.onclick = () => pass(`${location.origin + location.pathname.replace(/[^/]*$/, '')}crew.html?guest=crew`, blip(q));
-        li.append(q);
-      }
-      li.append(b);
-      return li;
-    }),
-  );
-  if (!L.length) $('labs').hidden = true;
-}
-$('bLabs').onclick = () => {
-  audio();
-  labsUp();
-  $('labs').hidden = false;
-};
-addEventListener('pen-labs', labsUp);
+addEventListener('pen-labs', gamesUp);
 function island() {
   const D = Shelf.dares(),
     left = D.filter(d => d.n < d.goal).length;
@@ -5935,7 +5907,7 @@ onBack(() => {
   const ask = document.querySelector('#ask');
   if (ask) return (ask.remove(), true);
   if (up('set')) return tap('bSetY');
-  for (const id of ['qr', 'how', 'adm', 'labs', 'isl', 'ppl', 'tray', 'pok', 'chat', 'rul', 'nit', 'drw', 'hst']) if (up(id)) return ($(id).hidden = true);
+  for (const id of ['qr', 'how', 'adm', 'isl', 'ppl', 'tray', 'pok', 'chat', 'rul', 'nit', 'drw', 'hst']) if (up(id)) return ($(id).hidden = true);
   if (up('fit')) return tap('bFitX');
   if (up('menu')) return tap('bMenuX');
   if (!g) return false;
@@ -6544,7 +6516,7 @@ function adminUp() {
   const real = Access.real() !== 'player',
     as = Access.asPlayer();
   $('bAdmin').hidden = !real;
-  labsUp();
+  gamesUp();
   $('admF').hidden = real;
   $('admOn').hidden = !real;
   $('admV').textContent = as ? (owner ? 'Back to the owner’s view' : 'Back to the tester’s view') : 'View as a player';
@@ -6561,6 +6533,7 @@ function adminUp() {
   $('bFb').hidden = !admin || !Tester.code();
   $('admFb').hidden = !Tester.code() || as;
   $('admD').hidden = !owner || as;
+  $('admCr').hidden = !Access.mine().some(x => x.k === 'crew');
   $('bTest').hidden = real;
   $('admCE').textContent = $('admCP').value = '';
   notesUp();
@@ -6614,9 +6587,10 @@ $('admCF').onsubmit = async e => {
 };
 $('admSh').onclick = () =>
   pass(
-    `Help me test Pen Island. Open ${location.origin + location.pathname}, tap the menu, then “I have a tester code” and type ${Tester.code()}. Then tap the pencil in any game to send me notes.`,
+    `Help me test Pen Island. Open ${location.origin + location.pathname}, tap the menu, then “Admin or tester sign-in” and type ${Tester.code()}. Then tap the pencil in any game to send me notes.`,
     blip($('admSh')),
   );
+$('admCr').onclick = () => pass(`${location.origin + location.pathname.replace(/[^/]*$/, '')}crew.html?guest=crew`, blip($('admCr'))); // players can't open it without this link
 $('bTest').onclick = () => {
   menu(false);
   $('bAdmin').onclick();

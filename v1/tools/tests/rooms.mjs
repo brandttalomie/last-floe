@@ -546,7 +546,7 @@ if (run('v1')) {
   const A = await phone('Pat');
   await A.open();
   ok('three games on the front page', await A.see("document.querySelectorAll('#hgames button').length===3"));
-  ok('no Labs and no Admin', await A.see("document.getElementById('bLabs').hidden&&document.getElementById('bAdmin').hidden"));
+  ok('three games and no Admin', await A.see("document.getElementById('hgames').children.length===3&&document.getElementById('bAdmin').hidden"));
   await A.tap('bCode');
   await A.see("document.getElementById('code').value='zzqq'");
   await A.tap('bJoin');
@@ -561,6 +561,23 @@ if (run('v1')) {
     await wait(1200);
     ok(p + ' sends players back to the front page', new URL(A.g.url()).pathname === '/', A.g.url());
   }
+  // signed in as the owner: every game on the front page, and three again under "View as a player"
+  const fp = /ADMIN = '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'js/shelf.js'), 'utf8'))[1],
+    cards = "[...document.querySelectorAll('#hgames button')].filter(b=>b.checkVisibility()).length";
+  await A.g.goto(URL0);
+  await A.g.evaluate(f => localStorage.setItem('lf-admin', f), fp);
+  await A.open();
+  ok('the owner sees all eight games', (await A.see(cards)) === 8, await A.see(cards));
+  await A.see("[...document.querySelectorAll('#hgames button')].find(b=>/Penguin Party/.test(b.textContent)).click()");
+  ok('and Play starts the one tapped', await A.see("document.getElementById('playW').textContent==='Penguin Party'"));
+  await A.g.evaluate(() => localStorage.setItem('lf-as', 'player'));
+  await A.open();
+  ok('three again as a player, even with another game picked before', (await A.see(cards)) === 3 && (await A.see("document.getElementById('playW').textContent==='Penguin Slide'")));
+  await A.g.evaluate(() => localStorage.setItem('lf-as', ''));
+  await A.open();
+  await A.see("[...document.querySelectorAll('#hgames button')].find(b=>/Colony Crew/.test(b.textContent)).click()");
+  await wait(2500);
+  ok('Colony Crew opens for the owner', /crew\.html$/.test(new URL(A.g.url()).pathname), A.g.url());
   await close([A]);
 }
 if (run('night')) {

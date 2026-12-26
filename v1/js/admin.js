@@ -61,7 +61,7 @@ const pass = async (text, share) => {
 };
 const invite = () =>
   pass(
-    `Help me test Pen Island. Open ${new URL('./', location.href)} and tap the menu, then “I have a tester code”, and type ${N.code()}. Then tap the pencil in any game to send me notes.`,
+    `Help me test Pen Island. Open ${new URL('./', location.href)} and tap the menu, then “Admin or tester sign-in”, and type ${N.code()}. Then tap the pencil in any game to send me notes.`,
     true,
   );
 const name = n => n.n || 'Somebody',
