@@ -353,6 +353,7 @@ function rockMesh(k) {
   return m;
 }
 export function buildFloe(mapIx, R0, r, breaking) {
+  showCracks(0);
   const old = curR,
     was = map;
   map = MAPS[mapIx];
@@ -394,6 +395,81 @@ export function buildFloe(mapIx, R0, r, breaking) {
   wu.hole.value = map.hole;
   wu.sq.value = { circle: 0, square: 1, trefoil: 2, waist: 3, rink: 4, claw: 5 }[map.shape];
   if (!hidden) setSky(map.sky);
+}
+// The ice that goes next: cracks creep in from the edge while the clock runs, and the strip reddens as time runs out.
+const crackMat = new T.MeshBasicMaterial({ color: '#0d5279', transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false, side: T.DoubleSide }),
+  bandMat = new T.MeshBasicMaterial({ color: '#ff4a2e', transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: T.DoubleSide });
+let cracks = null,
+  band = null,
+  crackK = '';
+export function showCracks(r) {
+  const k = r ? [r, curR, map.id].join() : '';
+  if (k === crackK) return;
+  crackK = k;
+  for (const m of [cracks, band])
+    if (m) {
+      deck.remove(m);
+      m.geometry.dispose();
+    }
+  cracks = band = null;
+  if (!r || curR - r < 0.05) return;
+  const at = (a, u) => (r + (curR - 0.03 - r) * u) * reach(map.shape, Math.cos(a), Math.sin(a)),
+    geo = (P, I, mat, y, o) => {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+      g.setIndex(I);
+      const m = new T.Mesh(g, mat);
+      m.position.y = y;
+      m.renderOrder = o;
+      m.frustumCulled = false;
+      deck.add(m);
+      return m;
+    };
+  // jagged lines from the rim to the dashed ring, laid out step by step so that all of them grow at once
+  const N = 30,
+    S = 5,
+    L = Array.from({ length: N }, (_, n) => {
+      let a = ((n + Math.random() * 0.7) / N) * Math.PI * 2;
+      const len = 0.7 + Math.random() * 0.3;
+      return Array.from({ length: S + 1 }, (_, i) => {
+        if (i) a += (Math.random() - 0.5) * 0.15;
+        return [a, 1 - (i / S) * len, 0.085 * (1 - i / (S + 1.2))];
+      });
+    }),
+    P = [],
+    I = [];
+  for (let i = 0; i < S; i++)
+    for (const l of L) {
+      const b = P.length / 3;
+      for (const [a, u, w] of [l[i], l[i + 1]])
+        for (const s of [-1, 1]) {
+          const d = at(a, u),
+            q = a + (s * w) / d;
+          P.push(Math.cos(q) * d, 0, Math.sin(q) * d);
+        }
+      I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+  cracks = geo(P, I, crackMat, 0.011, 2);
+  const Q = [],
+    J = [],
+    n = 120;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    for (const u of [0, 1]) {
+      const d = at(a, u);
+      Q.push(Math.cos(a) * d, 0, Math.sin(a) * d);
+    }
+    if (i < n) J.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  band = geo(Q, J, bandMat, 0.008, 1);
+}
+// p: how far along the turn is, 0 to 1
+export function crackAt(p, t = 0) {
+  if (!cracks) return;
+  const n = cracks.geometry.index.count;
+  cracks.geometry.setDrawRange(0, Math.ceil((0.3 + 0.7 * Math.min(1, p)) * (n / 6)) * 6);
+  const k = Math.max(0, (p - 0.55) / 0.45);
+  bandMat.opacity = 0.1 + 0.24 * k * (0.75 + 0.25 * Math.sin(t * (5 + 5 * k)));
 }
 const warnMat = new T.MeshBasicMaterial({ color: '#ff5a36', transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false });
 export function showWarn(r) {

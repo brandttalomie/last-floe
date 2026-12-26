@@ -273,7 +273,7 @@ export const DEFAULTS = {
   slip: 50,
   bnc: 50,
   melt: 14,
-  time: 20,
+  time: 15,
   win: 2,
   bots: 0,
   turns: 0,

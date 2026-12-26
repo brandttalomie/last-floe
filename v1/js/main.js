@@ -73,6 +73,8 @@ import {
   view,
   buildFloe,
   showWarn,
+  showCracks,
+  crackAt,
   spray,
   splash,
   toIce,
@@ -131,6 +133,8 @@ import {
 import { table, lay, fly, tableTick, tableMats, face as cardFace, suitSVG, onDeck, picsReady, SEAT, TOP } from './table.js';
 import { asSeen, Penguin, snowball, wrapAng, warmMats } from './penguin.js';
 import { stand, track3, drop3, dulls } from './batch.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { teeter, CREEP, SPAN, EXTRA } from './edge.js';
 import { stage as scenery, title, opening, cutShort, poke, spot, isBack, tagAt, stageMat } from './stage.js';
 
 import {
@@ -589,6 +593,11 @@ function open(bots) {
     old = JSON.parse(keep(localStorage, 'lf-set5') || 'null') || { ...JSON.parse(keep(localStorage, 'lf-set4') || '{}'), turns: 0, seal: 1 };
     if (Mini.OLD_ALL.includes(old.minis)) old.minis = Mini.ALL;
   } catch {}
+  if (!keep(localStorage, 'lf-pace')) {
+    // rounds used to allow 20 seconds to aim. Anybody who never touched that gets the new 15
+    keep(localStorage, 'lf-pace', '1');
+    if (old.time === 20) old.time = 15;
+  }
   const set = clean({ ...DEFAULTS, ...old, bots, lab: Access.mask() });
   joinAt = 0;
   done = {};
@@ -1603,6 +1612,23 @@ const clampAim = v => {
   }
   return [q3(x), q3(z)];
 };
+// When this turn's aiming ends. Once everybody but one person has locked in, that person gets HURRY more seconds at most.
+const HURRY = 6;
+let lateK = '',
+  lateT = 0;
+function due() {
+  const end = gAt + g.set.time;
+  if (g.ph !== 'aim' || turnly() || solo) return end;
+  const men = g.pl.filter(p => !p.b && !asleep(p)),
+    left = men.filter(p => !lockedIn(p));
+  if (men.length < 2 || left.length !== 1) return ((lateK = ''), end);
+  const k = key() + left[0].id;
+  if (k !== lateK) {
+    lateK = k;
+    lateT = now();
+  }
+  return Math.min(end, lateT + HURRY);
+}
 // Say so when something is wrong with the connection, instead of leaving people guessing.
 let quiet = 0;
 function signal() {
@@ -1726,7 +1752,7 @@ function tick() {
       if (!solo && g.pl.some(p => p.b)) net.publish({ bp });
     }
     const { acts, all } = choices(true);
-    if (bp?.k !== key() || (!all && el < g.set.time + (solo ? 0 : 0.9))) return;
+    if (bp?.k !== key() || (!all && now() < due() + (solo ? 0 : 0.9))) return;
     push(resolve(acts, bp));
   } else if (g.ph === 'slide') {
     if (!phaseEnd) phaseEnd = settled(g);
@@ -1772,7 +1798,7 @@ function tick() {
       return push(welcome({ ph: 'aim', T: g.T + 1, P, R, pl, A: [], S: [], next: shrink(R), ...more, ...ic, rp: 0 }));
     }
     endRound(P, R, pl, L, more);
-  } else if (g.ph === 'round' && el > (g.rp ? 10.4 : 3.8)) {
+  } else if (g.ph === 'round' && el > (!g.rp ? 3.8 : solo && !rep && repEnd > gAt ? repEnd - gAt + 2.8 : 10.4)) {
     g = { ...g, pl: welcome({ P: [], H: [], pl: g.pl }).pl };
     push({ pl: g.pl, ...round(g.rd + 1) });
   }
@@ -1781,9 +1807,11 @@ function tick() {
 function settled(g) {
   const s = makeSim(g);
   let end = 0,
-    stops = 0;
+    stops = 0,
+    close = 0;
   while (!s.done) {
     step(s);
+    if (!close && teeter(s)) close = EXTRA;
     for (const e of s.events.splice(0)) {
       if (e.k === 'fall' && !e.b.ball) end = Math.max(end, s.t + (fateOf(g, e.b.i) ? FATE_T : 1.25 + hangOf(g, e.b.i)));
       if (e.k === 'save') end = Math.max(end, s.t + 0.8);
@@ -1791,7 +1819,7 @@ function settled(g) {
       if (e.k === 'hit' && e.f > BIG) stops++;
     }
   }
-  return Math.max(end, s.t + 0.55) + Math.min(3, stops) * STOP + leadOf();
+  return Math.max(end, s.t + 0.55) + Math.min(3, stops) * STOP + close + leadOf();
 }
 // What becomes of somebody who goes over the edge. Worked out from the match itself, so every phone, and the replay, agrees.
 const BIG = 7.5,
@@ -2179,7 +2207,7 @@ function clearStage() {
   stageKey = '';
   arrows.forEach(a => {
     a.visible = false;
-    if (a.spot) a.spot.visible = false;
+    if (a.spot) a.spot.visible = a.no.visible = false;
   });
   marks.forEach(m => (m.visible = false));
   reels = 0;
@@ -2188,6 +2216,7 @@ function clearStage() {
   lead = 0;
   ballMesh && (ballMesh.visible = false);
   showWarn(0);
+  showCracks(0);
 }
 const ringG = new T.RingGeometry(0.56, 0.66, 40).rotateX(-Math.PI / 2),
   ringM = COLORS.map(c => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
@@ -2585,6 +2614,8 @@ function begin(prev) {
     });
     if (g.J?.length) floatIn(g.J);
     showWarn(g.next < g.R ? g.next : g.T === 1 ? shrink(g.R) : 0);
+    showCracks(g.next < g.R ? g.next : 0);
+    outNow(prev);
     botPlans = {};
     if (turnly() && g.act === mine()) {
       snd.turn();
@@ -2893,8 +2924,10 @@ function director(dt) {
   if (k.floating || falls.some(f => f.k === k && f.wet)) rep.wet += dt;
   if (rep.wet > (falls.some(f => f.k === k && f.fate && f.fate !== 'bones') || k.spook ? 1.7 : 1.05) || rep.age > 7.5) endReplay();
 }
+let repEnd = -9;
 function endReplay() {
   if (!rep) return;
+  repEnd = now();
   rep = null;
   sim = null;
   slow = 1;
@@ -3449,8 +3482,57 @@ function cutHat(k) {
   G.add(m);
   return G;
 }
+// Somebody is about to stop right on the edge, or not quite.
+function closeCall(b) {
+  sim.close = { b, t: sim.t };
+  if (calmly) return;
+  snd.creak();
+  view.punch = Math.max(view.punch || 0, 0.05);
+  pens[b.i]?.feel('shock', 1.4);
+  if (b.o === mine()) Shelf.buzz([15, 40, 15, 40, 15]);
+}
+function phew(c) {
+  c.told = true;
+  const k = pens[c.b.i];
+  if (!k || k.dead) return;
+  word('PHEW!', k.x, 2.4, k.z, 1.6);
+  for (const s of [-1, 1]) puff(k.x + s * 0.25, 1.6, k.z, s * 1.4, 1.7, 0, 0.11, 0.6, new T.Color('#7fd0ff'), 9);
+  snd.phew();
+}
+// A hit you can see and feel: a star of cracks in the ice, a word, and a buzz for whoever it happened to.
+function wallop(e) {
+  if (rep || e.f < 4) return;
+  const big = e.f > BIG,
+    me = mine();
+  if (me >= 0 && [e.a, e.b].some(i => g.P[i]?.[0] === me)) Shelf.buzz(big ? [55, 25, 35] : 22);
+  if (!big) return;
+  const n = 7,
+    a0 = Math.random() * 6.28;
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (i / n) * 6.28 + Math.random() * 0.5,
+      l = 0.45 + Math.random() * 0.65,
+      x = e.x + Math.cos(a) * l * 0.5,
+      z = e.z + Math.sin(a) * l * 0.5,
+      b = a + (Math.random() - 0.5) * 0.9;
+    track(e.x, e.z, x, z, 0.07, 0.4);
+    track(x, z, x + Math.cos(b) * l * 0.5, z + Math.sin(b) * l * 0.5, 0.05, 0.3);
+  }
+  if (!g.set.gore) word(pick(['BONK!', 'WHAM!', 'OOF!', 'WHUMP!']), e.x, 2.4, e.z, 1.5);
+}
+// Snowballs come from whoever is already out, so say who got their own back.
+function snowed(e) {
+  const i = e.a >= 0 ? e.a : e.b;
+  if (rep || i < 0 || (e.a >= 0 && e.b >= 0) || !g.P[i]) return;
+  const b = sim?.B.filter(b => b.ball).sort((p, q) => Math.hypot(p.x - e.x, p.z - e.z) - Math.hypot(q.x - e.x, q.z - e.z))[0];
+  if (!b || b.said || !g.pl[b.o]) return;
+  b.said = true;
+  if (!g.set.gore || e.f < BIG) word('SPLAT!', e.x, 2.3, e.z, 1.4);
+  feed(`${b.o === mine() ? 'You' : g.pl[b.o].n} hit ${g.P[i][0] === mine() ? 'you' : g.pl[g.P[i][0]].n} with a snowball`);
+}
 function onEvent(e) {
   if (e.k === 'hit') {
+    wallop(e);
+    snowed(e);
     pens[e.a]?.bonk(e.f);
     pens[e.b]?.bonk(e.f);
     if (e.f > 3.5) {
@@ -3509,7 +3591,7 @@ function onEvent(e) {
   if (e.k === 'hit' && e.f > 0.5) {
     spray(e.x, e.z, 0, 0, Math.min(14, (e.f * 2) | 0), Math.min(1.8, e.f / 4));
     snd.thud(e.f);
-    view.shake = Math.max(view.shake, Math.min(0.16, e.f * 0.016));
+    view.shake = Math.max(view.shake, Math.min(e.f > BIG ? 0.24 : 0.16, e.f * (e.f > BIG ? 0.024 : 0.016)));
   }
   if (e.k === 'blast') {
     boom(e.x, e.z);
@@ -3606,12 +3688,20 @@ function arrow(n) {
     );
     m.renderOrder = 4;
     m.position.y = 0.03;
+    // a white edge, so every color stands out on blue ice
+    m.back = new T.Mesh(m.geometry, new T.MeshBasicMaterial({ color: '#fff', side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+    m.back.scale.set(1.55, 1, 1.015);
+    m.back.position.set(0, -0.004, -0.012);
+    m.back.renderOrder = 3;
+    m.back.frustumCulled = false;
+    m.add(m.back);
     deck.add(m);
     arrows.push(m);
   }
   return arrows[n];
 }
 const spotG = new T.RingGeometry(RULES.penguinR - 0.07, RULES.penguinR + 0.03, 40).rotateX(-Math.PI / 2),
+  noG = mergeGeometries([0.785, -0.785].map(r => new T.PlaneGeometry(0.2, 1.25).rotateZ(r))).rotateX(-Math.PI / 2),
   land = new Map();
 // Where a launch really ends up: the same physics as the slide itself, run ahead with nobody in the way.
 function landing(i, v, k) {
@@ -3633,7 +3723,7 @@ function landing(i, v, k) {
   m.rocks = [];
   while (!m.done) step(m);
   const b = m.B[i],
-    e = { x: b.x, z: b.z, off: !b.on };
+    e = { x: b.x, z: b.z, off: !b.on, thin: b.on && g.next < g.R && !onIce(MAPS[g.set.map], g.next, b.x, b.z) };
   land.set(id, e);
   return e;
 }
@@ -3648,6 +3738,15 @@ function setArrow(n, x, z, v, col, i = -1, k = -1) {
     deck.add(m);
     return m;
   })();
+  a.no ||= (() => {
+    // the X: this one ends up in the water. A shape, not a color, because red is also somebody's penguin
+    const m = new T.Mesh(noG, new T.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false, toneMapped: false }));
+    m.renderOrder = 5;
+    m.position.y = 0.05;
+    deck.add(m);
+    return m;
+  })();
+  a.no.visible = false;
   a.spot.visible = a.visible && i >= 0;
   if (!a.visible) return;
   const sw = k === SWAP ? g.P[swapWith(i, v)] : null,
@@ -3671,8 +3770,14 @@ function setArrow(n, x, z, v, col, i = -1, k = -1) {
   a.material.color.set(col);
   a.spot.position.x = e.x;
   a.spot.position.z = e.z;
-  a.spot.material.color.set(e.swap ? '#c9a5ff' : e.off && now() % 0.5 < 0.25 ? '#ffffff' : col);
-  a.spot.scale.setScalar(e.swap ? 1.5 + 0.15 * Math.sin(now() * 7) : e.off ? 1.25 : 1);
+  a.spot.material.color.set(e.swap ? '#c9a5ff' : e.off || e.thin ? (now() % 0.5 < 0.25 ? '#ffffff' : col) : col);
+  a.spot.scale.setScalar(e.swap ? 1.5 + 0.15 * Math.sin(now() * 7) : e.off ? 1.35 : e.thin ? 1.18 + 0.07 * Math.sin(now() * 6) : 1.08);
+  if (e.off) {
+    a.no.visible = true;
+    a.no.position.x = e.x;
+    a.no.position.z = e.z;
+    a.no.scale.setScalar(1.15 + 0.12 * Math.sin(now() * 9));
+  }
   if (e.swap) {
     a.material.color.set('#c9a5ff');
     swapAims.push(e);
@@ -3747,7 +3852,8 @@ canvas.addEventListener('pointermove', e => {
   if (!drag.moved) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 9) return;
     drag.moved = true;
-    if (!threw) keep(localStorage, 'lf-threw', (threw = '1'));
+    if (drag.i === 's') balled || keep(localStorage, 'lf-balled', (balled = '1'));
+    else if (!threw) keep(localStorage, 'lf-threw', (threw = '1'));
     if (turnly()) aims = {};
   }
   lastXY = [e.clientX, e.clientY];
@@ -3766,6 +3872,19 @@ function lowAim() {
   hint();
   if (now() - sentAt > 0.4) sendAim();
 }
+// A small click under the thumb when the launch is as hard as it gets, or when it starts or stops being a bad idea.
+let felt = '';
+function feelAim(pw) {
+  const v = aims[drag.i],
+    e = drag.i !== 's' && (v[0] || v[1]) && held1(+drag.i) !== SWAP ? landing(+drag.i, v, held1(+drag.i)) : null,
+    s = [drag.i, pw >= RULES.launch - 0.01, e?.off ? 2 : e?.thin ? 1 : 0].join();
+  if (s === felt) return;
+  if (felt.split(',')[0] === String(drag.i)) {
+    snd.tick();
+    Shelf.buzz(e?.off ? 28 : 10);
+  }
+  felt = s;
+}
 function reAim() {
   if (drag.low) return lowAim();
   const p = toIce(...lastXY);
@@ -3777,6 +3896,7 @@ function reAim() {
     d = Math.hypot(dx, dz),
     pw = Math.min(RULES.launch, Math.sqrt(2 * friction(g.set) * (b ? 0.7 : 1) * d * 1.25));
   aims[drag.i] = d < 0.6 ? [0, 0] : [q3((dx / d) * pw), q3((dz / d) * pw)];
+  feelAim(pw);
   hint();
   if (now() - sentAt > 0.4) sendAim(); // so running out of time mid-drag still counts
 }
@@ -3913,17 +4033,30 @@ const waiting = () => {
       ? `Waiting for ${w.length} others`
       : 'Waiting for ' + w.join(' and ');
 };
+// Being out is not the end of it: everybody who is out gets a snowball every turn. Say so once a round, the moment it happens.
+let outK = '';
+function outNow(prev) {
+  const o = mine();
+  if (o < 0 || alive(o) || outK === g.id + g.rd) return;
+  if (!prev || prev.id !== g.id || prev.rd !== g.rd || !prev.P?.some(p => p[0] === o && p[3])) return;
+  outK = g.id + g.rd;
+  banner('Payback time!', 'You’re out, but you throw a snowball every turn', 2.2);
+}
 // Your very first throw: a finger shows how, and in practice the clock waits until you have had a go.
+let balled = keep(localStorage, 'lf-balled');
 let threw = keep(localStorage, 'lf-threw') || (+(keep(localStorage, 'lf-wins') || 0) > 0 ? '1' : '');
 function coach(t) {
-  const o = threw || g?.ph !== 'aim' || g.set.game || viewNow() || locked || pend || rep || drag ? -1 : mine(),
-    i = o < 0 || !canAim(o) || !alive(o) ? -1 : g.P.findIndex(p => p[0] === o && p[3]),
+  const o0 = g?.ph !== 'aim' || g.set.game || viewNow() || locked || pend || rep || drag ? -1 : mine(),
+    ball = o0 >= 0 && !alive(o0) && canAim(o0) && !balled && now() - gAt > 2, // and the same finger for your very first snowball
+    o = threw && !ball ? -1 : o0,
+    i = o < 0 || !canAim(o) || (!ball && !alive(o)) ? -1 : ball ? 0 : g.P.findIndex(p => p[0] === o && p[3]),
     c = $('coach');
   c.toggleAttribute('hidden', i < 0);
   if (i < 0) return;
-  if (solo) gAt = Math.max(gAt, now() - 1);
+  if (solo && !ball) gAt = Math.max(gAt, now() - 1);
+  const from = ball ? ballHome(o) : [g.P[i][1], g.P[i][2]];
   const foe = g.P.filter(p => p[0] !== o && p[3]).sort(
-      (a, b) => Math.hypot(a[1] - g.P[i][1], a[2] - g.P[i][2]) - Math.hypot(b[1] - g.P[i][1], b[2] - g.P[i][2]),
+      (a, b) => Math.hypot(a[1] - from[0], a[2] - from[1]) - Math.hypot(b[1] - from[0], b[2] - from[1]),
     )[0] || [0, 0, 0],
     at = (x, z) => {
       tv.set(x, 0.3, z);
@@ -3931,7 +4064,7 @@ function coach(t) {
       tv.project(cam);
       return [(tv.x * 0.5 + 0.5) * innerWidth, (-tv.y * 0.5 + 0.5) * innerHeight];
     },
-    [x, y] = at(g.P[i][1], g.P[i][2]),
+    [x, y] = at(...from),
     [X, Y] = at(foe[1], foe[2]),
     u = (t % 2.4) / 2.4,
     k = calmly ? 1 : Math.min(1, Math.max(0, (u - 0.18) / 0.5)),
@@ -3949,8 +4082,11 @@ function hint() {
     my = canAim(o),
     aimed = Object.values(aims).some(v => v[0] || v[1]);
   b.hidden = !aim || !my || (solo1 && locked);
-  b.classList.toggle('quiet', solo1 && !aimed);
-  b.textContent = solo1 ? (aimed ? 'Launch' : 'Skip my turn') : locked ? 'Locked in' : 'Lock in';
+  const own = o >= 0 && alive(o) ? g.P.map((p, i) => i).filter(i => g.P[i][0] === o && g.P[i][3]) : ['s'],
+    set1 = own.filter(i => aims[i] && (aims[i][0] || aims[i][1])).length;
+  b.classList.toggle('quiet', !aimed && !locked);
+  b.classList.toggle('ready', !locked && aimed && set1 === own.length);
+  b.textContent = solo1 ? (aimed ? 'Launch' : 'Skip my turn') : locked ? 'Locked in' : aimed ? 'Lock in' : o >= 0 && !alive(o) ? 'Skip the throw' : 'Stay put this turn';
   b.classList.toggle('done', locked && !solo1);
   b.setAttribute('aria-disabled', locked);
   $('bFree').hidden = b.hidden || !locked || solo1;
@@ -3969,7 +4105,12 @@ function hint() {
             !locked &&
             aimed &&
             Object.keys(aims).some(i => i !== 's' && (aims[i][0] || aims[i][1]) && held1(+i) !== SWAP && landing(+i, aims[i], held1(+i)).off)
-          ? 'Flashing ring: that one slides off the edge!'
+          ? 'Too far! The X ends up in the water.'
+          : my &&
+              !locked &&
+              aimed &&
+              Object.keys(aims).some(i => i !== 's' && (aims[i][0] || aims[i][1]) && held1(+i) !== SWAP && landing(+i, aims[i], held1(+i)).thin)
+            ? 'Careful: the flashing ring is on ice that breaks next.'
           : o < 0
             ? 'You’ll float in at the start of the next turn.'
             : solo1 && !my
@@ -3981,11 +4122,13 @@ function hint() {
                   : locked
                     ? waiting()
                     : !alive(o)
-                      ? 'You’re out. Drag your snowball to throw it!'
+                      ? aimed ? 'Nice. Lock in to throw it.' : 'Drag your snowball at somebody.'
                       : aimed
-                        ? g.rd === 1 && g.T <= g.pl.length
-                          ? 'The dashed ring breaks next.'
-                          : ''
+                        ? !solo1 && set1 < own.length
+                          ? `${set1} of ${own.length} aimed. The rest stay put.`
+                          : g.rd === 1 && g.T <= g.pl.length
+                            ? 'The cracked ice breaks next.'
+                            : ''
                         : howTo();
   if ($('hint').textContent !== say1) $('hint').textContent = say1;
 }
@@ -5692,7 +5835,7 @@ $('qr').onclick = () => ($('qr').hidden = true);
 // ---- settings in tabs, ready-made mixes, and the way back to normal --------------------------------------
 const MIX = {
   Quick: { win: 1, time: 10, melt: 20, size: 90, pow: 1, give: 0, seal: 0, wx: 0, turns: 0, slip: 50, bnc: 50 },
-  Classic: { win: 2, time: 20, melt: 14, size: 100, pow: 1, give: 0, seal: 1, wx: 0, turns: 0, slip: 50, bnc: 50 },
+  Classic: { win: 2, time: 15, melt: 14, size: 100, pow: 1, give: 0, seal: 1, wx: 0, turns: 0, slip: 50, bnc: 50 },
   Chaos: { win: 3, time: 15, melt: 16, size: 110, pow: 1, give: 1, seal: 1, wx: 3, turns: 0, slip: 80, bnc: 90, maps: (1 << MAPS.length) - 1 },
 };
 $('mix').append(
@@ -6124,11 +6267,12 @@ const HOW = [
   [
     'Penguin Slide',
     [
-      'Drag back from one of your penguins to aim. Longer drag, harder launch.',
+      'Drag from one of your penguins to where it should land. The ring shows exactly where it stops.',
+      'An X means it slides into the water. A flashing ring means it stops on ice that breaks next.',
       'Knock everyone else into the sea. Last player with a penguin on the ice wins the round.',
       'Slide through a mystery box to pick up a power, then tap it before you launch.',
-      'The edge melts after every turn. The dashed ring shows what breaks next.',
-      'If you’re out, you still get a snowball to throw.',
+      'The cracked edge breaks off after every turn.',
+      'If you’re out, you throw a snowball every turn.',
     ],
   ],
   [
@@ -6719,6 +6863,20 @@ const snd = {
     const v = Math.min(0.5, f * 0.05);
     tone(170, 60, 0.14, v);
     noise(900, 1, 0.07, v * 0.7);
+    if (f > 5) tone(88, 34, 0.26, Math.min(0.6, f * 0.055)); // weight
+    if (f > 7.5) {
+      noise(3400, 1.4, 0.05, 0.45); // the slap on top
+      noise(520, 0.7, 0.3, 0.32, 'lowpass', 90);
+    }
+  },
+  creak: () => {
+    tone(210, 128, 0.42, 0.1, 0, 'sawtooth');
+    tone(160, 236, 0.3, 0.07, 0.36, 'sawtooth');
+    for (let i = 0; i < 3; i++) setTimeout(() => noise(2600 + Math.random() * 1800, 3, 0.05, 0.2), i * 130);
+  },
+  phew: () => {
+    noise(1500, 0.7, 0.45, 0.22, 'bandpass', 500);
+    tone(720, 430, 0.34, 0.09, 0.02, 'triangle');
   },
   splash: () => {
     noise(1400, 0.6, 0.7, 0.4, 'lowpass', 300);
@@ -9156,15 +9314,24 @@ function draw(t, dt) {
   if (raceOn()) return racing(t, sdt, dt);
   if (boardOn()) return boarding(t, sdt, dt);
   if (partyOn()) return partying(t, sdt, dt);
-  if (!sim) stops = stall = 0;
+  if (!sim) {
+    stops = stall = 0;
+    if (!rep) slow = 1;
+  }
   if (sim && lead > 0) trading(t, sdt);
   else if (sim) {
+    if (!rep) slow = !calmly && sim.close && sim.t < sim.close.t + SPAN && (sim.close.b.vx || sim.close.b.vz) && sim.close.b.on ? CREEP : 1;
     if (stall > 0) stall -= dt;
     else acc += sdt * slow;
     while (acc >= DT && !sim.done) {
       step(sim);
       acc -= DT;
+      if (!rep && !sim.close) {
+        const b = teeter(sim);
+        if (b) closeCall(b);
+      }
     }
+    if (sim.close?.b.on && !sim.close.told && !sim.close.b.vx && !sim.close.b.vz) phew(sim.close);
     if (sim.done) acc = 0;
     sim.events.splice(0).forEach(onEvent);
     sim.B.forEach(b => {
@@ -9381,6 +9548,12 @@ function draw(t, dt) {
   });
   const o = mine(),
     aim = g?.ph === 'aim';
+  if (g && !g.set.game && !demos.length) {
+    // the whole turn, or with one player at a time the whole way round until the ice goes
+    const u = aim ? Math.min(1, Math.max(0, 1 - (due() - t) / g.set.time)) : 1,
+      n = g.pl.length;
+    crackAt(turnly() ? (((g.act - g.first + n) % n) + u) / n : aim && locked && !solo ? Math.max(u, 0.5) : u, t);
+  }
   let n = 0;
   swapAims = [];
   rings.forEach((r, i) => {
@@ -9389,7 +9562,8 @@ function draw(t, dt) {
       r.position.x = pens[i].x;
       r.position.z = pens[i].z;
       const mineNow = aim && g.P[i][0] === (turnly() ? g.act : o) && !locked,
-        s = (mineNow ? (use[i] ? 1.2 + 0.1 * Math.sin(t * 7) : 1.06 + 0.07 * Math.sin(t * 4)) : 1) * pens[i].big;
+        todo = mineNow && g.P[i][0] === o && !(aims[i] && (aims[i][0] || aims[i][1])),
+        s = (mineNow ? (use[i] ? 1.2 + 0.1 * Math.sin(t * 7) : todo ? 1.16 + 0.14 * Math.sin(t * 5) : 1.05) : 1) * pens[i].big;
       r.scale.set(s, 1, s);
     }
   });
@@ -9402,7 +9576,8 @@ function draw(t, dt) {
       ballMesh ||= (deck.add((ballMesh = snowball())), ballMesh);
       ballMesh.visible = true;
       const [x, z] = ballHome(o);
-      ballMesh.position.set(x, 0.3 + 0.05 * Math.sin(t * 2), z);
+      ballMesh.position.set(x, 0.38 + 0.07 * Math.sin(t * 3), z);
+      ballMesh.scale.setScalar(locked ? 1 : 1.45 + (aims.s ? 0 : 0.16 * Math.sin(t * 5)));
       if (aims.s) setArrow(n++, x, z, aims.s, col);
     } else if (ballMesh) ballMesh.visible = false;
   } else if (ballMesh) ballMesh.visible = false;
@@ -9417,7 +9592,7 @@ function draw(t, dt) {
   }
   for (; n < arrows.length; n++) {
     arrows[n].visible = false;
-    if (arrows[n].spot) arrows[n].spot.visible = false;
+    if (arrows[n].spot) arrows[n].spot.visible = arrows[n].no.visible = false;
   }
   {
     let m = 0;
@@ -9460,7 +9635,7 @@ function draw(t, dt) {
   }
   if (g?.C && g.ph !== 'lobby') cardDraw(t, sdt);
   if (aim || g?.ph === 'card') {
-    const s = Math.max(0, Math.ceil(g.set.time - (t - gAt)));
+    const s = Math.max(0, Math.ceil((aim ? due() : gAt + g.set.time) - t));
     if (s !== lastSec) {
       lastSec = s;
       const c = $('clock');
@@ -9469,6 +9644,7 @@ function draw(t, dt) {
       c.className = s <= 5 ? 'low' : '';
       c.style.setProperty('--p', s / g.set.time);
       if (s <= 3 && s && (g.C ? g.C.t === o : !locked && canAim(o))) snd.tick();
+      if (s === 5 && aim && g.next < g.R) snd.creak();
     }
   } else if (lastSec !== -1) {
     lastSec = -1;

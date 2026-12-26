@@ -16,6 +16,8 @@ Phones exchange game moves through free public message relays, so don't put anyt
 ## Version 1 and Labs
 Players see three games: Penguin Slide, Downhill Dash and Snowbrawl. Everything else is Labs. Who sees what is in `js/access.js`; the separate pages (`crew.html`, `fishy.html`, `founder.html`) are turned away by `gate.js`. The owner sees everything and has "View as a player" in the Admin sheet. Testers see the Labs games ticked on the dashboard's Testers page. A room carries what its host may open (`set.lab`), so friends can join the owner's Labs room. All of this is only what a phone shows: until there is a server, it stops nobody who reads the code. Test: `rooms.mjs v1`.
 
+Penguin Slide in v1: `js/edge.js` spots a penguin about to stop right at the edge and slows the picture for a moment (about one slide in four). It is worked out from the slide itself so every phone does it together, and `settled()` in `js/main.js` adds the extra time; change `SPAN` or `CREEP` only there. The ice that breaks next cracks as the clock runs (`crackAt()` in `js/world.js`). An X on a landing spot means the water, a flashing ring means ice that breaks next: shapes, because red is also a player. When one person is left aiming, the clock drops to 6 seconds (`HURRY`).
+
 This test version meets on its own relay address (`base` in `js/link.js`), so its rooms never mix with the live game's.
 
 ## Snowbrawl

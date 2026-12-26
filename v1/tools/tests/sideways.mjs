@@ -161,7 +161,7 @@ const clear = async (g, t) => {
   ok('two taps turn you right round', Math.abs(d - Math.PI) < 0.3, d);
 }
 {
-  const g = await page('crew.html', "document.getElementById('load').hidden");
+  const g = await page('crew.html?guest=crew', "document.getElementById('load').hidden");
   await clear(g, 'Colony Crew');
   await g.evaluate(() => document.getElementById('bSolo').click());
   await wait(2500);
