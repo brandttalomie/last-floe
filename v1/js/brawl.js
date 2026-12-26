@@ -1,6 +1,7 @@
 // Snowbrawl on screen: penguins, effects, controls and menus. The rules are in brawl-sim.js; this only shows them.
 import * as Comic from './comic.js';
 import { taste, setTaste, keepClean } from './taste.js';
+import { grown, askAge } from './age.js';
 import { lineFor, SAYS, HIGH, BRAIN } from './chat.js';
 import * as Shelf from './shelf.js';
 import { onBack } from './back.js';
@@ -2957,7 +2958,7 @@ function executing(e, L) {
   else if (e.i === me || e.by === me) {
     startCut({ kind: 'exec', i: e.i, by: e.by, how: e.how, blow: EX, pair: true, until: EX + (e.i === me ? 2.2 : 0.8) });
     if (e.i === me) buzz([20, 60, 20, 60, 20]);
-  } else pop('Finish him!', s.P[e.i].x, 2.4, s.P[e.i].z, '#ff4a3a', 28);
+  } else pop('Put him on ice!', s.P[e.i].x, 2.4, s.P[e.i].z, '#ff4a3a', 28);
 }
 // the one doing it
 function strike(v, k, P, x, z, t, dt) {
@@ -4576,7 +4577,7 @@ function finish(e) {
   // everybody watches the last one go
   startCut({ kind: 'final', i: f.v, by: f.by, how: s.P[f.v].frozen ? 'freeze' : V[f.v].die?.how0 || 'shot', until: f.icy ? 3.4 : 1.9 });
   if (f.icy) {
-    banner('Finish him!', '', '#ff4a3a', 0.9);
+    banner('Put him on ice!', '', '#ff4a3a', 0.9);
     snd.warn();
   }
   const o = s;
@@ -5214,6 +5215,7 @@ for (const b of $('duo').children) b.onclick = () => setOpt({ pairs: b.dataset.v
 $('help').onclick = () => setOpt({ help: !opt.help });
 $('uv').onclick = () => {
   wake();
+  if (!opt.uv && !grown()) return askAge(() => $('uv').click());
   setOpt({ uv: !opt.uv });
   if (opt.uv) snd.cock(1);
 };
@@ -5225,6 +5227,7 @@ $('uv').onclick = () => {
   if (S.MODES[m]) opt.mode = m;
   if (q === 'random' || S.MAPS[q]) opt.map = q;
   if (Q0.has('uv')) opt.uv = Q0.get('uv') === '1';
+  if (!grown()) opt.uv = false;
 }
 // ---- playing with friends -----------------------------------------------------------------------
 // G is the room: who hosts, the settings, and which phone plays which penguin. The host's copy counts; if the host goes, another phone takes over.
@@ -5612,6 +5615,7 @@ function wireOut(now) {
 }
 const link = () => location.href.split('#')[0] + '#' + room;
 function paintRoom() {
+  if (G?.set?.uv && !grown()) askAge(null, () => (G?.set?.uv ? (location.href = './') : 0), 'No, leave this game');
   document.body.classList.toggle('in', !!room);
   $('room').hidden = !room;
   $('bFriends').hidden = !!room;
@@ -6070,7 +6074,7 @@ async function boot() {
         land: Show.PLACES[+Q.get('l') - 1] || 'vote',
         mode: ['games', 'freeze', 'dm', 'fish', 'seek'][+Q.get('m')] || 'games',
         map: ['bay', 'rink', 'ship', 'random'][+Q.get('p')] || 'random',
-        uv: Q.get('u') === '1',
+        uv: Q.get('u') === '1' && grown(),
         skill: clamp(+Q.get('s') || 0, 0, 2),
         pairs: Q.get('d') === '1',
         help: Q.get('hp') !== '0',

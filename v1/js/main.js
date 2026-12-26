@@ -214,6 +214,7 @@ import { QUICK, lineFor, chance, roll, HIGH, BRAIN, SAYS } from './chat.js';
 import * as Comic from './comic.js';
 import { BACK } from './jokes.js';
 import { taste, setTaste, keepClean } from './taste.js';
+import { grown, askAge } from './age.js';
 import { HOT, COLD } from './hotbox.js';
 import { EGG } from './acts2.js';
 import { danceTune } from './tunes.js';
@@ -602,6 +603,7 @@ function open(bots) {
   joinAt = 0;
   done = {};
   set.free = 0;
+  if (!grown()) set.gore = 0;
   set.lab = Access.mask();
   if (!Access.allowed(set.game, set.lab)) set.game = 0;
   myPos = null;
@@ -746,7 +748,18 @@ function rule(k, d) {
     if (L.length <= N.i) return push(nextGame(N.pts, N.n));
     return push({ nite: { ...N, L }, set: { ...g.set, game: L[N.i] } });
   }
+  if (k === 'nite' && d === 'triple') {
+    // the Triple: all three games of v1, short enough for one sitting. tri keeps the room's own lengths, to put back afterward
+    const s = g.set;
+    return push({
+      nite: { L: [...Access.V1], i: 0, pts: {}, n: {}, tri: { win: s.win, cup: s.cup, len: s.len } },
+      set: { ...s, game: Access.V1[0], win: Math.min(s.win, 2), cup: Math.min(s.cup, 2), len: Math.min(s.len, 1) },
+      crown: undefined,
+    });
+  }
   if (k === 'nite') {
+    const back = !Array.isArray(d) && g.nite?.tri;
+    if (back) g = { ...g, set: { ...g.set, ...back } };
     const L = Array.isArray(d) ? d.filter(i => Number.isInteger(i) && GAMES[i] && inRoom(i)).slice(0, 10) : [];
     push(L.length ? { nite: { L, i: 0, pts: {}, n: {} }, set: { ...g.set, game: L[0] }, crown: undefined } : { nite: undefined });
   }
@@ -796,11 +809,11 @@ function finished(order, worth) {
 }
 // On to the next game of the night, or the crowning if that was the last one.
 function nextGame(pts, n) {
-  const { L, i } = g.nite;
-  if (i + 1 < L.length) return { nite: { L, i: i + 1, pts, n }, set: { ...g.set, game: L[i + 1] } };
+  const { L, i, tri } = g.nite;
+  if (i + 1 < L.length) return { nite: { L, i: i + 1, pts, n, tri }, set: { ...g.set, game: L[i + 1] } };
   const best = Math.max(...Object.values(pts), 0),
     who = best ? Object.keys(pts).filter(id => pts[id] === best) : [];
-  return { nite: undefined, crown: who.length ? { k: uid(5), who, n: who.map(id => n[id][0]), c: n[who[0]][1], pts: best } : undefined };
+  return { nite: undefined, ...(tri ? { set: { ...g.set, ...tri } } : {}), crown: who.length ? { k: uid(5), who, n: who.map(id => n[id][0]), c: n[who[0]][1], pts: best } : undefined };
 }
 function nextPicker() {
   const L = everybody().filter(p => !p.b && awake(p.id)),
@@ -2400,6 +2413,7 @@ function enter(prev) {
   {
     const was = taste.dirty;
     if (setTaste(g.set.gore) !== was) trays();
+    if (g.set.gore && !grown()) askAge(null, () => g?.set.gore && leave(), 'No, leave this room');
     if (g.ph !== 'lobby') Comic.open(g.id, g.jk);
   }
   if (!prev) whySeen = mwSeen = null; // old news in a room this phone has only just walked into
@@ -4287,6 +4301,7 @@ function tune(p) {
     keep(localStorage, 'lf-set5', JSON.stringify({ ...g.set, ...p }));
     return ask('house', p);
   }
+  if (p.gore && !grown()) return askAge(() => tune(p));
   if (g?.ph !== 'lobby') return;
   if (!mayPick() && !(myTurn() && Object.keys(p).every(k => PICKS.includes(k)))) return hail(`Only ${bossName()} can change that`);
   keep(localStorage, 'lf-set5', JSON.stringify({ ...g.set, ...p }));
@@ -4913,10 +4928,11 @@ function lobby() {
   $('niteS').hidden = !g.nite;
   if (g.nite)
     $('niteT').replaceChildren(
-      `Game night: ${g.nite.i + 1} of ${g.nite.L.length}`,
+      `${g.nite.tri ? 'The Triple' : 'Game night'}: ${g.nite.i + 1} of ${g.nite.L.length}`,
       Object.assign(document.createElement('small'), { textContent: standings(g.nite) || 'Everybody starts on zero' }),
     );
   $('niteK').hidden = !top;
+  $('bTri').hidden = !top || solo || !!g.nite || !Access.V1.every(i => inRoom(i));
   votePanel();
   miniSync();
   $('iceW').hidden = !top || solo;
@@ -5350,6 +5366,11 @@ $('niteGo').onclick = () => {
   ask('nite', g.nite ? null : plan);
   if (!g.nite || solo) $('nit').hidden = $('drw').hidden = $('hst').hidden = true;
   setTimeout(() => g && nightPlan(), 300);
+};
+$('bTri').onclick = () => {
+  snd.box();
+  ask('nite', 'triple');
+  hail('Three games, one winner');
 };
 $('bNite').onclick = () => {
   nightPlan();
@@ -7061,6 +7082,8 @@ function line(prev) {
       c.className = '';
       void c.offsetWidth;
       c.className = 'go';
+      stretch = 0;
+      passAt = now() + COUNT + 5;
     }
     if (mine() < 0) feed('You’ll join the next race.');
     if (g.ph === 'race') {
@@ -7481,8 +7504,17 @@ function places() {
     if (x !== undefined && x !== d.offsetLeft)
       d.animate([{ transform: `translateX(${x - d.offsetLeft}px)` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
   }
-  const at = R.indexOf(mine()),
-    pt = at < 0 ? '' : nth(at + 1),
+  const at = R.indexOf(mine());
+  {
+    // somebody you just went past, by name; not in the scramble off the line, and not more than one every few seconds
+    const past = wasAhead.k === g.id + g.rd && at >= 0 ? wasAhead.L.filter(o => R.indexOf(o) > at && !f[o]) : [];
+    if (past.length && now() > passAt && !f[mine()] && g.ph === 'race') {
+      passAt = now() + 5;
+      HOOKS.pop(at === 0 ? 'You’re in the lead!' : `Passed ${g.pl[past[0]].n}!`);
+    }
+    wasAhead = { k: g.id + g.rd, L: at < 0 ? [] : R.slice(0, at) };
+  }
+  const pt = at < 0 ? '' : nth(at + 1),
     pl0 = $('place').textContent;
   $('place').textContent = pt;
   if (pl0 && pt && pl0 !== pt && !calmly && raceClock() > 0) {
@@ -7527,7 +7559,10 @@ const ICONS = [
   '<path fill="#9fe8ff" d="M5 21V11a7 7 0 0 1 14 0v10l-2.400-2-2.300 2-2.300-2-2.300 2-2.300-2z"/><circle cx="9.500" cy="11" r="1.300" fill="#14202a"/><circle cx="14.500" cy="11" r="1.300" fill="#14202a"/>',
   '<path fill="#e8413c" d="M2 13l2-3h7l3-4 3 .5L21 12l1 3H3z"/><path d="M14 6l-1.500 4" stroke="#fff" stroke-width="1.500"/><rect x="2" y="15.500" width="12" height="4" rx="2" fill="#0a1218" stroke="#8ea2ae" stroke-width="1"/><path d="M15 20h5c1.500 0 2.500-.8 2.800-2" stroke="#dbe6ec" stroke-width="1.800" fill="none" stroke-linecap="round"/>',
 ];
-let lastLead = -1,
+let stretch = 0,
+  passAt = 0,
+  wasAhead = { k: '', L: [] },
+  lastLead = -1,
   leadAt = 0,
   mapT = 0,
   fastOn = 0,
@@ -7581,6 +7616,13 @@ function racing(t, sdt, dt) {
     });
     const r = myRace(),
       T = raceClock();
+    $('hint').style.opacity = T < -2.9 ? 0 : ''; // the name of the mountain has that spot first
+    if (r && !r.fin && !stretch && r.s > raceEndAt()) {
+      stretch = 1;
+      passAt = now() + 3;
+      HOOKS.pop('Final stretch!');
+      snd.go();
+    }
     if ($('hint').textContent && T > 1.5) {
       const h =
         T < 10 ? 'Keep turning hard to drift. Let go for a boost.' : T < 17 ? 'Grab fish to go faster. Tuck in behind a rival to slipstream.' : '';
@@ -9739,6 +9781,14 @@ async function keepFiles() {
           setTimeout(r, 3000);
         });
     }
+  } catch {}
+  try {
+    // the page itself and the lettering, so a first visit is already enough to play the bots with no signal
+    const c = await caches.open('pen-pages-v1'),
+      home = location.origin + location.pathname,
+      r = await fetch('./', { cache: 'no-store' });
+    if (r.ok && !(await c.match(home))) await c.put(home, r);
+    for (const n of ['bagel', 'archivo']) await fetch(`font/${n}.woff2`);
   } catch {}
   const list = new Set([
     url('dusk'),

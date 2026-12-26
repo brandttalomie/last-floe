@@ -580,6 +580,39 @@ if (run('v1')) {
   ok('Colony Crew opens for the owner', /crew\.html$/.test(new URL(A.g.url()).pathname), A.g.url());
   await close([A]);
 }
+// The Triple: one tap lines up all three games with short lengths, points carry over, and the room's own lengths come back afterward.
+// Ultra violence: asked once on every phone, host and friends alike.
+if (run('triple')) {
+  const { all } = await room('Brandt', 'Tyler');
+  const [A, B] = all;
+  await A.see("document.getElementById('bTri').click()");
+  await B.on('__lf.g.nite?.tri');
+  ok('all three in order, short lengths', (await B.see('__lf.g.nite.L.join()+__lf.g.set.win+__lf.g.set.cup')) === '0,2,422');
+  ok('a friend has no Triple button', await B.see("document.getElementById('bTri').hidden"));
+  for (const [i, next] of [[0, 2], [1, 4]]) {
+    await A.tap('bStart');
+    await A.on(PLAYING);
+    await wait(2000);
+    await A.see("__lf.g.ph='over';__lf.g.W=1;document.getElementById('bRoom').click()");
+    await B.on(LOBBY);
+    await wait(2500);
+    ok(`game ${i + 2} is lined up`, (await B.see('__lf.g.set.game')) === next && (await B.see('__lf.g.nite.i')) === i + 1, await B.see('JSON.stringify(__lf.g.nite)'));
+  }
+  await A.tap('niteK');
+  await B.on('!__lf.g.nite&&__lf.g.crown');
+  ok('a winner is crowned and the cup is four races again', (await B.see('__lf.g.set.cup')) === 4);
+  for (const x of all) await x.see("localStorage.removeItem('lf-17')");
+  await A.see("document.getElementById('bUV').click()");
+  await A.on("document.getElementById('age')");
+  ok('the host is asked for their age, and it is still off', !(await A.see('__lf.g.set.gore')));
+  await A.see("document.querySelector('#age button').click()");
+  await B.on("__lf.g.set.gore&&document.getElementById('age')");
+  ok('so is the friend', true);
+  await B.see("document.querySelectorAll('#age button')[1].click()");
+  await B.on("!document.getElementById('home').hidden");
+  ok('no means out of the room', true);
+  await close(all);
+}
 if (run('night')) {
   const { all } = await room('Brandt', 'Tyler');
   const [A, B] = all;
