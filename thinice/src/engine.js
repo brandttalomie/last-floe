@@ -23347,4 +23347,4 @@ var JS = t => Sw.dirty ? t : t === Sn ? Sd : t >= kd && t <= Od ? t + Hr : t,
     let t = us();
     return [t.skin, t.wing, t.gloss, t.foot, t.cloth, t.wool, t.yarn, t.sheet, t.ring, t.ghost, t.stone, t.mstar, t.mw, t.glass ||= lg(), hg(0, "solid")];
   };
-export { ia, vr, $S, Ba, Bb, Fp, Gt, H0, It, Jb, Js, Ke, Ks, L, Mt, Mw, Pi, Qh, Qi, Qt, Sb, Si, Wa, Ys, ai, at, camCtl, camera, dd, ei, f1, fg, g1, ge, ie, l1, lw, mn, nd, puff, render, scene, vw, weather, world, xe };
+export { ci, ia, vr, $S, Ba, Bb, Fp, Gt, H0, It, Jb, Js, Ke, Ks, L, Mt, Mw, Pi, Qh, Qi, Qt, Sb, Si, Wa, Ys, ai, at, camCtl, camera, dd, ei, f1, fg, g1, ge, ie, l1, lw, mn, nd, puff, render, scene, vw, weather, world, xe };

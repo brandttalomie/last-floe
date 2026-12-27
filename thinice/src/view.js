@@ -99,18 +99,22 @@ import {
 } from './rules.js';
 import { alive } from './rules.js';
 import * as pg from './rules.js';
+import { ci, ia } from './engine.js';
+import { brushed, chamfer, floorOf, wallOf, snowMap, setGlow, ISLE } from './paint.js';
 const mg = pg,
   Vg = {};
 var cT = t => t[0].toUpperCase() + t.slice(1),
-  pE = new at({
-    vertexColors: !0,
-    roughness: 0.75,
-  }),
+  pE = brushed(
+    new at({
+      vertexColors: !0,
+      roughness: 0.75,
+    }),
+  ),
   mE = new ai({
     vertexColors: !0,
     toneMapped: !1,
   }),
-  box = (t, e, i) => new Pi(t, e, i),
+  box = (t, e, i) => chamfer(ci, ei, t, e, i),
   cyl = (t, e, i, r = 20) => new ge(t, e, i, r),
   ball = (t, e = 16, i = 11) => new xe(t, e, i),
   ring = (t, e) => new Ke(t, e, 8, 24),
@@ -270,40 +274,25 @@ function buildStation() {
         _ = 1 / ((Math.abs(f) / 30.5) ** 6 + (Math.abs(d) / 23) ** 6) ** (1 / 6) + Math.sin(c * 1.7) * 0.25 + Math.sin(c * 0.6) * 0.3;
       l[c ? 'lineTo' : 'moveTo'](f * _, -d * _);
     }
+    const snow = snowMap(26, shore);
+    snow.repeat.set(1 / ISLE.w, 1 / ISLE.d);
+    snow.offset.set(0.5, 0.5);
     let h = new It(
       new Js(l, {
         depth: 1.2,
         bevelEnabled: !1,
       }),
-      new at({
-        color: C.snow,
-        roughness: 0.95,
-      }),
+      [brushed(new at({ map: snow, roughness: 0.95 }), 'snow'), new at({ color: '#9fcfe6', roughness: 0.6 })],
     );
     ((h.rotation.x = -gr), (h.position.y = -1.1), (h.receiveShadow = !0), scene.add(h));
   }
-  let t = new Build(),
-    e = 11,
-    i = () => (e = (e * 16807) % 2147483647) / 2147483647;
-  for (let l = 0; l < 150; l++) {
-    let h = i() * 60 - 30,
-      c = i() * 50 - 25;
-    shore(h, c) < 0.7 &&
-      roomOf({
-        x: h,
-        z: c,
-      }) < 0 &&
-      t.add(ball(1, 12, 6), '#e6f0f6', h, 0.06, c, [0, i(), 0], [0.6 + i() * 1.1, 0.1, 0.3 + i() * 0.4]);
-  }
-  t.done(scene, !1);
   let r = ROOMS.map(() => new Build()),
     a = new Build();
   for (let l of ROOMS) {
     let h = r[l.i];
     h.add(box(l.w, 0.1, l.d), l.c, l.cx, 0.08, l.cz);
-    let c = '#' + new ie(l.c).multiplyScalar(0.72).getHexString();
-    for (let u = l.z + 0.9; u < l.z + l.d; u += 0.9) h.add(box(l.w, 0.006, 0.035), c, l.cx, FLOOR + 0.003, u);
   }
+  const paper = [];
   let n = ROOMS.map(() => new Build());
   for (let l of WALLS) {
     let [h, c, u, f] = l.s,
@@ -318,6 +307,7 @@ function buildStation() {
     r[l.room]
       .add(box(_ ? 0.16 : d, g, _ ? d : 0.16), m.secret ? '#7a5c48' : C.teal, p + x, g / 2 + 0.05, v + y)
       .add(box(_ ? 0.24 : d, 0.1, _ ? d : 0.24), C.cream, p + x, g + 0.06, v + y);
+    if (l.side === 'n') paper.push([l.room, Math.min(h, u), d, v]);
     {
       let M = l.side === 'w' ? 0.1 : l.side === 'e' ? -0.1 : 0,
         b = l.side === 'n' ? 0.1 : l.side === 's' ? -0.1 : 0;
@@ -357,7 +347,6 @@ function buildStation() {
     ((l.x = TABLE.x),
       (l.z = TABLE.z),
       l
-        .add(cyl(2.9, 2.9, 0.02, 36), '#d8573f', 0, FLOOR + 0.012, 0)
         .add(cyl(0.5, 0.8, 0.7), C.dark, 0, 0.45, 0)
         .add(cyl(1.45, 1.35, 0.22, 30), C.org, 0, 0.88, 0)
         .lit(cyl(1.22, 1.22, 0.05, 30), C.scr, 0, 0.99, 0),
@@ -379,6 +368,14 @@ function buildStation() {
   }
   (a.done(),
     r.forEach((l, h) => (interiors[h] = l.done())),
+    ROOMS.forEach(l => {
+      const h = new It(new ia(l.w, l.d).rotateX(-gr), brushed(new at({ map: floorOf(l.i), roughness: 0.8 }), 'floor'));
+      (h.position.set(l.cx, FLOOR + 0.002, l.cz), (h.receiveShadow = !0), interiors[l.i].add(h));
+    }),
+    paper.forEach(([l, h, c, u]) => {
+      const f = new It(new ia(c, 1.6), brushed(new at({ map: wallOf(l, h, c), roughness: 0.85 }), 'floor'));
+      (f.position.set(h + c / 2, FLOOR + 0.8, u + 0.157), (f.receiveShadow = !0), interiors[l].add(f));
+    }),
     n.forEach(
       (l, h) =>
         (roofs[h] = {
@@ -1404,10 +1401,23 @@ var puddleObj = [],
     d: 20,
   },
   tagEls = [];
+// the shadow map moves in whole dots, so that edges stand still while the camera glides
+const SHADE = 14,
+  steadyAt = new L();
+function steady(x, z) {
+  const q = (SHADE * 2) / (sun.shadow.mapSize.x || 1024),
+    f = ff.clone().normalize(),
+    a = new L(0, 1, 0).cross(f).normalize(),
+    b = f.clone().cross(a);
+  steadyAt.set(x, 0, z);
+  const u = steadyAt.dot(a),
+    v = steadyAt.dot(b);
+  return steadyAt.addScaledVector(a, Math.round(u / q) * q - u).addScaledVector(b, Math.round(v / q) * q - v);
+}
 function drawDark(t) {
   if (darkC.width !== innerWidth || darkC.height !== innerHeight) ((darkC.width = innerWidth), (darkC.height = innerHeight));
   darkX.clearRect(0, 0, darkC.width, darkC.height);
-  if (!t || drift || G.ph === 'over') return;
+  if (!t || drift || G.ph === 'over' || G.ph === 'council') return;
   const K = 0.25,
     w = Math.ceil(innerWidth * K),
     h = Math.ceil(innerHeight * K);
@@ -1447,13 +1457,17 @@ function drawDark(t) {
         o = Math.sin(n) * e,
         l = t.out ? 1 : rayHit(t.x, t.z, t.x + s, t.z + o, i),
         c = l < 1 ? l + 0.3 / e : 1;
-      return toScreen(t.x + s * c, l < 1 ? 0.5 : 0.1, t.z + o * c);
+      // a wall you face is seen to its full height, paper, posters and all
+      const hx = t.x + s * l,
+        hz = t.z + o * l,
+        faces = l < 1 && o < 0 && i.some(q => q[1] === q[3] && Math.abs(q[1] - hz) < 0.05 && hx > Math.min(q[0], q[2]) - 0.05 && hx < Math.max(q[0], q[2]) + 0.05);
+      return toScreen(t.x + s * c, faces ? 1.75 : l < 1 ? 0.5 : 0.1, faces ? hz : t.z + o * c);
     });
   const [cx, cy] = toScreen(t.x, 0.3, t.z),
     R = Math.abs(toScreen(t.x + e, 0.3, t.z)[0] - cx) * K;
   softX.globalCompositeOperation = 'source-over';
   softX.clearRect(0, 0, w, h);
-  softX.fillStyle = 'rgba(14,26,78,.66)';
+  softX.fillStyle = 'rgba(12,20,84,.72)';
   softX.fillRect(0, 0, w, h);
   // cut out what can be seen, fading towards the limit of sight
   softX.globalCompositeOperation = 'destination-out';
@@ -1486,7 +1500,7 @@ function draw(t) {
           z: 8,
         },
     i = innerHeight > innerWidth;
-  stationTick(G, e, clock, t);
+  stationTick(G, G?.ph === 'council' ? TABLE : e, clock, t);
   G && footstep(e);
   decor?.tick(clock, t, movie || drift ? null : G, G ? e : null);
   air();
@@ -1601,7 +1615,7 @@ function draw(t) {
   let n = e.x,
     s = e.z,
     o = i ? 22 : 16.5,
-    l = 1.03,
+    l = 0.99,
     h = 0;
   if (
     ((camCtl.pad = {
@@ -1664,7 +1678,8 @@ function draw(t) {
       }));
   }
   let c = movie ? [0, 90] : drift ? [0, 37] : [camAt.x, camAt.z];
-  (sun.target.position.set(c[0], 0, c[1]),
+  setGlow(decor.lamps(G, G?.ph === 'council' ? TABLE : e, clock));
+  (sun.target.position.copy(steady(c[0], c[1])),
     sun.position.copy(ff).add(sun.target.position),
     sun.target.updateMatrixWorld(),
     render(clock, t),
@@ -2631,8 +2646,8 @@ function portrait(t) {
     await Promise.all(H0).catch(() => {}),
     l1('dusk'),
     await dd,
-    (ff = sun.position.clone().normalize().multiplyScalar(36)),
-    Bb(17),
+    (ff = new L(-0.66, 1, 0.5).normalize().multiplyScalar(36)),
+    Bb(SHADE),
     await Mw([...$S()], r => (t.style.width = 70 + 25 * r + '%')).catch(() => {}),
     (ghost.p.g.visible = !1),
     birds.forEach((r, a) => showBird(a, !1)),

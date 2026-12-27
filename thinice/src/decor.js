@@ -80,16 +80,28 @@ export function decorate(kit) {
   // ---- roofs you can read from outside: a painted sign, icicles, and a few that wear something of their own ------------
   for (const r of ROOMS) {
     if (r.secret) continue;
-    const w = Math.min(r.w - 1.2, 0.62 * r.n.length + 1),
+    const w = Math.min(r.w - 1.6, 0.42 * r.n.length + 0.9),
       t = paint(512, 128, (g, W, H) => {
-        g.fillStyle = '#0f5f6b';
+        g.fillStyle = 'rgba(40,40,90,.38)';
         g.beginPath();
-        g.roundRect(4, 14, W - 8, H - 28, 34);
+        g.roundRect(10, 26, W - 14, H - 34, 18);
         g.fill();
-        g.lineWidth = 9;
-        g.strokeStyle = '#fff1d6';
-        g.stroke();
-        words(g, r.n, W / 2, H / 2 + 4, 66, '#fff1d6', W - 60);
+        for (let i = 0; i < 3; i++) {
+          g.fillStyle = ['#a5683a', '#96592f', '#8a4f2a'][i];
+          g.beginPath();
+          g.roundRect(8 + (i % 2) * 6, 14 + i * 32, W - 26, 31, 7);
+          g.fill();
+          g.lineWidth = 2;
+          for (let k = 0; k < 7; k++) {
+            g.strokeStyle = k % 2 ? 'rgba(60,28,12,.4)' : 'rgba(255,214,150,.28)';
+            g.beginPath();
+            g.moveTo(24 + ((k * 97) % 200), 19 + i * 32 + k * 3.4);
+            g.lineTo(W - 40 - ((k * 61) % 170), 20 + i * 32 + k * 3.4);
+            g.stroke();
+          }
+        }
+        words(g, r.n, W / 2, H / 2 + 5, 64, 'rgba(50,20,10,.75)', W - 70);
+        words(g, r.n, W / 2, H / 2 + 1, 64, '#fff1d6', W - 70);
       });
     flat(roofs[r.i].r, t, r.cx, 0.6, r.cz + 0.35, w, w / 4, 0, { clear: 1 });
     const b = new Build();
@@ -162,9 +174,9 @@ export function decorate(kit) {
     '#7fb4ff',
   ];
   const pools = ROOMS.map(r =>
-    flat(interiors[r.i], pool, r.cx, 0.155, r.cz, r.w * 1.05, r.d * 1.1, 0, { clear: 1, glow: 1, a: r.secret ? 0.42 : 0.3, c: TINT[r.i] }),
+    flat(interiors[r.i], pool, r.cx, 0.155, r.cz, r.w * 1.05, r.d * 1.1, 0, { clear: 1, glow: 1, a: r.secret ? 0.3 : 0.12, c: TINT[r.i] }),
   );
-  move.push([7, t => (pools[7].material.opacity = 0.34 + Math.sin(t * 9) * 0.04 + Math.sin(t * 23) * 0.03)]);
+  move.push([7, t => (pools[7].material.opacity = 0.16 + Math.sin(t * 9) * 0.03 + Math.sin(t * 23) * 0.02)]);
 
   // ---- the walls: posters, framed fish, shelves, lamps and bunting ------------------------------------------------------
   const hang = (room, k, x, y = 1.05, w = 1.35) => flat(interiors[room], poster(k), X(x), y, ROOMS[room].z + 0.18, w, w * 0.74, 1);
@@ -198,12 +210,7 @@ export function decorate(kit) {
 
   // ---- room by room -----------------------------------------------------------------------------------------------------
   const R = i => inRoom[i];
-  const rug = (i, x, z, a, b, rx, rz = rx) =>
-    R(i)
-      .add(cyl(rx, rx, 0.02, 28), a, X(x), 0.142, Z(z), [0, 0, 0], [1, 1, rz / rx])
-      .add(cyl(rx * 0.74, rx * 0.74, 0.02, 28), b, X(x), 0.152, Z(z), [0, 0, 0], [1, 1, rz / rx]);
   // Bunkhouse: a sleeper who never wakes, slippers, a record player
-  rug(0, 9.2, 12.6, '#a63d2f', '#e8a04a', 2, 1.4);
   R(0).add(ball(0.42), '#22333d', X(6), 0.98, Z(8.3), [0, 0, 0], [1.1, 0.75, 1.3]).add(ball(0.2), C.red, X(6), 1.15, Z(7.9));
   for (const [x, a] of [
     [7.3, 0.2],
@@ -280,16 +287,13 @@ export function decorate(kit) {
     ]);
   blink(2, X(21.15), 0.4, Z(6.5) + 0.42, ['#ff6a3a', '#7ff0de', '#ffdf7a'], 9, 2);
   move.push([2, t => reels.forEach((r, i) => (r.rotation.z = -t * (1.7 + i * 0.4)))]);
-  rug(2, 24, 10, '#1c5a66', '#2f8d95', 1.7, 1.2);
   // Gear room: snowshoes, skis and helmets on the wall, footprints on the mat
   for (const [i, x] of [29.8, 30.4].entries())
     R(3)
       .add(ring(0.24, 0.05), C.wood, X(x), 0.95, Z(6.5) + 0.2, [0, 0, 0.1 * (i ? -1 : 1)], [0.7, 1.35, 1])
       .add(box(0.32, 0.03, 0.03), C.cream, X(x), 0.95, Z(6.5) + 0.2);
   [C.red, C.blue, C.yel].forEach((c, i) => R(3).add(box(0.13, 1.45, 0.07), c, X(36.9 + i * 0.26), 0.88, Z(6.5) + 0.22, [0, 0, 0.05]));
-  rug(3, 34.4, 10.4, '#6a5aa0', '#8f7fc4', 2, 1.3);
   // Egg nursery: heat lamps, straw, and a chick for every few eggs saved
-  for (const z of [15.4, 18.2, 21]) R(4).add(cyl(0.95, 0.95, 0.03, 18), '#f0c766', X(20.1), 0.145, Z(z));
   R(4)
     .add(cyl(0.03, 0.03, 1, 6), C.dark, X(24.8), 1.2, Z(13.5) + 0.2)
     .add(cone(0.4, 0.34, 14), C.red, X(24.8), 0.75, Z(13.5) + 0.35)
@@ -423,7 +427,6 @@ export function decorate(kit) {
     },
   ]);
   // Lookout: a chart table, stars on the floor, a ship's bell
-  rug(8, 50.8, 10.6, '#8a5a1e', '#ffdf9a', 1.5);
   for (let i = 0; i < 8; i++)
     R(8).add(
       cone(0.12, i % 2 ? 0.6 : 1.1, 4),
@@ -500,7 +503,6 @@ export function decorate(kit) {
     },
   ]);
   // Sled garage: tyre marks, a tool wall, work lights and a horn
-  for (const z of [40.6, 41.5]) R(12).add(box(7.4, 0.012, 0.2), '#8a6540', X(45), 0.14, Z(z));
   for (let i = 0; i < 5; i++)
     R(12)
       .add(box(0.08, 0.5 + (i % 2) * 0.2, 0.06), C.metal, X(47.6 + i * 0.45), 1.05, Z(38.5) + 0.2, [0, 0, 0.12 * (i - 2)])
@@ -682,19 +684,6 @@ export function decorate(kit) {
   scene.add(spill);
   // the skating pond, cracked where it is thinnest
   const P = POND;
-  yard
-    .add(cyl(1, 1, 0.05, 40), '#eef7fb', P.x, 0.1, P.z, [0, 0, 0], [P.rx + 0.28, 1, P.rz + 0.28])
-    .add(cyl(1, 1, 0.05, 40), '#6fb9da', P.x, 0.112, P.z, [0, 0, 0], [P.rx, 1, P.rz])
-    .add(cyl(1, 1, 0.05, 40), '#8fd0ea', P.x - 0.2, 0.118, P.z - 0.15, [0, 0, 0], [P.rx * 0.72, 1, P.rz * 0.7]);
-  for (let i = 0; i < 7; i++) {
-    const a = i * 0.9 + 0.3,
-      l = 0.7 + (i % 3) * 0.45;
-    yard.add(box(l, 0.012, 0.045), '#f4fbff', P.x + Math.cos(a) * (0.45 + l / 2), 0.15, P.z + Math.sin(a) * (0.35 + l * 0.35), [
-      0,
-      -a + (i % 2) * 0.35,
-      0,
-    ]);
-  }
   yard.add(cyl(0.05, 0.05, 1, 6), C.brown, P.x + P.rx + 0.35, 0.5, P.z - 1.7).add(box(1, 0.55, 0.06), C.yel, P.x + P.rx + 0.35, 1.1, P.z - 1.68);
   flat(
     scene,
@@ -814,7 +803,21 @@ export function decorate(kit) {
   ];
   let swing = 0,
     squeak = 0;
+  // which lamps light the scene: the room's own, or the fires and lanterns nearest to whoever we follow
+  const flick = (t, k) => 0.9 + Math.sin(t * 9 + k) * 0.06 + Math.sin(t * 23 + k * 2) * 0.04;
+  const lamps = (G, me, t) => {
+    const at = me || { x: 0, z: 0 },
+      room = me ? roomOf(me) : -1,
+      L = [];
+    if (G) for (const s of G.sites) if (s.lit > 0 && roomOf(s) === room) L.push([s.x, s.z, 5.4, 1.15 * flick(t, s.x), '#ff9a4a']);
+    if (room >= 0) {
+      const r = ROOMS[room];
+      L.unshift([r.cx, r.cz, Math.max(r.w, r.d) * 0.82, (r.secret ? 0.55 : 0.4) * (room === 7 ? flick(t, 1) : 1), TINT[room]]);
+    } else for (const [x, z] of posts) L.push([x, z, 3.6, 0.75 * flick(t, x * 3), '#ffab52']);
+    return L.sort((a, b) => dist({ x: a[0], z: a[1] }, at) - a[2] - dist({ x: b[0], z: b[1] }, at) + b[2]).slice(0, 6);
+  };
   return {
+    lamps,
     toy: me => (me.out || me.pipe || me.frozen ? null : TOYS.find(t => roomOf(me) === t.room && dist(me, t) < (t.at || 1.7))),
     // G: the round, or nothing on the menu. me: whoever the camera follows
     tick(t, dt, G, me) {
