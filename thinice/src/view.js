@@ -2032,6 +2032,8 @@ function openCouncil() {
   $('#talk').replaceChildren();
   $('#cV').hidden = !1;
   $('#cA').hidden = $('#chat').hidden = dead;
+  $('#ans').hidden = !0;
+  $('#coun').classList.remove('voted');
   $('#say').value = '';
   $('#acc').disabled = $('#vou').disabled = $('#vote').disabled = !0;
   $('#acc').textContent = 'Accuse';
@@ -2070,19 +2072,15 @@ function pick(t) {
 function speak(t) {
   if (((t = t.trim().slice(0, 120)), !t || !talk || talk.done || G.p[0].out)) return;
   (sayLine(t, G.p[0].c), beep(420, 0.1));
-  let e = G;
-  (hear(G, t)
-    .slice(0, 4)
-    .forEach((i, r) =>
-      setTimeout(
-        () => {
-          G === e && talk && !talk.done && (sayLine(i.t, G.p[i.p].c, G.p[i.p].n), beep(260 + i.p * 45, 0.07, 'square', 0.03));
-        },
-        900 + r * 1100,
-      ),
-    ),
-    (talk.next = Math.max(talk.next, 1.4)),
-    (talk.t = Math.max(talk.t, 12)));
+  // typing an answer counts as answering
+  if (talk.wait > 0) {
+    talk.wait = 0;
+    $('#ans').hidden = !0;
+    $('#cA').hidden = !1;
+    if (G.c.ask) G.c.ask.done = 1;
+  }
+  replies(hear(G, t));
+  talk.t = Math.max(talk.t, 12);
 }
 (($('#chat').onsubmit = t => {
   (t.preventDefault(), speak($('#say').value), ($('#say').value = ''));
@@ -2102,25 +2100,34 @@ function speak(t) {
 (($('#vote').onclick = () => castVotes(picked)), ($('#wait').onclick = () => castVotes(-1)));
 function castVotes(t) {
   if (!talk || talk.done) return;
-  for (; talk.i < G.c.lines.length;) {
-    let n = G.c.lines[talk.i++];
+  while (talk.i < G.c.lines.length) {
+    const n = G.c.lines[talk.i++];
     sayLine(n.t, G.p[n.p].c, G.p[n.p].n);
   }
+  $('#ans').hidden = !0;
+  $('#coun').classList.add('voted');
   talk.done = !0;
   let e = tally(G, t),
     i = G;
   (($('#cV').hidden = $('#cA').hidden = $('#chat').hidden = !0), $('#say').blur(), (picked = -1), rosterDraw($('#ros')));
+  // every vote comes with its reason, unless votes are secret
+  const why = G.cfg.hide ? [] : pg.verdicts(G, e.v),
+    gap = why.length ? 620 : 260,
+    end = 250 + e.v.length * gap;
   let r = $('#ros').querySelectorAll('em');
   e.v.forEach(([n, s], o) =>
     setTimeout(
       () => {
+        if (G !== i) return;
+        const x = why.find(y => y[0] === n);
+        if (x) sayLine(x[1], G.p[n].c, G.p[n].n);
         if (s >= 0) {
           let l = document.createElement('i');
           ((l.style.background = G.cfg.hide ? '#8fa4ad' : BIRDS[n][3]), r[s].append(l));
         }
         beep(380 + o * 40, 0.06);
       },
-      250 + o * 260,
+      250 + o * gap,
     ),
   );
   let a = e.v.filter(n => n[1] < 0).length;
@@ -2128,7 +2135,7 @@ function castVotes(t) {
     () =>
       G === i &&
       sayLine(e.out < 0 ? `Nobody goes. ${a ? a + ' skipped.' : 'It was a tie.'}` : `${e.out ? G.p[e.out].n + ' goes' : 'You go'} on the floe.`),
-    2300,
+    end + 500,
   ),
     setTimeout(() => {
       if (G === i)
@@ -2145,7 +2152,7 @@ function castVotes(t) {
             ($('#cap').textContent = `${e.out ? G.p[e.out].n + ' drifts' : 'You drift'} away\u2026`),
             tune(392, 330, 262));
         } else afterVotes(-1);
-    }, 3900));
+    }, end + 2300));
 }
 function afterVotes(t) {
   (resume(G, t), (camAt.jump = 1), G.ph === 'play' && ($('#hud').hidden = $('#pad').hidden = $('#list').hidden = !1));
@@ -2735,14 +2742,55 @@ function choreNews(e) {
     watch = -1;
   }
 }
+// somebody asked you something: tap an answer, or let the silence speak
+function askMe() {
+  const box = $('#ans');
+  talk.wait = 11;
+  box.replaceChildren(
+    ...pg.choices(G).map(o => {
+      const b = document.createElement('button');
+      b.textContent = o.t;
+      b.onclick = () => answered(o);
+      return b;
+    }),
+  );
+  box.hidden = !1;
+  $('#cA').hidden = !0;
+  beep(520, 0.12, 'triangle', 0.06, 660);
+  buzz(40);
+}
+function answered(o) {
+  if (!talk || !talk.wait) return;
+  talk.wait = 0;
+  $('#ans').hidden = !0;
+  $('#cA').hidden = talk.done || !!G.p[0].out;
+  if (o) sayLine(o.t, G.p[0].c);
+  replies(pg.reply(G, o));
+}
+// what the bots say back, one after another
+function replies(L) {
+  const g = G;
+  L.slice(0, 4).forEach((i, r) =>
+    setTimeout(
+      () => {
+        if (G === g && talk && !talk.done) (sayLine(i.t, G.p[i.p].c, G.p[i.p].n), beep(260 + i.p * 45, 0.07, 'square', 0.03));
+      },
+      900 + r * 1300,
+    ),
+  );
+  talk.next = Math.max(talk.next, 1.2 + L.length * 1.3);
+}
 function talkTick(t) {
   if (!talk || talk.done) return;
+  if (talk.wait > 0 && (talk.wait -= t) <= 0) ((talk.wait = 0.001), answered(null));
   talk.next -= t;
   if (talk.next < 0 && talk.i < G.c.lines.length) {
     const i = G.c.lines[talk.i++];
     sayLine(i.t, G.p[i.p].c, G.p[i.p].n);
-    talk.next = 1.5;
+    // long lines get longer to read
+    talk.next = 0.85 + Math.min(1.5, i.t.length * 0.017);
     beep(260 + i.p * 45, 0.07, 'square', 0.03);
+    if (i.ask) (askMe(), (talk.next += 1.6));
   }
   if (talk.talk > 0) {
     talk.talk -= t;
@@ -2774,7 +2822,7 @@ function settingsDraw() {
   const now = PRESETS.find(p => same(p.c, cfg)) || mine().find(p => same(p.c, cfg)),
     m = guess(cfg, botLevel, paceWish),
     pc = Math.round(m.seal * 100),
-    word = pc < 30 ? 'Good for the penguins' : pc > 60 ? 'Good for the seal' : 'Even';
+    word = pc < 30 ? 'Good for the penguins' : pc > 64 ? 'Good for the seal' : 'Even';
   $('#rules b').textContent = now ? now.n : 'Your own mix';
   $('#rules small').textContent = `${word}, about ${Math.max(1, Math.round(m.mins))} minutes`;
   if ($('#sets').hidden) return;

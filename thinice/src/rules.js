@@ -1,4 +1,4 @@
-import { because, discuss, regret, remember, W, whereabouts } from './bots.js';
+import { because, choices, claim, discuss, reply, verdicts, regret, remember, W, whereabouts } from './bots.js';
 var WIDE = 60,
   DEEP = 50,
   OX = 30,
@@ -927,6 +927,8 @@ function botTick(t, e, i) {
       let o = prey(t, e);
       if (o && o === e.goal.v) {
         (chomp(t, e, o), (e.goal = null));
+        // a cool one stays, waits a moment, and is the first to scream
+        if (Math.random() < W.scream * [0.08, 0.2, 0.28][skill(t, e)]) return void (e.stay = rnd(BITETIME + 5, BITETIME + 2));
         let l = t.pipes.filter(h => dist(e, h) < 7 && h.block <= 0 && e.gap <= 0).sort((h, c) => dist(e, h) - dist(e, c))[0];
         l &&
           ((e.goal = {
@@ -939,6 +941,12 @@ function botTick(t, e, i) {
       }
     }
     !isWarm(t, e) && Math.random() < i * 0.06 && (e.fake = 3);
+  }
+  if (e.stay > 0) {
+    e.stay -= i;
+    const o = t.bodies.at(-1);
+    if (e.stay <= 0 && o && dist(o, e) < 12) return ((e.stay = 0), council(t, e, o));
+    return walk(t, e, 0, 0, i);
   }
   let a = t.bodies.find(
     o =>
@@ -1147,6 +1155,58 @@ var LINES = {
       'The tracks say {f}. {a}, show us your feet.',
       '{F}, clear as day. {a} has some explaining to do.',
     ],
+    report: [
+      'I came in from {w}, and there was {a}. What was left.',
+      'I was on my way from {w}. Then I found {a}. Then I screamed.',
+      '{a} was just lying there. I had only come over from {w}.',
+      'I was in {w} before that. I wish I had stayed.',
+      'I found {a}. I touched nothing. I had been in {w}.',
+    ],
+    called: [
+      'Sorry. It got very quiet, and I got scared.',
+      'I heard something in a pipe, and I pressed the fish.',
+      'Nobody is dead. I just want us to look at each other.',
+      'I called this. I have no proof. I have a feeling.',
+    ],
+    calledFor: ['I called this because of {a}.', 'We need to talk about {a}.', 'I want everybody to look at {a}. Properly.', 'I pressed the fish. It is about {a}.'],
+    askWhere: ['{a}, where were you?', 'You first, {a}. Where were you?', "Let's hear it, {a}. Where have you been?", '{a}? You have been quiet. Where were you?'],
+    askYou: ['And you? Where were you?', 'What about you? Where have you been?', "We haven't heard from you. Where were you?", 'Your turn. Where were you?'],
+    askNear: ['You were near {w}. Why?', 'What were you doing in {w}?', 'Somebody saw you by {w}. Well?'],
+    askFeet: ['Those tracks are {f}. Yours?', 'You have {f}. Anything to say?', 'Explain the {f}, please.'],
+    excuse: [
+      'I meant after that.',
+      'Did I say that? I meant before.',
+      'All right, I moved about a bit. So did everybody.',
+      'You must have missed me. I am quite short.',
+      'I get the rooms mixed up. They all have fish in them.',
+      '{a}, you were not even looking.',
+      'I panicked. That is not a crime.',
+    ],
+    passing: ['I walked through {w}. That is all.', 'Yes, I was there. Everybody goes there.', 'I passed by. They were fine when I left.', 'I was in {w}, and then I left. Before.'],
+    notMe: ['Not me. I was in {w}.', 'Wrong bird. I was in {w}.', "I wasn't in {v}. I was in {w}.", 'Look again. I was in {w}.', 'In {v}? No. {W}, the whole time.'],
+    twin: ['So does {a}.', '{a} has {f} too. Ask {a}.', 'Lots of birds have {f}. {a} does.', 'Why me? {a} has {f} as well.'],
+    ownFeet: ['I walk around. It is what feet are for.', 'Those could be from this morning.', 'Yes, I have {f}. I also have a reason to use them.'],
+    counter: ['No. It was {a}. That is why {a} is pointing at me.', 'Me? I saw {a} do it!', '{a} is lying. Look at that face.', "It's {a}. It's always the one who shouts first."],
+    swing: ["All right. I've changed my mind. {a}.", "I didn't want it to be {a}. But listen to it all.", 'Hm. When you put it like that, {a}.', 'I came in here trusting {a}. Not now.', 'That settles it for me. {a}.'],
+    whyHeard: ['{b} saw {a} there. Good enough for me.', "I'm going by what {b} said about {a}.", 'If {b} is right about {a}, then we know.'],
+    nearAt: [
+      'I saw {a} in {w}, {t}.',
+      '{a} was in {w}, {t}. I saw them.',
+      '{a}. In {w}. It was {t}.',
+      'It was {t}, and {a} was in {w}.',
+      'I remember {a} in {w}, {t}.',
+    ],
+    quiet: ['No answer. Noted.', 'That was a long silence.', 'Nothing? Not even a squawk?'],
+    huh: ['Because somebody is dead.', 'I ask everybody. Eventually.', 'That is not an answer.'],
+    fair: ['Fair enough.', 'All right. For now.', 'Hm. I suppose so.'],
+    meWas: ['I was in {w}.'],
+    vote: ['{a}. A feeling.', "I'm going with {a}.", '{a}. Sorry.', '{a}. Something is off.', "My vote is {a}. Don't cry."],
+    voteNear: ['{a}. I saw them in {w}.', '{a} was right there. I saw it.', '{a}. Wrong place, wrong time.'],
+    voteFeet: ['{a}. The feet fit.', '{a}. Those tracks are {f}.', '{F}. So, {a}.'],
+    voteLie: ["{a}. That story didn't add up.", "{a} wasn't in {w}. That's enough.", '{a}. I heard two stories from one beak.'],
+    voteSaw: ['{a}! I saw the teeth!', '{a}. I know what I saw.', '{a}. Quickly, please.'],
+    voteHeard: ['{a}. I believe {b}.', '{a}, going by what {b} saw.', "{a}. {b} wouldn't make that up."],
+    voteSkip: ["Skip. I'm not sure.", 'Nobody. Not yet.', "I can't tell. Skip.", 'Skip. No proof.', "I won't throw out a friend on a guess.", 'Pass. I need a fish.'],
     whyNear: ['{a} was near the body. I saw it myself.', 'I keep coming back to {a}. I saw them in {w}, right before.', "{a}. Wrong place, wrong time. I was there."],
     whyFeet: ['{a} has {f}, and so did whoever did this.', 'The feet fit. {a}.', '{F}, that is all. {a} has {f}.'],
     whyLie: ["{a} said they were in {w}. They weren't.", "{a}'s story fell apart. That's enough for me.", 'Why would {a} lie about {w}?'],
@@ -1308,7 +1368,7 @@ function line(t, e = {}, i) {
     r &&
       (o = o
         .replace(
-          /\{a\} (always )?(was|is|has|walks|turns|smells?|seems|eats)\b/g,
+          /\{a\} (always )?(was|is|has|does|walks|turns|smells?|seems|eats)\b/g,
           (h, c, u) =>
             '{a} ' +
             (c || '') +
@@ -1316,16 +1376,23 @@ function line(t, e = {}, i) {
               was: 'were',
               is: 'are',
               has: 'have',
+              does: 'do',
             }[u] || u.replace(/s$/, '')),
         )
         .replace("Wasn't {a}", "Weren't {a}")
         .replace('Does {a}', 'Do {a}')
+        .replace('So does {a}', 'So do {a}')
+        .replace("{a} wasn't", "{a} weren't")
+        .replace(/\bthem\b/g, 'you')
         .replace(/\btheir\b/g, 'your')
         .replace(/\bthey\b/g, 'you')
         .replace(/\bThey\b/g, 'You')),
     o
       .replaceAll('{a}', r ? 'you' : e.a || '')
       .replaceAll('{w}', l)
+      .replaceAll('{b}', e.b === 'You' ? 'you' : e.b || '')
+      .replaceAll('{t}', e.t || '')
+      .replaceAll('{v}', e.v ? the(e.v) : '')
       .replaceAll('{f}', e.f || '')
       .replaceAll('{F}', e.f ? e.f[0].toUpperCase() + e.f.slice(1) : '')
       .replaceAll('{W}', l && l[0].toUpperCase() + l.slice(1))
@@ -1342,10 +1409,9 @@ function council(t, e, i) {
   const wit = i?.wit || {},
     spot = i && whereIs(i);
   for (const h of r) h.said = null;
-  t.c = { at: i ? i.t : t.t - 1, spot };
-  const { lines, close, view } = discuss(t, i, tracks);
   t.c = {
-    ...t.c,
+    at: i ? i.t : t.t - 1,
+    spot,
     by: e.i,
     body: i ? i.i : -1,
     kind: i?.kind,
@@ -1354,11 +1420,10 @@ function council(t, e, i) {
     wet: i && t.puddles.some(h => dist(h, i) < 9),
     mine: (wit[0] || []).filter(d => !t.p[d].out),
     ago: i ? Math.max(1, Math.round(t.t - i.t)) : 0,
-    close,
-    view,
-    lines,
+    lines: [],
     said: 0,
   };
+  discuss(t, e, i);
   t.shown = t.cfg.counter === 2 ? 0 : t.eggs;
   t.bodies = [];
   emit(t, 'council');
@@ -1413,7 +1478,7 @@ function resume(t, e) {
   t.lastC = t.t;
   gather(t);
   let i = t.p[t.seal];
-  i.bite = Math.max(i.bite, 10, t.cfg.wait * 0.5);
+  i.bite = Math.max(i.bite, W.rest, t.cfg.wait * 0.5);
   t.puddles = [];
   checkEnd(t);
 }
@@ -1469,7 +1534,9 @@ function hear(t, e) {
               w: (whereabouts(t, d), d.said),
             }),
           ),
-          g &&
+          g && ['with', 'away'].includes(t.c.view?.[g.i]?.[d.i]?.k)
+            ? n(g, line(t.c.view[g.i][d.i].k, { a: d.n, w: t.c.view[g.i][d.i].at }))
+            : g &&
             n(
               g,
               g.sus[d.i] > 46
@@ -1504,28 +1571,7 @@ function hear(t, e) {
     }
   else if ((l || h) && !t.c.alibi) {
     t.c.alibi = 1;
-    let d = l ? l.n : YARD,
-      _,
-      p;
-    for (let v of r) {
-      let m = v.log[0];
-      !m || t.t - m.t > 45 || (m.at === d ? ((v.sus[0] -= 14), (_ = v)) : t.t - m.t < 20 && ((v.sus[0] += 10), (p = [v, m.at])));
-    }
-    (_ &&
-      n(
-        _,
-        line('yes', {
-          w: d,
-        }),
-      ),
-      p &&
-        n(
-          p[0],
-          line('no', {
-            w: p[1],
-          }),
-        ),
-      !_ && !p && n(s(), line('who')));
+    a.push(...claim(t, l ? l.n : YARD));
   } else if (/\b(skip|wait)\b/.test(i)) {
     for (let d of r) d.sus = d.sus.map(_ => _ * 0.93);
     n(s(), line('skip'));
@@ -1629,6 +1675,7 @@ function ghostTick(t, e, i) {
 }
 const POND = { x: 11, z: 5.1, rx: 2.8, rz: 2 };
 var onPond = p => ((p.x - POND.x) / POND.rx) ** 2 + ((p.z - POND.z) / POND.rz) ** 2 < 1;
+export { choices, reply, verdicts };
 export {
   DEFAULTS,
   REACHES,
