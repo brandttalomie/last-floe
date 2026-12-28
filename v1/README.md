@@ -27,6 +27,11 @@ This test version meets on its own relay address (`base` in `js/link.js`), so it
 
 Invite links are `#CODE.game.name`, and plain `#CODE` still works. A link to a room nobody is in says so instead of opening an empty one, and offers to wait there, since whoever sent it may only have put their phone down. Test: `first.mjs`. The other tests play as somebody who has played before.
 
+## Counts and clips
+`js/count.js` sends four yes-or-no answers per browser (opened, finished a game, played with a friend, came back another day) with a random number, left on the relays that let go of things after a week. The dashboard adds them up under New players (`counts()` in `js/tester.js`) and keeps the tally on the owner's device. Anybody could send made-up ones, so they are a guide, not proof. The owner and testers are not counted, and `privacy.html` has the switch to turn it off. Change that page whenever what is sent changes.
+
+`js/clip.js` films a knockout while its replay plays: the slow motion replay in Penguin Slide, the knockout and finish cameras and the replays in Snowbrawl. Nothing leaves the phone until somebody taps Share the knockout. Call `Clip.frame()` straight after drawing, or the picture is gone. Test for both: `count.mjs`.
+
 ## Snowbrawl
 Snowball battles on their own page, `brawl.html`, picked in a room like the other games (the whole room moves there and back together): 3v3 modes, and The Flipper Games for twelve (`js/brawl-games.js`), alone or in pairs, with up to twelve people. Add a room code after `#` to join friends.
 - Rules, maps and bots: `js/brawl-sim.js`

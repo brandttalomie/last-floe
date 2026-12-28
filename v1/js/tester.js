@@ -10,6 +10,7 @@
 // On the relays:  n/ a note   a/ the owner's answer to it   h/ a tester saying hello   (owner's devices) r/ a record   ask
 import * as Shelf from './shelf.js';
 import { out, LABS } from './access.js';
+const COUNT = 'last-floe/count/v1/'; // js/count.js
 const TOP = 'last-floe/notes/',
   RELAYS = window.__relays || [
     'wss://mqtt.eclipseprojects.io:443/mqtt',
@@ -133,7 +134,7 @@ export async function start(tell) {
     return;
   }
   const boss = isOwner(),
-    L = boss ? [T.spot + 'n/+', T.spot + 'h/+', T.spot + 'l', ...(O ? [O.spot + 'r/+', O.spot + 'ask'] : [])] : [T.spot + 'a/+', T.spot + 'l'];
+    L = boss ? [COUNT + '+', T.spot + 'n/+', T.spot + 'h/+', T.spot + 'l', ...(O ? [O.spot + 'r/+', O.spot + 'ask'] : [])] : [T.spot + 'a/+', T.spot + 'l'];
   clients = RELAYS.map(url => {
     const c = window.mqtt.connect(url, {
       protocolVersion: window.__relays ? 4 : 5,
@@ -173,6 +174,7 @@ setInterval(() => {
 addEventListener('storage', e => e.key?.startsWith('lf-') && changed());
 
 async function heard(topic, text) {
+  if (topic.startsWith(COUNT)) return isOwner() && counted(topic.slice(COUNT.length), JSON.parse(text));
   if (T && topic.startsWith(T.spot)) {
     const m = await T.open(text),
       k = topic.slice(T.spot.length)[0];
@@ -430,6 +432,32 @@ async function shareAll() {
   if (Date.now() - sharedAt < 15000 || !O) return;
   sharedAt = Date.now();
   for (const n of records()) put(O.spot + 'r/' + n.id, await O.seal({ ...n, u: num(n.u) || n.at, due: undefined }));
+}
+// ---- the four counts (js/count.js), one line per phone, kept here after the relays have let go of them ---------------------------
+let tally = null,
+  tallyT = 0;
+const tallied = () => (tally ||= new Map(Object.entries(read('lf-tally', {}))));
+function counted(id, m) {
+  const A = tallied(),
+    old = A.get(id) || {};
+  if (!/^[a-f0-9]{16}$/.test(id) || !m || !Number.isInteger(m.o) || m.o < 20261201 || m.o > 21000101 || (!A.has(id) && A.size >= 5000)) return;
+  const n = { o: Math.min(m.o, old.o || m.o) };
+  for (const k of ['f', 'j', 'b']) if (m[k] === 1 || old[k]) n[k] = 1;
+  if (JSON.stringify(n) === JSON.stringify(old)) return;
+  A.set(id, n);
+  clearTimeout(tallyT);
+  tallyT = setTimeout(() => {
+    save('lf-tally', Object.fromEntries(A));
+    changed();
+  }, 400);
+}
+// due: phones that have had a next day to come back on
+export function counts() {
+  const L = [...tallied().values()],
+    d = new Date(),
+    now = d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(),
+    n = k => L.filter(c => c[k]).length;
+  return { opened: L.length, finished: n('f'), friend: n('j'), back: n('b'), due: L.filter(c => c.b || c.o < now).length };
 }
 export const backup = () => JSON.stringify({ pen: 1, at: Date.now(), notes: records(), testers: read('lf-testers', {}) });
 export function restore(s) {

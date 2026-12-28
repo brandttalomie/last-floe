@@ -38,6 +38,8 @@ import { net, web, load } from './link.js';
 import * as Access from './access.js';
 import * as Shelf from './shelf.js';
 import * as First from './first.js';
+import * as Count from './count.js';
+import * as Clip from './clip.js';
 import { onBack } from './back.js';
 import * as Talk from './talk.js';
 import {
@@ -1503,6 +1505,7 @@ function ease() {
   if (g.full) g = { ...g, set: { ...g.full, map: g.set.map, maps: g.set.maps }, full: undefined };
   const k = First.KEYS[g.set.game],
     E = First.EASY[k];
+  Clip.reset();
   g.lg = undefined;
   if (!solo) {
     if (!g.set.game && (First.first('slide') || away().some(p => p.nw && g.pl.some(q => q.id === p.pid)))) g.lg = 1;
@@ -1686,6 +1689,7 @@ function signal() {
   if (on && d.textContent !== m) d.textContent = m;
 }
 function tick() {
+  if (g && !solo && g.pl.filter(q => !q.b).length > 1) Count.mark('j');
   if (pend) return;
   signal();
   presence();
@@ -2241,6 +2245,7 @@ function clearStage() {
   setItems([]);
   setBumpers([]);
   hideSeal();
+  if (rep) Clip.stop();
   rep = null;
   bubbles.forEach(b => b.s.parent?.remove(b.s));
   bubbles = [];
@@ -2610,6 +2615,7 @@ function begin(prev) {
     const ringed = pens.map(k => k.ringOn);
     balls.forEach(b => deck.remove(b));
     balls = [];
+    if (rep) Clip.stop();
     rep = null;
     setItems(g.I);
     setBumpers(g.K);
@@ -2905,6 +2911,16 @@ function startReplay() {
   $('repT').textContent = real.length
     ? `${a.id === pid ? 'You' : a.n} knocked out ${z.id === pid ? 'you' : z.n}`
     : `${z.id === pid ? 'You' : z.n} slipped off`;
+  Clip.start({
+    rank: real.length && v.by === mine() ? 2 : v.o === mine() ? 1 : 0,
+    text: real.length ? `${a.n} knocked out ${z.n}` : `${z.n} slipped off`,
+    ac: mute ? null : ac,
+    hear: n => {
+      const s = speaker();
+      s.connect(n);
+      return () => s.disconnect(n);
+    },
+  });
   return true;
 }
 function director(dt) {
@@ -2987,6 +3003,7 @@ function director(dt) {
 let repEnd = -9;
 function endReplay() {
   if (!rep) return;
+  Clip.stop();
   repEnd = now();
   rep = null;
   sim = null;
@@ -5718,6 +5735,7 @@ function after() {
   if (!pick) $('omap').hidden = true;
   $('bNext').hidden = !pick && over;
   $('bPals').hidden = $('bPals2').hidden = !(solo && over && !offline);
+  clipUp();
   for (const id of ['swp', 'swp2']) {
     const on = pick && over && !g.nite && (solo || g.set.pick !== 1);
     if ($(id).hidden === on) $(id).hidden = !on;
@@ -6009,6 +6027,14 @@ const pals = () => {
   })();
 };
 $('bPals').onclick = $('bPals2').onclick = pals;
+const clipUp = () => ($('bClip').hidden = !(g?.ph === 'over' && !g.set.game && Clip.ready()));
+Clip.onReady(clipUp);
+$('bClip').onclick = async () => {
+  const say = await Clip.share(solo ? location.origin + location.pathname : roomLink());
+  if (!say) return;
+  $('bClip').textContent = say;
+  setTimeout(() => ($('bClip').textContent = 'Share the knockout'), 2500);
+};
 $('bJoin').onclick = withName(() => join($('code').value, true));
 $('code').onkeydown = e => {
   if (e.key === 'Enter') $('bJoin').click();
@@ -9812,6 +9838,7 @@ function draw(t, dt) {
   eyeBtn();
   ownCam(t, dt);
   if ($('set').hidden) frame(t, dt); // no need to draw behind the full-screen settings
+  Clip.frame(renderer.domElement);
   fpsTick(t);
 }
 function fpsTick(t) {
@@ -9890,6 +9917,7 @@ async function boot(d) {
   last = now();
   requestAnimationFrame(loop);
   setInterval(tick, 100);
+  Count.begin();
   setTimeout(() => document.body.classList.add('on'), g || calmly ? 0 : again ? 2300 : 4000);
   addEventListener(
     'pointerdown',

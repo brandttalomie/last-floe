@@ -37,6 +37,12 @@ export const load = () =>
     document.head.append(s);
   }));
 
+// Something left at the relays that keep things for a week at most, and left again at every visit. '' takes it away.
+const pins = new Map(),
+  pinTo = (c, topic, s) => {
+    if (c.options.protocolVersion === 5 || window.__relays)
+      c.publish(topic, s, { qos: 0, retain: true, ...(c.options.protocolVersion === 5 && s ? { properties: { messageExpiryInterval: 604800 } } : {}) });
+  };
 async function connect() {
   if (clients.length) return;
   try {
@@ -62,6 +68,7 @@ async function connect() {
       clientId: 'lf' + Math.random().toString(36).slice(2, 14),
     });
     c.on('connect', () => {
+      pins.forEach((s, t) => pinTo(c, t, s));
       if (sent.code) enter(c);
     });
     c.on('error', () => {});
@@ -146,6 +153,10 @@ document.addEventListener('visibilitychange', () => {
 connect();
 
 export const net = {
+  pin(topic, s) {
+    pins.set(topic, s);
+    for (const c of up()) pinTo(c, topic, s);
+  },
   fast(d) {
     if (!sent.code || !sent.pid) return;
     const s = JSON.stringify(d);

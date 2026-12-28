@@ -19,6 +19,7 @@ export function wake() {
       out.gain.value = 0.8 * vol('sfx');
       out.connect(c).connect(ac.destination);
       ear = out;
+      bus = c;
       mus = ac.createGain();
       mus.gain.value = get('lf-music') === '0' ? 0 : 0.32 * vol('music');
       mus.connect(out);
@@ -56,6 +57,11 @@ export function earAt(p = 0, back = false) {
   }
   ear = ears[k];
 }
+let bus; // everything there is to hear, for filming a knockout (js/clip.js)
+export const hear = n => {
+  bus.connect(n);
+  return () => bus.disconnect(n);
+};
 // The music steps back while somebody is talking.
 export function duck(s) {
   if (!mus || get('lf-music') === '0') return;

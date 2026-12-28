@@ -5,6 +5,8 @@ import { grown, askAge } from './age.js';
 import { lineFor, SAYS, HIGH, BRAIN } from './chat.js';
 import * as Shelf from './shelf.js';
 import * as First from './first.js';
+import * as Count from './count.js';
+import * as Clip from './clip.js';
 import { onBack } from './back.js';
 import * as X2 from './brawl-extra.js';
 import * as Prize from './brawl-prize.js';
@@ -60,7 +62,7 @@ import { counting, hiders, peek, COUNT } from './brawl-seek.js';
 import { canHowl, howl } from './brawl-yeti.js';
 import { showdown, elapsed } from './brawl-games.js';
 import { onLine } from './brawl-town.js';
-import { snd, music, wake, hush, audio, speaker, duck, earAt } from './brawl-sound.js';
+import { snd, music, wake, hush, audio, speaker, hear, duck, earAt } from './brawl-sound.js';
 import { net } from './link.js';
 import { makeSync, assign } from './brawl-net.js';
 const $ = id => document.getElementById(id),
@@ -1892,11 +1894,13 @@ function startReplay(ko, then) {
   pops = [];
   $('banner').className = $('toll').className = '';
   const n = i => (i === me ? 'you' : NAMES[i]);
+  film(ko.i, ko.by, ko.how);
   say2(then ? 'The last knockout' : 'Replay', `${ko.by === me ? 'You' : NAMES[ko.by]} got ${n(ko.i)}`);
 }
 function endReplay() {
   const { then } = rep;
   rep = null;
+  Clip.stop();
   say2();
   V.forEach((v, i) => {
     const p = s.P[i];
@@ -3508,14 +3512,26 @@ function card(how, by) {
   void $('dcard').offsetWidth;
   $('dcard').className = 'go';
 }
+// Film this knockout, in case somebody wants to send it to a friend.
+function film(i, by, how) {
+  const n = i => (i === me ? Shelf.get('lf-nick') || 'Somebody' : NAMES[i]);
+  Clip.start({
+    rank: by === me ? 2 : i === me ? 1 : 0,
+    text: by >= 0 && by !== i ? `${n(by)} ${how === 'freeze' ? 'froze' : 'knocked out'} ${n(i)}` : `${n(i)} is out`,
+    ac: audio.mute ? null : speaker(),
+    hear,
+  });
+}
 function startCut(o) {
   if (demo) return;
   cut = { t: 0, a: null, ...o };
+  film(o.i, o.by, o.how);
   if (o.i !== me || o.kind === 'final') $('dcard').hidden = true;
   document.body.classList.add('cut');
 }
 function endCut() {
   if (!cut) return;
+  Clip.stop();
   cut = null;
   $('dcard').hidden = true;
   document.body.classList.remove('cut');
@@ -4821,6 +4837,7 @@ function play() {
   if (room) return hostStart();
   if (big(opt.mode) && opt.land === 'vote' && !voted) return openVote();
   demo = false;
+  Clip.reset();
   paused = false;
   keepOpts();
   sky = opt.uv ? 1 : 0;
@@ -5443,6 +5460,14 @@ $('bEnd').onclick = () => {
 $('bIsle').onclick = $('bIsle2').onclick = allHome;
 $('bAgain').onclick = play;
 $('bPals').onclick = () => $('bFriends').click();
+const clipUp = () => ($('bClip').hidden = !Clip.ready());
+Clip.onReady(clipUp);
+$('bClip').onclick = async () => {
+  const say = await Clip.share(room ? link() : new URL('./', location.href).href);
+  if (!say) return;
+  $('bClip').textContent = say;
+  setTimeout(() => ($('bClip').textContent = 'Share the knockout'), 2500);
+};
 $('bGames').onclick = () => {
   opt.mode = 'games';
   paintOpts();
@@ -6056,6 +6081,7 @@ function follow() {
     );
     if (match !== G.id) {
       match = G.id;
+      Clip.reset();
       me = at;
       demo = false;
       paused = false;
@@ -6496,6 +6522,7 @@ export function tickBy(dt, t) {
   drawSays(dt);
   moveTags();
   frame(t, paused && !room ? 0 : dt * pace * (slow > 0 && !calm && !sync ? 0.4 : 1));
+  Clip.frame(renderer.domElement);
 }
 let last = 0,
   pace = 1,
@@ -6617,6 +6644,7 @@ async function boot() {
   bar(1);
   sound(Shelf.get('lf-mute') === '1');
   requestAnimationFrame(loop);
+  Count.begin();
   setTimeout(() => $('load').classList.add('go'), 60);
   setTimeout(() => $('load').remove(), 700);
   {

@@ -229,6 +229,26 @@ const list = (L, none, jump) =>
     : h('p', { class: 'emp' }, none);
 
 // ---- the four pages ------------------------------------------------------------------------------------------------------------
+// Where new players stop
+function players() {
+  const c = N.counts(),
+    pc = (n, of) => (of ? `${n} of ${of}` : '0'),
+    row = (t, n, of) => h('li', { class: 'line' }, h('div', {}, t), h('b', {}, of === undefined ? String(n) : pc(n, of)));
+  return h(
+    'section',
+    {},
+    h('h2', {}, 'New players'),
+    h(
+      'ul',
+      { class: 'list', id: 'players' },
+      row('Opened the game', c.opened),
+      row('Finished a game', c.finished, c.opened),
+      row('Played with a friend', c.friend, c.opened),
+      row('Came back another day', c.back, c.due),
+    ),
+    h('small', {}, 'One per browser, not counting you or testers. Rough numbers: some browsers opt out. Open this page at least once a week, or older visits are missed.'),
+  );
+}
 function today() {
   const O = feedback().filter(n => !n.dup && isOpen(n)),
     fresh = O.filter(n => !n.seen).sort((a, b) => (b.k === 'Bug') - (a.k === 'Bug') || b.at - a.at),
@@ -250,6 +270,7 @@ function today() {
       num(C.length, 'Open crashes', go('health')),
       num(act.length, 'Testers this week', go('testers')),
     ),
+    players(),
     h(
       'div',
       { class: 'split' },

@@ -129,6 +129,7 @@ export function finish(x) {
   if (x.fish) pay(x.fish);
   for (const t of won()) if (!before.includes(t[0])) news.unshift(`Trophy: ${t[1]}`);
   if (rookie) news.unshift(firstHat());
+  dispatchEvent(new CustomEvent('pen-done', { detail: !!x.friends })); // js/count.js
   return news.filter(Boolean);
 }
 
