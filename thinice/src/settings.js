@@ -24,11 +24,11 @@ export const DIALS = [
   { k: 'visual', n: 'Others can see real chores', L: [0, 1], f: v => (v ? 'On' : 'Off') },
 ];
 export const PRESETS = [
-  { n: 'Newcomers', s: 'Gentle. Easy to spot the seal.', c: { first: 45, wait: 35, seeP: 1.25, seeS: 1, visual: 1 } },
-  { n: 'Quick', s: 'A round for the bus.', c: { first: 20, wait: 15, short: 3, long: 1, talk: 15, vote: 30 } },
+  { n: 'Newcomers', s: 'Gentle. Easy to spot the seal.', c: { first: 45, wait: 30, short: 4, seeP: 1.25, seeS: 1, visual: 1 } },
+  { n: 'Quick', s: 'A round for the bus.', c: { first: 20, wait: 15, short: 3, long: 2, talk: 15, vote: 30 } },
   { n: 'Classic', s: 'The one to start with.', c: {} },
-  { n: 'Long night', s: 'More to do, more to hide.', c: { first: 40, wait: 30, short: 5, long: 3, talk: 45, vote: 60 } },
-  { n: "Seal's night", s: 'The seal is hungry.', c: { first: 30, wait: 20, short: 5, long: 2, reach: 2, seeP: 0.75, seeS: 1.5, reveal: 0, hide: 1 } },
+  { n: 'Long night', s: 'More to do, more to hide.', c: { first: 40, wait: 20, short: 6, long: 3, talk: 45, vote: 60 } },
+  { n: "Seal's night", s: 'The seal is hungry.', c: { first: 30, wait: 15, short: 5, long: 2, reach: 2, seeP: 0.75, seeS: 1.5, reveal: 0, hide: 1 } },
 ];
 export const full = c => ({ ...DEFAULTS, ...c });
 export const same = (a, b) => DIALS.every(d => !d.k || full(a)[d.k] === full(b)[d.k]);
@@ -38,7 +38,7 @@ export function clean(c) {
   return full(o);
 }
 // Fitted to simulated rounds with bots in every seat (tools/fit.py): the seal's chance, and the time spent outside meetings.
-const FIT = { win: [0.442, -0.476, -1.181, 2.043, 0.118, -0.243, 0.232, 0.027, -0.373, -0.114, -1.214, 0.254, -1.135, -0.577, 0.918], time: [89.439, 11.536, -34.717, 192.449, -86.223, -1.762, 0.959, -1.882, -3.767, -1.174, 16.874, -7.018, -49.539, 5.991, 51.656], meet: [0.887, -0.247, -0.253, 3.423, -1.309, -0.083, 0.091, 0.012, -0.077, -0.063, -0.114, -0.068, -0.365, -0.007, 0.278] };
+const FIT = { win: [-0.596, -0.219, -1.072, 1.948, -0.498, -0.238, -0.181, 0.024, 0.001, 0.171, -0.853, 0.36, -0.869, -0.714, 1.327], time: [52.649, 24.541, -2.342, 142.923, -65.691, 2.263, -6.101, -3.675, -4.991, 3.388, 7.717, -5.697, -35.259, -4.434, 40.373], meet: [0.729, -0.149, -0.005, 2.426, -0.982, -0.054, 0.042, -0.011, 0.04, 0.003, -0.105, 0.057, -0.293, -0.132, 0.371] };
 export function features(c, lvl, pace) {
   const p = [0.75, 1, 1.3, 1.65][pace],
     eggs = c.short + c.long * 2;

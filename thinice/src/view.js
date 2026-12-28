@@ -2774,7 +2774,7 @@ function settingsDraw() {
   const now = PRESETS.find(p => same(p.c, cfg)) || mine().find(p => same(p.c, cfg)),
     m = guess(cfg, botLevel, paceWish),
     pc = Math.round(m.seal * 100),
-    word = pc < 35 ? 'Good for the penguins' : pc > 62 ? 'Good for the seal' : 'Even';
+    word = pc < 30 ? 'Good for the penguins' : pc > 60 ? 'Good for the seal' : 'Even';
   $('#rules b').textContent = now ? now.n : 'Your own mix';
   $('#rules small').textContent = `${word}, about ${Math.max(1, Math.round(m.mins))} minutes`;
   if ($('#sets').hidden) return;

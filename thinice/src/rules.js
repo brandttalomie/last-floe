@@ -1,3 +1,4 @@
+import { because, discuss, regret, remember, W, whereabouts } from './bots.js';
 var WIDE = 60,
   DEEP = 50,
   OX = 30,
@@ -904,7 +905,7 @@ function botTick(t, e, i) {
       let o = alive(t)
         .filter(
           l =>
-            l !== e && sees(t, e, l, [7, 10, 13][skill(t, e)]) && !alive(t).some(h => h !== e && h !== l && (sees(t, h, l, 11) || sees(t, h, e, 11))),
+            l !== e && sees(t, e, l, [7, 10, 13][skill(t, e)]) && !alive(t).some(h => h !== e && h !== l && (sees(t, h, l, W.bold) || sees(t, h, e, W.bold))),
         )
         .sort((l, h) => dist(e, l) - dist(e, h))[0];
       o
@@ -1050,6 +1051,7 @@ function step(t, e, i = {}) {
         n.memo < 0)
       ) {
         n.memo = 0.8;
+        remember(t, n);
         for (let l of a)
           l !== n &&
             !l.out &&
@@ -1108,22 +1110,48 @@ var LINES = {
       'Got anything new? Tracks? A witness?',
       'You said that. What did you SEE?',
     ],
-    seal: [
+    tease: [
       'I heard {a} rummaging around. Just saying.',
-      'I was in {w}, being a regular bird.',
       'Has anybody checked {a} for a zipper?',
       '{a} walks funny. Funnier than usual, I mean.',
       'I would never eat a friend. {a} might.',
       'Does {a} smell like herring to anyone else?',
-      'I counted the eggs in {w}. All normal. Move along.',
       '{a} was very quiet today. Too quiet.',
-      'I say we vote quickly and never speak of it.',
-      'I was in {w} with nobody, which is not suspicious.',
       'Strange how {a} always turns up after the screaming.',
-      'I love being a penguin. Flippers. Waddling. All of it.',
       '{a} asked me how penguins taste. As a joke, they said.',
-      'I saw {a} near {w}, licking their lips. Beak. Lips.',
     ],
+    mine: [
+      'I was in {w}, being a regular bird.',
+      'I counted the eggs in {w}. All normal. Move along.',
+      'I was in {w} with nobody, which is not suspicious.',
+      '{W}. Doing penguin things.',
+      '{W}, warming my flippers.',
+      'I was in {w}. Alone, but innocently.',
+      "Around {w}. Why? Who's asking?",
+      "{W}. You can check. Actually, don't.",
+      'I was in {w} when it happened.',
+      "{W}, the whole time. Well, most of it.",
+      'Me? {W}. Chores.',
+    ],
+    away: [
+      '{a} was in {w} when it happened. I saw them.',
+      "It wasn't {a}. They were over in {w}.",
+      'Leave {a} out of it. I had them in sight, in {w}.',
+      '{a} was in {w}. Unless there are two of them.',
+      'I was looking right at {a}. In {w}. Nowhere near it.',
+    ],
+    feet: [
+      'Those tracks are {f}. {a} has {f}.',
+      '{F} by the body. Who has {f}? {a} has.',
+      'I looked at the snow. {F}. Like the ones {a} has.',
+      'The tracks say {f}. {a}, show us your feet.',
+      '{F}, clear as day. {a} has some explaining to do.',
+    ],
+    whyNear: ['{a} was near the body. I saw it myself.', 'I keep coming back to {a}. I saw them in {w}, right before.', "{a}. Wrong place, wrong time. I was there."],
+    whyFeet: ['{a} has {f}, and so did whoever did this.', 'The feet fit. {a}.', '{F}, that is all. {a} has {f}.'],
+    whyLie: ["{a} said they were in {w}. They weren't.", "{a}'s story fell apart. That's enough for me.", 'Why would {a} lie about {w}?'],
+    whyVote: ['Last time {a} had us throw out a friend.', '{a} was very sure last time. And very wrong.'],
+    notHere: ["I was in {w}. You weren't.", 'Funny, I was in {w} and I never saw you.', "{W}? I was there. Nobody else was."],
     saw: [
       'I got a glimpse of fur, and {a} was standing right there.',
       'Something bit someone. I think it was {a}. It was quick!',
@@ -1141,6 +1169,7 @@ var LINES = {
       'Last I looked, {a} was heading for {w}.',
       "{a} and {w}. That's all I'm going to say.",
       "I waved at {a} by {w}. They didn't wave back.",
+      'I saw {a} near {w}, licking their lips. Beak. Lips.',
       'Ask {a} what they were doing in {w}.',
     ],
     pass: [
@@ -1164,6 +1193,8 @@ var LINES = {
     ],
     idle: [
       'I saw a wall. Then another wall.',
+      'I love being a penguin. Flippers. Waddling. All of it.',
+      'I say we vote quickly and never speak of it.',
       "I was busy. Eggs don't sit on themselves.",
       'I only came in for the heating.',
       'I heard pipes. Could be plumbing. Could be teeth.',
@@ -1227,19 +1258,11 @@ var LINES = {
       'Ask me after a fish.',
       "I can't tell any of you apart.",
     ],
-    lie: [
-      '{W}. Doing penguin things.',
-      '{W}, warming my flippers.',
-      'I was in {w}. Alone, but innocently.',
-      "Around {w}. Why? Who's asking?",
-      "{W}. You can check. Actually, don't.",
-    ],
     back: ['{W}. {a} can back me up.', '{W}, with {a} right there.', 'I was in {w}. {a} saw me.', '{W}. Me and {a} both.'],
     alone: [
       'On my own. I know how that sounds.',
       'By myself, doing chores. Boring but true.',
       "Nobody saw me. That's the problem.",
-      'Outside, regretting it.',
     ],
     yes: ['True. I saw you in {w}.', 'That checks out. You were in {w}.', 'Yep, {w}. I was there too.'],
     no: ['Funny. I saw you in {w}.', 'Really? Because you were in {w}.', 'Odd. I remember you in {w}.'],
@@ -1303,117 +1326,52 @@ function line(t, e = {}, i) {
     o
       .replaceAll('{a}', r ? 'you' : e.a || '')
       .replaceAll('{w}', l)
+      .replaceAll('{f}', e.f || '')
+      .replaceAll('{F}', e.f ? e.f[0].toUpperCase() + e.f.slice(1) : '')
       .replaceAll('{W}', l && l[0].toUpperCase() + l.slice(1))
       .replace(/(^|[.!?] )you\b/g, '$1You')
   );
 }
 function council(t, e, i) {
-  ((t.ph = 'council'), (t.lastC = t.t));
-  let r = alive(t),
-    a = [],
-    n = (h, c) =>
-      a.push({
-        p: h.i,
-        t: c,
-      }),
-    s = [];
-  i ? (s = [...new Set(t.prints.filter(h => dist(h, i) < 6 && h.k !== t.p[i.i].feet).map(h => h.k))]) : e.called++;
-  let o = i && whereIs(i),
-    l = i && t.puddles.some(h => dist(h, i) < 9);
-  for (let h of r) for (let c of r) h !== c && s.includes(c.feet) && (h.sus[c.i] += 9);
-  // whoever was in plain sight when it happened is in the clear, and the others believe it up to a point
-  const wit = i?.wit || {};
-  for (let h of r)
-    for (let c of wit[h.i] || [])
-      if (h.knows !== c) {
-        if (h.i !== t.seal) h.sus[c] -= 30;
-        for (let d of r) if (d !== h && d.i !== c && h.i !== t.seal) d.sus[c] -= 9;
-      }
-  for (let h of r) {
-    if (!h.bot) continue;
-    let c = r.filter(f => f !== h),
-      u = c.filter(f => h.log[f.i] && t.t - h.log[f.i].t < 40);
-    if (h.i === t.seal) {
-      let f = any(c.filter(d => s.includes(d.feet)).concat(c));
-      n(
-        h,
-        line('seal', {
-          a: f.n,
-          w: any(ROOMS.slice(0, 14)).n,
-        }),
-      );
-      for (let d of r) d !== h && d !== f && (d.sus[f.i] += rnd(9, 2));
-    } else if (h.knows >= 0 && !t.p[h.knows].out) {
-      let f = t.p[h.knows];
-      n(
-        h,
-        line('saw', {
-          a: f.n,
-        }),
-      );
-      for (let d of r) d !== h && d !== f && (d.sus[f.i] += rnd(44, 24));
-    } else {
-      let f = o && u.find(d => h.log[d.i].at === o && !(wit[h.i] || []).includes(d.i)),
-        w = (wit[h.i] || []).filter(d => !t.p[d].out);
-      if (f) {
-        (n(
-          h,
-          line('near', {
-            a: f.n,
-            w: o,
-          }),
-        ),
-          (h.sus[f.i] += 20));
-        for (let d of r) d !== h && d !== f && (d.sus[f.i] += rnd(12, 4));
-        f.close = 1;
-      } else if (w.length && Math.random() < 0.75) n(h, line('with', { a: t.p[any(w)].n }));
-      else if (u.length && Math.random() < 0.6) {
-        let d = any(u);
-        (n(
-          h,
-          line('pass', {
-            a: d.n,
-            w: h.log[d.i].at,
-          }),
-        ),
-          o && (h.sus[d.i] -= 9));
-      } else {
-        let d = [...c].sort((_, p) => h.sus[p.i] - h.sus[_.i])[0];
-        n(
-          h,
-          h.sus[d.i] > 32
-            ? line('hunch', {
-                a: d.n,
-              })
-            : line('idle', {}, t.ultra),
-        );
-      }
-    }
-  }
-  ((t.c = {
+  t.ph = 'council';
+  t.lastC = t.t;
+  const r = alive(t),
+    // tracks by the body, leaving out the victim's own
+    tracks = i ? [...new Set(t.prints.filter(h => dist(h, i) < 6 && h.k !== t.p[i.i].feet).map(h => h.k))] : [];
+  if (!i) e.called++;
+  const wit = i?.wit || {},
+    spot = i && whereIs(i);
+  for (const h of r) h.said = null;
+  t.c = { at: i ? i.t : t.t - 1, spot };
+  const { lines, close, view } = discuss(t, i, tracks);
+  t.c = {
+    ...t.c,
     by: e.i,
     body: i ? i.i : -1,
     kind: i?.kind,
-    where: o && the(o),
-    tracks: s,
-    wet: l,
+    where: spot && the(spot),
+    tracks,
+    wet: i && t.puddles.some(h => dist(h, i) < 9),
     mine: (wit[0] || []).filter(d => !t.p[d].out),
     ago: i ? Math.max(1, Math.round(t.t - i.t)) : 0,
-    close: r.find(p => p.close)?.i,
-    lines: a.sort(() => Math.random() - 0.5),
+    close,
+    view,
+    lines,
     said: 0,
-  }),
-    r.forEach(p => delete p.close),
-    (t.shown = t.cfg.counter === 2 ? 0 : t.eggs),
-    (t.bodies = []),
-    emit(t, 'council'));
+  };
+  t.shown = t.cfg.counter === 2 ? 0 : t.eggs;
+  t.bodies = [];
+  emit(t, 'council');
 }
 function sway(t, e, i) {
   for (let r of alive(t))
     if (r.bot && r.i !== e) {
       const trust = r.i === t.seal ? 0.4 : Math.max(0.15, 1 - r.sus[0] / 60),
-        proof = t.p[0].knows === e ? 40 : t.c.tracks?.includes(t.p[e].feet) || t.c.close === e ? 18 : 9;
-      r.sus[e] += i * (i > 0 ? proof : 14) * trust;
+        proof = t.p[0].knows === e ? 40 : t.c.tracks?.includes(t.p[e].feet) || t.c.close === e ? 13 : 7;
+      // your word against what they saw themselves
+      const own = t.c.view?.[r.i]?.[e]?.k,
+        fits = i > 0 ? (['with', 'away'].includes(own) ? 0.15 : own === 'near' ? 1.5 : 1) : own === 'near' || own === 'saw' ? 0.2 : 1;
+      r.sus[e] += i * (i > 0 ? proof : 14) * trust * fits;
     }
 }
 function tally(t, e = null) {
@@ -1424,18 +1382,19 @@ function tally(t, e = null) {
       r.push([s.i, e ?? -1]);
       continue;
     }
-    let o = i
+    // a better bot is less muddled. It does not need less to go on
+    const o = i
       .filter(l => l !== s)
-      .map(l => [s.sus[l.i] + rnd(9), l.i])
+      .map(l => [s.sus[l.i] + rnd(W.fuzz * [1.7, 1, 0.5][skill(t, s)]), l.i])
       .sort((l, h) => h[0] - l[0]);
-    // they vote when one name stands out, not only when they are sure
-    const bar = s.i === t.seal ? [34, 24, 18][skill(t, s)] : [50, 36, 29][skill(t, s)],
+    const bar = W.bar - (s.i === t.seal ? 10 : 0),
       clear = o[0][0] - (o[1]?.[0] ?? 0) > 9 ? 8 : 0;
     r.push([s.i, o[0][0] > bar - clear ? o[0][1] : -1]);
   }
   let a = {};
   r.forEach(([, s]) => (a[s] = (a[s] || 0) + 1));
   let n = Object.entries(a).sort((s, o) => o[1] - s[1]);
+  t.votes = r;
   return { v: r, out: n[0][0] !== '-1' && n[0][1] > (n[1]?.[1] || 0) ? +n[0][0] : -1 };
 }
 function resume(t, e) {
@@ -1448,12 +1407,13 @@ function resume(t, e) {
     r.sus = r.sus.map(a => Math.max(-10, a * 0.7));
     r.show = 0;
   });
+  regret(t, e);
   t.c = null;
   t.ph = 'play';
   t.lastC = t.t;
   gather(t);
   let i = t.p[t.seal];
-  i.bite = Math.max(i.bite, 14, t.cfg.wait * 0.55);
+  i.bite = Math.max(i.bite, 10, t.cfg.wait * 0.5);
   t.puddles = [];
   checkEnd(t);
 }
@@ -1506,7 +1466,7 @@ function hear(t, e) {
         ? (n(
             d,
             line('deny', {
-              w: lastSeen(t, d)?.at || 'Galley',
+              w: (whereabouts(t, d), d.said),
             }),
           ),
           g &&
@@ -1535,30 +1495,12 @@ function hear(t, e) {
       let _ = [...alive(t)].filter(p => p !== d).sort((p, v) => d.sus[v.i] - d.sus[p.i])[0];
       n(
         d,
-        d.sus[_.i] > 26
-          ? line('pick', {
-              a: _.i ? _.n : 'You',
-            })
-          : line('noidea'),
+        d.sus[_.i] > 26 ? because(t, d, _.i, 'pick') : line('noidea'),
       );
     }
   else if (c)
     for (let d of o.length ? o : [...r].sort(() => Math.random() - 0.5).slice(0, 3)) {
-      let _ = lastSeen(t, d),
-        p = d.i === t.seal;
-      n(
-        d,
-        p
-          ? line('lie', {
-              w: any(ROOMS.slice(0, 14)).n,
-            })
-          : _
-            ? line('back', {
-                a: _.i ? t.p[_.i].n : 'You',
-                w: _.at,
-              })
-            : line('alone'),
-      );
+      n(d, whereabouts(t, d));
     }
   else if ((l || h) && !t.c.alibi) {
     t.c.alibi = 1;
@@ -1592,7 +1534,7 @@ function hear(t, e) {
 }
 const DEFAULTS = {
   first: 40,
-  wait: 25,
+  wait: 20,
   reach: 1,
   seeP: 1,
   seeS: 1.25,
@@ -1602,7 +1544,7 @@ const DEFAULTS = {
   vote: 45,
   hide: 0,
   reveal: 1,
-  short: 4,
+  short: 5,
   long: 2,
   counter: 1,
   visual: 0,
