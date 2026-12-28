@@ -1350,7 +1350,7 @@ export function step(s, I = {}) {
       s.done = true;
       s.over = 1e-9;
     }
-  } else if (s.wait <= 0) {
+  } else if (s.wait <= 0 && !s.drill) {
     s.clock -= dt;
     ice(s, dt);
     hazards(s, dt);
@@ -1408,7 +1408,7 @@ export function step(s, I = {}) {
       continue;
     }
     let m = p.chute && I[p.i] ? { mx: I[p.i].mx, mz: I[p.i].mz, aim: I[p.i].aim } : I[p.i];
-    if (p.bot && s.wait <= 0 && !s.over) m = p.chute ? null : think(s, p, dt);
+    if (p.bot && s.wait <= 0 && !s.over) m = p.chute || s.drill ? null : think(s, p, dt); // drill: the warm-up before a first match, where nobody else moves
     m ||= { mx: 0, mz: 0 };
     if (m.finish && finish(s, p)) m = { mx: 0, mz: 0 };
     if (p.exec > 0) {

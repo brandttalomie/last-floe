@@ -91,10 +91,21 @@ export function dares() {
   }
   return out.map(([id, text, goal]) => ({ id, text, goal, n: Math.min(goal, s.n[id] || 0) }));
 }
+// The hat everybody gets for their first game, win or lose. They are wearing it already, unless they had dressed up themselves.
+function firstHat() {
+  const L = json('lf-own', []),
+    f = json('lf-fit', null);
+  if (L.includes('h:duck')) return '';
+  set('lf-own', JSON.stringify([...L, 'h:duck']));
+  if (f?.h && f.h !== 'beanie') return 'A free hat: the Rubber duck! It’s in Outfit';
+  set('lf-fit', JSON.stringify({ p: 'solid', x: 'none', e: 'none', sh: 'none', ...f, h: 'duck' }));
+  return 'A free hat: the Rubber duck! You’re wearing it';
+}
 // Call once when a game is over. Gives back what to tell the player, best news first.
 export function finish(x) {
   const before = won().map(t => t[0]),
     r = record(),
+    rookie = !Object.values(r).some(q => q?.p) && !(+get('lf-wins', 0) > 0),
     e = (r[x.game] ||= { p: 0, w: 0 }),
     news = [];
   e.p++;
@@ -117,7 +128,8 @@ export function finish(x) {
   set('lf-day', JSON.stringify(s));
   if (x.fish) pay(x.fish);
   for (const t of won()) if (!before.includes(t[0])) news.unshift(`Trophy: ${t[1]}`);
-  return news;
+  if (rookie) news.unshift(firstHat());
+  return news.filter(Boolean);
 }
 
 // ---- sound -----------------------------------------------------------------------------

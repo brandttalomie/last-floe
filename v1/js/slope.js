@@ -847,8 +847,10 @@ export const raceOn = () => !!G,
   finishes = () => fins,
   raceClock = () => clock,
   course = () => C;
+let landNow = 0;
 export function openRace(seed, len, land, pl, mine, wears, hooks) {
   closeRace();
+  landNow = land;
   alps(true, L.LOOK[land]);
   G = build(K.course(seed, len, land));
   deck.add(G);
@@ -1983,8 +1985,12 @@ function happened(r, o, e) {
   if (['ghost', 'sled', 'big'].includes(e.k)) mineOnly(o, snd.power);
   if (e.k === 'hop') {
     k.sv = 4;
-    mineOnly(o, () => snd.squeak(3));
+    mineOnly(o, () => {
+      snd.squeak(3);
+      H.did?.('hop');
+    });
   }
+  if (e.k === 'drift') mineOnly(o, () => H.did?.('drift'));
   if (e.k === 'land') {
     k.bonk(e.big ? 7 : 4);
     const q = ground(r.s, r.x, 0.1);
@@ -2096,7 +2102,7 @@ function wipe(k, r) {
     near = r.o === me || Math.abs(r.s - (cam?.s ?? 0)) < 55,
     p = { ...ground(r.s, r.x, 0.7) };
   k.red = red ? 1 : 0;
-  if (near) H.tell(red && Math.random() < 0.5 ? 'gone' : WHY[r.gag], -1, r.o);
+  if (near) H.tell(red && Math.random() < 0.5 ? 'gone' : r.gag === 1 && landNow === 1 ? 'rock' : WHY[r.gag], -1, r.o); // no trees in a cave
   if (k.g === 1 && red) {
     k.gone = 1;
     split(k, r);

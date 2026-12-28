@@ -1698,6 +1698,7 @@ export function frame(t, dt) {
     if (cam.view?.enabled) cam.clearViewOffset();
   } else if (home && wide) cam.setViewOffset(W, Hh, W * 0.2, 0, W, Hh);
   else if (view.mode === 'cards') cam.setViewOffset(W, Hh, 0, Hh * (asp < 1 ? 0.075 : 0.1), W, Hh);
+  else if (view.mode === 'home' && tight > 1) cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1), W, Hh); // short phones: the name clears the top bar
   else if (view.pad) cam.setViewOffset(W, Hh, pd.r / 2, (pd.b - pd.t) / 2, W, Hh);
   else if (cam.view?.enabled) cam.clearViewOffset();
   cam.position.set(

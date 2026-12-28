@@ -67,6 +67,7 @@ async function phone(name, c = 6, w = 390, h = 664) {
       localStorage.setItem('test-phone', '1');
       if (name) localStorage.setItem('lf-nick', name);
       localStorage.setItem('lf-gfx', 'smooth');
+      localStorage.setItem('lf-record', '{"slide":{"p":3,"w":1},"dash":{"p":1,"w":0},"brawl":{"p":1,"w":0}}'); // has played before: first.mjs is for those who have not
       localStorage.setItem('lf-fit', JSON.stringify({ h: 'pirate', p: 'stripe', x: 'none', c }));
     },
     RELAY,

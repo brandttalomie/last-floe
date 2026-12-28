@@ -4,6 +4,7 @@ import { taste, setTaste, keepClean } from './taste.js';
 import { grown, askAge } from './age.js';
 import { lineFor, SAYS, HIGH, BRAIN } from './chat.js';
 import * as Shelf from './shelf.js';
+import * as First from './first.js';
 import { onBack } from './back.js';
 import * as X2 from './brawl-extra.js';
 import * as Prize from './brawl-prize.js';
@@ -755,6 +756,7 @@ function keepScore(e) {
   }
 }
 function happen(e) {
+  if (drill && e.i === me && (e.k === 'throw' || e.k === 'dash')) drill.did = e.k;
   if (solo() && !demo && (e.k === 'kill' || e.k === 'freeze') && !e.was) {
     rec.mark(s, e.i, e.by);
     if (e.i === me) mineKo = rec.get(me);
@@ -1451,7 +1453,11 @@ function happen(e) {
           : banner('Hide!', `The hunters open their eyes in ${COUNT} seconds`, '#8dffa0', 2.4);
         break;
       }
-      banner(e.n ? String(e.n) : solo() ? 'Run!' : s.uv ? 'Get ’em!' : 'Snowball fight!', '', e.n ? '#fff' : '#ffd83d', 0.8);
+      if (drill) break;
+      {
+        const how = s.mode === 'dm' && First.first('brawl') ? First.GOAL.brawl.join('. ') : ''; // what it takes to win, the first time
+        banner(e.n ? String(e.n) : solo() ? 'Run!' : s.uv ? 'Get ’em!' : 'Snowball fight!', how, e.n ? '#fff' : '#ffd83d', !e.n && how ? 2.2 : 0.8);
+      }
       if (!e.n && s.round === 1) setTimeout(() => gag('start', true), 900);
       break;
     case 'over':
@@ -3412,7 +3418,7 @@ function cutCam(dt) {
     X += (b.k.x - X) * 0.5;
     Z += (b.k.z - Z) * 0.5;
   }
-  let D = (tall ? 4.6 : 4.9) + (f ? 1.7 : 0) + (b && tall ? 1.2 : 0);
+  let D = (cut.near || 1) * (tall ? 4.6 : 4.9) + (f ? 1.7 : 0) + (b && tall ? 1.2 : 0);
   if (cut.a === null) {
     // side on to the two of them, from wherever nothing is in the way
     const q = cut.by >= 0 && V[cut.by],
@@ -3429,13 +3435,14 @@ function cutCam(dt) {
         };
       let c = off * 0.5 - sin(a) * flip() * 0.4;
       for (const o of s.C) if (o.h * 0.375 > 0.3 && block(o.x, o.z, 0.9)) c += o.h;
-      for (const [x, z, r] of s.T) if (block(x, z, r + 0.5)) c += 6;
+      for (const [x, z, r] of s.T) if (block(x, z, r + (solo() ? 1.5 : 0.5))) c += 6; // in the woods the branches are far wider than the trunk
       for (const p of s.P) if (p.i !== cut.i && p.i !== cut.by && S.alive(p) && block(p.x, p.z, 0.7)) c += 2;
       if (c < best) {
         best = c;
         cut.a = a;
       }
     }
+    cut.near = solo() && best >= 6 ? 0.62 : 1; // something in the way whichever side it is: come in under it
     Object.assign(cut, { x: X, y: Y, z: Z });
   }
   const e = 1 - Math.exp(-7 * dt);
@@ -3947,7 +3954,47 @@ const TIPS = [
 ];
 let tip = +(save('tip') || 0),
   tipT = 0;
+// ---- the warm-up before somebody's very first match: move, throw, dodge. Nobody else does anything until it is over.
+let drill = null;
+const DRILL = [
+  ['Drag on the left side to move', () => hypot(s.P[me].x - drill.x, s.P[me].z - drill.z) > 2.2],
+  ['Hold Throw to wind up. Let go to throw', () => drill.did === 'throw'],
+  ['Keep moving and tap Slide to dodge', () => drill.did === 'dash'],
+];
+function drillOn() {
+  drill = { i: 0, t: 0, ok: 0, did: '', x: s.P[me].x, z: s.P[me].z };
+  s.drill = true;
+  s.wait = 0.01;
+  $('bSkip').hidden = false;
+  banner('Warm-up', 'Nobody fights back yet', '#fff', 1.6);
+}
+function drillOff() {
+  drill = null;
+  $('bSkip').hidden = true;
+  $('tip').hidden = true;
+}
+function drilled() {
+  // on to the real thing
+  if (!drill) return;
+  drillOff();
+  play();
+}
+function drillTick(dt) {
+  drill.t += dt;
+  const L = DRILL[drill.i];
+  $('tip').hidden = false;
+  $('tip').textContent = L ? L[0] : 'That’s it. Here they come!';
+  if (L && L[1]() && !drill.ok) {
+    drill.ok = drill.t;
+    snd.ding();
+  }
+  if (L && drill.ok && drill.t > drill.ok + 0.7) Object.assign(drill, { i: drill.i + 1, ok: 0, did: '', x: s.P[me].x, z: s.P[me].z });
+  if (!L) drill.end ||= drill.t;
+  if (drill.t > 30 || (drill.end && drill.t > drill.end + 1.2)) drilled();
+}
+$('bSkip').onclick = drilled;
 function coach(dt) {
+  if (drill && !demo) return drillTick(dt);
   // the small lines make way for the big words. Not called 'big': that is a button's class, and changed the font of everything
   document.body.classList.toggle('shout', nowT < busyT);
   document.body.classList.toggle('stars', nowT < skyT); // and for the fallen
@@ -3973,9 +4020,15 @@ const TOUR = [
   [45, 'Go indoors to search for gear. Nobody outside can see you.'],
   [64, 'The storm closes soon. Follow the arrow to the safe ring.'],
 ];
-let tour1 = +(save('tour') || 0);
+let tour1 = +(save('tour') || 0),
+  throwTip = tour1 > 0 || tip > 0; // knows how to throw already
 function tour() {
   if (demo || s.wait > 0 || tour1 >= TOUR.length || s.seek || s.P[me].out) return false;
+  if (!throwTip && S.LEN.games - s.clock >= 14) {
+    $('tip').textContent = TIPS[0][0];
+    hintT = 6;
+    return (throwTip = true) && false;
+  }
   if (S.LEN.games - s.clock >= TOUR[tour1][0]) {
     $('tip').textContent = TOUR[tour1][1];
     hintT = 6;
@@ -4478,7 +4531,7 @@ function open(o) {
   down = [];
   two = false;
   tale = Prize.book();
-  goals = demo || !solo() || s.seek ? [] : Prize.deal(s.pairs);
+  goals = demo || !solo() || s.seek ? [] : Prize.deal(s.pairs, !tour1 && !throwTip);
   $('goals').replaceChildren(...goalList());
   if (!demo && solo() && opt.help && s.P[me] && Prize.rough()) s.P[me].flask = kind = true;
   else kind = false;
@@ -4547,6 +4600,7 @@ const keepOpts = () => {
   save('help', opt.help ? '1' : '0');
 };
 function attract() {
+  if (drill) drillOff();
   demo = true;
   paused = false;
   sky = 0;
@@ -4675,6 +4729,10 @@ function payUp() {
   return [`+${n + done * Prize.WORTH} fish. You have ${Shelf.fish()}.`, ...news].join('\n');
 }
 function results() {
+  // after a first match: the big mode, and the same thing with friends
+  const n = First.goes('brawl') + (paid === (match || String(s.seed) + s.t) ? 0 : 1);
+  $('bPals').hidden = !!room;
+  $('bGames').hidden = !!room || solo() || n > 2;
   for (const id of ['rank', 'rG', 'rA']) $(id).hidden = !solo();
   $('rF').textContent = payUp();
   $('rH').replaceChildren(
@@ -4739,7 +4797,8 @@ function results() {
   const cruel = [...s.P].sort((a, b) => b.fins - a.fins)[0];
   $('rS').textContent =
     `${best.i === me ? 'You were' : NAMES[best.i] + ' was'} the best bird on the ice.` +
-    (cruel.fins ? ` Most ruthless: ${cruel.i === me ? 'you' : NAMES[cruel.i]}, with ${cruel.fins} finished off.` : '');
+    (cruel.fins ? ` Most ruthless: ${cruel.i === me ? 'you' : NAMES[cruel.i]}, with ${cruel.fins} finished off.` : '') +
+    (n < 4 && w !== myT() ? (s.P[me].kills ? ' Tip: slide just before a snowball hits to dodge it.' : ' Tip: hold Throw until the ring turns gold for a much harder throw.') : '');
   $('rB').replaceChildren(
     ...[...s.P]
       .sort((a, b) => a.team - b.team || b.kills - a.kills)
@@ -5102,6 +5161,12 @@ $('bEnd').onclick = () => {
 };
 $('bIsle').onclick = $('bIsle2').onclick = allHome;
 $('bAgain').onclick = play;
+$('bPals').onclick = () => $('bFriends').click();
+$('bGames').onclick = () => {
+  opt.mode = 'games';
+  paintOpts();
+  play();
+};
 $('bMenu').onclick = () => (!room ? attract() : G?.host === pid ? change({ ph: 'lobby' }) : leaveRoom());
 $('bPlay').onclick = () => Shelf.askName(play);
 $('bNew').onclick = play;
@@ -6086,7 +6151,9 @@ async function boot() {
         try {
           history.replaceState(null, '', location.pathname);
         } catch {}
-        setTimeout(() => Shelf.askName(play), 700);
+        const f1 = Q.get('ft') === '1' && First.first('brawl');
+        // a first match starts with a short warm-up, and nobody has to give a name before it
+        setTimeout(() => (f1 ? (play(), drillOn()) : Shelf.askName(play)), 700);
       }
     }
     if (how) {

@@ -37,6 +37,7 @@ import { makeSim, step, run, onIce, botAim, DT } from './sim.js';
 import { net, web, load } from './link.js';
 import * as Access from './access.js';
 import * as Shelf from './shelf.js';
+import * as First from './first.js';
 import { onBack } from './back.js';
 import * as Talk from './talk.js';
 import {
@@ -234,7 +235,7 @@ let pid = keep(sessionStorage, 'lf-pid');
 if (!pid) keep(sessionStorage, 'lf-pid', (pid = uid(10)));
 const born = Date.now();
 $('nick').value = keep(localStorage, 'lf-nick') || '';
-const nick = () => $('nick').value.trim().slice(0, 12) || 'Player';
+const nick = () => $('nick').value.trim().slice(0, 12) || (solo ? 'Rookie' : 'Player');
 
 // ---- shared game state ------------------------------------------------------
 // g is the whole match. One phone (g.host) writes it; the others follow the newest copy.
@@ -569,6 +570,7 @@ function me() {
     sit: mineSays.sit,
     idl: mineSays.idl,
     dip: mineSays.dip,
+    nw: First.first('slide') ? 1 : undefined, // never finished a Penguin Slide: the room's first turn is a longer one
     bd: myCall,
     jv: Comic.mine(),
     nick: nick(),
@@ -981,6 +983,7 @@ function comeHome() {
 }
 function toRoom() {
   wrap();
+  if (g.full) g = { ...g, set: { ...g.full, map: g.set.map, maps: g.set.maps }, full: undefined };
   push({
     vo: undefined,
     mg: undefined,
@@ -1018,6 +1021,7 @@ let typed = false; // somebody typed this code in, so a room that is not there i
 function join(c, by) {
   audio();
   typed = !!by;
+  empty = null;
   c = c.trim().toUpperCase();
   if (c.length !== 4) return say('Codes are four letters.', true);
   solo = false;
@@ -1032,10 +1036,10 @@ function join(c, by) {
   sync();
   home();
 }
-const invite = () => {
-  const m = /^#([A-Za-z]{4})$/.exec(location.hash);
-  return m ? m[1].toUpperCase() : null;
-};
+const invite = () => First.invited(location.hash)?.code || null;
+// A link to a room nobody is in just now. The friend who sent it may only have put their phone down, so waiting there is offered too.
+let empty = null,
+  waitIn = false;
 const setHash = c => {
   if (web)
     try {
@@ -1306,7 +1310,7 @@ function hop(first) {
   save();
   const how = `m=${g.set.bm}&p=${g.set.bmap}&u=${+!!g.set.gore}&s=${g.set.lvl}&d=${g.set.bpr}&vw=${g.set.cam}&hp=${g.set.bhp}&j=${encodeURIComponent(g.jk || '')}`,
     to = solo
-      ? `brawl.html?${how}&go=1`
+      ? `brawl.html?${how}&go=1${g.full ? '&ft=1' : ''}`
       : `brawl.html?room=${leads() ? 'host' : 'guest'}&n=${brawlers().filter(p => !asleep(p)).length}&c=${mutedByHost(pid) ? 0 : g.set.chat}&${how}#${code}`;
   $('bStart').disabled = true;
   $('bStart').textContent = 'Off to Snowbrawl…';
@@ -1494,11 +1498,32 @@ function miniSync() {
     mwSeen = g.mw?.k || '';
   }
 }
+// A first game against the bots is a gentle one (EASY in js/first.js). g.full keeps the real settings, which come back after it.
+function ease() {
+  if (g.full) g = { ...g, set: { ...g.full, map: g.set.map, maps: g.set.maps }, full: undefined };
+  const k = First.KEYS[g.set.game],
+    E = First.EASY[k];
+  g.lg = undefined;
+  if (!solo) {
+    if (!g.set.game && (First.first('slide') || away().some(p => p.nw && g.pl.some(q => q.id === p.pid)))) g.lg = 1;
+    return;
+  }
+  if (!E || !First.first(k)) return;
+  const set = { ...g.set };
+  for (const x in E) if (set[x] === DEFAULTS[x]) set[x] = E[x];
+  g = { ...g, full: g.set, set };
+}
+// How long this turn's aiming lasts: longer on the very first turn when somebody in the room has never played.
+const newTurn = () => !!g.lg && !g.set.game && g.rd === 1 && g.T <= (turnly() ? g.pl.length : 1),
+  aimTime = () => (newTurn() ? Math.max(First.FIRST_TURN, g.set.time) : g.set.time);
 function startMatch() {
   g = { ...g, cd: undefined, vo: undefined, mg: undefined };
+  ease();
   if (g.set.game === 4) {
     if (!solo) push({ go: Date.now(), jk: Comic.pack(away().map(p => p.jv)) });
-    return hop(true);
+    hop(true);
+    if (g.full) g = { ...g, set: g.full, full: undefined };
+    return;
   }
   if (g.ph === 'over') wrap();
   g = { ...g, ...seats() };
@@ -1630,8 +1655,8 @@ const HURRY = 6;
 let lateK = '',
   lateT = 0;
 function due() {
-  const end = gAt + g.set.time;
-  if (g.ph !== 'aim' || turnly() || solo) return end;
+  const end = gAt + aimTime();
+  if (g.ph !== 'aim' || turnly() || solo || newTurn()) return end;
   const men = g.pl.filter(p => !p.b && !asleep(p)),
     left = men.filter(p => !lockedIn(p));
   if (men.length < 2 || left.length !== 1) return ((lateK = ''), end);
@@ -1674,6 +1699,15 @@ function tick() {
   if (!solo && g && document.hidden && g.pl.some(p => !p.b && p.id !== pid && awake(p.id))) return; // in the background: let someone else run things
   if (!g) {
     if (joinAt && net.connected() && now() - joinAt > 4) {
+      if (!typed && !waitIn && code === invite() && code !== keep(localStorage, 'lf-room')) {
+        if (now() - joinAt < 7) return;
+        const was = code;
+        leave(true);
+        empty = was;
+        home();
+        return say(`Nobody is in room ${was} right now. It may have closed.`, true);
+      }
+      waitIn = false;
       if (!typed || code === keep(localStorage, 'lf-room')) return open(0);
       const was = code;
       leave();
@@ -1696,7 +1730,7 @@ function tick() {
       off = !!boss?.off && absent(g.host) > 1500,
       gone = !boss || !valid(boss.g) || off || net.age(g.host) > 14000,
       stuck =
-        ((g.ph === 'aim' || g.ph === 'card') && el > g.set.time + 9) ||
+        ((g.ph === 'aim' || g.ph === 'card') && el > aimTime() + 9) ||
         (g.ph === 'slide' && el > 15) ||
         (g.ph === 'race' && el > 320) ||
         (g.ph === 'party' && el > 125) ||
@@ -2100,7 +2134,7 @@ function hostTurn(el) {
     }
     if (!go && absent(p.id) > 2000 && el > 8) go = true;
   }
-  if (!go && el < g.set.time + (solo ? 0 : 2.5)) return;
+  if (!go && el < aimTime() + (solo ? 0 : 2.5)) return;
   const m = launch(o, a, used);
   if (m) return push(m);
   next(g.P, g.pl, { H: g.H, I: g.I, K: g.K, F: g.F, J: [], L: g.L, Z: g.Z, U: [] });
@@ -2624,7 +2658,10 @@ function begin(prev) {
         if (k.p.bowl) k.p.bowl.visible = true;
         if (k.p.prop) k.p.prop.visible = true;
         k.bleed = 0;
-      } else drop(i, 0, 0);
+      } else {
+        if (!pens[i]?.dead && p[0] === mine()) outHow = 'ice';
+        drop(i, 0, 0);
+      }
     });
     if (g.J?.length) floatIn(g.J);
     showWarn(g.next < g.R ? g.next : g.T === 1 ? shrink(g.R) : 0);
@@ -2699,6 +2736,15 @@ function begin(prev) {
       return m;
     });
     snd.go();
+  }
+  if (g.ph === 'aim' && g.T === 1 && g.rd === 1 && mine() >= 0 && prev?.ph !== 'aim') {
+    const n = First.goes('slide');
+    outHow = '';
+    if (!n) banner(...First.GOAL.slide, 4.5);
+    else if (n === 1 && g.I?.length && !keep(localStorage, 'lf-box')) {
+      keep(localStorage, 'lf-box', '1');
+      banner('New: mystery boxes', 'Slide through one to win a superpower', 3.6);
+    }
   }
   if (g.ph === 'round' || g.ph === 'over') {
     sim = null;
@@ -2964,6 +3010,17 @@ function endReplay() {
   $('turn').textContent = '';
   result();
 }
+// How my penguins last went in: my own slide, somebody else's, or the ice breaking under them.
+let outHow = '';
+function myPlace() {
+  // rounds first, then knockouts; '' for whoever won, and in teams
+  const o = mine();
+  if (o < 0 || g.set.team || o === g.W) return '';
+  const p = g.pl[o],
+    at = 1 + g.pl.filter((q, i) => i !== o && (i === g.W || q.s > p.s || (q.s === p.s && (q.k || 0) > (p.k || 0)))).length,
+    k = p.k || 0;
+  return `You came ${nth(at)}${k ? `, with ${k} knockout${k > 1 ? 's' : ''}` : ''}`;
+}
 function result() {
   if (g.W >= 0) {
     const kk = g.id + g.rd;
@@ -2985,8 +3042,10 @@ function result() {
       best = [...g.pl].sort((a, b) => b.k - a.k)[0];
     if (g.ph === 'over') {
       confetti(0, 0, 160);
-      const won = award();
-      banner(!set.team && g.W === mine() ? 'You win!' : who + ' wins!', best.k ? `Most knockouts: ${best.n}, ${best.k}` : '', 0, true);
+      const early = First.goes('slide') < 4,
+        won = award(),
+        L = [myPlace(), best.k && best !== g.pl[mine()] ? `Most knockouts: ${best.n}, ${best.k}` : g.W === mine() && best.k ? `${best.k} knockout${best.k > 1 ? 's' : ''}, the most of anybody` : '', early && g.W !== mine() ? First.TIP[outHow] : ''];
+      banner(!set.team && g.W === mine() ? 'You win!' : who + ' wins!', L.filter(Boolean).join('\n'), 0, true);
       $('banU').textContent = won;
       $('banU').hidden = !won;
       snd.win();
@@ -2999,6 +3058,14 @@ function result() {
       );
     }
   }
+}
+function hatOn() {
+  // the free hat is on the shelf already: put it on here too
+  own.add(First.HAT[0]);
+  try {
+    fit = { ...fit, ...JSON.parse(keep(localStorage, 'lf-fit')) };
+  } catch {}
+  me();
 }
 function award() {
   // what this match was worth, once, to the person holding this phone
@@ -3013,6 +3080,7 @@ function award() {
     friends: !solo && g.pl.filter(q => !q.b).length > 1,
   });
   fish = Shelf.fish();
+  if (news[0]?.includes('Rubber duck')) hatOn();
   news.forEach((t, i) => setTimeout(() => cheer(t), 2600 + i * 2600));
   return earn((won ? 30 : 10) + (g.set.game >= 2 ? 0 : p.s * 6 + (g.set.game ? 0 : (p.k || 0) * 3)));
 }
@@ -3658,6 +3726,7 @@ function onEvent(e) {
     drop(e.b.i, e.b.vx, e.b.vz);
     snd.fall(slow);
     if (rep) return;
+    if (e.b.o === mine()) outHow = e.by >= 0 && e.by !== e.b.o ? 'hit' : 'own';
     const a = g.pl[e.b.o],
       b = g.pl[e.by],
       real = b && tm(e.by) !== tm(e.b.o);
@@ -4914,7 +4983,10 @@ function lobby() {
   // the strip that says what is next, for everybody
   $('nowI').innerHTML = $('games').children[g.set.game].querySelector('i').innerHTML;
   $('nowT').textContent = byVote ? 'Vote for the next game' : GAMES[g.set.game];
-  $('nowS').textContent = byVote
+  const E1 = solo && First.first(First.KEYS[g.set.game]) && First.EASY[First.KEYS[g.set.game]];
+  $('nowS').textContent = E1
+    ? ['An easy first game', '', 'One easy race to start', '', 'Deathmatch, easy bots'][g.set.game]
+    : byVote
     ? 'Most votes wins'
     : g.set.pick === 2 && !solo && !g.nite
       ? g.tp === pid
@@ -5645,6 +5717,7 @@ function after() {
   $('mtns3').inert = !pick;
   if (!pick) $('omap').hidden = true;
   $('bNext').hidden = !pick && over;
+  $('bPals').hidden = $('bPals2').hidden = !(solo && over && !offline);
   for (const id of ['swp', 'swp2']) {
     const on = pick && over && !g.nite && (solo || g.set.pick !== 1);
     if ($(id).hidden === on) $(id).hidden = !on;
@@ -5654,15 +5727,20 @@ function after() {
 function home() {
   if ($('home').hidden) return;
   island();
-  const inv = web && invite();
+  const link = web && First.invited(location.hash),
+    gone = !!link && link.code === empty,
+    inv = !gone && link?.code,
+    fresh = newcomer();
   playUp(!!inv);
-  $('bInvite').hidden = !inv;
+  $('bInvite').hidden = !link;
+  $('bInvite').classList.toggle('gold', !gone);
   $('rowCode').hidden = !!inv;
   const room = keep(localStorage, 'lf-room'),
     back = !inv && /^[A-Z]{4}$/.test(room || '');
   $('bBack').hidden = !back;
   $('bBack').textContent = 'Back to room ' + room;
   $('playT').textContent = inv || back ? 'New room' : 'Play';
+  $('bSolo').textContent = fresh ? 'With friends' : 'With bots';
   $('bCreate').classList.toggle('gold', !inv && !back);
   $('bSolo').hidden = !!inv || offline;
   $('bCode').disabled = $('bJoin').disabled = offline;
@@ -5673,6 +5751,7 @@ function home() {
   const wait = code && knocked;
   $('bInvite').classList.toggle('ask', !!wait);
   if (wait) $('bInvite').hidden = false;
+  if (gone && !wait) $('bInvite').textContent = 'Wait in room ' + link.code;
   if (inv || wait) $('bInvite').textContent = wait ? `Asking ${knocked} to let you in. Tap to stop` : joinAt ? 'Joining…' : 'Join room ' + inv;
   for (const b of ['bInvite', 'bBack', 'bCreate', 'bJoin']) $(b).disabled = !!joinAt;
   const games = net.peers().filter(p => p.code && valid(p.g) && p.g.host === p.pid);
@@ -5693,14 +5772,18 @@ $('bInvite').onclick = () =>
   code && knocked
     ? leave()
     : withName(() => {
+        const w = !!empty;
         join(invite());
+        waitIn = w;
         home();
       })();
 addEventListener('hashchange', () => {
+  empty = null;
   if (!g) home();
 });
+const roomLink = () => location.origin + location.pathname + First.inviteTo(code, nick(), g?.set.game ?? 0);
 $('bLink').onclick = async () => {
-  const url = location.origin + location.pathname + '#' + code,
+  const url = roomLink(),
     b = $('bLink');
   try {
     if (navigator.share) return await navigator.share({ title: 'Pen Island', text: 'Come play Pen Island', url });
@@ -5766,13 +5849,13 @@ function playUp(inv = !!(web && invite())) {
   const i = chosen();
   for (const c of $('hgames').children) if (c.dataset.i) c.setAttribute('aria-pressed', !inv && +c.dataset.i === i);
   $('hgames').hidden = inv;
-  $('playW').textContent = offline ? `${GAMES[i]} with bots` : GAMES[i];
+  $('playW').textContent = offline || (!inv && newcomer()) ? `${GAMES[i]} with bots` : GAMES[i];
 }
 addEventListener('pen-labs', gamesUp);
 function island() {
   const D = Shelf.dares(),
     left = D.filter(d => d.n < d.goal).length;
-  $('bDay').lastChild.textContent = left ? `${left} challenge${left > 1 ? 's' : ''} today` : 'Challenges done';
+  $('bDay').lastChild.textContent = left ? `${left} challenge${left > 1 ? 's' : ''}${innerWidth < 350 ? '' : ' today'}` : 'Challenges done';
 }
 function shelfUp() {
   const li = (a, b, on) => {
@@ -5817,7 +5900,7 @@ $('isl').onclick = e => {
 // ---- scan to join ------------------------------------------------------------------------------
 $('bQR').onclick = () => {
   const q = qrcode(0, 'M');
-  q.addData(location.origin + location.pathname + '#' + code);
+  q.addData(roomLink());
   q.make();
   $('qrP').innerHTML = q.createSvgTag({ cellSize: 8, margin: 16, scalable: true });
   $('qrC').textContent = code;
@@ -5904,8 +5987,28 @@ function withName(f) {
     });
   };
 }
-$('bCreate').onclick = withName(() => create(offline));
-$('bSolo').onclick = withName(() => create(true));
+// Somebody brand new gets a game against the bots with one tap: no name, no room. The name is asked for before anything with friends.
+const newcomer = () => First.brandNew() && (!invite() || empty === invite()) && !keep(localStorage, 'lf-room');
+$('bCreate').onclick = () => {
+  if (!newcomer()) return withName(() => create(offline))();
+  create(true);
+  ask('start');
+};
+$('bSolo').onclick = () => {
+  const pals = newcomer();
+  withName(() => create(!pals))();
+};
+// After a game with the bots: the same game in a room, and the invite ready to send.
+const pals = () => {
+  const i = (g?.full || g?.set)?.game ?? 0;
+  withName(() => {
+    leave();
+    choose(i);
+    create(false);
+    $('bLink').onclick();
+  })();
+};
+$('bPals').onclick = $('bPals2').onclick = pals;
 $('bJoin').onclick = withName(() => join($('code').value, true));
 $('code').onkeydown = e => {
   if (e.key === 'Enter') $('bJoin').click();
@@ -6951,6 +7054,9 @@ const HOOKS = {
   gore: () => g.set.gore,
   name: o => g.pl[o]?.n ?? '',
   feed,
+  did: k => {
+    if (lesson && LESSON[lesson.i]?.[0] === k) lesson.ok ||= raceClock();
+  },
   get snd() {
     return snd;
   },
@@ -7063,6 +7169,24 @@ net.onFast((id, d) => {
   }
   if (raceOn() && g?.ph === 'race' && g.pl.some(p => p.id === id)) hear(id, d, g.id + g.rd);
 });
+// A first race teaches one thing at a time: the next line waits until this one has been done, or 18 seconds have gone by.
+let lesson = null;
+const LESSON = [
+  ['steer', () => (tiltLive() ? 'Tilt your phone to steer' : 'Hold the left or right side of the screen to steer')],
+  ['hop', () => 'Now tap to hop'],
+  ['drift', () => 'Keep turning hard to drift. Let go for a boost'],
+  ['', () => 'Grab fish to go faster'],
+];
+function teach(T, r) {
+  if (T < 0) return;
+  const L = LESSON[lesson.i],
+    h = L && !r?.fin ? L[1]() : '';
+  if ($('hint').textContent !== h) $('hint').textContent = h;
+  if (!L) return;
+  if (L[0] === 'steer' && (Math.abs(steerTo) > 0.35 || keysX)) lesson.ok ||= T;
+  lesson.t ||= T;
+  if ((lesson.ok && T > lesson.ok + 0.9 && T > lesson.t + 1.6) || T > lesson.t + (L[0] ? 18 : 6)) lesson = { i: lesson.i + 1, t: 0, ok: 0 };
+}
 function line(prev) {
   // everyone to the start line
   if (stageKey !== g.id + g.rd) {
@@ -7097,8 +7221,11 @@ function line(prev) {
   $('turn').textContent = '';
   $('clock').hidden = true;
   view.mode = 'race';
+  lesson = g.ph === 'race' && mine() >= 0 && First.first('dash') ? { i: 0, t: 0, ok: 0 } : null;
   $('hint').textContent =
-    g.ph === 'race' && mine() >= 0 && g.rd === 1
+    lesson
+      ? First.GOAL.dash
+      : g.ph === 'race' && mine() >= 0 && g.rd === 1
       ? tiltLive()
         ? 'Tilt to steer. Tap to hop. Tap right on GO for a head start.'
         : 'Hold a side of the screen to steer. Tap to hop. Tap right on GO for a head start.'
@@ -7273,7 +7400,11 @@ function showRes(res, over, cup) {
       snd.wipe();
     }, 2700);
   if (over) {
-    const won = award();
+    const early = First.goes('dash') < 3,
+      won = award(),
+      at = 1 + g.pl.filter((q, i) => i !== mine() && q.s > (g.pl[mine()]?.s || 0)).length;
+    if (mine() >= 0 && !you && cup > 1) note(`You came ${nth(at)}`);
+    if (mine() >= 0 && !you && early) note('Tip: keep turning hard through a bend, then let go for a boost.');
     later(
       () => {
         $('resT').textContent = cup > 1 ? (you ? 'You win the cup!' : w.n + ' wins the cup!') : you ? 'You win!' : w.n + ' wins!';
@@ -7324,7 +7455,7 @@ function nextLabel() {
   if ($('bNext').textContent !== t) $('bNext').textContent = t;
 }
 function mapRow() {
-  const on = g.ph === 'over' && !g.set.game;
+  const on = g.ph === 'over' && !g.set.game && !g.full; // one thing less to look at after a first game
   $('omap').hidden = !on;
   if (on) [...$('omaps').children].forEach((b, i) => b.setAttribute('aria-pressed', i === g.set.map));
 }
@@ -7623,7 +7754,8 @@ function racing(t, sdt, dt) {
       HOOKS.pop('Final stretch!');
       snd.go();
     }
-    if ($('hint').textContent && T > 1.5) {
+    if (lesson) teach(T, r);
+    else if ($('hint').textContent && T > 1.5) {
       const h =
         T < 10 ? 'Keep turning hard to drift. Let go for a boost.' : T < 17 ? 'Grab fish to go faster. Tuck in behind a rival to slipstream.' : '';
       if ($('hint').textContent !== h) $('hint').textContent = h;
@@ -9566,7 +9698,7 @@ function draw(t, dt) {
     aim = g?.ph === 'aim';
   if (g && !g.set.game && !demos.length) {
     // the whole turn, or with one player at a time the whole way round until the ice goes
-    const u = aim ? Math.min(1, Math.max(0, 1 - (due() - t) / g.set.time)) : 1,
+    const u = aim ? Math.min(1, Math.max(0, 1 - (due() - t) / aimTime())) : 1,
       n = g.pl.length;
     crackAt(turnly() ? (((g.act - g.first + n) % n) + u) / n : aim && locked && !solo ? Math.max(u, 0.5) : u, t);
   }
@@ -9651,14 +9783,14 @@ function draw(t, dt) {
   }
   if (g?.C && g.ph !== 'lobby') cardDraw(t, sdt);
   if (aim || g?.ph === 'card') {
-    const s = Math.max(0, Math.ceil((aim ? due() : gAt + g.set.time) - t));
+    const s = Math.max(0, Math.ceil((aim ? due() : gAt + aimTime()) - t));
     if (s !== lastSec) {
       lastSec = s;
       const c = $('clock');
       c.hidden = false;
       c.textContent = s;
       c.className = s <= 5 ? 'low' : '';
-      c.style.setProperty('--p', s / g.set.time);
+      c.style.setProperty('--p', s / aimTime());
       if (s <= 3 && s && (g.C ? g.C.t === o : !locked && canAim(o))) snd.tick();
       if (s === 5 && aim && g.next < g.R) snd.creak();
     }
@@ -9761,7 +9893,10 @@ async function boot(d) {
     say(
       ok
         ? web && invite()
-          ? 'Type your name, then join.'
+          ? (() => {
+              const v = First.invited(location.hash);
+              return v.by ? `${v.by} invited you${GAMES[v.game] ? ' to play ' + GAMES[v.game] : ''}` : 'Type your name, then join.';
+            })()
           : ''
         : 'Practice works here. To link phones, open this page signed in to Claude.',
     );

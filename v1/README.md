@@ -22,6 +22,11 @@ Penguin Slide in v1: `js/edge.js` spots a penguin about to stop right at the edg
 
 This test version meets on its own relay address (`base` in `js/link.js`), so its rooms never mix with the live game's.
 
+## Somebody's first game
+`js/first.js` has everything a new player gets, read from the record their phone keeps, so nobody who has played a game sees it for that game again. With nothing finished yet, Play starts a game with the bots in one tap. The first game against the bots is an easy one (`EASY`; `ease()` in `js/main.js` keeps the real settings in `g.full` and puts them back), with the goal on screen (`GOAL`). Downhill Dash teaches one thing at a time (`LESSON` in `js/main.js`), and Snowbrawl starts in Deathmatch with a warm-up that can be skipped (`DRILL` in `js/brawl.js`, `s.drill` in the rules). The first game finished gives a free hat (`firstHat()` in `js/shelf.js`). In a room with somebody new, the first turn of Penguin Slide lasts 30 seconds (`g.lg`, `aimTime()`).
+
+Invite links are `#CODE.game.name`, and plain `#CODE` still works. A link to a room nobody is in says so instead of opening an empty one, and offers to wait there, since whoever sent it may only have put their phone down. Test: `first.mjs`. The other tests play as somebody who has played before.
+
 ## Snowbrawl
 Snowball battles on their own page, `brawl.html`, picked in a room like the other games (the whole room moves there and back together): 3v3 modes, and The Flipper Games for twelve (`js/brawl-games.js`), alone or in pairs, with up to twelve people. Add a room code after `#` to join friends.
 - Rules, maps and bots: `js/brawl-sim.js`

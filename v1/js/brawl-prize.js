@@ -26,10 +26,16 @@ const GOALS = [
     ['pal', 'Team up with somebody', 1, (e, c) => e.k === 'pact' && (c.mine || e.j === c.me)],
   ],
 ];
+// The first time anybody plays, the goals are the three things the game is about.
+const FIRST = [
+  ['arm', 'Pick something up', 1, (e, c) => e.k === 'take' && c.mine],
+  ['hit1', 'Hit somebody', 1, (e, c) => e.k === 'hit' && e.by === c.me && e.i !== c.me],
+  ['ring', 'Get through the first storm', 1, (e, c) => e.k === 'calm' && !c.s.P[c.me].out && !c.s.P[c.me].frozen],
+];
 export const WORTH = 8;
-export const deal = pairs =>
-  GOALS.map(L => {
-    const [id, text, goal, f] = pick(L.filter(g => !(pairs && g[0] === 'pal')));
+export const deal = (pairs, novice) =>
+  GOALS.map((L, i) => {
+    const [id, text, goal, f] = novice ? FIRST[i] : pick(L.filter(g => !(pairs && g[0] === 'pal')));
     return { id, text, goal, f, n: 0 };
   });
 // Gives back the goals this event has just finished.
