@@ -104,16 +104,19 @@ export function clearTracks() {
   trkD = true;
 }
 topMat.onBeforeCompile = s => {
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float rimA; varying float vRim;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n vRim = rimA;');
   s.uniforms.uTrk = { value: trkT };
   s.uniforms.uAmb = wu.amb;
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform sampler2D uTrk; uniform vec3 uAmb;')
+    .replace('#include <common>', '#include <common>\nuniform sampler2D uTrk; uniform vec3 uAmb; varying float vRim;')
     .replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       float sn = texture2D(roughnessMap, vRoughnessMapUv).b, scuff = texture2D(uTrk, vMapUv).r; vec4 fine = texture2D(map, vMapUv * 7.3);
       diffuseColor.rgb *= .86 + .32 * fine.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .83, .89), scuff * .8);
-      diffuseColor.a = mix(.72, 1., max(sn, scuff));`,
+      diffuseColor.a = mix(.72, 1., max(max(sn, scuff), smoothstep(0., .75, vRim)));`,
     )
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .62, scuff);')
     // The ice fills most of the screen, so it is lit by hand: sun with a soft shadow, one look at the sky, and even light from above.
@@ -237,12 +240,26 @@ const h1 = x => {
   return s - Math.floor(s);
 };
 const rag = th => 0.012 * Math.sin(th * 9 + 1) + 0.01 * Math.sin(th * 23 + 4) + 0.007 * Math.sin(th * 51);
+// A full circle meets itself at angle 0. Its two ends share one normal there, so the light doesn't jump.
+function seam(g, n, rows) {
+  const N = g.attributes.normal,
+    v = new T.Vector3(),
+    q = new T.Vector3();
+  for (let j = 0; j < rows; j++) {
+    const a = j * n,
+      b = a + n - 1;
+    v.fromBufferAttribute(N, a).add(q.fromBufferAttribute(N, b)).normalize();
+    N.setXYZ(a, v.x, v.y, v.z);
+    N.setXYZ(b, v.x, v.y, v.z);
+  }
+}
 function strip(shape, r0, r1, a0, a1, hole, full) {
   // slab of ice between two radii and two angles
   const na = Math.max(3, Math.ceil((a1 - a0) * 30)),
     nr = Math.max(1, Math.ceil((r1 - r0) / 0.6)),
     P = [],
     U = [],
+    E = [], // 1 at the rim, 0 a step or two in: there the ice is solid, or the wall behind it shows through as a second edge
     I = [];
   const rad = (r, th, ed) => (r === hole ? r : r * reach(shape, Math.cos(th), Math.sin(th))) * (1 + (ed ? rag(th) : 0));
   for (let j = 0; j <= nr; j++)
@@ -253,6 +270,7 @@ function strip(shape, r0, r1, a0, a1, hole, full) {
         z = Math.sin(th) * r;
       P.push(x, j === nr || (j === 0 && r0 > 0) ? -0.03 : 0, z);
       U.push(x / TILE + 0.5, -z / TILE + 0.5);
+      E.push(Math.max(0, 1 - (nr - j) / 4, r0 > 0 ? 1 - j / 4 : 0));
       if (j < nr && i < na) {
         const a = j * (na + 1) + i,
           b = a + na + 1;
@@ -262,8 +280,10 @@ function strip(shape, r0, r1, a0, a1, hole, full) {
   const top = new T.BufferGeometry();
   top.setAttribute('position', new T.Float32BufferAttribute(P, 3));
   top.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+  top.setAttribute('rimA', new T.Float32BufferAttribute(E, 1));
   top.setIndex(I);
   top.computeVertexNormals();
+  if (full) seam(top, na + 1, nr + 1);
   const p = [],
     u = [],
     c = [],
@@ -287,11 +307,18 @@ function strip(shape, r0, r1, a0, a1, hole, full) {
       }),
     );
   };
+  // every second point lies halfway along the edge of the top, not on the curve: off it, slivers of sea showed between the two
   const arc = (r, s) =>
     Array.from({ length: na * 2 + 1 }, (_, i) => {
       const th = a0 + ((a1 - a0) * i) / na / 2,
-        q = rad(r, th, true);
-      return [Math.cos(th) * q, Math.sin(th) * q, s * Math.cos(th), s * Math.sin(th), i === na * 2 && full ? -i * 7.3 : 0];
+        at = n => {
+          const t = a0 + ((a1 - a0) * n) / na,
+            q = rad(r, t, true);
+          return [Math.cos(t) * q, Math.sin(t) * q];
+        },
+        A = at(i >> 1),
+        B = i % 2 ? at((i >> 1) + 1) : A;
+      return [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, s * Math.cos(th), s * Math.sin(th), i === na * 2 && full ? -i * 7.3 : 0];
     });
   wall(arc(r1, 1));
   if (r0 > 0) wall(arc(r0, -1));
@@ -311,6 +338,7 @@ function strip(shape, r0, r1, a0, a1, hole, full) {
   side.setAttribute('color', new T.Float32BufferAttribute(c, 3));
   side.setIndex(id);
   side.computeVertexNormals();
+  if (full) seam(side, na * 2 + 1, 5);
   const g = new T.Group(),
     t = new T.Mesh(top, topMat),
     s = new T.Mesh(side, sideMat);
@@ -319,7 +347,7 @@ function strip(shape, r0, r1, a0, a1, hole, full) {
   if (full) {
     const d = new T.Mesh(top, deepMat);
     d.position.y = -2.2;
-    d.scale.set(1.0, 1, 1.0);
+    if (!(r0 > 0)) d.scale.set(1.3, 1, 1.3); // runs on out under the sea, so its own edge never shows through the ice
     g.add(d);
   }
   return g;

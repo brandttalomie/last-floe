@@ -37,6 +37,8 @@ export function takeGun(s, p, k, r = 0, used = 0) {
   } else p.gunN = n;
   p.gun = k;
   p.gunR = r;
+  (p.mags ||= {})[k] = undefined; // a fresh one comes with a full magazine
+  p.reT = 0;
   p.cool = 0.15;
   p.chg = 0;
 }
@@ -46,6 +48,8 @@ export function swap(s, p) {
   [p.gun, p.gunN, p.gunR, p.gun2, p.gun2N, p.gun2R] = [p.gun2, p.gun2N, p.gun2R, p.gun, p.gunN, p.gunR];
   p.cool = 0.22;
   p.chg = 0;
+  p.reT = 0;
+  p.ads = false;
   s.events.push({ k: 'swap', i: p.i });
   return true;
 }
@@ -79,7 +83,7 @@ export function hook(s, p, ux, uz, A) {
   const X = x0 + ux * d,
     Z = z0 + uz * d;
   say(s, { k: 'hook', i: p.i, X: r2(X), Z: r2(Z), hit: hit ? hit.i : -1, wall: !!w });
-  if (hit) return hurt(s, hit, 24 * A, p, 'hook', -ux * Math.min(17, 5 + d * 1.25), -uz * Math.min(17, 5 + d * 1.25), 3.2);
+  if (hit) return hurt(s, hit, 40 * A, p, 'hook', -ux * Math.min(17, 5 + d * 1.25), -uz * Math.min(17, 5 + d * 1.25), 3.2);
   if (!w || d < 1.6) return;
   const rx = X + ux * 1.3,
     rz = Z + uz * 1.3,
@@ -195,7 +199,7 @@ export function devices(s, dt) {
     away(s, d.id, 'boom');
     const a = Math.atan2(p.x - d.x, p.z - d.z);
     knock(p, Math.sin(a) * 3, Math.cos(a) * 3, 6.5, 1);
-    hurt(s, p, 82, by, 'mine');
+    hurt(s, p, 125, by, 'mine');
   }
 }
 // What a bot does with its gadget, and when it changes weapons. T: who it is up against.

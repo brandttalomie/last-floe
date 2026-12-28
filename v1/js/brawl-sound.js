@@ -5,6 +5,7 @@ let ac = null,
   nb = null,
   out = null,
   mus = null,
+  ear = null, // where the sound being made comes from
   next = 0,
   beat = 0,
   tune = 0;
@@ -17,6 +18,7 @@ export function wake() {
       out = ac.createGain();
       out.gain.value = 0.8 * vol('sfx');
       out.connect(c).connect(ac.destination);
+      ear = out;
       mus = ac.createGain();
       mus.gain.value = get('lf-music') === '0' ? 0 : 0.32 * vol('music');
       mus.connect(out);
@@ -32,6 +34,28 @@ export function hush(m) {
   if (out) out.gain.value = m ? 0 : 0.8 * vol('sfx');
 }
 export const speaker = () => ac;
+// Sounds made from here on come from this side: -1 left, 1 right. Behind you they are duller. No arguments: straight ahead.
+const ears = {};
+export function earAt(p = 0, back = false) {
+  if (!ac || !out) return;
+  const n = Math.round(p * 4);
+  if (!n && !back) return void (ear = out);
+  const k = n + (back ? 'b' : '');
+  if (!ears[k]) {
+    const a = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain();
+    if (a.pan) a.pan.value = (n / 4) * 0.85;
+    a.connect(out);
+    ears[k] = a;
+    if (back) {
+      const f = ac.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 1500;
+      f.connect(a);
+      ears[k] = f;
+    }
+  }
+  ear = ears[k];
+}
 // The music steps back while somebody is talking.
 export function duck(s) {
   if (!mus || get('lf-music') === '0') return;
@@ -43,7 +67,7 @@ export function duck(s) {
   g.setTargetAtTime(v, t + s, 0.3);
 }
 const on = () => ac && nb && !audio.mute && ac.state === 'running';
-function noise(f, q, len, vol, type = 'bandpass', f2, at = 0, to = out) {
+function noise(f, q, len, vol, type = 'bandpass', f2, at = 0, to = ear) {
   if (!on()) return;
   const s = ac.createBufferSource(),
     b = ac.createBiquadFilter(),
@@ -61,7 +85,7 @@ function noise(f, q, len, vol, type = 'bandpass', f2, at = 0, to = out) {
   s.start(t, Math.random() * 0.5);
   s.stop(t + len);
 }
-function tone(f, f2, len, vol, at = 0, type = 'sine', to = out) {
+function tone(f, f2, len, vol, at = 0, type = 'sine', to = ear) {
   if (!on()) return;
   const o = ac.createOscillator(),
     v = ac.createGain(),
@@ -358,4 +382,46 @@ Object.assign(snd, {
   },
   chat: v => tone(520 + R() * 200, 760, 0.07, 0.12 * v, 0, 'triangle'),
   join: () => [523, 784].forEach((f, i) => tone(f, f, 0.12, 0.16, i * 0.09, 'triangle')),
+});
+Object.assign(snd, {
+  rifle: v => {
+    if (gap('rf', 60)) return;
+    noise(2300, 0.5, 0.11, 0.62 * v, 'lowpass', 300);
+    tone(300, 70, 0.08, 0.36 * v, 0, 'square');
+  },
+  smg: v => {
+    if (gap('sm', 45)) return;
+    noise(2900, 0.7, 0.06, 0.4 * v, 'lowpass', 700);
+    tone(380, 130, 0.05, 0.22 * v, 0, 'square');
+  },
+  sniper: v => {
+    noise(3200, 0.3, 0.7, 0.95 * v, 'lowpass', 90);
+    tone(210, 34, 0.34, 0.7 * v, 0, 'square');
+    noise(2400, 3, 0.05, 0.28 * v, 'bandpass', 1500, 0.55);
+    noise(2000, 3, 0.05, 0.28 * v, 'bandpass', 2700, 0.72);
+  },
+  // out with the old one, in with the new one, and home
+  reload: (v, T = 1.5) => {
+    noise(1500, 3, 0.05, 0.34 * v, 'bandpass', 900, T * 0.12);
+    noise(1100, 3, 0.07, 0.36 * v, 'bandpass', 1900, T * 0.6);
+    noise(2600, 3, 0.05, 0.4 * v, 'bandpass', 1500, T * 0.88);
+  },
+  tick: hd => {
+    tone(hd ? 2350 : 1500, hd ? 2350 : 1450, 0.045, hd ? 0.26 : 0.17, 0, 'square');
+    if (hd) tone(3140, 3140, 0.12, 0.13, 0.03, 'triangle');
+  },
+  down: () => {
+    tone(980, 980, 0.07, 0.24, 0, 'square');
+    tone(1480, 1480, 0.16, 0.24, 0.07, 'square');
+    tone(120, 45, 0.2, 0.5);
+  },
+  rip: v => {
+    noise(1800, 1.4, 0.3, 0.75 * v, 'bandpass', 5200);
+    tone(620, 160, 0.2, 0.25 * v, 0, 'sawtooth');
+  },
+  step: v => {
+    noise(760 + R() * 240, 0.8, 0.07, 0.42 * v, 'lowpass', 220);
+    noise(3600, 1.2, 0.04, 0.09 * v, 'bandpass', 2200, 0.02);
+  },
+  hop: v => tone(260, 520, 0.12, 0.13 * v, 0, 'triangle'),
 });

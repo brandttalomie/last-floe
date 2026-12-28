@@ -7,7 +7,7 @@ import { grounds, nearby, board, flip, isDark, ways } from './brawl-ride.js';
 import { devices, wantGun, carry, GAD, wits } from './brawl-gear.js';
 import { yeti } from './brawl-yeti.js';
 import { SEEK, wander, caught } from './brawl-seek.js';
-import { standing, WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy } from './brawl-sim.js';
+import { standing, WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy, VEST } from './brawl-sim.js';
 import { LAND, dice, inside, route, PEDR } from './brawl-maps.js';
 export { LAND, PEDR };
 export const PED = i => LAND.ped(i),
@@ -38,6 +38,9 @@ export const FROST = {
   crossbow: 'Icicle crossbow',
   mackerel: 'Frozen mackerel',
   harpoon: 'Harpoon',
+  rifle: 'Icicle rifle',
+  smg: 'Hail blaster',
+  sniper: 'Long icicle',
 };
 export const TIER = {
   pouch: 0,
@@ -46,6 +49,7 @@ export const TIER = {
   rapid: 0,
   mackerel: 0,
   scout: 0,
+  smg: 0,
   mine: 0,
   wallkit: 0,
   sled: 0,
@@ -61,16 +65,22 @@ export const TIER = {
   triple: 1,
   shield: 1,
   saw: 1,
+  rifle: 1,
   giant: 2,
   bazooka: 2,
   minigun: 2,
   flame: 2,
+  sniper: 2,
 };
 const POOL = [
-  ['pouch', 'pouch', 'pouch', 'cocoa', 'cocoa', 'boots', 'boots', 'rapid', 'grenade', 'mackerel', 'scout', 'mine', 'wallkit', 'sled'],
+  ['pouch', 'pouch', 'pouch', 'cocoa', 'cocoa', 'boots', 'boots', 'rapid', 'grenade', 'mackerel', 'smg', 'smg', 'scout', 'mine', 'wallkit', 'sled'],
   [
     'shotgun',
     'shotgun',
+    'rifle',
+    'rifle',
+    'rifle',
+    'smg',
     'katana',
     'grenade',
     'vest',
@@ -85,7 +95,7 @@ const POOL = [
     'decoy',
     'mine',
   ],
-  ['bazooka', 'minigun', 'flame', 'giant', 'minigun'],
+  ['bazooka', 'minigun', 'flame', 'giant', 'minigun', 'sniper', 'sniper'],
   ['pouch'],
 ];
 // How often a weapon is rare or golden, by how good its place is.
@@ -96,7 +106,7 @@ const SHINE = [
     [0, 0],
   ],
   TOYS = ['boots', 'boots', 'cloak', 'cocoa', 'pouch', 'decoy', 'sled', 'sled', 'goggles', 'speed', 'mine', 'wallkit'];
-const GUNK = ['shotgun', 'minigun', 'bazooka', 'flame', 'saw', 'katana', 'grenade', 'crossbow', 'mackerel', 'harpoon'];
+const GUNK = ['shotgun', 'minigun', 'bazooka', 'flame', 'saw', 'katana', 'grenade', 'crossbow', 'mackerel', 'harpoon', 'rifle', 'smg', 'sniper'];
 export const KINDS = [...GUNK, ...Object.keys(TIER).filter(k => !GUNK.includes(k)), 'herring'];
 
 // ---- the closing blizzard --------------------------------------------------------------------------
@@ -211,6 +221,7 @@ export function wear(p, k) {
     p.ammo = 3;
   } else if (GAD[k]) carry(p, k);
   else p[k] = true;
+  if (k === 'vest') p.vestN = VEST;
 }
 export function drops(s, p, gun) {
   if (!s.host) return;

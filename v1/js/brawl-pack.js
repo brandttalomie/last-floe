@@ -2,7 +2,7 @@
 // Teaming up simply puts both penguins on one team, so everything that already spares a teammate spares an ally too.
 // Only the rules are here; brawl-wolf.js draws the wolves. The host's phone runs them, and each phone decides what bites its own.
 import { twistOf, TWIST } from './brawl-extra.js';
-import { active, tell, say, hurt } from './brawl-sim.js';
+import { active, tell, say, maul } from './brawl-sim.js';
 import { reach } from './brawl-games.js';
 import { stomp, fangs, shoo, packed, YID } from './brawl-yeti.js';
 import { LAND, inside, route } from './brawl-maps.js';
@@ -174,7 +174,7 @@ export function wolves(s, dt, e) {
     p.lastBy = -1;
     const d = hyp(p.x - w.x, p.z - w.z) || 1;
     say(s, { k: 'bite', i: p.i, w: w.id });
-    hurt(s, p, 46, null, 'wolf', ((p.x - w.x) / d) * 5, ((p.z - w.z) / d) * 5);
+    maul(s, p, 0.17, ((p.x - w.x) / d) * 5, ((p.z - w.z) / d) * 5);
   }
 }
 function roam(s, w, dt) {

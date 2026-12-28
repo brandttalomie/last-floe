@@ -1,7 +1,7 @@
 // The Yeti that wakes up half way through and sits on a golden chest, and the wolf you can come back as once you are out.
 // The Yeti is run by the host, as one of the pack in s.W (big: true), so everything that can hit a wolf can hit it.
 import { LAND, inside, route } from './brawl-maps.js';
-import { active, tell, say, knock, hurt, TUNE } from './brawl-sim.js';
+import { active, tell, say, knock, hurt, TUNE, maul } from './brawl-sim.js';
 import { reach, elapsed, zone, prize } from './brawl-games.js';
 const hyp = Math.hypot,
   r1 = v => Math.round(v * 10) / 10,
@@ -199,13 +199,14 @@ export function shoo(s, i, n) {
 }
 // Did a player's wolf get one of ours?
 export function fangs(s, p) {
-  const w = s.anyWolf && s.P.find(q => q.wolf > 0 && q.lunge > 0 && hyp(q.x - p.x, q.z - p.z) < 1.05);
+  const w = s.anyWolf && s.P.find(q => q.wolf > 0 && q.lunge > 0 && hyp(q.x - p.x, q.z - p.z) < (q.mine ? 1.2 : 1.45)); // somebody else's wolf is drawn a moment late, so it gets a longer reach
   if (!w) return false;
   p.biteT = 1.5;
   p.lastBy = -1;
   const d = hyp(p.x - w.x, p.z - w.z) || 1;
-  say(s, { k: 'bite', i: p.i, w: 1000 + w.i });
-  hurt(s, p, 40, null, 'wolf', ((p.x - w.x) / d) * 5, ((p.z - w.z) / d) * 5);
+  say(s, { k: 'bite', i: p.i, w: 1000 + w.i, n: 30 });
+  knock(p, 0, 0, 0, 0.35);
+  maul(s, p, 0.3, ((p.x - w.x) / d) * 6, ((p.z - w.z) / d) * 6);
   return true;
 }
 export { TUNE };

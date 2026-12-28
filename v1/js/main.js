@@ -7468,7 +7468,7 @@ function grab(e) {
   if (pend) return;
   ready();
   wheel = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, t: now(), far: 0 };
-  if (!tiltLive()) point(e.clientX);
+  if (!tiltLive()) anchor(e.clientX);
   else steerTo = tiltU;
   canvas.setPointerCapture(e.pointerId);
   e.preventDefault();
@@ -7486,11 +7486,21 @@ canvas.addEventListener('pointermove', e => {
   }
   if (Math.hypot(dx, dy) > 46 && flick(Math.abs(dy) > Math.abs(dx) ? 0 : dx > 0 ? 1 : 2)) wheel.f = [e.clientX, e.clientY];
 });
-// Thumb steering goes by where the thumb is, not how far it moved: hold left of the middle to go left, further out to turn harder.
-function point(x) {
-  const u = (x - innerWidth / 2) / Math.min(150, innerWidth * 0.3),
+// Thumb steering. Where the thumb comes down picks the turn: left of the middle goes left, further out turns harder. From there it is
+// a stick that travels along: slide back a little to straighten up, a little more to turn the other way, wherever the thumb is.
+const REACH = 46; // from straight ahead to full lock, in pixels
+function anchor(x) {
+  const u = (x - innerWidth / 2) / Math.min(105, innerWidth * 0.24),
     a = Math.abs(u);
-  steerTo = a < 0.1 ? 0 : Math.sign(u) * Math.min(1, (a - 0.1) / 0.85) ** 1.35; // gentle near the middle, full lock at the edge
+  steerTo = a < 0.08 ? 0 : Math.sign(u) * Math.min(1, 0.3 + a * 0.75);
+  if (wheel) wheel.ax = x - steerTo * REACH;
+}
+function point(x) {
+  if (wheel?.ax === undefined) return anchor(x);
+  const d = x - wheel.ax;
+  if (Math.abs(d) > REACH * 1.12) wheel.ax = x - Math.sign(d) * REACH * 1.12;
+  const u = Math.max(-1, Math.min(1, (x - wheel.ax) / REACH));
+  steerTo = Math.abs(u) < 0.06 ? 0 : u;
 }
 // Off unless somebody switches it on: with both going, the phone's lean fights the thumb.
 // Tilt steering: how far the phone leans to the side, worked out from gravity, so it doesn't matter how upright you hold it.
@@ -7700,13 +7710,12 @@ let stretch = 0,
   shakeUI = 0;
 const raceEndAt = () => LENGTHS[g.X.len] * 0.82;
 function racing(t, sdt, dt) {
-  const tap = wheel && wheel.far < 14 && now() - wheel.t < 0.1; // maybe just a tap to hop: don't swerve for it
+  const tap = wheel && wheel.far < 14 && now() - wheel.t < 0.05; // maybe just a tap to hop: don't swerve for it
   const k = window.__auto
     ? pilot()
     : tap && !tiltLive()
       ? 0
       : keysX || (wheel && (!tiltLive() || wheel.far > 14 || now() - wheel.t > 0.3) ? steerTo : tiltLive() ? tiltU : 0);
-  if (wheel && steerTo === 0 && now() - wheel.t > 0.3) point(wheel.x);
   if (g.ph === 'race' || g.ph === 'round' || g.ph === 'over') raceTick(t, sdt, k);
   if (g.ph === 'race') {
     const d = packet(solo || isHost(), g.id + g.rd);

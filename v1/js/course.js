@@ -538,7 +538,8 @@ export function ride(C, r, dt, T, luck) {
     if (sled) r.v += (43 - r.v) * Math.min(1, dt * 3);
     else if (r.boost > 0) r.v += (37.5 - r.v) * Math.min(1, dt * 3.4);
   }
-  let grip = down ? 9.5 * C.grip * (r.dr ? 1.25 : 1) : 2.6;
+  // how quickly the belly answers. Turning back the other way bites hardest, so a flick from side to side is a flick
+  let grip = down ? 15 * (0.35 + 0.65 * C.grip) * (r.dr ? 1.2 : 1) * (u * r.vx < 0 ? 1.45 : 1) : 2.6;
   const things = near(C, s, -9, 3);
   if (down)
     for (const q of things)
@@ -553,7 +554,7 @@ export function ride(C, r, dt, T, luck) {
         hurt(r, 'burn');
       }
   // how fast it goes sideways. Carving bites a little harder than plain steering at full lock, never softer, so a held turn doesn't go slack
-  const side = 8.5 + 0.15 * r.v;
+  const side = 9.2 + 0.16 * r.v;
   r.vx += ((r.dr ? r.dr * side * (0.28 + 0.8 * clamp((u * r.dr - 0.25) / 0.75, 0, 1)) : u * side) - r.vx) * Math.min(1, grip * dt);
   if (down) {
     r.v -= Math.abs(u * r.vx) * 0.05 * dt * Math.min(1, r.v / 10);

@@ -3,7 +3,7 @@
 // the host's phone. A phone moves only those, and it alone decides what hits them, so dodging and catching never wait for the
 // network. s.out collects what the other phones need to hear, and hear() acts on what they say.
 // makeBrawl() starts a match, step() moves it on by one tick, and s.events says what just happened for the picture and sound.
-import { inside, useLand, landOf, LANDS, floorAt } from './brawl-maps.js';
+import { inside, useLand, landOf, LANDS, floorAt, RH } from './brawl-maps.js';
 import {
   GEAR,
   PED,
@@ -27,7 +27,7 @@ export const AMBUSH = 1.6; // how much harder the first hit from hiding lands
 import { reach as outline } from './sim.js';
 import { chance, pause, dropIn, give } from './brawl-extra.js';
 import { asked, join, split, whack, wolfAt, beasts, fence } from './brawl-pack.js';
-import { travel, crawl, dark, ways } from './brawl-ride.js';
+import { travel, crawl, dark, ways, haul } from './brawl-ride.js';
 import { PLAIN, spiritOf, mix } from './spirit.js';
 import { RAR, takeGun, put, swap, next, hook, gadget, lay, unlay, dent, fakeAt, wits } from './brawl-gear.js';
 import { prowl, shoo, spill, slam } from './brawl-yeti.js';
@@ -72,6 +72,8 @@ export const TUNE = {
   melt: 2.6, // how long a frozen rival stands there where nobody can thaw them
   finish: 1.9, // how close you must be to finish one off
   exec: 1.15, // seconds from the tap to the blow
+  run: 1.2, // flat out for a moment, and off you go
+  hop: 5.9,
   catchT: 0.34,
   catchCool: 1,
   hot: 4,
@@ -80,16 +82,21 @@ export const TUNE = {
 };
 // auto: keeps firing while held. melee: how far it reaches. n: shots (or seconds of fuel).
 export const WEAPONS = {
-  shotgun: { name: 'Shotgun', n: 5, cool: 0.62, kick: 5, want: 3.6 },
-  minigun: { name: 'Minigun', n: 70, cool: 0.055, auto: 1, kick: 0.55, want: 6 },
+  // mag: shots before a reload, rel: how long that takes. spread: how loose it is. head: what a headshot is worth. rec: how much it
+  // climbs in your flippers. zoom: how close the sights bring things.
+  shotgun: { name: 'Shotgun', n: 12, cool: 0.62, kick: 5, want: 3.6, range: 9, mag: 4, rel: 1.7, head: 1.25, rec: 0.05, zoom: 0.85 },
+  minigun: { name: 'Minigun', n: 80, cool: 0.055, auto: 1, kick: 0.55, want: 6, range: 17, spread: 0.075, head: 1.2, rec: 0.006, zoom: 0.85 },
   bazooka: { name: 'Bazooka', n: 3, cool: 0.85, kick: 7, want: 7 },
   flame: { name: 'Flamethrower', n: 4.2, auto: 1, fuel: 1, want: 2.6 },
   saw: { name: 'Chainsaw', n: 7, auto: 1, fuel: 1, melee: 1.7, want: 0.4 },
   katana: { name: 'Katana', n: 7, cool: 0.36, melee: 1.95, want: 0.8 },
   grenade: { name: 'Grenades', n: 4, cool: 0.5, lob: 1, want: 6 },
-  crossbow: { name: 'Crossbow', n: 6, cool: 1.05, kick: 1.5, want: 9, range: 17 },
+  crossbow: { name: 'Crossbow', n: 8, cool: 1.05, kick: 1.5, want: 9, range: 28, head: 1.6, rec: 0.03, zoom: 0.55 },
   mackerel: { name: 'Frozen mackerel', n: 12, cool: 0.5, melee: 2, dmg: 27, slap: 15, want: 0.8 },
-  harpoon: { name: 'Harpoon', n: 6, cool: 1.1, kick: 1, want: 7, range: 15 },
+  harpoon: { name: 'Harpoon', n: 6, cool: 1.1, kick: 1, want: 7, range: 17, rec: 0.03, zoom: 0.75 },
+  rifle: { name: 'Assault rifle', n: 72, cool: 0.115, auto: 1, kick: 0.35, want: 8.5, range: 30, mag: 24, rel: 1.6, spread: 0.022, dmg: 13.5, head: 1.5, rec: 0.011, zoom: 0.62 },
+  smg: { name: 'Submachine gun', n: 90, cool: 0.07, auto: 1, kick: 0.2, want: 4.6, range: 15, mag: 26, rel: 1.15, spread: 0.05, dmg: 8, head: 1.4, rec: 0.007, zoom: 0.8 },
+  sniper: { name: 'Sniper rifle', n: 9, cool: 1.25, kick: 2.5, want: 14, range: 55, mag: 3, rel: 2.1, spread: 0.05, dmg: 135, head: 2, rec: 0.09, zoom: 0.26, scope: 1 },
 };
 export const has = (p, k) => p.pows.find(o => o.k === k),
   strip = (p, k) => {
@@ -328,6 +335,7 @@ export function spawn(s, p) {
       cap: 1,
       boots: false,
       vest: false,
+      vestN: 0,
       cloak: false,
       early: false,
       back: false,
@@ -411,6 +419,14 @@ export function spawn(s, p) {
     hunter: undefined,
     safe: s.wait > 0 ? 0 : 1.6,
     firing: 0,
+    mags: {},
+    reT: 0,
+    heat: 0,
+    ads: false,
+    pit: null,
+    runT: 0,
+    hopC: 0,
+    hopped: false,
     aim: null,
     bank: false,
     fell: false,
@@ -429,7 +445,7 @@ export const tell = (s, m) => {
   r2 = v => Math.round(v * 100) / 100;
 const launch = (s, b) => {
   s.B.push(b);
-  tell(s, ['b', b.id, b.by, b.k, ...[b.x, b.z, b.y, b.vx, b.vz, b.vy, b.g, b.r, b.chill || 0].map(r2), b.perfect ? 1 : 0, b.lv || 0]);
+  tell(s, ['b', b.id, b.by, b.k, ...[b.x, b.z, b.y, b.vx, b.vz, b.vy, b.g, b.r, b.chill || 0].map(r2), b.perfect ? 1 : 0, b.lv || 0, b.eye || 0]);
 };
 // how a knockout goes: 0 for good, 1 a partner can still thaw them, 2 they drop back in
 const fate = (s, p) => (downable(s, p) ? 1 : chance(s, p) ? 2 : 0);
@@ -465,8 +481,8 @@ export function assist(s, p, ax, az, cone = 0.14, k = 0.5, v = TUNE.full.v) {
     if (q.hp !== undefined && q.i !== undefined && (!foe(p, q) || !alive(q) || !seen(p, q) || (q.frozen && !p.gun))) continue;
     const [x, z] = lead(p, q, v, k),
       d = hyp(x, z);
-    if (d > 13.5) continue;
-    const e = Math.abs(wrap(Math.atan2(x, z) - a));
+    if (d > Math.max(13.5, (WEAPONS[p.gun]?.range || (s.mode === 'games' ? 17 : 0)) + 0.5)) continue;
+    const e = Math.abs(wrap(Math.atan2(x, z) - a)) * Math.max(1, d / 12); // further off, less help
     if (e < bs) {
       bs = e;
       best = [x, z];
@@ -569,13 +585,22 @@ function lob(s, p, ax, az, o = {}) {
   });
 }
 // How good a throw is after holding for t seconds: speed, reach and how much it chills.
-export function power(t) {
+// wild: in the Flipper Games there is more ground to cover, so everything flies faster and further.
+export function power(t, wild) {
+  if (wild) {
+    const w = power(t);
+    return { ...w, v: w.v * 1.2, r: w.r * 1.4 };
+  }
   const W = TUNE.win;
   if (t >= W[0] && t <= W[1]) return { ...TUNE.perfect, c: 1, perfect: true };
   const c = clamp(t / TUNE.charge, 0, 1),
     m = k => TUNE.quick[k] + (TUNE.full[k] - TUNE.quick[k]) * c;
   return { v: m('v'), r: m('r'), chill: m('chill'), c };
 }
+const BALL = 1.25; // the Flipper Games soften every hit, but a snowball you have to wind up and land should still count
+export const EYE = 1.25; // how high up a penguin shoots from
+// How far up or down somebody is aiming, or null when they play from above (or are a bot) and it is worked out for them.
+const looked = p => (Number.isFinite(p.pit) ? clamp(p.pit, -1, 1) : null);
 function toss(s, p, a, w, k = 1) {
   // flat and fast, so walls really do stop it
   const g = 6,
@@ -589,6 +614,13 @@ function toss(s, p, a, w, k = 1) {
       T = Math.max(0.12, hyp(q.x - p.x, q.z - p.z) / w.v);
       y1 = q.y + 0.75;
     }
+  }
+  const up = looked(p);
+  if (up !== null) {
+    // aimed by eye: through the mark in the middle of the screen, at whatever it is resting on
+    const D = clamp(p.aimD || 9, 2, w.r);
+    T = D / w.v;
+    y1 = EYE + p.y + Math.tan(up) * D;
   }
   launch(s, {
     id: nid(s),
@@ -606,11 +638,13 @@ function toss(s, p, a, w, k = 1) {
     g,
     r: 0.2 + w.c * 0.05,
     t: 0,
-    chill: w.chill * k * (p.amb > 0 ? AMBUSH : 1),
+    chill: w.chill * k * (p.amb > 0 ? AMBUSH : 1) * (s.mode === 'games' ? BALL : 1),
+    eye: up !== null ? 1 : 0,
   });
 }
 export function fire(s, p, ax, az) {
-  if (!active(p) || p.stun > 0 || p.cool > 0 || p.dash > 0 || s.wait > 0) return false;
+  if (!active(p) || p.stun > 0 || p.cool > 0 || (p.dash > 0 && !p.gun) || s.wait > 0) return false; // a gun fires in mid-slide, a snowball does not
+  if (p.gun && !loaded(s, p)) return false;
   const L = hyp(ax, az) || 1,
     ux = ax / L,
     uz = az / L;
@@ -633,7 +667,7 @@ export function fire(s, p, ax, az) {
     s.events.push({ k: 'empty', i: p.i });
     return false;
   }
-  const w = p.hot ? { v: TUNE.perfect.v + p.hot * 2.4, r: 14, chill: TUNE.perfect.chill + p.hot * 6, c: 1, perfect: true, lv: p.hot } : power(p.chg);
+  const w = p.hot ? { v: TUNE.perfect.v + p.hot * 2.4, r: 14, chill: TUNE.perfect.chill + p.hot * 6, c: 1, perfect: true, lv: p.hot } : power(p.chg, s.mode === 'games');
   p.chg = 0;
   p.hot = 0;
   p.cool = rapid ? (giant ? 0.34 : 0.13) : TUNE.throwCool;
@@ -679,30 +713,78 @@ export function fire(s, p, ax, az) {
 }
 // Weapon strength in the Flipper Games, against the numbers below: [snow, ultra violence]. Measured with tools/tests/balance.mjs.
 const EVEN = {
-    shotgun: [1.3, 1],
-    mackerel: [1.7, 1.7],
-    katana: [1.3, 1.4],
-    flame: [1.75, 1.05],
+    shotgun: [1.4, 1.05],
+    mackerel: [2.2, 2.2],
+    katana: [1.4, 1.75],
+    flame: [2, 1.4],
     saw: [1, 0.68],
     minigun: [0.95, 0.85],
-    blast: [1, 0.8],
+    rifle: [1.5, 1],
+    smg: [1.35, 1.1],
+    sniper: [1.1, 0.95],
+    blast: [0.85, 0.8],
   },
   even = (s, k) => (s.mode === 'games' && EVEN[k] ? EVEN[k][+!!s.uv] : 1);
+// ---- magazines -----------------------------------------------------------------------------------------
+// gunN is everything left for a weapon, what is in the magazine included. mags: how much of it is ready to fire, by weapon.
+export const clip = p => {
+  const W = WEAPONS[p.gun];
+  if (!W?.mag) return null;
+  const n = Math.min((p.mags ||= {})[p.gun] ?? W.mag, p.gunN);
+  return { n: Math.max(0, Math.round(n)), of: W.mag, rest: Math.max(0, Math.round(p.gunN - n)) };
+};
+export function reload(s, p) {
+  const c = clip(p);
+  if (!c || p.reT > 0 || c.n >= c.of || c.rest < 1 || !active(p)) return false;
+  p.reT = WEAPONS[p.gun].rel;
+  p.reK = p.gun;
+  say(s, { k: 'reload', i: p.i, w: p.gun });
+  return true;
+}
+function loaded(s, p) {
+  const c = clip(p);
+  if (!c) return true;
+  if (p.reT > 0) return false;
+  if (c.n > 0) return true;
+  reload(s, p);
+  return false;
+}
+function reloading(s, p, dt) {
+  if (!(p.reT > 0)) return;
+  if (p.reK !== p.gun || !active(p)) return void (p.reT = 0); // put away half way through
+  p.reT -= dt;
+  if (p.reT > 0) return;
+  p.reT = 0;
+  p.mags[p.gun] = Math.min(WEAPONS[p.gun].mag, p.gunN);
+  s.events.push({ k: 'loaded', i: p.i, w: p.gun });
+}
+// How far off a shot may go right now: worse on the move and in long bursts, much better down the sights.
+export const loose = p => {
+  const W = WEAPONS[p.gun];
+  if (!W?.spread) return 0;
+  return (W.spread * (1 + Math.min(1, hyp(p.vx, p.vz) / 6) * 0.7) + (p.heat || 0)) * (p.ads ? (W.scope ? 0.02 : 0.3) : p.bot ? 0.45 : 1);
+};
 function shoot(s, p, ax, az, ux, uz) {
   const k = p.gun,
     W = WEAPONS[k],
     A = (p.amb > 0 ? AMBUSH : 1) * RAR[p.gunR || 0].d;
   p.cool = W.cool || 0;
+  const c = clip(p),
+    off = loose(p),
+    stray = () => (s.rnd() + s.rnd() - 1) * off;
   p.gunN -= W.fuel ? TICK : 1;
+  if (c) p.mags[k] = c.n - 1;
+  if (W.auto && W.spread) p.heat = Math.min(0.07, (p.heat || 0) + W.spread * 0.16);
   p.firing = 0.12;
   if (W.kick) {
     p.vx -= ux * W.kick;
     p.vz -= uz * W.kick;
   }
   if (k === 'shotgun') {
-    for (let n = 0; n < 8; n++) bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, 7.5, 13 * A * even(s, k), 2.2);
-  } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + (s.rnd() - 0.5) * 0.13, 13, 6 * A * even(s, k), 0.35);
-  else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 58 * A, 4);
+    for (let n = 0; n < 8; n++) bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
+  } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, 6 * A * even(s, k), 0.35, stray());
+  else if (W.dmg && !W.melee) bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, W.dmg * A * even(s, k), k === 'sniper' ? 5 : 0.5, stray());
+  else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 62 * A, 4);
   else if (k === 'bazooka')
     launch(s, {
       id: nid(s),
@@ -714,7 +796,7 @@ function shoot(s, p, ax, az, ux, uz) {
       y: 1 + p.y,
       vx: ux * 9,
       vz: uz * 9,
-      vy: 0,
+      vy: looked(p) === null ? 0 : Math.tan(looked(p)) * 9,
       g: 0,
       r: 0.22,
       t: 0,
@@ -824,20 +906,32 @@ function drop(s, p) {
   next(p);
   p.cool = Math.max(p.cool, 0.25);
 }
-function bullet(s, p, a, range, dmg, kick) {
+function bullet(s, p, a, range, dmg, kick, tilt = 0) {
   const ux = Math.sin(a),
     uz = Math.cos(a),
     x0 = p.x + ux * 0.6,
     z0 = p.z + uz * 0.6;
+  const W = WEAPONS[p.gun],
+    pit = looked(p),
+    rise = pit === null ? 0 : Math.tan(pit + tilt),
+    at = u => EYE + p.y + rise * (u + 0.6); // how high the shot is, that far along
   let d = range,
-    hit = null;
+    hit = null,
+    hd = false;
   for (const q of s.P) {
     if (!alive(q) || !foe(p, q) || q.dug || q.nest >= 0) continue;
     const u = (q.x - x0) * ux + (q.z - z0) * uz;
     if (u < -0.3 || u > d) continue;
+    if (pit !== null) {
+      // over or under somebody is a miss, with a little mercy for thumbs
+      const y = at(u) - Math.max(0, q.y),
+        m = 0.14 + u * 0.008;
+      if (y < -m || y > (q.frozen ? 1.9 : 1.55) + m) continue;
+    }
     if (Math.abs((q.x - x0) * uz - (q.z - z0) * ux) < (q.frozen ? 0.68 : 0.47)) {
       d = Math.max(0, u - 0.3);
       hit = q;
+      hd = pit !== null && !q.frozen && at(u) > Math.max(0, q.y) + 0.98;
     }
   }
   let beast = null;
@@ -848,7 +942,7 @@ function bullet(s, p, a, range, dmg, kick) {
     hit = null;
     beast = q;
   }
-  const w = sight(s, x0, z0, x0 + ux * d, z0 + uz * d, Math.max(p.y, hit?.y || 0) > 1.6 ? 3 : 0.8);
+  const w = sight(s, x0, z0, x0 + ux * d, z0 + uz * d, Math.max(p.y, hit?.y || 0) > 1.6 ? 3 : pit === null ? 0.8 : Math.max(0.4, at(d * 0.6)));
   if (w) {
     d = w.d;
     hit = beast = null;
@@ -867,9 +961,13 @@ function bullet(s, p, a, range, dmg, kick) {
     );
     if (f) dent(s, f.id, 9);
   }
-  say(s, { k: 'shot', x: r2(x0), z: r2(z0), X: r2(x0 + ux * d), Z: r2(z0 + uz * d), hit: hit ? hit.i : -1, wall: !!w });
+  if (pit !== null && !hit && !w && rise < -0.02) d = Math.min(d, (EYE + p.y) / -rise); // into the snow
+  const far = d / range;
+  if (far > 0.6 && !W?.scope) dmg *= 1 - (far - 0.6) * 1.1; // tired by the end of its reach
+  if (hd) dmg *= W?.head || 1.25;
+  say(s, { k: 'shot', x: r2(x0), z: r2(z0), X: r2(x0 + ux * d), Z: r2(z0 + uz * d), hit: hit ? hit.i : -1, wall: !!w, i: p.i, ...(pit !== null ? { Y: r2(at(d)) } : {}) });
   if (beast) whack(s, beast.id, dmg, ux * 0.3, uz * 0.3);
-  if (hit) hurt(s, hit, dmg, p, 'shot', ux * kick, uz * kick);
+  if (hit) hurt(s, hit, dmg, p, 'shot', ux * kick, uz * kick, 0, hd);
 }
 function crumble(s, c, ux = 0, uz = 0, n = 1) {
   if (c.solid) return;
@@ -916,7 +1014,7 @@ function warm(s, p, n, by) {
   p.thaw += n;
   if (by) p.thawBy = by.i;
 }
-export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
+export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0, hd = false) {
   if (!alive(p) || s.over) return;
   if (s.seek && p.mine) {
     if (by && by.team === 0 && p.team === 1) caught(s, p, by);
@@ -930,13 +1028,16 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
       m[5] = r2(m[5] + kx);
       m[6] = r2(m[6] + kz);
       m[7] = Math.max(m[7], up);
-    } else tell(s, ['h', p.i, r2(n), by ? by.i : -1, how, r2(kx), r2(kz), r2(up)]);
+      m[8] ||= hd ? 1 : 0;
+    } else tell(s, ['h', p.i, r2(n), by ? by.i : -1, how, r2(kx), r2(kz), r2(up), hd ? 1 : 0]);
     return;
   }
   if (p.doom > 0) return;
   if (by) flush(s, p);
   if (shielded(s, p, n / 40)) return;
   n *= hard(s, p);
+  padded(s, p, n);
+  const mark = { by: by ? by.i : -1, ...(hd ? { hd: 1 } : {}) };
   if (!s.uv && !p.frozen) {
     // without ultra violence everything just makes you colder
     p.lastBy = by ? by.i : -1;
@@ -944,7 +1045,7 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
     p.vz += kz;
     if (hyp(kx, kz) > 2) p.kb = Math.max(p.kb, 0.25);
     if (up) knock(p, 0, 0, up, 0.5);
-    const e = { k: 'hurt', i: p.i, n: Math.round(n), how, kx: r2(kx), kz: r2(kz) };
+    const e = { k: 'hurt', i: p.i, n: Math.round(n), how, kx: r2(kx), kz: r2(kz), ...mark };
     n > 3 ? say(s, e) : s.events.push(e);
     chillBy(s, p, n * 0.74, by);
     return;
@@ -968,13 +1069,27 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0) {
     if (hyp(kx, kz) > 2) p.kb = Math.max(p.kb, 0.25);
     if (up) knock(p, 0, 0, up, 0.5);
   }
-  if (n > 3) say(s, { k: 'hurt', i: p.i, n: Math.round(n), how, kx: r2(kx), kz: r2(kz) });
-  else s.events.push({ k: 'hurt', i: p.i, n, how, kx, kz });
+  if (n > 3) say(s, { k: 'hurt', i: p.i, n: Math.round(n), how, kx: r2(kx), kz: r2(kz), ...mark });
+  else s.events.push({ k: 'hurt', i: p.i, n, how, kx, kz, ...mark });
   if (p.hp <= 0) kill(s, p, by, how, kx, kz);
 }
 // With one life each, everything hurts less, and least of all in the opening scramble.
 const hard = (s, p) =>
-  s.mode !== 'games' ? 1 : (p.vest ? 0.65 : 1) * (s.clock > LEN.games - 12 ? 0.34 : s.shown ? (s.uv ? 0.46 : 0.62) : s.uv ? 0.29 : 0.4);
+  s.mode !== 'games' ? 1 : (p.vest ? 0.65 : 1) * (s.clock > LEN.games - 24 ? 0.225 : s.shown ? (s.uv ? 0.42 : 0.56) : s.uv ? 0.205 : 0.29);
+// A puffer vest takes about a third of every hit, until it has had enough and splits.
+function padded(s, p, n) {
+  if (!p.vest || s.mode !== 'games') return;
+  p.vestN = (p.vestN ?? VEST) - n * 0.54;
+  if (p.vestN > 0) return;
+  p.vest = false;
+  say(s, { k: 'vestoff', i: p.i, by: p.lastBy });
+}
+export const VEST = 45;
+// Teeth. share: how much of a full bar one bite takes, whatever else is being softened at the time. Only a vest helps.
+export function maul(s, p, share, kx, kz) {
+  const h = hard(s, { ...p, vest: false });
+  hurt(s, p, (s.uv ? share * TUNE.hp : (share * 100) / 0.74) / h, null, 'wolf', kx, kz);
+}
 // Cold that is nobody's snowball: the storm, frost weapons.
 export function chillBy(s, p, n, by = null) {
   if (!active(p) || s.over || s.seek) return;
@@ -1100,6 +1215,7 @@ function chill(s, p, by, n, perfect, ux = 0, uz = 0, head = false) {
   flush(s, p);
   if (shielded(s, p)) return;
   n *= hard(s, p);
+  padded(s, p, n);
   p.loud = 1;
   p.chill += n;
   p.lastBy = by ? by.i : -1;
@@ -1282,7 +1398,8 @@ export function dash(s, p, mx, mz) {
   }
   p.dx = mx / l;
   p.dz = mz / l;
-  p.dash = TUNE.dashT;
+  p.ads = false;
+  p.dash = TUNE.dashT * (p.runT > 0.45 && !p.bot ? 1.5 : 1); // out of a sprint you slide further
   p.dashC = TUNE.dashCool;
   p.yaw = Math.atan2(p.dx, p.dz);
   p.bowled = [];
@@ -1293,13 +1410,27 @@ export function dash(s, p, mx, mz) {
       z = p.z - b.z,
       u = (x * b.vx + z * b.vz) / v;
     if (u > -0.2 && u / v < TUNE.perfectDodge && Math.abs(x * b.vz - z * b.vx) / v < 0.85) {
-      p.dashC = 0.3;
-      p.ammo = Math.min(p.cap, p.ammo + 1);
+      if (!p.bot) {
+        p.dashC = 0.3; // people only: bots used to chain these and were next to impossible to hit
+        p.ammo = Math.min(p.cap, p.ammo + 1);
+      }
       say(s, { k: 'dodge', i: p.i, x: r2(p.x), z: r2(p.z) });
       break;
     }
   }
   say(s, { k: 'dash', i: p.i });
+  return true;
+}
+// Up. Over a snow wall, or onto a flat roof if there is one to grab: that part is in move().
+export function hop(s, p) {
+  if (!active(p) || p.trip || p.hopC > 0 || p.stun > 0 || p.flat > 0 || p.dug || p.nest >= 0 || p.look > 0 || p.sledT > 0 || s.wait > 0 || s.over) return false;
+  const fl = s.mode === 'games' ? floorAt(landOf(s.map), p.x, p.z, p.y) : 0;
+  if (p.y > fl + 0.02 || p.vy > 0) return false;
+  p.y = fl + 0.03;
+  p.vy = TUNE.hop;
+  p.hopC = 1.05;
+  p.hopped = true;
+  say(s, { k: 'hop', i: p.i });
   return true;
 }
 // Calling off a wind-up. Bots who were bracing for the throw sometimes fall for it.
@@ -1363,8 +1494,9 @@ export function step(s, I = {}) {
     }
   }
   for (const p of s.P) {
-    for (const k of ['cool', 'dashC', 'stun', 'kb', 'safe', 'firing', 'comboT', 'stunSafe', 'catchT', 'flat', 'exec', 'sledT'])
+    for (const k of ['cool', 'dashC', 'stun', 'kb', 'safe', 'firing', 'comboT', 'stunSafe', 'catchT', 'flat', 'exec', 'sledT', 'hopC'])
       if (p[k] > 0) p[k] -= dt;
+    if (p.heat > 0) p.heat = Math.max(0, p.heat - dt * 0.11);
     if (p.doom > 0) doomed(s, p, dt);
     if (!p.mine) {
       ghost(s, p, dt);
@@ -1432,6 +1564,12 @@ export function step(s, I = {}) {
     if (m.gad) gadget(s, p);
     if (m.dash && (p.nest >= 0 || p.dug)) emerge(s, p);
     if (m.cancel) fake(s, p);
+    p.pit = Number.isFinite(m.pit) ? m.pit : null;
+    p.aimD = m.aimD;
+    p.ads = !!m.ads && !!WEAPONS[p.gun]?.zoom && !(p.dash > 0) && !(p.reT > 0) && active(p);
+    if (m.reload) reload(s, p);
+    reloading(s, p, dt);
+    if (m.hop) hop(s, p);
     if (m.dash) dash(s, p, m.mx, m.mz);
     if (
       active(p) &&
@@ -1709,6 +1847,29 @@ function move(s, p, m, dt) {
     return tick1(s, p, dt);
   }
   const fl = s.mode === 'games' ? floorAt(landOf(s.map), p.x, p.z, p.y) : 0;
+  if (p.hopped && s.mode === 'games' && p.y > 0.55 && !fl) {
+    const l = hyp(m.mx, m.mz),
+      ux = m.mx / l,
+      uz = m.mz / l,
+      M = landOf(s.map);
+    if (l > 0.4 && floorAt(M, p.x + ux * 0.85, p.z + uz * 0.85, RH) > 0 && floorAt(M, p.x + ux * 1.5, p.z + uz * 1.5, RH) > 0) {
+      // got hold of the edge of a roof: over it goes
+      p.hopped = false;
+      p.vy = 0;
+      p.dash = 0;
+      say(s, { k: 'mantle', i: p.i });
+      haul(
+        p,
+        [
+          [p.x, p.z, p.y],
+          [p.x + ux * 0.1, p.z + uz * 0.1, RH + 0.25],
+          [p.x + ux * 1.45, p.z + uz * 1.45, RH + 0.05],
+        ],
+        0.55,
+      );
+      return tick1(s, p, dt);
+    }
+  }
   if (p.y > fl || p.vy > 0) {
     p.vy -= G * dt;
     if (p.chute) p.vy = Math.max(p.vy, -4.2);
@@ -1717,6 +1878,7 @@ function move(s, p, m, dt) {
       p.y = fl;
       const v = p.vy;
       p.vy = 0;
+      p.hopped = false;
       s.events.push({ k: 'land', i: p.i, v: -v });
     }
   }
@@ -1747,6 +1909,7 @@ function move(s, p, m, dt) {
     p.vx = p.dx * v;
     p.vz = p.dz * v;
   } else {
+    p.runT = hyp(m.mx, m.mz) > 0.92 && s.mode === 'games' && !p.dug && !p.ads && !(p.firing > 0) && !(p.chg > 0) && !(p.sledT > 0) ? (p.runT || 0) + dt : 0;
     const l = Math.min(1, hyp(m.mx, m.mz)),
       a = Math.atan2(m.mx, m.mz),
       wild = p.burn > 0,
@@ -1760,6 +1923,7 @@ function move(s, p, m, dt) {
         (wild ? 1.2 : 1) *
         (p.gun === 'saw' ? 1.28 : p.gun === 'minigun' && p.firing > 0 ? 0.45 : 1) *
         (p.dug ? 0.4 : 1) *
+        (p.ads ? 0.6 : p.runT > 0.45 ? TUNE.run : 1) *
         (p.sledT > 0 ? 1.95 : 1) *
         (p.stun > 0 || p.flat > 0 ? 0 : 1),
       k = p.kb > 0 ? 1.6 : p.sledT > 0 ? 2.6 : TUNE.accel,
@@ -2001,6 +2165,7 @@ function balls(s, dt) {
         l = hyp(b.vx, b.vz);
       b.vx *= v / l;
       b.vz *= v / l;
+      b.vy *= v / l;
     }
     b.vy -= g * dt;
     b.x += b.vx * dt;
@@ -2153,7 +2318,7 @@ function balls(s, dt) {
         } else {
           const sh = p.safe > 0 || has(p, 'shield');
           if (!sh) knock(p, ux * (big ? 8 : b.perfect ? 4.5 : 1.6), uz * (big ? 8 : b.perfect ? 4.5 : 1.6), big ? 3.6 : 0, big ? 0.6 : 0);
-          const head = b.k === 'snow' && b.chill >= 30 && !!by && Math.abs((p.x - b.x) * uz - (p.z - b.z) * ux) < 0.09;
+          const head = b.k === 'snow' && b.chill >= 30 && !!by && (b.eye ? b.y > p.y + 0.98 : Math.abs((p.x - b.x) * uz - (p.z - b.z) * ux) < 0.09);
           chill(s, p, by, b.chill * (head ? TUNE.head : 1), b.perfect, ux, uz, head);
         }
         if (!big) tell(s, ['x', b.id]);
@@ -2177,7 +2342,7 @@ function balls(s, dt) {
         gone = true;
         blast(s, b.x, b.z, by, 3);
       }
-    } else if (!gone && b.k === 'cannon' && b.y < b.r && on && s.uv) {
+    } else if (!gone && ((b.k === 'cannon' && s.uv) || b.k === 'rocket') && b.y < b.r && on) {
       gone = true;
       blast(s, b.x, b.z, by);
     } else if (!gone && big && b.y < b.r && on) {
@@ -2277,6 +2442,8 @@ function got(s, i, k, x, z, r = 0, u = 0) {
     else if (WEAPONS[k]) {
       p.gun = k;
       p.gunN = WEAPONS[k].n;
+      p.mags = {};
+      p.reT = 0;
       p.cool = 0.15;
       p.chg = 0;
     } else {
@@ -2352,12 +2519,13 @@ export function hear(s, m) {
           q.dash = TUNE.dashT;
         }
         if (m[1].k === 'reach') s.P[m[1].i].catchT = TUNE.catchT;
+        if (m[1].k === 'vestoff') s.P[m[1].i].vest = false;
       }
       break;
     case 'b': {
-      const [, id, by, k, x, z, y, vx, vz, vy, g, r, chill, perfect, lv] = m;
+      const [, id, by, k, x, z, y, vx, vz, vy, g, r, chill, perfect, lv, eye] = m;
       if (s.P[by] && !s.B.some(b => b.id === id))
-        s.B.push({ id, by, team: s.P[by].team, k, x, z, y, vx, vz, vy, g, r, chill, perfect: !!perfect, lv, t: 0 });
+        s.B.push({ id, by, team: s.P[by].team, k, x, z, y, vx, vz, vy, g, r, chill, perfect: !!perfect, lv, eye, t: 0 });
       break;
     }
     case 'x':
@@ -2380,7 +2548,7 @@ export function hear(s, m) {
           p.burn = Math.max(p.burn, 1.6);
           p.burnBy = m[3];
         }
-        hurt(s, p, m[2], s.P[m[3]] || null, m[4], m[5], m[6], m[7]);
+        hurt(s, p, m[2], s.P[m[3]] || null, m[4], m[5], m[6], m[7], !!m[8]);
       }
       break;
     case 'w':
@@ -2486,7 +2654,8 @@ function think(s, p, dt) {
     if (p.look > 0) return { mx: 0, mz: 0 };
   }
   // duck out of the way of anything about to land
-  if (p.dashC <= 0 && !b.dodge)
+  // Like anybody, a bot only sees what is in front of it, and after a dodge it takes a while before it is ready for another.
+  if (p.dashC <= 0 && !(b.wary > s.t))
     for (const q of s.B) {
       if (q.team === p.team || q.seen) continue;
       const dx = p.x - q.x,
@@ -2497,7 +2666,10 @@ function think(s, p, dt) {
         q.seen0 ||= {};
         if (q.seen0[p.i]) continue;
         q.seen0[p.i] = 1;
-        if (r() < [0.12, 0.3, 0.6][lv] * mix((me.sly + me.quick) / 2, 0.45, 1.55)) {
+        if (Math.abs(wrap(Math.atan2(-dx, -dz) - p.yaw)) > 1.25) continue;
+        const quick = (q.perfect ? 0.6 : 1) * mix((me.sly + me.quick) / 2, 0.6, 1.4);
+        if (r() < [0.1, 0.2, 0.34][lv] * quick) {
+          b.wary = s.t + [8, 5.5, 3.8][lv] * (0.8 + r() * 0.5);
           const f = r() < 0.5 ? 1 : -1;
           let mx = (-q.vz / l) * f,
             mz = (q.vx / l) * f;
@@ -2507,7 +2679,10 @@ function think(s, p, dt) {
           }
           return { mx, mz, dash: true };
         }
-        if (b.k !== 'giant' && q.k === 'snow' && r() < [0.03, 0.12, 0.3][lv]) return { mx: 0, mz: 0, dash: true };
+        if (b.k !== 'giant' && q.k === 'snow' && r() < [0.02, 0.05, 0.1][lv]) {
+          b.wary = s.t + 5;
+          return { mx: 0, mz: 0, dash: true };
+        }
       }
     }
   const Zm = s.zam;
@@ -2524,7 +2699,7 @@ function think(s, p, dt) {
     mate = s.mode === 'freeze' && nearest(s, p, q => q.team === p.team && q.frozen && alive(q)),
     wild = s.mode === 'games',
     foes = s.P.filter(
-      q => foe(p, q) && alive(q) && !(b.truce > s.t && b.truceI === q.i) && (!wild || (seen(p, q) && hyp(q.x - p.x, q.z - p.z) < 13)),
+      q => foe(p, q) && alive(q) && !(b.truce > s.t && b.truceI === q.i) && (!wild || (seen(p, q) && hyp(q.x - p.x, q.z - p.z) < Math.max(13, Math.min(20, (W?.range || 0) * 0.7)))),
     ),
     hot = foes.filter(q => !q.frozen);
   let beast = null;
@@ -2704,10 +2879,11 @@ function think(s, p, dt) {
   const aimAt =
       beast && beast.d < 6 ? beast : T && active(T) ? T : p.gun ? nearest(s, p, q => foe(p, q) && alive(q) && (!wild || seen(p, q)), 6) : null,
     slop = [0.3, 0.17, 0.07][lv] * mix(me.aim, 1.6, 0.4);
+  if (W?.mag && (!aimAt || p.reT > 0) && clip(p).n < W.mag * 0.6) o.reload = true;
   if (!aimAt || b.st < 0.8) return o;
   const wait = [1.5, 0.85, 0.4][lv] * mix(me.calm, 0.65, 1.35),
     simple = !W && !has(p, 'rapid'),
-    [x, z] = lead(p, aimAt, simple ? power(b.goal || 0.4).v : 17, [0.35, 0.7, 0.95][lv]),
+    [x, z] = lead(p, aimAt, simple ? power(b.goal || 0.4, wild).v : 17, [0.35, 0.7, 0.95][lv]),
     d = hyp(x, z),
     wall = sight(s, p.x, p.z, aimAt.x, aimAt.z, p.y > 1.6 || aimAt.y > 1.6 ? 3 : W?.lob || has(p, 'giant') ? 1.1 : 0.8),
     clear = !(wall && wall.d < d - 0.5);
@@ -2727,7 +2903,7 @@ function think(s, p, dt) {
     }
     return o;
   }
-  const max = !W ? 8.5 : p.gun === 'shotgun' ? 5 : p.gun === 'flame' ? 3.7 : W.melee ? W.melee + 0.1 : W.range ? 12.5 : 10;
+  const max = !W ? 8.5 : p.gun === 'shotgun' ? 5 : p.gun === 'flame' ? 3.7 : W.melee ? W.melee + 0.1 : W.range ? clamp(W.range * 0.62, 8, 19) : 10;
   if (b.shot <= 0 && p.cool <= 0 && d < max && clear) {
     const a = Math.atan2(x, z) + (r() + r() - 1) * slop * (W?.auto ? 1.6 : 1.2),
       D = d * (1 + (r() - 0.5) * slop);

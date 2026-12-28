@@ -46,6 +46,12 @@ The twelve-penguin maps and what is on them:
 - `js/brawl-town.js` and `js/brawl-den.js` draw all of it, except decoys: `decoys()` in `js/brawl.js` draws those as a full copy of their owner. Test: `tools/tests/decoy.mjs` `js/brawl-show.js`: the replay and the podium
 - Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
 
+### Guns, sights and moving (stage 1 of the bigger Flipper Games)
+- Aiming up and down: `eyeLine()` in `js/brawl.js` turns what the mark rests on into `pit`; without it (from above, or a bot) shots stay flat. `bullet()` in `js/brawl-sim.js` decides body, head or miss
+- Magazines: `clip()`, `reload()`. How loose a weapon is: `loose()`. All per weapon in `WEAPONS` (`mag`, `rel`, `spread`, `head`, `rec`, `zoom`)
+- `hard()` is how much every hit is softened in the Flipper Games, `BALL` what a snowball gets back. Teeth ignore it: `maul()`
+- Sounds from a side: `earAt()` in `js/brawl-sound.js`. Buttons people moved: `lf-btn-p` and `lf-btn-l`. A new weapon also needs `GUNS`, `HOLD`, `MUZZLE`, a sound, and lines in `LINES`, `SAID` and the death cards
+
 ## Penguin Party
 The board (`g.set.bd`): `js/trip.js` is the rules (everybody rolls at once, the host's phone turns that into a script with `play()`, every phone acts it out from `beats()`), `js/board.js` draws it, `js/places5.js` is the island, and `boardUp()`/`boardHost()` in `js/main.js` run it. Fish are `g.pl[].s`; eggs, items and places are in `g.B`. Test: `tools/tests/trip.mjs`.
 
