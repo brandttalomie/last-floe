@@ -100,6 +100,7 @@ import {
 import { alive } from './rules.js';
 import * as pg from './rules.js';
 import { ci, ia } from './engine.js';
+import { sealShape } from './seal.js';
 import { brushed, chamfer, floorOf, wallOf, snowMap, setGlow, ISLE } from './paint.js';
 const mg = pg,
   Vg = {};
@@ -668,112 +669,29 @@ var on = Math.PI / 2,
       );
   },
   _o = (t, e, i, r = 18) => f1(t, e, i, r, 3.4, TE);
-function makeSeal() {
-  let t = new Mt(),
-    e = (h, c, u, f) => {
-      let d = new Mt();
-      return (d.position.set(c, u, f), h.add(d), d);
-    },
-    i = e(t, 0, 0.85, 0),
-    r = e(i, 0, 0.78, 0.05),
-    a = e(r, 0, 0.06, 0.12),
-    n = [-1, 1].map(h => e(i, h * 0.46, 0.55, 0.08)),
-    s = new Build();
-  s.add(ball(0.64), ct.black, 0, 0.5, 0, [0, 0, 0], [1, 0.95, 0.95])
-    .add(ball(0.46), ct.snow, 0, 0.46, 0.24, [0, 0, 0], [0.9, 0.95, 0.9])
-    .add(ball(0.4), ct.black, 0, 0.75, -0.58, [0.5, 0, 0], [1, 0.8, 0.5])
-    .add(cone(0.1, 0.3), ct.org, 0, 0.62, -0.92, [-1.9, 0, 0]);
-  for (let h of [-1, 1])
-    s.add(ball(0.2), ct.org, h * 0.27, 0.06, 0.38, [0, 0, 0], [1, 0.35, 1.5]).add(
-      ball(0.24),
-      ct.black,
-      h * 0.56,
-      0.86,
-      0.1,
-      [0, 0, h * 0.7],
-      [0.5, 1.1, 0.9],
-    );
-  for (let h = 0; h < 6; h++) s.add(box(0.05, 0.045, 0.05), ct.yel, (h % 2 ? 1 : -1) * (0.1 + h * 0.045), 0.42 + h * 0.09, 0.62 - h * 0.012);
-  (s.done(t),
-    new Build()
-      .add(ball(0.56), ct.fur, 0, 0.32, 0, [0, 0, 0], [0.96, 1.2, 0.9])
-      .add(ball(0.42), ct.pale, 0, 0.3, 0.22, [0, 0, 0], [0.85, 1.2, 0.75])
-      .add(ball(0.09), ct.dark, 0.36, 0.55, 0.28)
-      .add(ball(0.08), ct.dark, -0.4, 0.4, 0.22)
-      .add(ball(0.07), ct.dark, 0.44, 0.24, 0.16)
-      .add(ball(0.1), ct.dark, -0.2, 0.75, -0.34)
-      .add(ball(0.1), ct.dark, 0.25, 0.5, -0.42)
-      .done(i));
-  let o = new Build();
-  o.add(ball(0.43), ct.fur, 0, 0.24, 0.02, [0, 0, 0], [1, 0.86, 1.1])
-    .add(ball(0.27), ct.fur, 0, 0.2, 0.42, [0, 0, 0], [1.12, 0.62, 1.35])
-    .add(ball(0.09), ct.black, 0, 0.3, 0.76, [0, 0, 0], [1.3, 0.9, 0.9]);
-  for (let h of [-1, 1]) {
-    o.add(ball(0.11), '#ffe26a', h * 0.2, 0.42, 0.32)
-      .add(ball(0.055), ct.black, h * 0.2, 0.42, 0.42)
-      .add(box(0.24, 0.07, 0.1), ct.dark, h * 0.2, 0.54, 0.35, [0.2, 0, h * 0.45])
-      .add(ball(0.13), ct.pale, h * 0.13, 0.15, 0.66, [0, 0, 0], [1, 0.7, 0.8]);
-    for (let c = 0; c < 3; c++) o.add(cyl(0.008, 0.008, 0.42, 4), ct.black, h * 0.4, 0.13 + c * 0.05, 0.6, [0, 0, on + h * (c - 1) * 0.2]);
-    for (let c = 0; c < 4; c++)
-      o.add(cone(c ? 0.04 : 0.055, c ? 0.13 : 0.24, 6), ct.snow, h * (0.09 + c * 0.05), c ? 0.05 : 0.01, 0.66 - c * 0.1, [Math.PI, 0, 0]);
-  }
-  for (let [h, c, u] of [
-    [0.24, 0.5, -0.1],
-    [-0.2, 0.54, -0.14],
-    [0.02, 0.6, -0.02],
-  ])
-    o.add(ball(0.07), ct.dark, h, c, u);
-  o.done(r);
-  let l = new Build();
-  l.add(ball(0.25), ct.pale, 0, -0.03, 0.28, [0, 0, 0], [1.05, 0.42, 1.4])
-    .add(ball(0.2), '#a3231d', 0, 0.035, 0.3, [0, 0, 0], [1, 0.3, 1.45])
-    .add(ball(0.11), '#ff8d8d', 0, 0.075, 0.38, [0, 0, 0], [1, 0.4, 1.7]);
-  for (let h of [-1, 1]) for (let c = 0; c < 3; c++) l.add(cone(0.038, 0.13, 6), ct.snow, h * (0.1 + c * 0.045), 0.09, 0.54 - c * 0.13);
-  return (
-    l.done(a),
-    n.forEach((h, c) => {
-      let u = c ? 1 : -1,
-        f = new Build();
-      f.add(ball(0.2), ct.fur, u * 0.12, -0.24, 0, [0, 0, u * 0.35], [0.55, 1.75, 0.95]);
-      for (let d = -1; d < 2; d++) f.add(cone(0.035, 0.14, 5), ct.black, u * 0.25 + d * 0.04, -0.6, 0.07 * d, [Math.PI, 0, 0]);
-      f.done(h);
-    }),
-    (t.visible = !1),
-    scene.add(t),
-    {
-      g: t,
-      pose(h = {}) {
-        let { size: c = 1, roar: u = 0, arm: f = 0, lean: d = 0, gulp: _ = 0, t: p = 0, squash: v = 0 } = h;
-        (t.scale.set(c * (1 + v * 0.35), c * (1 - v * 0.45), c * (1 + v * 0.35)),
-          (i.rotation.x = d),
-          (i.rotation.z = Math.sin(p * 9) * 0.05 + (u ? Math.sin(p * 43) * 0.035 * u : 0)),
-          i.scale.set(1 + _ * 0.4, 1, 1 + _ * 0.45),
-          (r.rotation.x = -u * 0.42 + _ * 0.2),
-          (r.rotation.z = u * Math.sin(p * 31) * 0.05),
-          (a.rotation.x = 0.06 + u * 0.95),
-          n.forEach((m, g) => {
-            let x = g ? 1 : -1;
-            ((m.rotation.z = x * (0.25 + f * 2.1 + Math.sin(p * 12 + g) * 0.06)), (m.rotation.x = -f * 0.35));
-          }));
-      },
-    }
-  );
-}
+const makeSeal = () => sealShape(scene);
+// the attack, as anyone standing near sees it: out of the suit, a roar, the pounce, SNAP, and zipped up again. e runs 0 to 1
 function lunge(t, e, i, r, a, n) {
-  let s = e < 0.72 ? rf(e / 0.35) : 1 - Yr((e - 0.72) / 0.28),
-    o = Zt((e - 0.32) / 0.42),
-    l = 1 + 0.65 * s;
-  ((t.g.visible = !0),
-    t.g.position.set(i + Math.sin(a) * o * 0.95, 0.1 + Zt((e - 0.3) / 0.3) * 0.45, r + Math.cos(a) * o * 0.95),
-    t.g.rotation.set(0, a, 0),
-    t.pose({
-      size: l,
-      roar: kl(Zt(e / 0.8) * 1.6),
-      arm: Zt(e / 0.75),
-      lean: o * 0.75,
-      squash: e > 0.72 ? Zt((e - 0.72) / 0.28) * 0.6 : 0,
-      t: n,
-    }));
+  const step = (x, y) => clamp((e - x) / (y - x)),
+    ease = x => x * x * (3 - 2 * x),
+    up = step(0, 0.16),
+    grow = e < 0.74 ? up * (1 + 0.35 * Math.sin(up * Math.PI)) : 1 - ease(step(0.74, 1)),
+    crouch = Math.sin(step(0.26, 0.42) * Math.PI),
+    fly = ease(step(0.38, 0.52)) * (1 - ease(step(0.74, 0.95))),
+    snap = step(0.5, 0.54),
+    chew = e > 0.54 && e < 0.74 ? 0.5 + 0.5 * Math.sin((e - 0.54) * 95) : 0;
+  t.g.visible = !0;
+  t.g.position.set(i + Math.sin(a) * fly * 1.15, 0.1 + Math.sin(step(0.38, 0.54) * Math.PI) * 0.7, r + Math.cos(a) * fly * 1.15);
+  t.g.rotation.set(0, a, 0);
+  t.pose({
+    size: 0.95 + 0.62 * grow,
+    roar: snap ? 0.28 * chew : Math.min(1, up * 1.2) * (1 + 0.12 * crouch),
+    arm: Math.max(0, Math.min(1, up * 1.3) - 0.55 * snap),
+    lean: -0.16 * up * (1 - fly) - 0.2 * crouch + 0.62 * fly,
+    gulp: chew * 0.35,
+    squash: 0.35 * crouch + 0.6 * step(0.8, 1),
+    t: n,
+  });
 }
 var Ol = 4.1,
   af = {
@@ -2658,12 +2576,12 @@ function portrait(t) {
     )),
     (sealFace = portrait(r => {
       ((sealObj.g.visible = r),
-        sealObj.g.position.set(0, -0.25, 45),
-        sealObj.g.rotation.set(0, 0.35, 0),
+        sealObj.g.position.set(-0.1, -0.86, 45),
+        sealObj.g.rotation.set(0, 0.62, 0),
         sealObj.pose({
-          roar: 0.75,
-          arm: 0.5,
-          size: 1.02,
+          roar: 0.3,
+          arm: 0.3,
+          size: 0.98,
         }));
     })),
     (loaded = !0),
