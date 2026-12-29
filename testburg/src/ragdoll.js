@@ -36,7 +36,7 @@ const STICKS = [
   [SL, TL],
   [SR, TR],
 ].map(([a, b]) => [a, b, len(a, b), 0]);
-STICKS.push([HIP, CROWN, 0.86, 1], [SL, CROWN, 0.46, 1], [SR, CROWN, 0.46, 1], [TL, SR, 0.5, 1], [TR, SL, 0.5, 1], [TL, HIP, 0.3, 1], [TR, HIP, 0.3, 1]);
+STICKS.push([HIP, CROWN, 0.94, 1], [SL, CROWN, 0.46, 1], [SR, CROWN, 0.46, 1], [TL, SR, 0.5, 1], [TR, SL, 0.5, 1], [TL, HIP, 0.46, 1], [TR, HIP, 0.46, 1], [TL, CROWN, 0.5, 1], [TR, CROWN, 0.5, 1]);
 const STEP = 1 / 120,
   G = 15;
 const X = new T.Vector3(),
@@ -53,6 +53,8 @@ export class Ragdoll {
     this.k = k;
     this.t = this.acc = this.still = 0;
     this.awake = true;
+    this.sq = this.sv = 0; // squash and stretch
+    this.rubber = 1;
     this.hard = 0; // hardest knock since last asked, for sounds and marks
     k.p.g.updateMatrixWorld(true);
     this.scale = k.p.g.scale.x;
@@ -126,6 +128,14 @@ export class Ragdoll {
       if (this.speed < 0.22) this.still += dt;
       else this.still = 0;
       if (this.still > 0.6) this.awake = false;
+    }
+    // it flattens against whatever stops it, wobbles back, and draws out long when it is flying
+    if (this.hard > 2.4) this.sv -= Math.min(9, this.hard * 1.05);
+    const fly = this.still || !this.awake ? 0 : Math.min(0.26, Math.max(0, this.speed - 4) * 0.026);
+    for (let n = 0; n < 2; n++) {
+      const d = Math.min(dt, 0.033) / 2;
+      this.sv += ((fly - this.sq) * 230 - this.sv * 11) * d;
+      this.sq = Math.max(-0.42, Math.min(0.4, this.sq + this.sv * d));
     }
     this.show();
   }
@@ -209,8 +219,13 @@ export class Ragdoll {
     p.g.rotation.set(0, 0, 0);
     p.g.scale.setScalar(1);
     p.tilt.quaternion.setFromRotationMatrix(M);
-    p.tilt.position.set(P[HIP].x, P[HIP].y, P[HIP].z).addScaledVector(Y, -REST[HIP][1]);
-    p.tilt.scale.setScalar(1);
+    const q = this.sq * this.rubber,
+      up = Math.min(1, Math.abs(Y.y) * 1.3), // standing on its head or feet it gets shorter; lying down it gets flatter
+      sy = 1 + q * (0.25 + 0.75 * up) - (q < 0 ? q * 0.5 * (1 - up) : 0),
+      sz = 1 - q * 0.5 * up + (q < 0 ? q * (1 - up) : -q * 0.35 * (1 - up)),
+      sx = 1 - q * 0.5;
+    p.tilt.scale.set(sx, sy, sz);
+    p.tilt.position.set(P[HIP].x, P[HIP].y + (q < 0 ? q * 0.22 : 0), P[HIP].z).addScaledVector(Y, -REST[HIP][1] * sy);
     Q.copy(p.tilt.quaternion).invert();
     A.set(P[CROWN].x - P[NECK].x, P[CROWN].y - P[NECK].y, P[CROWN].z - P[NECK].z).normalize().applyQuaternion(Q);
     Q2.setFromUnitVectors(Y.set(0, 1, 0), A);
@@ -219,6 +234,9 @@ export class Ragdoll {
       const s = P[SL + n],
         e = P[t];
       A.set(e.x - s.x, e.y - s.y, e.z - s.z).normalize().applyQuaternion(Q);
+      // a flipper may lie along the belly but never in it
+      const sd = n ? 1 : -1;
+      if (this.rubber && A.x * sd < 0.2) (A.x = 0.2 * sd), A.normalize();
       Q2.setFromUnitVectors(DOWN, A);
       p.fl[n].quaternion.copy(this.ease[n]).slerp(Q2, ease);
     });

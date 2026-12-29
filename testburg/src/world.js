@@ -41,17 +41,42 @@ const pg = new T.BufferGeometry();
 pg.setAttribute('position', new T.BufferAttribute(pp, 3));
 pg.setAttribute('c', new T.BufferAttribute(pc, 3));
 pg.setAttribute('k', new T.BufferAttribute(pa, 2));
-export const uPt = { value: 600 };
+export const uPt = { value: 600 },
+  uShape = { value: 1 }, // 1: drawn shapes, 0: plain dots
+  uAsp = { value: 1 };
+const pq = new Float32Array(NP * 4),
+  pw = new Float32Array(NP * 3);
+pg.setAttribute('q', new T.BufferAttribute(pq, 4)); // kind (0 snow, 1 smoke, 2 fire, 3 feather, 4 blood), seed, how old, turn
+pg.setAttribute('v', new T.BufferAttribute(pw, 3));
 const pts = new T.Points(
   pg,
   new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { s: uPt },
-    vertexShader:
-      'attribute vec2 k;attribute vec3 c;varying vec3 vc;varying float a;uniform float s;void main(){a=k.y;vc=c;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=k.x*s/-m.z;gl_Position=projectionMatrix*m;}',
-    fragmentShader:
-      'varying float a;varying vec3 vc;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vc*(1.08-.5*smoothstep(.0,.7,gl_PointCoord.y)),a*smoothstep(.5,.3,d));\n#include <colorspace_fragment>\n}',
+    uniforms: { s: uPt, sh: uShape, asp: uAsp, uWarp: U.uWarp },
+    vertexShader: `attribute vec2 k;attribute vec3 c,v;attribute vec4 q;varying vec3 vc;varying float a,kd,sd,ag;varying vec2 r;varying float st;uniform float s,sh,asp;
+      void main(){a=k.y;vc=c;kd=q.x*sh;sd=q.y;ag=q.z;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;
+      float an=q.w;st=0.;if(kd>3.5){vec4 n=projectionMatrix*(modelViewMatrix*vec4(position+v*.03,1.));vec2 d=n.xy/n.w-gl_Position.xy/gl_Position.w;d.x*=asp;an=atan(d.y,d.x);st=clamp(length(v)*.13,0.,1.);}
+      r=vec2(cos(an),sin(an));gl_PointSize=min(k.x*(kd>3.5?1.5+st*1.3:kd>2.5?2.3:kd>.5?1.5:1.)*s/-m.z,520.);}`,
+    fragmentShader: `varying float a,kd,sd,ag;varying vec3 vc;varying vec2 r;varying float st;uniform sampler2D uWarp;
+      void main(){vec2 p=(gl_PointCoord-.5)*vec2(2.,-2.);vec3 c=vc;float al;
+      if(kd<.5){float d=length(p)*.5;al=a*smoothstep(.5,.3,d);c*=1.08-.5*smoothstep(0.,.7,gl_PointCoord.y);}
+      else if(kd<2.5){ // smoke and fire: a curled edge that eats inwards as it ages, lit from above in two flat tones
+        vec2 q=vec2(p.x*r.x+p.y*r.y,p.y*r.x-p.x*r.y);float n=texture2D(uWarp,q*.17+sd).b-.47,m=texture2D(uWarp,q*.4+sd*1.7+ag*.06).b-.47,e=length(p)+(n*1.5+m*.7);
+        float R=kd>1.5?.78-.62*ag*ag:.76-.5*ag*ag*ag;al=smoothstep(R,R-.07,e)*min(1.,a*1.35);
+        float l=dot(p,vec2(-.35,.8))+(n*1.7+m)*1.1;
+        if(kd>1.5){float h=e+ag*.35;c=mix(vec3(1.,.93,.55),c,smoothstep(.12,.2,h));c=mix(c,c*vec3(.86,.5,.35),smoothstep(R-.2,R-.14,e));al=smoothstep(R,R-.07,e)*smoothstep(1.,.8,ag);}
+        else{c*=mix(.66,1.12,smoothstep(-.12,-.04,l));c=mix(c,c*1.14,smoothstep(.34,.4,l));}}
+      else if(kd<3.5){ // a feather: curved vane, nicks in the edge, pale quill
+        vec2 q=vec2(p.x*r.x+p.y*r.y,p.y*r.x-p.x*r.y);q.y+=q.x*q.x*.22-.08;float w=.24*sqrt(max(0.,1.-q.x*q.x*1.25))*(.72+.28*q.x),nk=step(.93,fract(q.x*2.6+sd*3.+abs(q.y)*2.))*.55;
+        float ed=abs(q.y)-w*(1.-nk);al=smoothstep(.03,-.02,ed);float qu=smoothstep(.03,.012,abs(q.y))*step(-.98,q.x)*step(q.x,.72);al=max(al,qu*step(q.x,.0));
+        c*=.8+.28*step(0.,q.y)+.1*sin((q.x+abs(q.y)*.8)*42.);c=mix(c,vec3(.93,.9,.84),qu*.7);al*=min(1.,a*1.5);}
+      else{ // blood: a drop that stretches along the way it flies
+        vec2 q=vec2(p.x*r.x+p.y*r.y,p.y*r.x-p.x*r.y);float L=.25+.62*st,x=q.x-.22*st,R=.42-.12*st;float w=x>0.?sqrt(max(0.,R*R-x*x)):R*pow(max(0.,1.+x/(R+L)),1.2);
+        al=smoothstep(.03,-.03,abs(q.y)-w+.02)*step(-(R+L),x)*step(x,R);c*=.72+.4*smoothstep(-.1,.2,q.y+.1);c=mix(c,vec3(1.,.72,.7),smoothstep(.13,.06,length((q-vec2(.22*st+R*.15,R*.42))*vec2(.7,1.2))));al*=min(1.,a*1.6);}
+      if(al<.01)discard;gl_FragColor=vec4(c,al);
+      #include <colorspace_fragment>
+      }`,
   }),
 );
 pts.frustumCulled = false;
@@ -63,6 +88,8 @@ export function puff(x, y, z, vx, vy, vz, size, life, col = SNOWC, g = 7, fade =
   pp.set([x, y, z], i * 3);
   pv[i] = [vx, vy, vz, life, life, g, size, fade];
   col.toArray(pc, i * 3);
+  pq.set([col.kind || 0, Math.random(), 0, Math.random() * 6.28], i * 4);
+  pv[i].spin = (Math.random() * 2 - 1) * (col.kind === 3 ? 5 : 0.9);
 }
 export function puffs(dt, land) {
   for (let i = 0; i < NP; i++) {
@@ -85,11 +112,23 @@ export function puffs(dt, land) {
       pa[i * 2 + 1] = 0;
       continue;
     }
-    const u = v[3] / v[4];
+    const u = v[3] / v[4],
+      kind = pq[i * 4];
+    if (kind === 3 && v[1] < 0) {
+      // feathers do not drop, they rock down from side to side
+      v[1] = Math.max(v[1], -0.75);
+      const w = v[3] * 4.4 + pq[i * 4 + 1] * 9;
+      pp[i * 3] += Math.cos(w) * 0.9 * dt;
+      pq[i * 4 + 3] = Math.sin(w) * 0.9 + pq[i * 4 + 1] * 3;
+    } else pq[i * 4 + 3] += v.spin * dt;
+    v[0] *= kind === 3 ? Math.exp(-2.2 * dt) : 1;
+    v[2] *= kind === 3 ? Math.exp(-2.2 * dt) : 1;
+    pq[i * 4 + 2] = 1 - u;
+    pw.set([v[0], v[1], v[2]], i * 3);
     pa[i * 2] = v[6] * (v[5] < 2 ? 1.7 - 0.7 * u : 0.4 + 0.6 * u);
     pa[i * 2 + 1] = Math.min(1, u * 2.4) * v[7];
   }
-  for (const n of ['position', 'c', 'k']) pg.attributes[n].needsUpdate = true;
+  for (const n of ['position', 'c', 'k', 'q', 'v']) pg.attributes[n].needsUpdate = true;
 }
 // ---- marks on the ground: drawn once into a picture that lies over the town, so any number of them costs the same -----------
 export const SPAN = 26; // metres of ground the pictures cover
