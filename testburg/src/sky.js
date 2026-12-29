@@ -35,18 +35,19 @@ vec3 skyCol(vec3 d) {
   if (k.x > .5) n = mix(n, vec3(1., .48, .26), smoothstep(.5, 1., dot(normalize(vec3(d.x, 0., d.z) + .0001), normalize(vec3(sd.x, 0., sd.z)))) * smoothstep(.3, .0, y) * .75);
   return mix(c, n, k.w);
 }`;
+export const uSt = { value: 0 }; // storm: the sky closes to one flat grey
 export const dome = new T.Mesh(
   new T.SphereGeometry(300, 48, 24),
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    uniforms: { ...S, uWarp: U.uWarp },
+    uniforms: { ...S, uWarp: U.uWarp, uSt },
     vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:
-      'varying vec3 p;uniform sampler2D uWarp;' +
+      'varying vec3 p;uniform sampler2D uWarp;uniform float uSt;' +
       SKYF +
       `void main(){vec3 d=normalize(p),c=skyCol(d);
-      float disc=smoothstep(.9978,.9984,dot(d,sd))*(1.-k.x);
+      float disc=smoothstep(.9978,.9984,dot(d,sd))*(1.-k.x)*(1.-uSt);
       // painted clouds with flat bottoms, edges bent by the same warped noise as the snow
       if(d.y>.03){vec2 q=d.xz/(d.y+.22);float n=texture2D(uWarp,q*.13+k.z*.0012).b*.72+texture2D(uWarp,q*.41+k.z*.002).b*.34,a=smoothstep(.625,.655,n)*smoothstep(.03,.14,d.y)*(1.-.75*k.y);
         vec3 cl=mix(mix(hor,vec3(1.),.55),mix(belt,sunC,.6),.45);cl=mix(cl*.8,cl,smoothstep(.65,.74,n));c=mix(c,cl,a*.85);disc*=1.-a;}
@@ -54,6 +55,7 @@ export const dome = new T.Mesh(
       vec2 g=vec2(atan(d.z,d.x)*60.,d.y*70.),h=floor(g);float r=fract(sin(dot(h,vec2(12.99,78.23)))*43758.5);
       c+=vec3(.9,.95,1.)*step(.985,r)*smoothstep(.16,.02,length(fract(g)-.5))*k.y*smoothstep(.05,.3,d.y)*(.6+.4*sin(k.z*2.+r*90.));
       if(k.y>.6){float a=atan(d.z,d.x),w=sin(a*3.+k.z*.1)*.05+sin(a*7.-k.z*.17)*.03,b=smoothstep(.0,.05,d.y-.2-w)*smoothstep(.42,.05,d.y-.2-w);c+=vec3(.05,.75,.5)*b*(.35+.65*texture2D(uWarp,vec2(a*.9+k.z*.01,.3)).b)*.6*smoothstep(.4,-.7,d.z);}
+      c=mix(c,mix(hor,vec3(dot(hor,vec3(.33))),.5)*.93,uSt*.92);
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }`,
@@ -115,30 +117,50 @@ import { bump } from './look.js';
   o.frustumCulled = false;
   scene.add(o);
 }
-export let now = TIMES.day;
-export function setTime(id, sun) {
-  now = TIMES[id];
-  const p = now;
-  sun.color.set(p.c);
+// Each time of day as plain numbers, so any two can be mixed
+const FULL = {};
+for (const id in TIMES) {
+  const p = (FULL[id] = { ...TIMES[id] });
+  p.sun = new T.Vector3(...p.sun).normalize();
+  p.sd = id === 'dusk' ? new T.Vector3(-0.86, 0.2, 0.3).normalize() : id === 'alpen' ? new T.Vector3(-0.86, 0.02, 0.5).normalize() : p.sun.clone();
+  for (const n in p) if (typeof p[n] === 'string') p[n] = C(p[n]);
+}
+const mix = (a, b, k) => {
+  const o = {};
+  for (const n in b) {
+    const x = a[n],
+      y = b[n];
+    o[n] = typeof y === 'number' ? x + (y - x) * k : Array.isArray(y) ? y.map((v, i) => x[i] + (v - x[i]) * k) : x.clone().lerp(y, k);
+  }
+  o.sun.normalize();
+  o.sd.normalize();
+  return o;
+};
+export let now = FULL.day;
+let from = FULL.day,
+  to = FULL.day;
+export const aimTime = (id, start = now) => {
+  from = start;
+  to = FULL[id];
+};
+// k from 0 to 1: how far from the last time of day to the next
+export function setTime(k, sun) {
+  const p = (now = k >= 1 ? to : mix(from, to, k));
+  sun.color.copy(p.c);
   sun.intensity = p.i;
-  S.sd.value.set(...p.sun).normalize();
-  if (id === 'dusk') S.sd.value.set(-0.86, 0.2, 0.3).normalize();
-  if (id === 'alpen') S.sd.value.set(-0.86, 0.02, 0.5).normalize();
-  sun.dir = new T.Vector3(...p.sun).normalize();
-  for (const n of ['zen', 'mid', 'hor', 'belt', 'lit', 'dark', 'rock']) S[n].value.set(p[n]);
-  S.sunC.value.set(p.c);
+  sun.dir = p.sun;
+  S.sd.value.copy(p.sd);
+  for (const n of ['zen', 'mid', 'hor', 'belt', 'lit', 'dark', 'rock']) S[n].value.copy(p[n]);
+  S.sunC.value.copy(p.c);
   S.k.value.x = p.glow;
   S.k.value.y = p.star;
-  const w = (o, c) => {
-    const q = C(c);
-    Object.assign(o.value, { x: q.r, y: q.g, z: q.b });
-  };
+  const w = (o, q) => Object.assign(o.value, { x: q.r, y: q.g, z: q.b });
   w(U.uHc, p.cool);
   w(U.uHw, p.warm);
   U.uHz.value.x = p.haze;
-  Object.assign(U.uSd.value, { x: S.sd.value.x, y: S.sd.value.y, z: S.sd.value.z });
-  const k = 0.205 * Math.min(2.2, (p.i / 3.6) ** -0.4);
-  Object.assign(U.uLkK.value, { x: k, y: k, z: k });
+  Object.assign(U.uSd.value, { x: p.sd.x, y: p.sd.y, z: p.sd.z });
+  const q = 0.205 * Math.min(2.2, (p.i / 3.6) ** -0.4);
+  Object.assign(U.uLkK.value, { x: q, y: q, z: q });
   Object.assign(U.uLkS.value, { x: p.s[0], y: p.s[1], z: p.s[2] });
   Object.assign(U.uLkL.value, { x: p.l[0], y: p.l[1], z: p.l[2] });
 }

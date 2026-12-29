@@ -29,6 +29,9 @@ export function hAt(x, z) {
   y = y * (1 - sm(-3.5, 0, d)) - sm(-0.6, 1.1, d) * 0.75 - sm(0.6, 9, d) * 2.4;
   return y;
 }
+// The frozen pond in the street. No grip on it, and no tracks
+export const POND = { x: 0.2, z: 2.95, a: 2.5, b: 1.2, on: 1 };
+export const onIce = (x, z) => (POND.on && ((x - POND.x) / POND.a) ** 2 + ((z - POND.z) / POND.b) ** 2 < 0.92) || (x > shoreX(z) - 1.1 && x < shoreX(z) + 0.2);
 export const norm = (x, z, v = new T.Vector3()) => v.set(hAt(x - 0.1, z) - hAt(x + 0.1, z), 0.2, hAt(x, z - 0.1) - hAt(x, z + 0.1)).normalize();
 // ---- particles ----------------------------------------------------------------------------------------------------------
 const NP = 1400,
@@ -163,7 +166,14 @@ function sheet(size, blood) {
   mesh.frustumCulled = false;
   sc.add(mesh);
   g.instanceCount = 0;
+  // falling snow: everything marked gets a little fainter
+  const fm = new T.ShaderMaterial({ transparent: true, depthTest: false, blending: T.CustomBlending, blendSrc: T.ZeroFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { a: { value: 0 } }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform float a;void main(){gl_FragColor=vec4(0.,0.,0.,a);}' }),
+    fs = new T.Scene(),
+    fq = new T.Mesh(new T.PlaneGeometry(2, 2), fm);
+  fq.frustumCulled = false;
+  fs.add(fq);
   let q = 0,
+    fade = 0,
     wipe = true;
   return {
     t: rt.texture,
@@ -174,11 +184,14 @@ function sheet(size, blood) {
       B.setXYZW(q, col[0], col[1], col[2], a);
       D.setXY(q++, seed, long);
     },
+    fade(k) {
+      fade += k;
+    },
     clear() {
       wipe = true;
     },
     draw(R) {
-      if (!q && !wipe) return;
+      if (!q && !wipe && fade < 0.035) return;
       g.instanceCount = q;
       A.needsUpdate = B.needsUpdate = D.needsUpdate = true;
       const ac = R.autoClear,
@@ -189,6 +202,7 @@ function sheet(size, blood) {
         R.setClearColor(0, 0);
         R.clear();
       }
+      if (fade >= 0.035) (fm.uniforms.a.value = Math.min(1, fade)), R.render(fs, cam2), (fade = 0);
       if (q) R.render(sc, cam2);
       R.setRenderTarget(old);
       R.autoClear = ac;

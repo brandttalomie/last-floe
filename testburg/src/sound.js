@@ -51,7 +51,32 @@ function tone(f, f2, len, vol, type = 'sine') {
   o.stop(t + len + 0.02);
 }
 const j = () => 0.92 + Math.random() * 0.16;
+// Loops: wind, sea and fire, each a filtered hiss whose loudness is set every frame
+const loops = {};
+export function hum(id, f, q, vol, type = 'lowpass') {
+  if (!ac) return;
+  const L = (loops[id] ||= (() => {
+    const s = ac.createBufferSource(),
+      b = ac.createBiquadFilter(),
+      g = ac.createGain();
+    s.buffer = buf;
+    s.loop = true;
+    b.type = type;
+    g.gain.value = 0;
+    s.connect(b).connect(g).connect(out);
+    s.start(0, Math.random() * 0.5);
+    return { b, g };
+  })());
+  L.b.Q.value = q;
+  L.b.frequency.setTargetAtTime(f * (audio.slow ? 0.6 : 1), ac.currentTime, 0.2);
+  L.g.gain.setTargetAtTime(audio.on ? vol : 0, ac.currentTime, 0.15);
+}
 export const snd = {
+  step: (v, ice) => (ice ? tone(900 * j(), 500, 0.04, 0.05 * v, 'triangle') : (noise(1500 * j(), 0.8, 0.07, 0.2 * v, 500), noise(3600 * j(), 1.4, 0.05, 0.07 * v, 1800, 'bandpass'))),
+  crackle: v => noise(3000 + Math.random() * 3000, 3, 0.03, 0.28 * v, 1500, 'bandpass'),
+  chirp: v => tone(520 * j(), 860 * j(), 0.09, 0.07 * v, 'triangle'),
+  poof: v => (noise(1300 * j(), 0.6, 0.16, 0.7 * v, 260), tone(170 * j(), 70, 0.08, 0.3 * v)),
+  lob: () => noise(700, 1.2, 0.12, 0.35, 2100, 'bandpass'),
   shotgun: () => (noise(5200, 0.4, 0.42, 1.1, 260), tone(150, 38, 0.24, 0.9), setTimeout(() => (noise(2400, 3, 0.05, 0.3, 1800, 'bandpass'), setTimeout(() => noise(1700, 3, 0.06, 0.3, 1200, 'bandpass'), 110)), 260)),
   rifle: () => (noise(4600 * j(), 0.5, 0.13, 0.65, 500), tone(210 * j(), 60, 0.09, 0.45)),
   minigun: () => (noise(3800 * j(), 0.6, 0.07, 0.45, 800), tone(170 * j(), 70, 0.05, 0.35)),

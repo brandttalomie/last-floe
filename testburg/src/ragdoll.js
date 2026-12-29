@@ -2,7 +2,7 @@
 // bird that is mostly belly: hips, neck, crown, two shoulders and two flipper tips. Looks only: the game would still decide
 // who was hit and where the body ends up, and each phone would draw its own tumble.
 import * as T from 'three';
-import { hAt, norm, SEA } from './world.js';
+import { hAt, norm, SEA, onIce } from './world.js';
 import { solids } from './solids.js';
 const HIP = 0,
   NECK = 1,
@@ -197,7 +197,7 @@ export class Ragdoll {
         if (into / STEP > this.hard && i < SL) this.hard = into / STEP;
         p.y = h;
         // bellies are slippery and flippers are not, so a body slides on and turns as it goes
-        const grip = Math.min(1, (i < 2 ? 0.012 : 0.05) + deep * 0.6);
+        const grip = Math.min(1, onIce(p.x, p.z) ? 0.003 + deep * 0.08 : (i < 2 ? 0.012 : 0.05) + deep * 0.6);
         p.ox = p.x - (vx + A.x * into) * (1 - grip);
         p.oz = p.z - (vz + A.z * into) * (1 - grip);
         p.oy = p.y - Math.max(0, into) * 0.24 * (into / STEP > 1.4 ? 1 : 0);

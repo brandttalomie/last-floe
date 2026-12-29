@@ -58,10 +58,10 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
   const m = new T.MeshStandardMaterial({ color: '#eef5fb', roughness: 0.93 });
   m.defines.GROUND = '';
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTr: uG.trail, uBl: uG.blood, uGk: uG.k });
+    Object.assign(s.uniforms, { uTr: uG.trail, uBl: uG.blood, uGk: uG.k, uGw: uG.w });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sh; varying float vSh; varying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vSh = sh; vWp = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSh; varying vec3 vWp; uniform sampler2D uTr, uBl; uniform vec4 uGk; float gRock, gIce; vec2 gSl;')
+      .replace('#include <common>', '#include <common>\nvarying float vSh; varying vec3 vWp; uniform sampler2D uTr, uBl; uniform vec4 uGk, uGw; float gRock, gIce, gPond; vec2 gSl;')
       .replace(
         '#include <map_fragment>',
         `vec2 q = vWp.xz; vec4 a1 = texture2D(uWarp, q * .058), a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = texture2D(uWarp, q * .9);
@@ -70,22 +70,26 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         // packed snow along the street, bare ice by the water, rock where it is steep: blended by height, so one shows through the other
         float lane = smoothstep(1.9, .9, abs(q.y - 1.2 - sin(q.x * .4) * .5) + (a2.b - .5) * 1.6) * smoothstep(9., 5., abs(q.x));
         gIce = smoothstep(-1.5, -.7, vSh + (a2.b - .5) * 2.2) * smoothstep(.9, .2, vSh); gRock = smoothstep(.2, .55, vSh + (a2.b - .5) * .9);
+        // the pond: an oval with a wandering edge, deep blue in the middle, white scratches and trapped cracks
+        float pd = length((q - vec2(.2, 2.95)) / vec2(2.5, 1.2)) + (a2.b - .47) * .42, pond = smoothstep(1.02, .94, pd) * uGw.x, rim = smoothstep(1.16, 1.0, pd) * (1. - pond) * uGw.x; lane *= 1. - pond;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .73, .85) * (.86 + .3 * a3.b), lane * .62 * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30, .62, .78), vec3(.62, .86, .94), smoothstep(.4, .62, a2.b)), gIce * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .33, .40) * (.6 + a3.b), gRock * uGk.x);
-        gSl *= 1. - .6 * max(lane, gIce) * uGk.x;
+        { float ck = smoothstep(.016, .0, abs(texture2D(uWarp, q * .16 + .3).b - .5)) + .7 * smoothstep(.012, .0, abs(texture2D(uWarp, q.yx * .31).b - .46)), sc = smoothstep(.62, .75, texture2D(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7)).b);
+          vec3 ic = mix(vec3(.55, .84, .95), vec3(.16, .46, .68), smoothstep(1., .25, pd)); ic = mix(ic, vec3(.93, .98, 1.), min(1., ck * .65 + sc * .3)); diffuseColor.rgb = mix(diffuseColor.rgb, ic, pond); diffuseColor.rgb *= 1. + rim * .1; }
+        gSl *= 1. - .6 * max(lane, gIce) * uGk.x; gSl *= 1. - .9 * pond;
         vec2 u = vec2(q.x, -q.y) / ${SPAN.toFixed(1)} + .5, e = vec2(1. / 1024., 0.); float inside = step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
         // trails: a dent in the snow with a rim pushed up round it
-        float t0 = texture2D(uTr, u).a, tx = texture2D(uTr, u + e * 1.5).a - texture2D(uTr, u - e * 1.5).a, ty = texture2D(uTr, u + e.yx * 1.5).a - texture2D(uTr, u - e.yx * 1.5).a;
+        inside *= 1. - .92 * pond; float t0 = texture2D(uTr, u).a, tx = texture2D(uTr, u + e * 1.5).a - texture2D(uTr, u - e * 1.5).a, ty = texture2D(uTr, u + e.yx * 1.5).a - texture2D(uTr, u - e.yx * 1.5).a;
         gSl += vec2(-tx, ty) * 2.6 * uGk.y * inside * (1. - gRock); diffuseColor.rgb *= 1. - vec3(.32, .2, .1) * t0 * uGk.y * inside;
-        vec4 b = texture2D(uBl, u) * inside * uGk.z; float wet = smoothstep(.25, .6, b.a); vec3 bc = b.rgb / max(b.a, .001);
+        vec4 b = texture2D(uBl, u) * step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.) * uGk.z; gPond = pond; float wet = smoothstep(.25, .6, b.a); vec3 bc = b.rgb / max(b.a, .001);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * mix(vec3(1.), bc, .75) , bc, wet * .9), min(1., b.a * 1.5));
         // light bent by the waves, dancing on the bottom: the darker of two moving nets, so it never looks like a pattern sliding by
         if (vWp.y < ${SEA.toFixed(2)}) { vec2 cq = q * .23; vec2 cb = (texture2D(uWarp, q * .07 + uF3.z * .012).rg - .5) * .5;
           float c1 = abs(texture2D(uWarp, cq + cb + uF3.z * vec2(.016, .011)).b - .47), c2 = abs(texture2D(uWarp, cq * 1.23 - cb - uF3.z * vec2(.013, .017)).b - .47);
           diffuseColor.rgb += vec3(.55, .95, .9) * smoothstep(.055, .0, max(c1, c2)) * uGk.w * smoothstep(${(SEA - 3.2).toFixed(2)}, ${(SEA - 0.1).toFixed(2)}, vWp.y) * 1.5; }`,
       )
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .1, max(gIce * uGk.x, wet * .8));')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .08, max(max(gIce * uGk.x, gPond), wet * .8));')
       .replace(
         '#include <normal_fragment_maps>',
         'normal = normalize(normal + (viewMatrix * vec4(gSl.x, 0., gSl.y, 0.)).xyz);',
@@ -93,7 +97,8 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
       .replace(
         '#include <opaque_fragment>',
         `{ vec2 cell = floor(vWp.xz * 46.); float hh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); vec3 vd = normalize(vViewPosition); vec2 cf = fract(vWp.xz * 46.) - .5;
-        outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z) * uF3.x * (1. - gRock) * (1. - wet); }
+        float fr = pow(1. - max(0., dot(normalize(normal), vd)), 3.); outgoingLight = mix(outgoingLight, mix(uHc, uHw, .35) * 1.05, gPond * fr * .75);
+        outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
         #include <opaque_fragment>`,
       );
   };

@@ -1,5 +1,6 @@
 // Everything a body, a crate lid or a cape can bump into: upright boxes and drums. out(p, r) moves a point p of size r out of it.
 export const solids = [];
+let ids = 0;
 const push = (p, nx, ny, nz, d) => {
   // keep a little of the slide, give back a little of the bounce
   const vx = p.x - p.ox,
@@ -34,6 +35,7 @@ export function box(x, z, hw, hd, y0, y1, a = 0) {
         else push(p, Math.sign(w) * s, 0, Math.sign(w) * c, a2);
       },
     };
+  o.id = ++ids;
   solids.push(o);
   return o;
 }
@@ -52,6 +54,7 @@ export function drum(x, z, R, y0, y1) {
       b < a ? push(p, 0, 1, 0, b) : push(p, dx / d, 0, dz / d, a);
     },
   };
+  o.id = ++ids;
   solids.push(o);
   return o;
 }
