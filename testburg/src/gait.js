@@ -63,7 +63,8 @@ export class Gait {
   walk(dt, vx, vz, onIce) {
     const { x, z, yaw } = this.k,
       v = hypot(vx, vz),
-      T1 = min(0.3, max(0.15, 0.3 - v * 0.055)), // quicker steps when it hurries
+      behind = Math.max(...this.feet.map(f => hypot(f.x - x, f.z - z))),
+      T1 = min(0.3, max(0.13, 0.3 - v * 0.055 - max(0, behind - 0.42) * 0.6)), // quicker steps when it hurries
       lead = v * T1 * 0.8;
     let up = this.feet.find(f => f.a);
     if (up) {
@@ -100,7 +101,7 @@ export class Gait {
         best.a = [best.x, best.z, best.yaw];
         best.t = 0;
       }
-      if (D > 0.8) this.reset();
+      if (this.feet.some(f => hypot(f.x - x, f.z - z) > 1)) this.reset(); // put somewhere else in one go
     }
     up = this.feet.find(f => f.a);
     // weight over the standing foot, on a spring so it arrives a little late

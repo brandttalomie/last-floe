@@ -6,6 +6,8 @@ import { Gait } from './gait.js';
 import { SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
 import { sky, setWeather, weatherTick } from './weather.js';
 import { perf } from './perf.js';
+import FEATURES from '../features.json';
+import { version } from '../package.json';
 import { uG, uW, water, falls, fire, FIRE, halos, halo, air, uAir, aimAir, props, furnish, paintSign, mats, V, lamps } from './town.js';
 import { Ragdoll } from './ragdoll.js';
 import { Cloth, cloths, shapeOf } from './cloth.js';
@@ -51,29 +53,14 @@ function env(id) {
   return envs[id];
 }
 // ---- what can be switched ----------------------------------------------------------------------------------------------
-// The first group is what is being tried out right now: each has a line saying what to look for.
-const NEW = [
-  ['steps', 'Real walking', 'Feet stay planted, weight shifts side to side, and each step leaves a print.'],
-  ['lives', 'Penguins with their own day', 'Watch a minute: they fish, chat, sit by the fire, slide and explore.'],
-  ['react', 'Scatter, hide and peek', 'Fire a shot. Shy ones run far, brave ones come back to look.'],
-  ['snowy', 'Snowball fights', 'They throw at each other. Hit one with your Snowball and it throws back.'],
-  ['pond', 'Slippery frozen pond', 'In front of you. Walkers slip, and tossed penguins slide a long way.'],
-  ['sky', 'Weather and smooth sky changes', 'Open Town and try Blizzard. Snow slowly fills old tracks.'],
-  ['camera', 'Smooth camera', 'It glides, stays out of walls, and pinch zooms. View has a new Follow.'],
-  ['town', 'Town sounds', 'Footsteps, wind, sea and crackling fire.'],
-];
-const RECENT = ['squash', 'faces', 'follow', 'costume', 'shapes']; // last round, still on trial
-const LIST = [
-  ['Testing now', NEW],
-  ['Light and air', [['light', 'New light and soft shadows'], ['haze', 'Atmospheric haze and sky'], ['air', 'Sun shafts and mist'], ['glow', 'Soft glow on lamps and fire']]],
-  ['Snow and surfaces', [['warp', 'Wind-carved drifts'], ['sparkle', 'Snow sparkle'], ['trails', 'Pressed-in trails'], ['cap', 'Snow on top of things'], ['splat', 'Snow, ice and rock blending'], ['wear', 'Worn edges'], ['weave', 'Fabric threads'], ['ice', 'Glow inside ice']]],
-  ['Penguins', [['squash', 'Squash and stretch'], ['faces', 'Living faces'], ['follow', 'Wind-up and follow-through'], ['costume', 'Costumes that fit'], ['shapes', 'Drawn smoke, feathers and blood']]],
-  ['Water and fire', [['depth', 'Depth-based water color'], ['flow', 'Flow, foam and waterfall'], ['caustics', 'Caustics'], ['mirror', 'Mirror reflections (heavy)'], ['fire', 'Living fire']]],
-  ['Movement', [['rag', 'Ragdolls'], ['cloth', 'Cloth capes and flag'], ['wind', 'Shared wind'], ['breath', 'Cold breath']]],
-  ['Weapons', [['kick', 'Kick, recoil and hit pause'], ['flash', 'Barrel flash lights the scene'], ['tail', 'Bullet tails and sparks'], ['smash', 'Breakable objects'], ['brass', 'Shell casings stay'], ['mess', 'Blood and marks stay'], ['gore', 'Cartoon blood (off: snow)']]],
-];
-const ALL = LIST.flatMap(g => g[1].map(t => t[0])),
-  F = Object.fromEntries(ALL.map(k => [k, k !== 'mirror']));
+// features.json says what each part is, and how far it has come: testing, trial, approved, live. This list is drawn from it.
+const NEW = FEATURES.features.filter(f => f.status === 'testing');
+const LIST = [['Testing now', NEW], ...FEATURES.groups.map(g => [g, FEATURES.features.filter(f => f.group === g && f.status !== 'testing')])];
+const LAST = max(...FEATURES.features.filter(f => f.status === 'trial').map(f => f.since));
+const TAG = f => (f.status === 'testing' ? '<b class="tag">New</b>' : f.status === 'approved' ? '<b class="tag ok">Approved</b>' : f.status === 'live' ? '<b class="tag ok">In the game</b>' : f.since === LAST ? '<b class="tag">Still testing</b>' : '');
+const COUNT = `${NEW.length} new part${NEW.length === 1 ? '' : 's'}`;
+const ALL = FEATURES.features.map(f => f.key),
+  F = Object.fromEntries(FEATURES.features.map(f => [f.key, !f.off]));
 try {
   Object.assign(F, JSON.parse(localStorage.getItem('testburg-on') || '{}'));
 } catch {}
@@ -122,7 +109,7 @@ function capeOn(b) {
       v.set(sin(a) * q, 0.985 - w * 0.87, -cos(a) * q - 0.01).applyMatrix4(p.torso.matrixWorld);
     },
     (i, j) => j === 0,
-    { air: 0.7, gap: 0.05, back: true, turns: 6 },
+    { air: 0.7, gap: 0.05, back: true, turns: 6, fall: 13 },
   );
   scene.add(b.cape.m);
   b.cape.around = () => {
@@ -936,7 +923,7 @@ function live(b, dt) {
     }
   } else if (b.busy > 0 && !(b.fright > 0)) {
     b.sp *= Math.exp(-8 * dt);
-    if (b.with) b.yaw += turn(b.yaw, atan2(b.with.x - b.x, b.with.z - b.z)) * min(1, dt * 5);
+    if (b.with) b.yaw += max(-3.6 * dt, min(3.6 * dt, turn(b.yaw, atan2(b.with.x - b.x, b.with.z - b.z)) * min(1, dt * 5)));
   } else if (!P) {
     b.sp *= Math.exp(-8 * dt);
     if ((b.think = (b.think ?? random() * 2.5) - dt) < 0) {
@@ -963,7 +950,7 @@ function live(b, dt) {
     P.secs -= dt;
     b.sp *= Math.exp(-8 * dt);
     const f = P.mate ? atan2(P.mate.x - b.x, P.mate.z - b.z) : P.look ? atan2(P.look.x - b.x, P.look.z - b.z) : P.from ? atan2(P.from.x - b.x, P.from.z - b.z) : P.k === 'slide' ? (P.to > b.x ? PI / 2 : -PI / 2) : P.face ? P.face() : null;
-    if (f !== null && !P.go) b.yaw += turn(b.yaw, f) * min(1, dt * 5);
+    if (f !== null && !P.go) b.yaw += max(-3.6 * dt, min(3.6 * dt, turn(b.yaw, f) * min(1, dt * 5)));
     if (P.k === 'warm') w.warm = 1;
     if (P.k === 'sit') (w.sit = 1), (w.warm = 0.35);
     if (P.k === 'flee') w.duck = 1;
@@ -1550,7 +1537,7 @@ const wash1 = [];
           v.set(ax + (bx - ax) * u, sag(u) - (j / n) * 1.32, az + (bz - az) * u);
         },
         (i, j) => j === 0 && i % 3 === 0,
-        { air: 0.45, gap: 0.05, turns: 4 },
+        { air: 0.45, gap: 0.05, turns: 4, fall: 11 },
       );
     wash1.push(c);
     scene.add(c.m);
@@ -1585,6 +1572,7 @@ function apply() {
   }
   uShape.value = n('shapes');
   uFit.value = n('costume');
+  cloths.heavy = n('heavy');
   for (const b of birds) if (b.act.ends && on('costume')) b.act.ends.forEach(c => c.reset());
   S.k.value.w = n('haze');
   uG.k.value.set(n('splat'), n('trails'), n('mess'), n('caustics'));
@@ -1603,7 +1591,7 @@ function apply() {
   flag.m.visible = on('cloth');
   oldFlag.visible = !on('cloth');
   sun.shadow.radius = on('light') ? 4 : 2;
-  $('nOn').textContent = NEW.filter(([k]) => F[k]).length === NEW.length ? 'Turn these off' : 'Turn these on';
+  if ($('nOn')) $('nOn').textContent = NEW.every(f => F[f.key]) ? 'Turn these off' : 'Turn these on';
   $('ba').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(after === !!i)));
   document.querySelectorAll('#list input').forEach(i => (i.checked = F[i.name]));
 }
@@ -1685,7 +1673,8 @@ const shapes = [];
 let last = 0,
   acc = 0,
   frames = 0,
-  pr = min(devicePixelRatio || 1, phone ? 1.75 : 2),
+  PR = min(devicePixelRatio || 1, phone ? 1.75 : 2),
+  pr = PR,
   slowT = 0;
 function size() {
   R.setPixelRatio(pr);
@@ -1916,18 +1905,24 @@ $('ba').onclick = e => {
   after = b.value === 'after';
   apply();
 };
-$('list').innerHTML = LIST.map(
-  ([g, L], n) =>
-    `<fieldset${n ? '' : ' class="try"'}><legend>${g}</legend>${n ? '' : `<p>Eight new parts, plus the new Snowball in the weapon row. Switch one off and on to see what it does.</p><button type="button" id="nOn">Turn these off</button>`}${L.map(([k, m, tip]) => `<label${RECENT.includes(k) ? ' class="late"' : ''}><span>${n ? '' : '<b class="tag">New</b>'}${RECENT.includes(k) ? '<b class="tag">Last round</b>' : ''}${m}${tip ? `<small>${tip}</small>` : ''}</span><input type="checkbox" role="switch" name="${k}" id="sw-${k}"></label>`).join('')}</fieldset>`,
-).join('');
+$('list').innerHTML = LIST.filter(g => g[1].length)
+  .map(([g, L]) => {
+    const t = L === NEW;
+    return `<fieldset${t ? ' class="try"' : ''}><legend>${g}</legend>${t ? `<p>${COUNT}. Switch one off and on to see what it does.</p><button type="button" id="nOn">Turn these off</button>` : ''}${L.map(
+      f => `<label${f.status === 'trial' && f.since === LAST ? ' class="late"' : ''}><span>${TAG(f)}${f.name}${t ? `<small>${f.look}</small>` : ''}</span><input type="checkbox" role="switch" name="${f.key}" id="sw-${f.key}"></label>`,
+    ).join('')}</fieldset>`;
+  })
+  .join('');
+$('bUp').innerHTML = NEW.length ? `Upgrades <b>${NEW.length} new</b>` : 'Upgrades';
+$('ver').textContent = 'v' + version.split('.')[0];
 const save = () => {
   try {
     localStorage.setItem('testburg-on', JSON.stringify(F));
   } catch {}
 };
-$('nOn').onclick = () => {
-  const v = !NEW.every(([k]) => F[k]);
-  for (const [k] of NEW) F[k] = v;
+if ($('nOn')) $('nOn').onclick = () => {
+  const v = !NEW.every(f => F[f.key]);
+  for (const f of NEW) F[f.key] = v;
   after = true;
   save();
   apply();
@@ -1941,7 +1936,7 @@ $('list').onchange = e => {
   apply();
 };
 const every = v => {
-  for (const k of ALL) F[k] = v && k !== 'mirror';
+  for (const f of FEATURES.features) F[f.key] = v && !f.off;
   after = true;
   try {
     localStorage.setItem('testburg-on', JSON.stringify(F));
@@ -1972,6 +1967,7 @@ $('wx').onclick = e => {
   setWeather(e.target.value);
   $('wx').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target)));
 };
+const guns1 = () => Object.fromEntries([...$('guns').children].map(b => [b.value, () => b.click()]));
 // ---- speed test: the same quiet town three ways, so the numbers can be compared -----------------------------------------------
 const rest = s => new Promise(f => setTimeout(f, s * 1000));
 press('bTest', async () => {
@@ -1980,13 +1976,22 @@ press('bTest', async () => {
   testing = true;
   const keep = { ...F },
     was = after,
-    out = [];
+    out = [],
+    pr0 = pr,
+    ease0 = cloths.ease,
+    wx = sky.kind;
+  // full sharpness and full cloth, whatever this phone had been lowered to, so two results can be compared
+  pr = PR;
+  cloths.ease = 1;
+  size();
+  const full = `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)}`;
   $('res').hidden = false;
   $('copy').hidden = true;
-  for (const [n, f] of [
+  for (const [n, f, rough] of [
     ['Everything on', () => (after = true)],
-    ['Without the new parts', () => ((after = true), NEW.forEach(([k]) => (F[k] = false)))],
+    ['Without the new parts', () => ((after = true), NEW.forEach(f => (F[f.key] = false)))],
     ['Before', () => (after = false)],
+    ['Rough (blizzard and explosions)', () => ((after = true), setWeather('blizzard')), 12],
   ]) {
     Object.assign(F, keep);
     f();
@@ -1994,7 +1999,20 @@ press('bTest', async () => {
     $('resT').textContent = `Testing: ${n}. Please leave the phone alone for a moment.`;
     await rest(1.2);
     perf.clear();
-    await rest(5);
+    if (!rough) await rest(5);
+    else {
+      // everybody thrown about, bullets and blasts, over and over
+      const g0 = gun,
+        P = guns1();
+      for (let i = 0; i < rough; i++) {
+        P[['minigun', 'bazooka', 'shotgun'][i % 3]]();
+        aim = V(r2() * 4 + 1, 0.7, r2() * 2);
+        queue = { n: W[gun].n, t: 0 };
+        if (i % 4 === 1) $('bToss').click();
+        await rest(1);
+      }
+      P[g0]();
+    }
     const q = perf.read(),
       i = R.info.render;
     out.push([n, q ? `${Math.round(q.fps)} fps, slowest ${Math.round(q.low)}, code ${q.cpu.toFixed(1)} ms` : 'too slow to measure', `${i.calls} draws, ${Math.round(i.triangles / 1000)}k triangles`]);
@@ -2002,8 +2020,13 @@ press('bTest', async () => {
   Object.assign(F, keep);
   after = was;
   apply();
+  setWeather(wx);
+  reset();
+  pr = pr0;
+  cloths.ease = ease0;
+  size();
   testing = false;
-  const text = out.map(o => o.join(': ').replace(/: (\d+ draws)/, ' ($1') + ')').join('\n') + `\n${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)} pixels`;
+  const text = out.map(o => o.join(': ').replace(/: (\d+ draws)/, ' ($1') + ')').join('\n') + `\n${full} pixels, Testburg v${version.split('.')[0]}${pr0 < PR ? '. This phone had been running at lower sharpness before the test' : ''}`;
   $('resT').textContent = text;
   $('copy').hidden = false;
   $('copy').onclick = () => navigator.clipboard?.writeText('Testburg speed test\n' + text).then(() => ($('copy').textContent = 'Copied'), () => ($('copy').textContent = 'Press and hold the text to copy'));

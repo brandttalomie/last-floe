@@ -35,11 +35,12 @@ export function shapeOf(k, o = { fl: [] }) {
   return o;
 }
 const sm = (a, b, x) => ((x = Math.max(0, Math.min(1, (x - a) / (b - a)))), x * x * (3 - 2 * x));
+cloths.heavy = 1; // 0: everything falls like thin silk, as it did up to version 3
 cloths.ease = 1; // slower phones do fewer rounds of tidying up
 export class Cloth {
   // at(i, j, v): where point i, j rests, in the world (threads take their lengths from it). pin(i, j): is it held
   constructor(nx, ny, mat, at, pin, o = {}) {
-    Object.assign(this, { nx, ny, at, acc: 0, balls: [], bodies: null, gap: 0.035, air: 1, turns: 5 }, o);
+    Object.assign(this, { nx, ny, at, acc: 0, balls: [], bodies: null, gap: 0.035, air: 1, turns: 5, fall: 9 }, o); // fall: how hard it is pulled down
     this.g = new T.PlaneGeometry(1, 1, nx, ny);
     this.m = new T.Mesh(this.g, mat);
     this.m.castShadow = this.m.receiveShadow = true;
@@ -166,7 +167,8 @@ export class Cloth {
     this.show();
   }
   step(t, v) {
-    const wind = U.uF3.value.y * this.air;
+    const fall = 9 + (this.fall - 9) * cloths.heavy,
+      wind = U.uF3.value.y * this.air * (9 / fall); // heavier cloth also flaps less
     this.hold(v);
     for (const p of this.P) {
       if (p.held) continue;
@@ -180,7 +182,7 @@ export class Cloth {
       const s = Math.hypot(vx, vy, vz);
       if (s > 0.22) (vx *= 0.22 / s), (vy *= 0.22 / s), (vz *= 0.22 / s);
       p.x += vx + gust * 4.2 * STEP * STEP;
-      p.y += vy - 9 * STEP * STEP;
+      p.y += vy - fall * STEP * STEP;
       p.z += vz + (gust - 0.5 * wind) * 1.7 * Math.sin(t * 3.1 + y * 6 + x * 4) * STEP * STEP;
       p.ox = x;
       p.oy = y;

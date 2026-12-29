@@ -52,7 +52,7 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 </header>
 <footer class="hud" id="bot">
   <span id="hint">Tap anything to shoot it. Hold for automatic fire. Drag to look around.</span>
-  <div id="tools"><button id="bUp" aria-expanded="false" aria-controls="sheet">Upgrades <b>8 new</b></button><button id="bTown" aria-expanded="false" aria-controls="town">Town</button><button id="bView">View: Town</button><button id="bWho" hidden>Scarlet</button></div>
+  <div id="tools"><button id="bUp" aria-expanded="false" aria-controls="sheet">Upgrades</button><button id="bTown" aria-expanded="false" aria-controls="town">Town</button><button id="bView">View: Town</button><button id="bWho" hidden>Scarlet</button></div>
   <div id="guns" role="group" aria-label="Weapon"></div>
 </footer>
 <style>
@@ -63,20 +63,21 @@ fieldset{border:0;padding:0;margin:0 0 10px}legend{font:400 17px Bagel,sans-seri
 label{display:flex;align-items:center;gap:12px;min-height:44px;border-bottom:1px solid #d5e3ee;cursor:pointer}label span{flex:1}
 input{appearance:none;width:46px;height:28px;border-radius:14px;background:#a9bccd;margin:0;position:relative;cursor:pointer;flex:none}
 input::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}input:checked{background:var(--ink)}input:checked::after{left:21px}
-#town{max-height:80%}#panel{overflow-y:auto;padding:0 16px max(18px,env(safe-area-inset-bottom));display:grid;gap:6px}#panel h3{font:400 17px Bagel,sans-serif;color:var(--red);margin:6px 0 0}
+#town{max-height:80%}#panel{overflow-y:auto;padding:0 16px max(18px,env(safe-area-inset-bottom));display:grid;gap:6px;grid-auto-rows:max-content}#panel h3{font:400 17px Bagel,sans-serif;color:var(--red);margin:6px 0 0}
 #panel .seg button{flex:1;padding:0 4px;background:#dbe8f3;font-size:14px}#panel .seg button[aria-pressed=true]{background:var(--ink)}#acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}#acts button{background:#dbe8f3}#acts button[aria-pressed=true]{background:var(--ink)}#panel p{margin:0;font-weight:500;font-size:14px}
 .try{grid-column:1/-1;background:#fff0bd;border:3px solid var(--sun);border-radius:16px;padding:0 12px 4px;margin:4px 0 12px}.try legend{font-size:20px;padding:0 6px;color:var(--ink);background:var(--sun);border-radius:8px}.try p{margin:6px 0 8px;font-weight:500}.try label{border-color:#ecd48a;padding:8px 0}.try label:last-child{border:0}#nOn{background:var(--ink);color:#fff;margin-bottom:4px}
 label small{display:block;font-weight:500;font-size:13.5px;line-height:1.35;margin-top:2px}.tag{display:inline-block;margin-right:7px;padding:0 7px;border-radius:7px;background:var(--red);color:#fff;font-size:12.5px;line-height:1.5}
+.tag.ok{background:#17804f}#ver{font:600 14px Archivo,sans-serif;color:#51708c}
 .late{background:#fff0bd;margin:0 -8px;padding:0 8px}.late .tag{background:var(--sun);color:var(--ink)}
 @media(min-width:900px){#sheet,#town{inset:70px 16px 16px auto;width:350px;max-height:none;border-radius:20px}#town{bottom:auto}#list{grid-template-columns:1fr}}
 #load{position:fixed;inset:0;z-index:5;display:grid;place-content:center;gap:14px;justify-items:center;background:#5d5ea8;color:#fff;font:400 40px Bagel,sans-serif}
 #load i{display:block;width:200px;height:10px;border-radius:5px;background:rgba(255,255,255,.3);overflow:hidden}#bar{display:block;height:100%;width:5%;background:var(--sun)}
 </style>
-<section id="sheet" aria-label="Upgrades" hidden><header><h2>Upgrades</h2><button id="allOff">All off</button><button id="allOn">All on</button><button id="close">Close</button></header><form id="list"></form></section>
+<section id="sheet" aria-label="Upgrades" hidden><header><h2>Upgrades <small id="ver"></small></h2><button id="allOff">All off</button><button id="allOn">All on</button><button id="close">Close</button></header><form id="list"></form></section>
 <section id="town" aria-label="Town" hidden><header><h2>Town</h2><button id="close2">Close</button></header><div id="panel">
 <h3>Time of day</h3><div class="seg" id="hours" role="group" aria-label="Time of day"><button value="day">Day</button><button value="dusk">Dusk</button><button value="alpen">Alpenglow</button><button value="night">Night</button></div>
 <h3>Weather</h3><div class="seg" id="wx" role="group" aria-label="Weather"><button value="clear" aria-pressed="true">Clear</button><button value="snow" aria-pressed="false">Snowfall</button><button value="blizzard" aria-pressed="false">Blizzard</button></div>
-<h3>Play</h3><div id="acts"><button id="bToss">Toss everyone</button><button id="bSlow" aria-pressed="false">Slow motion</button><button id="bReset">Reset town</button><button id="bSnd" aria-pressed="true">Sound</button><button id="bTest">Speed test</button></div><p>The speed test takes 20 seconds and compares everything on, the new parts off, and Before.</p></div></section>
+<h3>Play</h3><div id="acts"><button id="bToss">Toss everyone</button><button id="bSlow" aria-pressed="false">Slow motion</button><button id="bReset">Reset town</button><button id="bSnd" aria-pressed="true">Sound</button><button id="bTest">Speed test</button></div><p>The speed test takes about 35 seconds. It compares everything on, the new parts off, and Before, then a rough round with a blizzard and explosions.</p></div></section>
 <div id="res" role="status" hidden><span id="resT"></span><button id="copy">Copy result</button><button id="resX">Close</button></div>
 <div id="load">Testburg<i><span id="bar"></span></i></div>
 <script type="module" src="testburg.js"></script>

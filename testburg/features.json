@@ -1,0 +1,319 @@
+{
+ "groups": [
+  "Light and air",
+  "Snow and surfaces",
+  "Penguins",
+  "Water and fire",
+  "Movement",
+  "Weapons"
+ ],
+ "features": [
+  {
+   "key": "heavy",
+   "name": "Heavier clothes",
+   "group": "Penguins",
+   "status": "testing",
+   "since": 4,
+   "look": "Capes and scarves fall sooner and flap less, but still shift with the body."
+  },
+  {
+   "key": "lives",
+   "name": "Penguins with their own day",
+   "group": "Penguins",
+   "status": "testing",
+   "since": 3,
+   "look": "Watch a minute: they fish, chat, sit by the fire, slide and explore."
+  },
+  {
+   "key": "react",
+   "name": "Scatter, hide and peek",
+   "group": "Penguins",
+   "status": "testing",
+   "since": 3,
+   "look": "Fire a shot. Shy ones run far, brave ones come back to look."
+  },
+  {
+   "key": "snowy",
+   "name": "Snowball fights",
+   "group": "Weapons",
+   "status": "testing",
+   "since": 3,
+   "look": "They throw at each other. Hit one with your Snowball and it throws back."
+  },
+  {
+   "key": "pond",
+   "name": "Slippery frozen pond",
+   "group": "Snow and surfaces",
+   "status": "testing",
+   "since": 3,
+   "look": "In front of you. Walkers slip, and tossed penguins slide a long way."
+  },
+  {
+   "key": "sky",
+   "name": "Weather and smooth sky changes",
+   "group": "Light and air",
+   "status": "testing",
+   "since": 3,
+   "look": "Open Town and try Blizzard. Snow slowly fills old tracks."
+  },
+  {
+   "key": "camera",
+   "name": "Smooth camera",
+   "group": "Movement",
+   "status": "testing",
+   "since": 3,
+   "look": "It glides, stays out of walls, and pinch zooms. View has a new Follow."
+  },
+  {
+   "key": "town",
+   "name": "Town sounds",
+   "group": "Movement",
+   "status": "testing",
+   "since": 3,
+   "look": "Footsteps, wind, sea and crackling fire."
+  },
+  {
+   "key": "steps",
+   "name": "Real walking",
+   "group": "Penguins",
+   "status": "approved",
+   "since": 3,
+   "look": "Feet stay planted, weight shifts side to side, and each step leaves a print.",
+   "approved": "2026-12-29",
+   "by": "Brandt",
+   "said": "The walking looks great"
+  },
+  {
+   "key": "light",
+   "name": "New light and soft shadows",
+   "group": "Light and air",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "haze",
+   "name": "Atmospheric haze and sky",
+   "group": "Light and air",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "air",
+   "name": "Sun shafts and mist",
+   "group": "Light and air",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "glow",
+   "name": "Soft glow on lamps and fire",
+   "group": "Light and air",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "warp",
+   "name": "Wind-carved drifts",
+   "group": "Snow and surfaces",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "sparkle",
+   "name": "Snow sparkle",
+   "group": "Snow and surfaces",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "trails",
+   "name": "Pressed-in trails",
+   "group": "Snow and surfaces",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "cap",
+   "name": "Snow on top of things",
+   "group": "Snow and surfaces",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "splat",
+   "name": "Snow, ice and rock blending",
+   "group": "Snow and surfaces",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "wear",
+   "name": "Worn edges",
+   "group": "Snow and surfaces",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "weave",
+   "name": "Fabric threads",
+   "group": "Snow and surfaces",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "ice",
+   "name": "Glow inside ice",
+   "group": "Snow and surfaces",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "squash",
+   "name": "Squash and stretch",
+   "group": "Penguins",
+   "status": "trial",
+   "since": 2
+  },
+  {
+   "key": "faces",
+   "name": "Living faces",
+   "group": "Penguins",
+   "status": "trial",
+   "since": 2
+  },
+  {
+   "key": "follow",
+   "name": "Wind-up and follow-through",
+   "group": "Penguins",
+   "status": "trial",
+   "since": 2
+  },
+  {
+   "key": "costume",
+   "name": "Costumes that fit",
+   "group": "Penguins",
+   "status": "trial",
+   "since": 2
+  },
+  {
+   "key": "shapes",
+   "name": "Drawn smoke, feathers and blood",
+   "group": "Penguins",
+   "status": "trial",
+   "since": 2
+  },
+  {
+   "key": "depth",
+   "name": "Depth-based water color",
+   "group": "Water and fire",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "flow",
+   "name": "Flow, foam and waterfall",
+   "group": "Water and fire",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "caustics",
+   "name": "Caustics",
+   "group": "Water and fire",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "mirror",
+   "name": "Mirror reflections (heavy)",
+   "group": "Water and fire",
+   "status": "trial",
+   "since": 1,
+   "off": true
+  },
+  {
+   "key": "fire",
+   "name": "Living fire",
+   "group": "Water and fire",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "rag",
+   "name": "Ragdolls",
+   "group": "Movement",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "cloth",
+   "name": "Cloth capes and flag",
+   "group": "Movement",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "wind",
+   "name": "Shared wind",
+   "group": "Movement",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "breath",
+   "name": "Cold breath",
+   "group": "Movement",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "kick",
+   "name": "Kick, recoil and hit pause",
+   "group": "Weapons",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "flash",
+   "name": "Barrel flash lights the scene",
+   "group": "Weapons",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "tail",
+   "name": "Bullet tails and sparks",
+   "group": "Weapons",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "smash",
+   "name": "Breakable objects",
+   "group": "Weapons",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "brass",
+   "name": "Shell casings stay",
+   "group": "Weapons",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "mess",
+   "name": "Blood and marks stay",
+   "group": "Weapons",
+   "status": "trial",
+   "since": 1
+  },
+  {
+   "key": "gore",
+   "name": "Cartoon blood (off: snow)",
+   "group": "Weapons",
+   "status": "trial",
+   "since": 1
+  }
+ ]
+}

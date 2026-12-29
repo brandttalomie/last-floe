@@ -143,7 +143,7 @@ export class Actor {
             v.set(x, y, front(max(0.1, y)) + 0.07 + 0.02 * n - x * x * 1.2).applyMatrix4(j ? p.torso.matrixWorld : this.neckM);
           },
           (i, j) => j === 0,
-          { gap: 0.045 + n * 0.018, air: 0.35, collar: true, turns: 5 },
+          { gap: 0.045 + n * 0.018, air: 0.35, collar: true, turns: 5, fall: 14 },
         );
         scene.add(c.m);
         return c;
