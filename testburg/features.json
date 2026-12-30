@@ -9,6 +9,14 @@
  ],
  "features": [
   {
+   "key": "finish",
+   "name": "Illustrated light & materials",
+   "group": "Light and air",
+   "status": "testing",
+   "since": 11,
+   "look": "Compare the finish switch in day, dusk and night. Notice softer form shading, differentiated highlights, less snow sparkle and warm local firelight."
+  },
+  {
    "key": "walk",
    "name": "Walk around",
    "group": "Movement",

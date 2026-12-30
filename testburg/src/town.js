@@ -77,6 +77,12 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .33, .40) * (.6 + a3.b), gRock * uGk.x);
         if (uGw.x > 0.) { float ck = smoothstep(.016, .0, abs(texture2D(uWarp, q * .16 + .3).b - .5)) + .7 * smoothstep(.012, .0, abs(texture2D(uWarp, q.yx * .31).b - .46)), sc = smoothstep(.62, .75, texture2D(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7)).b);
           vec3 ic = mix(vec3(.55, .84, .95), vec3(.16, .46, .68), smoothstep(1., .25, pd)); ic = mix(ic, vec3(.93, .98, 1.), min(1., ck * .65 + sc * .3)); diffuseColor.rgb = mix(diffuseColor.rgb, ic, pond); diffuseColor.rgb *= 1. + rim * .1; }
+        if (uF3.w > .5) {
+          // Existing noise is reused: broad wind-packed patches, not a second layer of grain.
+          float fresh = (1. - lane) * (1. - gRock) * (1. - max(gIce, pond)) * uGk.x;
+          diffuseColor.rgb *= 1. - fresh * (.035 + .10 * smoothstep(.37, .68, a1.b));
+          gSl *= .78;
+        }
         gSl *= 1. - .6 * max(lane, gIce) * uGk.x; gSl *= 1. - .9 * pond;
         vec2 u = vec2(q.x, -q.y) / ${SPAN.toFixed(1)} + .5, e = vec2(1. / 1024., 0.); float inside = step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
         // trails: a dent in the snow with a rim pushed up round it
@@ -98,7 +104,7 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         '#include <opaque_fragment>',
         `{ vec2 cell = floor(vWp.xz * 46.); float hh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); vec3 vd = normalize(vViewPosition); vec2 cf = fract(vWp.xz * 46.) - .5;
         float fr = pow(1. - max(0., dot(normalize(normal), vd)), 3.); outgoingLight = mix(outgoingLight, mix(uHc, uHw, .35) * 1.05, gPond * fr * .75);
-        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
+        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * mix(1., .32, uF3.w) * step(mix(.975, .990, uF3.w), fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
         #include <opaque_fragment>`,
       );
   };

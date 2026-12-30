@@ -1,5 +1,11 @@
 # Versions
 
+## 11 (30 December 2026) — graphics candidate
+- New Illustrated light & materials switch: softer painted light bands, roughness-aware highlights, restrained highlight compression and edge wear, lower snow sparkle, more legible far peaks and tighter warm campfire falloff.
+- No new textures, meshes, lights or postprocessing passes; the switch off uses the V10 lighting path.
+- Matched dusk captures: 222 draws and 562,390 triangles before and after; see evidence/v11. No WebGL errors in either capture.
+- Full regression, additional visual cases and real-phone performance/approval remain required; not merged or published.
+
 ## 10 (30 December 2026)
 Asked for by Brandt, who saw 25 to 30 fps in the opening view and wanted Weapons testing to hold new ideas.
 - Weapons testing has a new row, Experimental, for weapons nobody has decided on yet. The first three: Icicle Crossbow, Snow Roller, Fish Boomerang. They live in `src/trial.js`, each with the question it should answer

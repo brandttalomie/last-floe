@@ -9,7 +9,7 @@ export const U = {
   uLkL: { value: v(0.24, 0.29, 0.36) },
   uF1: { value: v(1, 1, 1, 1) }, // new light, contact shade, warped drifts, snow on props
   uF2: { value: v(1, 1, 1, 1) }, // haze, edge wear, fabric threads, glow in ice
-  uF3: { value: v(1, 1, 0, 0) }, // sparkle, wind, time
+  uF3: { value: v(1, 1, 0, 0) }, // sparkle, wind, time, V11 finish
   uFlash: { value: v() }, // where a gun is flashing, and how strongly
   uFire: { value: v() }, // the same for the campfire
   uHc: { value: v(0.6, 0.8, 0.95) }, // haze away from the sun
@@ -95,7 +95,8 @@ vec3 hazed(vec3 c, vec3 rel) {
 C.common += '\n#define HAS_COMMON\n';
 C.fog_pars_fragment = '#ifdef USE_FOG\n varying vec3 vFV;\n#ifndef LKDECL\n#define LKDECL\n' + DECL + '#endif\n' + HAZE + '\n#endif';
 C.fog_fragment = '';
-C.tonemapping_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb = hazed(gl_FragColor.rgb, (vec4(vFV, 0.) * viewMatrix).xyz);\n#endif\n' + C.tonemapping_fragment;
+// V11: a hue-preserving highlight shoulder, before haze. No screen-sized buffer or extra texture.
+C.tonemapping_fragment = '#ifdef STANDARD\n if (uF3.w > .5) { float peak = max(max(gl_FragColor.r, gl_FragColor.g), gl_FragColor.b); gl_FragColor.rgb /= 1. + max(peak - .72, 0.) * .48; }\n#endif\n' + '#ifdef USE_FOG\n gl_FragColor.rgb = hazed(gl_FragColor.rgb, (vec4(vFV, 0.) * viewMatrix).xyz);\n#endif\n' + C.tonemapping_fragment;
 // ---- surfaces -------------------------------------------------------------------------------------------------------
 C.normal_pars_vertex += '\n#ifdef WEAR\n varying vec3 vON;\n#endif';
 C.beginnormal_vertex += '\n#ifdef WEAR\n vON = normal;\n#endif';
@@ -108,7 +109,7 @@ C.color_fragment += `
   if (uF2.y > 0.) { // a part that is switched off is skipped, not worked out and thrown away: that is what makes the speed tests true
   // rounded corners are the only places whose normal leans between two sides, and corners are what gets rubbed bare
   vec3 oN = abs(normalize(vON)); float ew = smoothstep(.1, .26, 1. - max(oN.x, max(oN.y, oN.z)) + (texture2D(uWarp, wP.xz * .9 + wP.y).b - .5) * .22) * uF2.y;
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + vec3(.16, .15, .13), ew);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(1.35, 1.18, uF3.w) + vec3(.16, .15, .13) * mix(1., .45, uF3.w), ew);
   diffuseColor.rgb *= 1. - .22 * uF2.y * smoothstep(.55, .72, texture2D(uWarp, wP.xy * .7 + wP.z * .4).b); }
 #endif
 #ifdef WEAVE
@@ -122,7 +123,7 @@ C.color_fragment += `
 #endif
 }
 #endif`;
-C.normal_fragment_maps = C.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * mix(.14, .42, uF1.x);');
+C.normal_fragment_maps = C.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * mix(.14, .42, uF1.x) * mix(1., .78, uF3.w);');
 C.map_fragment = C.map_fragment.replace(
   'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
   `#ifdef LKSOFT
@@ -131,7 +132,7 @@ C.map_fragment = C.map_fragment.replace(
 	vec4 sampledDiffuseColor = texture2D( map, vMapUv );
 #endif`,
 );
-C.emissivemap_fragment += '\n totalEmissiveRadiance *= 1.35;';
+C.emissivemap_fragment += '\n totalEmissiveRadiance *= mix(1.35, 1.08, uF3.w);';
 C.lights_pars_begin = '#ifndef LKDECL\n#define LKDECL\n' + DECL + '#endif\n' + C.lights_pars_begin;
 C.lights_fragment_end += `
 #if defined(STANDARD) && NUM_DIR_LIGHTS > 0
@@ -139,7 +140,8 @@ C.lights_fragment_end += `
   vec3 kC = directionalLights[0].color, kD = diffuseColor.rgb, kSun = directionalLights[0].direction;
   float kL = dot(kC, vec3(.3333)) + 1e-4, kA = dot(kD, vec3(.3333)) + 1e-3;
   float kQ = clamp(dot(reflectedLight.directDiffuse, vec3(.3333)) / kA * 3.14159 / kL, 0., 1.4);
-  float kP = dot(reflectedLight.directSpecular, vec3(.3333)) / kL;
+  vec3 kSpec = reflectedLight.directSpecular;
+  float kP = dot(kSpec, vec3(.3333)) / kL;
   float kR = pow(1. - clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.), 3.);
   float kB = .45 * smoothstep(.08, .13, kQ) + .55 * smoothstep(.31, .38, kQ);
   vec3 kM = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, kn = inverseTransformDirection(normal, viewMatrix);
@@ -153,19 +155,32 @@ C.lights_fragment_end += `
     kB = (.45 * smoothstep(.03, .19, kN) + .55 * smoothstep(.22, .46, kN)) * mix(1., kS, smoothstep(0., .12, kN));
 #endif
   }
-  kD = max(vec3(0.), mix(vec3(dot(kD, vec3(.3, .55, .15))), kD, 1.3));
+  // Blend the painted bands with a broad continuous lobe, keeping their original shadow mask.
+  if (uF3.w > .5 && uF1.x > .5) {
+    float kN = dot(normal, kSun);
+    float visibility = clamp(kQ / max(kN, .05), 0., 1.);
+    float broad = smoothstep(-.12, .88, kN) * mix(1., visibility, smoothstep(0., .12, kN));
+    kB = mix(kB, broad, .38);
+  }
+  kD = max(vec3(0.), mix(vec3(dot(kD, vec3(.3, .55, .15))), kD, mix(1.3, 1.10, uF3.w)));
   reflectedLight.directDiffuse = kD * kC * uLkK * kB;
   reflectedLight.indirectDiffuse = kD * mix(uLkS, uLkL, kB);
 #ifdef LKSOFT
-  reflectedLight.indirectDiffuse += uLkS * kR * .3 * (1. - kB);
+  reflectedLight.indirectDiffuse += uLkS * kR * mix(.3, .16, uF3.w) * (1. - kB);
 #endif
   reflectedLight.directSpecular = kC * .045 * smoothstep(.10, mix(.13, .2, uF1.x), kP);
   reflectedLight.indirectSpecular *= .15 + .55 * metalnessFactor;
+  if (uF3.w > .5) {
+    // Matte fabric and snow retain broad diffuse shading; glossy eyes, ice and metal keep the real BRDF.
+    float gloss = 1. - roughnessFactor;
+    reflectedLight.directSpecular = mix(reflectedLight.directSpecular * (.20 + .62 * gloss), kSpec, .28 + .44 * gloss);
+    reflectedLight.indirectSpecular *= .55 + .45 * gloss;
+  }
   if (uF1.x > .5) {
     reflectedLight.indirectDiffuse *= .92 + .1 * kU;
     reflectedLight.indirectDiffuse += kD * (uLkL * vec3(.42, .5, .58) + kC * uLkK * .07) * smoothstep(.3, -.75, kU);
     float kH = smoothstep(-.1, .75, -dot(normalize(vViewPosition), kSun));
-    reflectedLight.directSpecular += kC * uLkK * (kD * .6 + .12) * kR * kH * .75 * smoothstep(.95, .5, kU);
+    reflectedLight.directSpecular += kC * uLkK * (kD * .6 + .12) * kR * kH * mix(.75, .38 + .23 * (1. - roughnessFactor), uF3.w) * smoothstep(.95, .5, kU);
   }
 #ifndef GROUND
   if (uF1.y > 0.) { float kT = uF1.y * smoothstep(.36, 0., kM.y) * smoothstep(-.3, -.02, kM.y) * smoothstep(.8, .3, kU);
@@ -178,7 +193,13 @@ C.lights_fragment_end += `
 #endif
   // a gun going off, and the campfire, light whatever is near them
   if (uFlash.w > .001) { vec3 kf = uFlash.xyz - kM; float kfd = dot(kf, kf); reflectedLight.directDiffuse += kD * vec3(1., .62, .24) * uFlash.w * (.35 + .65 * max(dot(kn, normalize(kf)), 0.)) / (1. + kfd * .55); }
-  if (uFire.w > .001) { vec3 kf = uFire.xyz - kM; float kfd = dot(kf, kf); reflectedLight.directDiffuse += kD * vec3(1., .42, .12) * uFire.w * (.3 + .7 * max(dot(kn, normalize(kf)), 0.)) / (1. + kfd * .5); }
+  if (uFire.w > .001) { vec3 kf = uFire.xyz - kM; float kfd = dot(kf, kf);
+    if (uF3.w > .5) {
+      float local = 1. - smoothstep(4., 36., kfd);
+      reflectedLight.directDiffuse += kD * vec3(1., .48, .20) * uFire.w * local * (.18 + .82 * max(dot(kn, normalize(kf)), 0.)) / (1. + kfd * .65);
+      reflectedLight.indirectDiffuse += kD * vec3(.18, .065, .018) * uFire.w * local / (1. + kfd);
+    } else reflectedLight.directDiffuse += kD * vec3(1., .42, .12) * uFire.w * (.3 + .7 * max(dot(kn, normalize(kf)), 0.)) / (1. + kfd * .5);
+  }
 }
 #endif`;
 const def = (m, d) => ((m.defines = { ...m.defines, ...d }), m);
