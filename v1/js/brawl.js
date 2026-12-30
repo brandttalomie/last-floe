@@ -822,6 +822,7 @@ function footsteps(dt) {
   }
 }
 function happened(e) {
+  spat(e);
   if (solo() && !demo && (e.k === 'kill' || e.k === 'freeze') && !e.was) {
     rec.mark(s, e.i, e.by);
     if (e.i === me) mineKo = rec.get(me);
@@ -2739,7 +2740,7 @@ function draw1(v, p, a, t, dt) {
     const prize = !demo && solo() && s.bounty === p.i && see && !p.dug && !(p.nest >= 0);
     if (prize && !v.crown) v.crown = track3(stand(crownG, crownM, { cast: true }));
     if (v.crown) {
-      v.crown.visible = prize && !(downNow === 2 && v.i === me);
+      v.crown.visible = prize && !(downNow && v.i === me); // close up, your own is by your knockouts instead
       v.crown.position.set(k.x, k.y + 2.45 + 0.08 * sin(t * 3), k.z);
       v.crown.rotation.y = t * 2;
     }
@@ -3028,7 +3029,7 @@ function draw1(v, p, a, t, dt) {
   } else v.ring.mat = !demo && solo() && v.i !== me && p.team === s.P[me].team ? mateM : teamM[v.team];
   v.arcC.visible &&= !p.fell;
   const cold = !(s.uv && 1 - p.hp / S.TUNE.hp >= p.chill / 100 && p.hp < S.TUNE.hp),
-    h0 = cold ? p.chill / 100 : p.hp / S.TUNE.hp;
+    h0 = cold ? 1 - p.chill / 100 : p.hp / S.TUNE.hp; // what is left, always: a short bar is a penguin in trouble
   v.bar.visible = !p.frozen && (cold ? p.chill > 2 : true);
   if (v.bar.visible) {
     v.bar.position.set(0, k.y - fl + 2.05, 0);
@@ -3036,7 +3037,7 @@ function draw1(v, p, a, t, dt) {
     else v.bar.rotation.set(-0.72, flip() < 0 ? PI : 0, 0, 'YXZ');
     const h = clamp(h0);
     v.fill.scale.x = max(0.01, h);
-    v.fill.mat = v.pain > 0 ? meM : cold ? coldM : hpM[h > 0.55 ? 0 : h > 0.28 ? 1 : 2];
+    v.fill.mat = v.pain > 0 ? meM : cold && h > 0.55 ? coldM : hpM[h > 0.55 ? 0 : h > 0.28 ? 1 : 2];
   }
   if (downNow && v.i === me && !demo) v.bar.visible = false; // yours is down by the snowballs, off the ice
   v.am.visible = !solo() && !p.frozen && !p.gun && !demo && v.i !== me && !up;
@@ -3497,15 +3498,28 @@ function filmMe(e, how) {
   const by = e.by >= 0 && e.by !== me ? e.by : -1;
   if (cut && (cut.kind === 'exec' || cut.kind === 'final') && cut.i === me) {
     cut.how = how;
-    return card(how, by);
+    return card(how, by, e.w);
   }
   if (s.fin) return;
   startCut({ kind: how === 'freeze' ? 'freeze' : 'kill', i: me, by, how, until: how === 'freeze' ? 3.8 : s.mode === 'freeze' ? 3 : 2.7 });
-  card(how, by);
+  card(how, by, e.w);
 }
-function card(how, by) {
+// A penguin's color, light enough to read on the dark card: at least 4.5 to 1, also over snow.
+const lum = c => {
+  const f = v => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+};
+function onDark(hex) {
+  let c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  while ((lum(c) + 0.05) / (0.075 + 0.05) < 4.6 && lum(c) < 0.95) c = c.map(v => Math.min(255, Math.round(v + (255 - v) * 0.08 + 1)));
+  return `rgb(${c})`;
+}
+// w: the weapon that did it, as the match saw it, whatever they are holding by now
+function card(how, by, w) {
   const [a, b] = CREDIT[how] || CREDIT.shot,
-    gun = by >= 0 && s.P[by].gun && S.WEAPONS[s.P[by].gun]?.name,
+    held = by >= 0 && s.P[by].gun,
+    gun = w ? S.label(s, w) : how !== 'freeze' && held ? S.label(s, held) : '',
+    what = how === 'freeze' ? gun || b : how === 'burn' ? S.label(s, 'flame') : how === 'mine' ? 'Ice mine, watch your step' : b || gun,
     left =
       by >= 0 && S.alive(s.P[by]) ? Math.round(100 * (s.uv ? min(s.P[by].hp / S.TUNE.hp, 1 - s.P[by].chill / 100) : 1 - s.P[by].chill / 100)) : 0;
   $('dcF').innerHTML = by >= 0 ? FACE(tint(by)) : '';
@@ -3513,8 +3527,8 @@ function card(how, by) {
   $('dcT').textContent = a + (by >= 0 ? ' by' : '');
   $('dcN').textContent =
     by >= 0 ? NAMES[by] : { cold: 'The storm wins', spout: 'The whale', wolf: 'The pack', yeti: 'The Yeti' }[how] || 'Nobody to blame but you';
-  $('dcN').style.color = by >= 0 ? (solo() ? tint(by) : TC[by % 2]) : '#fff';
-  $('dcH').textContent = [(solo() && b === 'Zamboni' ? 'Snowcat' : b) || gun || '', left > 0 && left < 100 ? `${left}% health left` : '']
+  $('dcN').style.color = by >= 0 ? onDark(solo() ? tint(by) : TC[by % 2]) : '#fff';
+  $('dcH').textContent = [solo() && b === 'Zamboni' ? 'Snowcat' : what, left > 0 && left < 100 ? `${left}% health left` : '']
     .filter(Boolean)
     .join(', ');
   $('dcard').hidden = false;
@@ -4205,8 +4219,10 @@ function stepAside() {
     const px = innerHeight / (2 * Math.tan((cam.fov * PI) / 360) * max(0.3, hypot(v.k.x - eyeCam.position.x, v.k.z - eyeCam.position.z)));
     v.bar.scale.setScalar(downNow ? min(1, 58 / px) : 1);
     v.am.scale.setScalar(downNow ? min(1, 90 / px) : 1);
+    if (v.crown) v.crown.scale.setScalar(downNow && !pod ? min(1, 50 / (px * 0.6)) : 1);
     if (i === me && !demo) return;
     const near = downNow > 0 && !demo && !v.k.hidden && hypot(v.k.x - eyeCam.position.x, v.k.z - eyeCam.position.z) < 1.25 && abs(v.k.y - eyeCam.position.y) < 2.6;
+    if (near && v.crown) v.crown.visible = false;
     if (near) v.k.p.g.visible = v.tag.visible = false;
     else if (v.aside) v.k.p.g.visible = true;
     v.aside = near;
@@ -4215,16 +4231,21 @@ function stepAside() {
 let hpK = '';
 function myHealth() {
   const p = s.P[me],
-    on = downNow > 0 && live() && !p.frozen && !p.out && !p.dead,
+    on = (downNow > 0 || solo()) && live() && !p.frozen && !p.out && !p.dead,
     cold = !(s.uv && 1 - p.hp / S.TUNE.hp >= p.chill / 100 && p.hp < S.TUNE.hp),
     h = on ? clamp(cold ? 1 - p.chill / 100 : p.hp / S.TUNE.hp) : -1,
-    k = h.toFixed(2);
+    vest = on && p.vest ? clamp((p.vestN ?? S.VEST) / S.VEST) : -1,
+    k = h.toFixed(2) + vest.toFixed(2);
   if (k === hpK) return;
   hpK = k;
   $('myHp').hidden = !on;
   $('myHp').style.setProperty('--u', h);
   $('myHp').className = h > 0.55 ? '' : h > 0.28 ? 'mid' : 'low';
+  $('myVest').hidden = vest < 0;
+  $('myVest').style.setProperty('--u', max(0.04, vest));
 }
+// How far whatever is in your flippers really gets.
+const reachOf = (p, W) => (W ? W.range || W.melee || { flame: 4, bazooka: 24, grenade: 13 }[p.gun] || 12 : solo() ? 13.4 : 12);
 function crosshair() {
   const x = $('xh'),
     p = s?.P[me],
@@ -4235,11 +4256,14 @@ function crosshair() {
     a = S.assist(s, p, ...I.aim.map(v => v / (hypot(...I.aim) || 1)), 0.1, 0.4, p.gun ? 24 : 19),
     wall = a && S.sight(s, p.x, p.z, a[0] + p.x, a[1] + p.z, 0.8),
     blk = !!wall && wall.d < hypot(...a) - 0.4,
-    far = W ? W.range || W.melee || { shotgun: 6, flame: 4 }[p.gun] || 12 : 12,
+    d = a ? hypot(...a) : 0,
+    far = reachOf(p, W),
+    // red is a promise: only when the shot cannot stray wider than whoever it is on
+    sure = !W?.spread || atan2(0.47, d) > S.loose(p) * 0.62,
     hot = !p.gun && p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1];
   x.style.setProperty('--u', p.gun ? 0 : clamp(p.chg / S.TUNE.win[0]));
   if (W && !W.melee) x.style.setProperty('--g', clamp((Math.tan(S.loose(p)) / Math.tan((view.fovR * PI) / 360)) * innerHeight * 0.5, 5, 70).toFixed(1) + 'px');
-  x.className = (a && hypot(...a) < far ? (blk ? 'blk ' : 'on ') : '') + (hot ? 'hot ' : '') + (W && !W.melee ? 'gun ' : '') + (aimK > 0.8 && W?.scope ? 'off' : '');
+  x.className = (a && d < far ? (blk ? 'blk ' : sure ? 'on ' : '') : '') + (hot ? 'hot ' : '') + (W && !W.melee ? 'gun ' : '') + (aimK > 0.8 && W?.scope ? 'off' : '');
 }
 const C = { x: 0, z: 0, ax: 0, az: 0, h: 10, b: 8, a: 0 };
 function camera(dt, t) {
@@ -4532,6 +4556,7 @@ function hud() {
       solo() && s.wait <= 0 && !p.out ? JSON.stringify(nearby(s, p)) : '',
       p.gun2,
       p.gunR,
+      solo() && S.offer(s, p)?.k,
       p.gad,
       p.gadN,
       !!p.trip,
@@ -4569,6 +4594,7 @@ function hud() {
           ? p.kills
           : s.P.filter(S.standing).length;
       $('t' + t).querySelector('.pips').innerHTML = '';
+      $('t' + t).classList.toggle('king', !!t && !s.seek && s.bounty === me);
     } else {
       $('t' + t).querySelector('span').textContent = TEAM[t];
       $('t' + t).querySelector('.pips').innerHTML = pips(t);
@@ -4618,6 +4644,15 @@ function hud() {
   if (p.gun2) {
     $('swap').lastChild.textContent = S.label(s, p.gun2);
     $('swap').className = 'ui r' + (p.gun2R || 0);
+  }
+  {
+    const c = S.offer(s, p);
+    $('take').hidden = !c;
+    if (c) {
+      $('take').firstChild.textContent = 'Take ' + S.label(s, c.k) + (matchMedia('(hover:hover) and (pointer:fine)').matches ? ' (T)' : '');
+      $('take').lastChild.textContent = 'Drop ' + S.label(s, p.gun);
+      $('take').className = 'ui r' + (c.r || 0);
+    }
   }
   $('gad').hidden = !p.gad || p.out || s.wait > 0;
   if (p.gad) $('gad').firstChild.textContent = { mine: 'Mine', wallkit: 'Wall', decoy: 'Decoy', sled: 'Sled' }[p.gad];
@@ -4724,7 +4759,7 @@ $('godW').onclick = () => {
   howl(s, s.P[me]);
   hudK = godK = '';
 };
-for (const k of ['swap', 'gad'])
+for (const k of ['swap', 'gad', 'take'])
   $(k).onpointerdown = e => {
     e.preventDefault();
     if (!live()) return;
@@ -4737,6 +4772,16 @@ $('godC').onclick = () => {
   hudK = godK = '';
 };
 // Teaming up: one button that says whatever makes sense right now.
+const spats = new Map(); // who traded hits with you, and when
+let spatT = -99,
+  allyQ = null;
+function spat(e) {
+  if (demo || !solo() || (e.k !== 'hit' && e.k !== 'hurt') || !(e.by >= 0)) return;
+  const o = e.by === me ? e.i : e.i === me ? e.by : -1;
+  if (o < 0 || o === me) return;
+  spats.set(o, s.t);
+  spatT = s.t;
+}
 let allyK = '',
   allyAt = 0,
   sure = 0;
@@ -4746,8 +4791,14 @@ function allyNow() {
   const pal = P2.palOf(s, p);
   if (pal) return S.active(pal) ? { k: 'part', q: pal, t: sure > performance.now() ? 'Really? Tap again' : `Turn on ${NAMES[pal.i]}` } : null;
   if (p.askT > 0 && P2.canAsk(s, s.P[p.askBy], p, 12)) return { k: 'yes', q: s.P[p.askBy], t: `Team up with ${NAMES[p.askBy]}` };
-  const q = s.P.filter(q => P2.canAsk(s, p, q) && S.seen(p, q)).sort((a, b) => hypot(a.x - p.x, a.z - p.z) - hypot(b.x - p.x, b.z - p.z))[0];
-  return q ? (q.askT > 0 && q.askBy === me ? { k: 'wait', q, t: `Asked ${NAMES[q.i]}…` } : { k: 'ask', q, t: `Team up with ${NAMES[q.i]}?` }) : null;
+  const q0 = allyQ !== null && s.P[allyQ];
+  // not in the middle of a fight, and never to whoever you are fighting: only when things are calm and they are right there
+  const calmly = q => !(spats.get(q.i) > s.t - 8) && !(q.bot && q.brain?.target === me && q.firing > 0),
+    can = (q, r) => P2.canAsk(s, p, q) && S.seen(p, q) && calmly(q) && hypot(q.x - p.x, q.z - p.z) < r,
+    busy = spatT > s.t - 4 || p.firing > 0 || !$('tip').hidden,
+    asked = s.P.find(q => q.askT > 0 && q.askBy === me && P2.canAsk(s, p, q)),
+    q = asked || (busy ? null : q0 && can(q0, 6.5) ? q0 : s.P.filter(q => can(q, 5)).sort((a, b) => hypot(a.x - p.x, a.z - p.z) - hypot(b.x - p.x, b.z - p.z))[0]);
+  return q ? (q.askT > 0 && q.askBy === me ? { k: 'wait', q, t: `Asked ${NAMES[q.i]}…` } : { k: 'ask', q, t: `Team up: ${NAMES[q.i]}?` }) : null;
 }
 function allyBtn() {
   const n = performance.now();
@@ -4758,6 +4809,7 @@ function allyBtn() {
   if (k === allyK) return;
   allyK = k;
   $('ally').hidden = !a;
+  allyQ = a && a.k !== 'part' ? a.q.i : null;
   if (!a) return;
   $('ally').textContent = a.t;
   $('ally').className = 'ui ' + a.k;
@@ -4972,6 +5024,8 @@ function open(o) {
     V = [];
     dye();
     s = S.makeBrawl({ ...o, cast: BOTS });
+    spats.clear();
+    spatT = -99;
     setTaste(o.uv);
     if (!demo) {
       Comic.hush();
@@ -5564,6 +5618,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') nextView();
   if (e.code === 'KeyX') I.swap = true;
   if (e.code === 'KeyG') I.gad = true;
+  if (e.code === 'KeyT') I.take = true;
   if (e.code === 'Enter') skipShow();
   if (e.code === 'KeyF') I.hold = true;
   if (e.code === 'KeyX' || e.code === 'Enter') I.finish = true;
@@ -5605,6 +5660,7 @@ function input() {
     hide: I.hide,
     swap: I.swap,
     gad: I.gad,
+    take: I.take,
     charge: I.hold && !I.block && !p.gun,
     hop: I.hop,
     reload: I.reload,
@@ -5613,7 +5669,7 @@ function input() {
     aim: I.aim && (down || I.hold || I.exact) ? I.aim : null,
   };
   if (I.dash && I.hold && p.chg > 0) I.block = true;
-  I.dash = I.cancel = I.finish = I.hide = I.swap = I.gad = I.hop = I.reload = false;
+  I.dash = I.cancel = I.finish = I.hide = I.swap = I.gad = I.take = I.hop = I.reload = false;
   if (sights && (!W?.zoom || !S.active(p))) sights = false;
   if (p.wolf > 0) {
     // a wolf runs while the button is down, and pounces at whoever is nearest unless you point
@@ -5900,7 +5956,7 @@ addEventListener('devicemotion', e => {
   look.pitch = clamp(look.pitch + x * slowBy(), -0.62, 0.5);
 });
 // ---- buttons where you want them ---------------------------------------------------------------------------
-const MOVE = ['fire', 'fire2', 'dash', 'hide', 'hop', 'aimB', 'rel', 'swap', 'gad'],
+const MOVE = ['fire', 'fire2', 'dash', 'hide', 'hop', 'aimB', 'rel', 'swap', 'gad', 'take'],
   spotKey = () => 'lf-btn-' + (innerWidth > innerHeight ? 'l' : 'p');
 let spots = {};
 function placeBtns() {
@@ -6598,6 +6654,7 @@ function labels() {
   });
 }
 function moveTags() {
+  const allyBox = $('ally').hidden ? null : $('ally').getBoundingClientRect();
   const place = (d, v, p, i) => {
     if (!d.textContent) return;
     const on =
@@ -6622,7 +6679,7 @@ function moveTags() {
       return;
     }
     const [x, y] = shown(v.k.x, v.k.y + 2.75 + min(6, p.fish) * 0.2, v.k.z);
-    d.style.opacity = 1;
+    d.style.opacity = allyBox && x > allyBox.left - 60 && x < allyBox.right + 60 && y > allyBox.top - 12 && y < allyBox.bottom + 12 ? 0 : 1;
     d.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
   };
   TAGS.forEach((d, i) => place(d, V[i], s.P[i], i));
