@@ -81,8 +81,8 @@ const save = (k, v) => {
   },
   calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const MAP0 = MAPS.length;
-for (const shape of ['waist', 'rink', 'claw']) MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape, hole: 0, rocks: [], sky: 'day' });
-const floeOf = () => MAP0 + max(0, ['bay', 'rink', 'ship'].indexOf(s.map)),
+for (const shape of ['waist', 'rink', 'claw', 'bay2', 'rink2', 'ship2']) MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape, hole: 0, rocks: [], sky: 'day' });
+const floeOf = () => MAP0 + max(0, ['bay', 'rink', 'ship', 'bay2', 'rink2', 'ship2'].indexOf(s.map)),
   SKIES = ['day', 'dusk', 'night'];
 // Everybody there is: name, where they are from, and what they wear.
 const CREW = [
@@ -161,7 +161,7 @@ let s = null,
   sky = 0,
   heat = 0,
   focus = null;
-const flip = () => (!demo && !solo() && s.P[me]?.team === 1 ? -1 : 1),
+const flip = () => (!demo && !solo() && s.P[me] ? S.homeOf(s, s.P[me].team) : 1),
   has = S.has; // Ember players see the rink from their own end
 // The three views. Far is from above; Close and Eyes are down on the ice, turned with the right thumb.
 const look = eye('brawl'),
@@ -4327,7 +4327,7 @@ function camera(dt, t) {
     Z = d ? d.z : V[p.i].k.z;
   x = clamp(X, -7.6, 7.6) * 0.92;
   const f1 = flip();
-  const long = s.map === 'ship' ? 1 : 1.24;
+  const long = s.map === 'ship' ? 1 : s.map === 'ship2' ? 1.15 : 1.24;
   z = f1 * clamp(Z * f1, -8.4 * long, (tall ? 6.2 : 7.6) * long);
   if (solo()) {
     x = X;
@@ -4990,7 +4990,7 @@ const skyNow = () =>
             : 'dusk'
           : SKIES[sky],
   pickLand = () => (SPOTS[opt.land] ? opt.land : pick(Show.PLACES)),
-  pickMap = m => (S.MAPS[m] && !S.MAPS[m].only ? m : pick(Object.keys(S.MAPS).filter(k => k !== s?.map && !S.MAPS[k].only)));
+  pickMap = m => (S.MAPS[m] && !S.MAPS[m].only ? m : pick(Object.keys(S.MAPS).filter(k => k !== s?.map && !S.MAPS[k].only && !S.MAPS[k].trial)));
 // In the free-for-all everyone wears the color they picked, and the bots share out what is left.
 function dye() {
   const used = new Set();
@@ -5057,7 +5057,7 @@ function open(o) {
   setSky(skyNow());
   if (!solo()) view.sunAt = null;
   renderer.toneMappingExposure = skyNow() === 'night' ? 1.3 : 0.95;
-  Q.buildWalls(s.C, solo() ? [] : s.banks, s.map);
+  Q.buildWalls(s.C, solo() ? [] : s.banks, s.map, solo() ? 1 : S.homeOf(s, 0));
   setItems([]);
   V.forEach((v, i) => {
     v.k.p.all.forEach(m => paints.set(m, m.mat));
@@ -5798,8 +5798,11 @@ for (const b of document.querySelectorAll('.snd'))
     snd.click();
   };
 // Maps still being built: a button for the owner, and for nobody else
-if (role() === 'owner')
+if (role() === 'owner') {
+  for (const id in S.MAPS)
+    if (S.MAPS[id].trial && !S.MAPS[id].only) $('maps').append(Object.assign(document.createElement('button'), { textContent: S.MAPS[id].tag })), ($('maps').lastChild.dataset.v = id);
   for (const id of TRIALS) $('lands').append(Object.assign(document.createElement('button'), { textContent: SPOTS[id].tag })), ($('lands').lastChild.dataset.v = id);
+}
 const paintOpts = () => {
   const lock = !!room && G?.host !== pid;
   for (const [id, k] of [

@@ -176,6 +176,49 @@ export const MAPS = {
       [-8.3, 1.8, 0.9],
     ]),
   },
+  // New versions of the three, still being built: only the owner can pick them. Laid out after mapplanupdate12.29 at 85%: buildings
+  // are snow forts with one room and no roof. Nothing is mirrored (once: walls that stand on one side only), so the teams swap sides
+  // every round (swap).
+  bay2: {
+    name: 'Glacier Bay',
+    like: 'bay',
+    trial: 1,
+    tag: 'Glacier (new)',
+    shape: 'bay2',
+    swap: 1,
+    start: 10,
+    spouts: [[5.2, -1.2], [-6.6, 0.5], [0.2, 3.6], [-1.2, -4.6], [-1.5, 10.6], [3.4, -9.6]],
+    once: [[-7.68, -7.65, 0.3, 2, 3], [-3.81, -8.84, 0.3, 4, 3], [-1.98, -8.12, -1.27, 3, 3], [-3.55, -4.79, -1.27, 4, 3], [-3.55, -3.23, -2.84, 1, 3], [-6.24, -2.41, -2.84, 1, 3], [-6.78, -2.6, 1.87, 1, 3], [-7.85, -6.11, 1.87, 4, 3], [3.89, 3.79, -0.28, 2, 3], [7.01, 4.68, -0.28, 2, 3], [7.14, 6.67, -1.85, 5, 3], [5.97, 8.28, -3.42, 2, 3], [2.85, 7.39, -3.42, 2, 3], [2.34, 6.73, 1.29, 1, 3], [3.11, 4.07, 1.29, 1, 3], [4.55, -7.16, 0.21, 1, 2], [7.3, -7.74, 0.21, 1, 2], [8.08, -6.52, -1.36, 3, 2], [7.86, -5.08, -2.93, 1, 2], [5.11, -4.5, -2.93, 1, 2], [4.33, -5.72, 1.78, 3, 2], [1.7, -2.55, -0.52, 3, 2], [-2.55, 4.25, 0.35, 3, 2], [4.25, 1.7, 0.0, 2, 2], [-4.25, 6.8, 0.0, 2, 2]],
+    walls: [],
+    banks: [[-7.6, 0.4, 1], [6.6, 1.8, 1], [-7.8, 8.6, 0.85], [8.7, -3.6, 0.85], [0, 0, 1.2]],
+  },
+  rink2: {
+    name: 'Hockey Night',
+    like: 'rink',
+    trial: 1,
+    tag: 'Hockey (new)',
+    shape: 'rink2',
+    swap: 1,
+    start: 10,
+    boards: true,
+    zamboni: [0, -1.1, 1],
+    once: [[-6.8, -9.35, -0.0, 8, 3], [-3.82, -9.06, -1.57, 1, 3], [-3.82, -6.58, -1.57, 1, 3], [-6.21, -5.83, -1.57, 1, 3], [-6.21, -3.01, -1.57, 1, 3], [-6.62, -2.55, -3.14, 1, 3], [-9.36, -2.55, -3.14, 1, 3], [-9.78, -5.95, 1.57, 9, 3], [3.83, 2.91, 0.17, 2, 3], [7.28, 2.31, 0.17, 2, 3], [8.63, 4.66, -1.4, 7, 3], [8.29, 7.31, -2.97, 2, 3], [4.84, 7.92, -2.97, 2, 3], [3.91, 7.27, 1.75, 2, 3], [3.3, 3.82, 1.75, 2, 3], [-8.34, 5.7, -0.0, 2, 2], [-5.26, 5.7, -0.0, 2, 2], [-6.8, 7.9, -3.14, 5, 2], [-8.93, 6.8, 1.57, 3, 2], [6.8, -9.35, -0.0, 4, 2], [8.5, -7.65, -1.57, 4, 2], [8.1, -5.95, -3.14, 1, 2], [5.5, -5.95, -3.14, 1, 2], [5.1, -6.35, 1.57, 1, 2], [5.1, -8.95, 1.57, 1, 2], [-0.85, -3.4, 0.0, 2, 2], [3.4, 2.55, 0.0, 2, 2], [-4.25, 2.55, 0.17, 2, 2], [0.85, 7.65, 0.0, 3, 2]],
+    walls: [],
+    banks: [[8.4, 0.2, 0.9], [-9, 1.8, 0.9], [-2.6, 11, 0.8], [3.4, -11, 0.8]],
+  },
+  ship2: {
+    name: 'Shipwreck',
+    like: 'ship',
+    trial: 1,
+    tag: 'Shipwreck (new)',
+    shape: 'ship2',
+    swap: 1,
+    start: 10,
+    cannons: [[-1.6, 6.2], [4.4, -6.6]],
+    once: [[-6.0, -5.9, -0.61, 5, 4, 1], [-1.5, -2.75, -0.61, 5, 4, 1], [3.15, 2.68, 0.31, 2, 3], [6.27, 1.66, 0.31, 2, 3], [7.3, 2.57, -1.26, 3, 3], [5.45, 7.47, -2.83, 4, 3], [3.94, 7.35, 1.88, 1, 3], [2.83, 3.94, 1.88, 3, 3], [-6.56, 4.75, -0.21, 2, 3], [-2.93, 5.52, -0.21, 2, 3], [-3.37, 8.91, -3.35, 2, 3], [-7.0, 8.13, -3.35, 3, 3], [-7.8, 6.23, 1.36, 4, 3], [2.55, -2.55, -0.52, 2, 2], [-3.4, 2.55, -0.17, 2, 2], [1.7, 5.95, 0.0, 2, 2], [6.8, -2.55, 1.57, 2, 2]],
+    walls: [],
+    banks: [[8.2, 0.6, 0.9], [-9.4, 0.8, 0.9], [3.6, 10.6, 0.85], [-4.4, -10.6, 0.85]],
+  },
 };
 // The Flipper Games' own places, grown the first time somebody asks for them.
 for (const id of [...LANDS, ...TRIALS]) Object.defineProperty(MAPS, id, { get: () => landOf(id), enumerable: true });
@@ -244,8 +287,8 @@ export function makeBrawl(o = {}) {
 function columns(map) {
   const C = [];
   let w = 0;
-  for (const [x, z, a, n, h, solid] of MAPS[map].walls)
-    for (const f of [1, -1]) {
+  for (const [x, z, a, n, h, solid, once] of [...MAPS[map].walls, ...(MAPS[map].once || []).map(q => [...q.slice(0, 5), q[5], 1])])
+    for (const f of once ? [1] : [1, -1]) {
       for (let i = 0; i < n; i++) {
         const u = (i - (n - 1) / 2) * 0.78;
         C.push({ x: f * (x + u * Math.cos(a)), z: f * (z - u * Math.sin(a)), a, h, h0: h, w, i, solid: !!solid });
@@ -318,11 +361,13 @@ export function round(s) {
   if (s.mode === 'games') stock(s);
   else if (s.uv && s.host) for (let i = 0; i < 2; i++) crate(s, i);
 }
+// Which end of the island is a team's own: 1 or -1. On maps that are not mirrored they swap every round.
+export const homeOf = (s, team) => (team ? -1 : 1) * (MAPS[s.map].swap && (s.round + (s.seed < 0.5 ? 1 : 0)) % 2 ? -1 : 1);
 export function spawn(s, p) {
   const n = p.i >> 1,
-    f = p.team ? -1 : 1;
+    f = homeOf(s, p.team);
   let x = f * [0, -2.6, 2.6][n],
-    z = f * 8.6,
+    z = f * (MAPS[s.map].start || 8.6),
     q = Math.min(1, (rim(s, x, z) - 1) / hyp(x, z));
   x *= q;
   z *= q;
@@ -1699,11 +1744,12 @@ export function zamboni(s) {
   const e = LEN[s.mode] - s.clock - 8,
     n = Math.floor(e / 16),
     u = e - n * 16,
-    lane = [0, 4.3, -4.3][((n % 3) + 3) % 3],
+    L = MAPS[s.map].zamboni.length ? MAPS[s.map].zamboni : [0, 4.3, -4.3],
+    lane = L[((n % 3) + 3) % 3],
     dir = n % 2 ? -1 : 1;
   if (n >= 0 && u < 6.4) return { x: dir * (-14.4 + (28.8 * u) / 6.4), z: lane, dir, n };
   const m = n + 1;
-  return u > 13.6 && m >= 0 ? { soon: 16 - u, z: [0, 4.3, -4.3][m % 3], dir: m % 2 ? -1 : 1, n: m } : null;
+  return u > 13.6 && m >= 0 ? { soon: 16 - u, z: L[m % 3], dir: m % 2 ? -1 : 1, n: m } : null;
 }
 // Glacier Bay's blowholes: the whale underneath breathes out, and up you go. Worked out from the clock alone, like the Zamboni.
 const HOLES = [
@@ -1720,7 +1766,7 @@ export function spout(s) {
     n = Math.floor(e / 9),
     u = e - n * 9;
   if (n < 0 || u > 3) return null;
-  const [x, z] = HOLES[(n * 5 + (n >> 2)) % 6];
+  const [x, z] = (MAPS[s.map].spouts.length ? MAPS[s.map].spouts : HOLES)[(n * 5 + (n >> 2)) % 6];
   return hyp(x, z) > rim(s, x, z) - 1 ? null : { x, z, n, soon: Math.max(0, 2.4 - u), on: u >= 2.4 };
 }
 function spouts(s) {
@@ -2873,7 +2919,7 @@ function think(s, p, dt) {
       go = food[0];
       near = 0;
     } else if (s.mode === 'fish' && p.fish >= 5) {
-      go = { x: p.x * 0.6, z: (p.team ? -1 : 1) * 7.6 };
+      go = { x: p.x * 0.6, z: homeOf(s, p.team) * 7.6 };
       near = 0.8;
     } else if (box && box[1] < (s.uv ? 9 : 5) * mix(me.greed, 0.4, 1.6)) {
       go = box[0];
