@@ -482,7 +482,7 @@ export function assist(s, p, ax, az, cone = 0.14, k = 0.5, v = TUNE.full.v) {
     if (q.hp !== undefined && q.i !== undefined && (!foe(p, q) || !alive(q) || !seen(p, q) || (q.frozen && !p.gun))) continue;
     const [x, z] = lead(p, q, v, k),
       d = hyp(x, z);
-    if (d > Math.max(13.5, (WEAPONS[p.gun]?.range || (s.mode === 'games' ? 17 : 0)) + 0.5)) continue;
+    if (d > Math.max(13.5, (WEAPONS[p.gun]?.range || (s.mode === 'games' ? (p.gun === 'bazooka' ? 24 : 17) : 0)) + 0.5)) continue;
     const e = Math.abs(wrap(Math.atan2(x, z) - a)) * Math.max(1, d / 12); // further off, less help
     if (e < bs) {
       bs = e;
@@ -582,7 +582,7 @@ function lob(s, p, ax, az, o = {}) {
     g,
     r: o.r,
     t: 0,
-    chill: 60,
+    chill: o.chill || 60,
   });
 }
 // How good a throw is after holding for t seconds: speed, reach and how much it chills.
@@ -714,18 +714,28 @@ export function fire(s, p, ax, az) {
 }
 // Weapon strength in the Flipper Games, against the numbers below: [snow, ultra violence]. Measured with tools/tests/balance.mjs.
 const EVEN = {
-    shotgun: [1.4, 1.05],
-    mackerel: [2.2, 2.2],
-    katana: [1.4, 1.75],
-    flame: [2, 1.4],
-    saw: [1, 0.68],
-    minigun: [0.95, 0.85],
+    // One full load, all of it landing, has to be enough for a rival who was not hurt yet: tools/tests/flipfix.mjs checks every one.
+    shotgun: [1.4, 1.2],
+    mackerel: [2.2, 2.3],
+    katana: [1.6, 2.15],
+    flame: [3.1, 3.9],
+    saw: [1, 0.72],
+    minigun: [1.4, 2],
     rifle: [1.5, 1],
     smg: [1.35, 1.1],
     sniper: [1.1, 0.95],
-    blast: [0.85, 0.8],
+    crossbow: [1.2, 1.65],
+    harpoon: [2.4, 3.5],
+    rocket: [2, 2.9],
+    grenade: [1.6, 2.4],
   },
-  even = (s, k) => (s.mode === 'games' && EVEN[k] ? EVEN[k][+!!s.uv] : 1);
+  // Walls are walls: no blade and no blast goes through the side of a house. Not trees or snow bricks, those are for ducking behind.
+  walled = (s, x, z, q, high) => {
+    if (!s.wall.length) return false;
+    const w = sight({ C: [], T: [], wall: s.wall }, x, z, q.x, q.z, high || q.y > 1.6 ? 3 : 1.6);
+    return !!w && !(q.nest >= 0 && hyp(q.x - w.c.x, q.z - w.c.z) < 0.2); // the side of whatever they are hiding in does not count
+  };
+export const even = (s, k) => (s.mode === 'games' && EVEN[k] ? EVEN[k][+!!s.uv] : 1);
 // ---- magazines -----------------------------------------------------------------------------------------
 // gunN is everything left for a weapon, what is in the magazine included. mags: how much of it is ready to fire, by weapon.
 export const clip = p => {
@@ -785,7 +795,7 @@ function shoot(s, p, ax, az, ux, uz) {
     for (let n = 0; n < 8; n++) bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
   } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, 6 * A * even(s, k), 0.35, stray());
   else if (W.dmg && !W.melee) bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, W.dmg * A * even(s, k), k === 'sniper' ? 5 : 0.5, stray());
-  else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 62 * A, 4);
+  else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 62 * A * even(s, k), 4);
   else if (k === 'bazooka')
     launch(s, {
       id: nid(s),
@@ -801,10 +811,11 @@ function shoot(s, p, ax, az, ux, uz) {
       g: 0,
       r: 0.22,
       t: 0,
+      chill: A, // for things that blow up: how much harder a rare or golden one does
     });
   else if (k === 'grenade') {
-    lob(s, p, ax, az, { k: 'grenade', r: 0.16, v: 11 });
-  } else if (k === 'harpoon') hook(s, p, ux, uz, A);
+    lob(s, p, ax, az, { k: 'grenade', r: 0.16, v: 11, chill: A });
+  } else if (k === 'harpoon') hook(s, p, ux, uz, A * even(s, k));
   else if (k === 'flame') {
     {
       const w = wolfAt(s, p.x + ux * 2, p.z + uz * 2, 1.9);
@@ -856,6 +867,7 @@ function shoot(s, p, ax, az, ux, uz) {
         d = hyp(dx, dz) || 1;
       if (d > W.melee + (q.frozen ? 0.3 : 0) || Math.abs(q.y - p.y) > 1.5 || Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)) > (saw ? 0.8 : 1.15))
         continue;
+      if (walled(s, p.x, p.z, q, p.y > 1.6)) continue;
       any = true;
       hurt(
         s,
@@ -1034,9 +1046,10 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0, hd = false) {
     return;
   }
   if (p.doom > 0) return;
+  if (how !== 'blast') p.byW = { hook: 'harpoon', burn: 'flame', mine: 'mine' }[how] || (how === 'shot' || how === 'slice' ? by?.gun : null) || null;
   if (by) flush(s, p);
   if (shielded(s, p, n / 40)) return;
-  n *= hard(s, p);
+  n *= hard(s, p, by);
   padded(s, p, n);
   const mark = { by: by ? by.i : -1, ...(hd ? { hd: 1 } : {}) };
   if (!s.uv && !p.frozen) {
@@ -1048,7 +1061,7 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0, hd = false) {
     if (up) knock(p, 0, 0, up, 0.5);
     const e = { k: 'hurt', i: p.i, n: Math.round(n), how, kx: r2(kx), kz: r2(kz), ...mark };
     n > 3 ? say(s, e) : s.events.push(e);
-    chillBy(s, p, n * 0.74, by);
+    chillBy(s, p, n * 0.74, by, p.byW);
     return;
   }
   if (p.frozen) {
@@ -1075,8 +1088,11 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0, hd = false) {
   if (p.hp <= 0) kill(s, p, by, how, kx, kz);
 }
 // With one life each, everything hurts less, and least of all in the opening scramble.
-const hard = (s, p) =>
-  s.mode !== 'games' ? 1 : (p.vest ? 0.65 : 1) * (s.clock > LEN.games - 24 ? 0.225 : s.shown ? (s.uv ? 0.42 : 0.56) : s.uv ? 0.205 : 0.29);
+// Bots go easier on each other than on people, and people hit everybody alike. It keeps a match near four minutes now that every
+// weapon can finish somebody.
+const KIND = 0.75;
+const hard = (s, p, by) =>
+  s.mode !== 'games' ? 1 : (p.vest ? 0.65 : 1) * (by?.bot && p.bot ? KIND : 1) * (s.clock > LEN.games - 24 ? 0.225 : s.shown ? (s.uv ? 0.42 : 0.56) : s.uv ? 0.205 : 0.29);
 // A puffer vest takes about a third of every hit, until it has had enough and splits.
 function padded(s, p, n) {
   if (!p.vest || s.mode !== 'games') return;
@@ -1092,7 +1108,7 @@ export function maul(s, p, share, kx, kz) {
   hurt(s, p, (s.uv ? share * TUNE.hp : (share * 100) / 0.74) / h, null, 'wolf', kx, kz);
 }
 // Cold that is nobody's snowball: the storm, frost weapons.
-export function chillBy(s, p, n, by = null) {
+export function chillBy(s, p, n, by = null, w = null) {
   if (!active(p) || s.over || s.seek) return;
   p.warm = 0;
   p.loud = by ? 1 : p.loud;
@@ -1106,8 +1122,8 @@ export function chillBy(s, p, n, by = null) {
   if (p.chill >= 100) {
     const b = by ? by.i : -1,
       dn = fate(s, p);
-    tell(s, ['F', p.i, b, dn]);
-    ice1(s, p.i, b, dn);
+    tell(s, ['F', p.i, b, dn, w]);
+    ice1(s, p.i, b, dn, w);
   }
 }
 // In pairs, the first time down is not the end: a partner still standing can thaw you out.
@@ -1143,11 +1159,11 @@ export function kill(s, p, by, how, kx = 0, kz = 0) {
     return ice1(s, p.i, b, 1);
   }
   const out = s.mode === 'games' || (s.mode === 'freeze' && s.clock < TUNE.sink),
-    m = ['K', p.i, by ? by.i : -1, how, r2(kx), r2(kz), r2(p.x), r2(p.z), again || p.again > 0 ? 2 : out ? 1 : 0];
+    m = ['K', p.i, by ? by.i : -1, how, r2(kx), r2(kz), r2(p.x), r2(p.z), again || p.again > 0 ? 2 : out ? 1 : 0, how === 'shot' || how === 'blast' || how === 'slice' ? p.byW : null];
   tell(s, m);
   die(s, ...m.slice(1));
 }
-function die(s, i, b, how, kx, kz, x, z, out) {
+function die(s, i, b, how, kx, kz, x, z, out, w) {
   const p = s.P[i],
     by = s.P[b] || null,
     was = p.frozen,
@@ -1184,7 +1200,7 @@ function die(s, i, b, how, kx, kz, x, z, out) {
     stage(by);
   }
   if (by && by.team !== p.team && !(was && !done)) s.last = { v: i, by: b, t: s.t };
-  s.events.push({ k: 'kill', i, by: b, how, kx, kz, combo: c, was, x, z });
+  s.events.push({ k: 'kill', i, by: b, how, kx, kz, combo: c, was, x, z, w });
   if (out === 2) {
     if (!was) {
       drops(s, p, gun);
@@ -1215,7 +1231,7 @@ function chill(s, p, by, n, perfect, ux = 0, uz = 0, head = false) {
   }
   flush(s, p);
   if (shielded(s, p)) return;
-  n *= hard(s, p);
+  n *= hard(s, p, by);
   padded(s, p, n);
   p.loud = 1;
   p.chill += n;
@@ -1240,7 +1256,8 @@ function chill(s, p, by, n, perfect, ux = 0, uz = 0, head = false) {
   tell(s, ['F', p.i, by ? by.i : -1, dn]);
   ice1(s, p.i, by ? by.i : -1, dn);
 }
-function ice1(s, i, b, dn = 0) {
+// w: the weapon that did it, or nothing for snowballs
+function ice1(s, i, b, dn = 0, w = null) {
   const p = s.P[i],
     by = s.P[b] || null;
   if (p.frozen || p.dead) return;
@@ -1276,7 +1293,7 @@ function ice1(s, i, b, dn = 0) {
     p.deaths++;
   }
   if (by) s.last = { v: i, by: b, t: s.t };
-  s.events.push({ k: 'freeze', i, by: b, combo, dn });
+  s.events.push({ k: 'freeze', i, by: b, combo, dn, w });
   p.trip = null;
   p.sledT = 0;
   if (dn === 2) {
@@ -1339,7 +1356,8 @@ function doomed(s, q, dt) {
   q.doom = 0;
   kill(s, q, p, q.doomHow, ((q.x - p.x) / d) * 6, ((q.z - p.z) / d) * 6);
 }
-function blast(s, x, z, by, R = 2.7) {
+// k: what blew up, a: how much harder than an ordinary one
+function blast(s, x, z, by, R = 2.7, k = 'cannon', a = 1) {
   s.events.push({ k: 'boom', x, z, R });
   if (by?.mine) for (const w of beasts(s)) if (hyp(w.x - x, w.z - z) < R + 0.4) whack(s, w.id, 60, (w.x - x) / R, (w.z - z) / R);
   for (const q of s.P) {
@@ -1351,10 +1369,15 @@ function blast(s, x, z, by, R = 2.7) {
       dz = q.z - z;
     const d = hyp(dx, dz) || 0.01;
     if (d > R + 0.3) continue;
+    // against a wall, it goes off on the side it came from
+    const near = k === 'grenade' ? 0 : 0.45,
+      L = hyp(by.x - x, by.z - z) || 1;
+    if (walled(s, x + ((by.x - x) / L) * Math.min(near, L), z + ((by.z - z) / L) * Math.min(near, L), q)) continue;
     const f = 1.15 - (d / R) * 0.7;
     dx /= d;
     dz /= d;
-    hurt(s, q, (me ? 28 : 88 * even(s, 'blast')) * f, by, 'blast', dx * 9 * f, dz * 9 * f, 4.5 * f);
+    q.byW = k === 'rocket' ? 'bazooka' : k;
+    hurt(s, q, (me ? 28 : 88 * even(s, k) * a) * f, by, 'blast', dx * 9 * f, dz * 9 * f, 4.5 * f);
   }
   for (const c of s.C) {
     const d = hyp(c.x - x, c.z - z);
@@ -1563,6 +1586,7 @@ export function step(s, I = {}) {
     if (m.hide && s.mode === 'games') hide(s, p);
     if (m.swap) swap(s, p);
     if (m.gad) gadget(s, p);
+    if (m.take) grabGun(s, p);
     if (m.dash && (p.nest >= 0 || p.dug)) emerge(s, p);
     if (m.cancel) fake(s, p);
     p.pit = Number.isFinite(m.pit) ? m.pit : null;
@@ -2194,7 +2218,7 @@ function balls(s, dt) {
       crumble(s, c, b.vx / l, b.vz / l, big ? 3 : 1);
       if (big && !c.solid && (b.plow = (b.plow || 0) + 1) < 4) continue;
       gone = true;
-      if (boomy) blast(s, b.x, b.z, by);
+      if (boomy) blast(s, b.x, b.z, by, 2.7, b.k, b.k === 'cannon' ? 1 : b.chill || 1);
       else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
     }
     if (!gone && s.wall.length) {
@@ -2226,7 +2250,7 @@ function balls(s, dt) {
         }
       if (hit) {
         gone = true;
-        if (boomy) blast(s, b.x, b.z, by);
+        if (boomy) blast(s, b.x, b.z, by, 2.7, b.k, b.k === 'cannon' ? 1 : b.chill || 1);
         else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
       }
     }
@@ -2234,7 +2258,7 @@ function balls(s, dt) {
       for (const p of s.P) {
         if (!(p.nest >= 0) || !alive(p) || p.team === b.team || b.y > 2.4 || hyp(p.x - b.x, p.z - b.z) > 0.75 + b.r) continue;
         gone = true;
-        if (boomy) blast(s, b.x, b.z, by);
+        if (boomy) blast(s, b.x, b.z, by, 2.7, b.k, b.k === 'cannon' ? 1 : b.chill || 1);
         else {
           s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
           if (p.mine) chill(s, p, by, b.chill, b.perfect, 0, 0);
@@ -2257,7 +2281,7 @@ function balls(s, dt) {
           continue;
         }
         gone = true;
-        if (boomy) blast(s, b.x, b.z, by);
+        if (boomy) blast(s, b.x, b.z, by, 2.7, b.k, b.k === 'cannon' ? 1 : b.chill || 1);
         else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
         break;
       }
@@ -2273,7 +2297,7 @@ function balls(s, dt) {
       const w = wolfAt(s, b.x, b.z, 0.62 + b.r);
       if (w && !(b.hitW === w.id)) {
         b.hitW = w.id;
-        if (boomy) blast(s, b.x, b.z, by);
+        if (boomy) blast(s, b.x, b.z, by, 2.7, b.k, b.k === 'cannon' ? 1 : b.chill || 1);
         else {
           const l = hyp(b.vx, b.vz) || 1;
           if (by.mine) whack(s, w.id, big ? 60 : b.perfect ? 40 : 22, b.vx / l, b.vz / l);
@@ -2299,7 +2323,7 @@ function balls(s, dt) {
           uz = b.vz / l;
         if (boomy) {
           gone = true;
-          blast(s, b.x, b.z, by);
+          blast(s, b.x, b.z, by, 2.7, b.k, b.k === 'cannon' ? 1 : b.chill || 1);
           break;
         }
         if (!p.mine) {
@@ -2341,11 +2365,11 @@ function balls(s, dt) {
       }
       if (b.t > 1.7) {
         gone = true;
-        blast(s, b.x, b.z, by, 3);
+        blast(s, b.x, b.z, by, 3, b.k, b.chill || 1);
       }
     } else if (!gone && ((b.k === 'cannon' && s.uv) || b.k === 'rocket') && b.y < b.r && on) {
       gone = true;
-      blast(s, b.x, b.z, by);
+      blast(s, b.x, b.z, by, 2.7, b.k, b.k === 'cannon' ? 1 : b.chill || 1);
     } else if (!gone && big && b.y < b.r && on) {
       b.y = b.r;
       b.vy = 0;
@@ -2430,10 +2454,36 @@ function take(s) {
         (s.mode !== 'games' || useful(s, p, c.k, c)),
     );
     if (!p) continue;
-    s.X.splice(n, 1);
-    tell(s, ['k', p.i, c.k, c.x, c.z, c.r || 0, c.u ? 1 : 0]);
-    got(s, p.i, c.k, c.x, c.z, c.r, c.u);
+    handOver(s, p, c);
   }
+}
+function handOver(s, p, c) {
+  s.X.splice(s.X.indexOf(c), 1);
+  tell(s, ['k', p.i, c.k, c.x, c.z, c.r || 0, c.u ? 1 : 0]);
+  got(s, p.i, c.k, c.x, c.z, c.r, c.u);
+}
+// With both flippers full, the game only takes what is clearly better by itself. offer() is what it is leaving on the ground, and
+// grabGun() takes it anyway, in place of the one in your flippers. The host's phone hands it out, like all loot.
+export function offer(s, p) {
+  if (s.mode !== 'games' || s.seek || !p.gun || !p.gun2 || !active(p) || p.nest >= 0 || p.dug || p.trip || s.wait > 0 || s.over) return null;
+  let b = null,
+    m = 1.15;
+  for (const c of s.X) {
+    if (!WEAPONS[c.k] || c.t < 0.5 || c.k === p.gun || c.k === p.gun2 || Math.abs(p.y - (c.y || 0)) >= 1) continue;
+    const d = hyp(c.x - p.x, c.z - p.z);
+    if (d < m && !useful(s, p, c.k, c)) {
+      m = d;
+      b = c;
+    }
+  }
+  return b;
+}
+function grabGun(s, p) {
+  const c = offer(s, p);
+  if (!c || p.stun > 0) return false;
+  p.spurn = p.gun; // left on purpose: walking over it again does not swap back by itself
+  s.host ? handOver(s, p, c) : tell(s, ['t', p.i, c.k, c.x, c.z]);
+  return true;
 }
 function got(s, i, k, x, z, r = 0, u = 0) {
   const p = s.P[i];
@@ -2562,7 +2612,7 @@ export function hear(s, m) {
       if (p && !p.mine) die(s, ...m.slice(1));
       break;
     case 'F':
-      if (p && !p.mine) ice1(s, m[1], m[2], m[3]);
+      if (p && !p.mine) ice1(s, m[1], m[2], m[3], m[4]);
       break;
     case 'Y':
       if (s.host && p && !p.mine) give(s, m[1], m[2], m[3], true);
@@ -2615,6 +2665,11 @@ export function hear(s, m) {
     case 'G':
       s.cn[m[1]] = 9;
       break;
+    case 't': {
+      const c = s.host && p && active(p) && s.X.find(c => c.k === m[2] && c.x === m[3] && c.z === m[4]);
+      if (c && hyp(c.x - p.x, c.z - p.z) < 3) handOver(s, p, c);
+      break;
+    }
     case 'k':
       if (p) {
         s.X = s.X.filter(c => !(c.x === m[3] && c.z === m[4]));
@@ -2637,6 +2692,11 @@ function think(s, p, dt) {
   if (p.lastBy >= 0 && p.lastBy !== p.i && (b.mad !== p.lastBy || p.chill > (b.felt || 0) + 5)) {
     b.mad = p.lastBy;
     b.madT = s.t + mix(me.temper, 0, 26);
+  }
+  // hit from somewhere, near or far: it knows where that came from for a while
+  if (s.mode === 'games' && p.lastBy >= 0 && p.lastBy !== p.i && s.P[p.lastBy] && p.chill > (b.felt ?? 0) + 0.8) {
+    const q = s.P[p.lastBy];
+    Object.assign(b, { stung: q.i, stungT: s.t + 4, stungX: q.x, stungZ: q.z });
   }
   b.felt = p.chill;
   b.shot = (b.shot || 0) - dt;
@@ -2700,7 +2760,7 @@ function think(s, p, dt) {
     mate = s.mode === 'freeze' && nearest(s, p, q => q.team === p.team && q.frozen && alive(q)),
     wild = s.mode === 'games',
     foes = s.P.filter(
-      q => foe(p, q) && alive(q) && !(b.truce > s.t && b.truceI === q.i) && (!wild || (seen(p, q) && hyp(q.x - p.x, q.z - p.z) < Math.max(13, Math.min(20, (W?.range || 0) * 0.7)))),
+      q => foe(p, q) && alive(q) && !(b.truce > s.t && b.truceI === q.i) && (!wild || (seen(p, q) && (b.stungT > s.t && b.stung === q.i ? true : hyp(q.x - p.x, q.z - p.z) < Math.max(13, Math.min(20, (W?.range || 0) * 0.7))))),
     ),
     hot = foes.filter(q => !q.frozen);
   let beast = null;
@@ -2904,7 +2964,7 @@ function think(s, p, dt) {
     }
     return o;
   }
-  const max = !W ? 8.5 : p.gun === 'shotgun' ? 5 : p.gun === 'flame' ? 3.7 : W.melee ? W.melee + 0.1 : W.range ? clamp(W.range * 0.62, 8, 19) : 10;
+  const max = !W ? 8.5 : p.gun === 'shotgun' ? 5 : p.gun === 'flame' ? 3.7 : W.melee ? W.melee + 0.1 : W.range ? (b.stungT > s.t && T?.i === b.stung ? W.range * 0.92 : clamp(W.range * 0.62, 8, 19)) : 10;
   if (b.shot <= 0 && p.cool <= 0 && d < max && clear) {
     const a = Math.atan2(x, z) + (r() + r() - 1) * slop * (W?.auto ? 1.6 : 1.2),
       D = d * (1 + (r() - 0.5) * slop);

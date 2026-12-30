@@ -163,7 +163,7 @@ const mine = await see(() => {
     v = brawl.V()[brawl.me];
   return [v.bar.visible, r.width, r.top / innerHeight, getComputedStyle(document.getElementById('myHp')).getPropertyValue('--u')];
 });
-ok('SB-07 your own health is by the snowballs, not on the ice', !mine[0] && mine[1] > 80 && mine[2] > 0.6 && Math.abs(mine[3] - 0.6) < 0.05, mine.join());
+ok('SB-07 your own health is under the scores, not on the ice', !mine[0] && mine[1] > 80 && mine[2] < 0.15 && Math.abs(mine[3] - 0.6) < 0.05, mine.join());
 // 3
 const flash = await see(() => {
   const s = brawl.s,
