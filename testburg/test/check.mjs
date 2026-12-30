@@ -52,13 +52,13 @@ try {
         const s = S[b.i];
         if (b.plan) acts.add(b.plan.k);
         if (b.st !== 'stand') { S[b.i] = {}; continue; }
-        if (b.k.lie < 0.1 && !(b.k.leap > 0) && b.drop === undefined && !(b.slip > 0))
+        if (b.k.lie < 0.1 && !(b.k.leap > 0) && b.drop === undefined && !(b.slip > 0) && !b.hitR && !(b.k.dk > 0.01) && !(b.k.moodT > 0) && s.k === b.k)
           b.gait.feet.forEach((f, j) => {
             const w = s[j];
             if (!f.a && w && !w.a) (planted++, (slip = Math.max(slip, Math.hypot(f.x - w.x, f.z - w.z))));
             s[j] = { x: f.x, z: f.z, a: !!f.a };
           });
-        else S[b.i] = {};
+        else S[b.i] = { k: b.k };
         if (T.solids.some(q => { if (q.off) return false; const o = { x: b.x, y: 0.4, z: b.z, ox: b.x, oy: 0.4, oz: b.z }; q.out(o, 0.1); return o.x !== b.x || o.z !== b.z; })) inside++;
         for (const o of T.birds) if (o.i > b.i && o.st === 'stand' && Math.hypot(o.x - b.x, o.z - b.z) < 0.5) near++;
       }
@@ -103,11 +103,13 @@ try {
     let n = 0, bad = 0, worst = 0;
     T.weather('clear');
     T.reset();
-    const G = ['shotgun', 'rifle', 'mackerel', 'sniper', 'bazooka'];
+    T.set('outfits', false);
+    T.plain();
+    const G = ['shotgun', 'rifle', 'mackerel', 'sniper', 'bazooka', 'pillow', 'giant'];
     for (let i = 0; i < 40; i++) {
       const b = T.birds[[0, 4, 1, 3, 5][i % 5]],
         q = b.k.p.g.position;
-      T.shoot(G[i % 5], q.x, 0.8, q.z);
+      T.shoot(G[i % 7], q.x, 0.8, q.z);
       if (i % 4 === 1) document.getElementById('bToss').click();
       for (let j = 0; j < 100; j++) {
         T.tick(1 / 60);
@@ -132,27 +134,167 @@ try {
       }
       if (i % 12 === 11) T.reset();
     }
-    // how far a cape has fallen half a second after its penguin lands from a hop, light against heavy
-    const drop = heavy => {
+    // how high the wind lifts the hem of a cape in a blizzard, light against heavy
+    const lift = heavy => {
       T.set('heavy', heavy);
       T.reset();
-      const b = T.birds[0];
-      T.birds.forEach(b => (b.think = 99));
-      for (let j = 0; j < 60; j++) T.tick(1 / 60);
-      const low = () => b.cape.P.filter(p => p.j === 9).reduce((a, p) => a + p.y, 0) / 13,
-        rest = low();
-      for (const p of b.cape.P) if (!p.held) (p.y += 0.5 * (p.j / 9)), (p.oy = p.y), (p.z -= 0.45 * (p.j / 9)), (p.oz = p.z);
-      let k = 0;
-      while (k < 120 && low() > rest + 0.06) T.tick(1 / 60), k++;
-      return k;
+      T.birds.forEach(b => (b.think = 999));
+      T.weather('blizzard');
+      let sum = 0;
+      for (let j = 0; j < 900; j++) {
+        T.tick(1 / 60);
+        const b = T.birds[0];
+        if (j > 300) for (const p of b.cape.P) if (p.j === 9) sum += p.y;
+      }
+      T.weather('clear');
+      return (100 * sum) / (599 * 13);
     };
-    const f = [drop(true), drop(false)];
+    const f = [lift(true), lift(false)];
     T.set('heavy', true);
     T.reset();
     return { n, bad, worst, f };
   });
   say((100 * cloth.bad) / cloth.n <= limit.clothInsidePercent && cloth.worst * 100 <= limit.clothInsideCm, 'capes and scarves stay outside the body', `${((100 * cloth.bad) / cloth.n).toFixed(2)}% of ${cloth.n} points inside, worst ${(cloth.worst * 100).toFixed(1)} cm`);
-  say(cloth.f[0] < cloth.f[1], 'heavier clothes settle sooner', `${cloth.f[0]} frames against ${cloth.f[1]}`);
+  say(cloth.f[0] < cloth.f[1], 'heavier clothes hang lower in the wind', 'hem at ' + cloth.f.map(v => v.toFixed(1)).join(' cm against ') + ' cm');
+  // ---- being hit
+  const hits = await E(() => {
+    const T = testburg,
+      calmly = () => (T.reset(), T.birds.forEach(b => (b.think = 99)), T.tick(1 / 60)),
+      out = { kinds: {}, twice: 0, move: {}, dead: [], stuck: [] };
+    const b = T.birds[1],
+      Q = new T.T.Quaternion(),
+      Q0 = new T.T.Quaternion();
+    for (const [n, s] of [['tap', 0.2], ['hit', 0.55], ['big', 0.95]]) {
+      let sum = 0;
+      for (const [z, h] of [['head', 0.95], ['belly', 0.55], ['low', 0.15]]) {
+        const set = new Set();
+        let was = '';
+        for (let i = 0; i < 14; i++) {
+          calmly();
+          b.hitWas = was;
+          T.takeHit(b, { x: Math.sin(i), z: Math.cos(i) }, h, s);
+          const w = b.hitR.w;
+          if (w === was) out.twice++;
+          b.hitWas = was = w;
+          set.add(w);
+          let top = 0;
+          b.k.p.tilt.getWorldQuaternion(Q0);
+          for (let j = 0; j < 40; j++) {
+            T.tick(1 / 60);
+            b.k.p.tilt.getWorldQuaternion(Q);
+            top = Math.max(top, Q.angleTo(Q0) + Math.hypot(b.x - b.home[0], b.z - b.home[1]) + Math.abs(1 - b.k.p.tilt.scale.y));
+          }
+          b.hitWas = w;
+          sum += top / 42;
+        }
+        out.kinds[n + ' ' + z] = set.size;
+      }
+      out.move[n] = sum;
+    }
+    for (const w of Object.keys(T.W).filter(w => T.W[w].toy)) {
+      calmly();
+      let touched = false;
+      for (let i = 0; i < 4; i++) {
+        const g = T.birds[2].k.p.g.position;
+        T.shoot(w, g.x, w === 'pie' ? 1.1 : 0.75, g.z);
+        for (let j = 0; j < 110; j++) T.tick(1 / 60), (touched ||= T.birds.some(b => b.hitR || b.rag || b.plan?.k === 'dance'));
+      }
+      if (T.birds.some(b => b.hp < 100)) out.dead.push(w);
+      if (!touched) out.stuck.push(w + ' did nothing');
+      for (let j = 0; j < 420; j++) T.tick(1 / 60);
+      if (T.birds.some(b => b.st !== 'stand')) out.stuck.push(w);
+    }
+    calmly();
+    return out;
+  });
+  const few = Object.entries(hits.kinds).filter(k => k[1] < 3);
+  say(!few.length && !hits.twice, 'at least three reactions for each place and strength, never the same twice running', few.join(' ') || Object.values(hits.kinds).reduce((a, b) => a + b, 0) + ' in all');
+  say(hits.move.hit > hits.move.tap * 1.3 && hits.move.big > hits.move.hit * 1.3, 'harder hits move them more', Object.entries(hits.move).map(([k, v]) => k + ' ' + v.toFixed(2)).join(', '));
+  say(!hits.dead.length, 'family weapons never hurt anybody', hits.dead.join());
+  say(!hits.stuck.length, 'every family weapon does something, and everybody gets up again', hits.stuck.join());
+  // ---- what the first independent review found (61 out of 100), so it can never quietly come back
+  const review = await E(() => {
+    const T = testburg,
+      B = T.birds,
+      mid = b => (b.k.p.tilt.updateWorldMatrix(true, false), new T.T.Vector3(0, 0.7, 0).applyMatrix4(b.k.p.tilt.matrixWorld));
+    let chest = 0, jumps = 0, up = 0, deep = 0;
+    T.set('outfits', false);
+    T.plain();
+    for (let i = 0; i < 24; i++) {
+      T.reset();
+      B.forEach(b => (b.think = 99));
+      for (let j = 0; j < 20; j++) T.tick(1 / 60);
+      const b = B[[0, 1, 4, 3, 5][i % 5]],
+        g = b.k.p.g.position;
+      T.shoot('sniper', g.x, g.y + 0.85, g.z);
+      for (let j = 0; j < 12; j++) T.tick(1 / 60);
+      if (b.hp < 100 || b.st !== 'stand') chest++;
+    }
+    T.reset();
+    const last = [];
+    for (let r = 0; r < 40; r++) {
+      document.getElementById('bToss').click();
+      let worst = 0;
+      for (let j = 0; j < 300; j++) {
+        const st = B.map(b => b.st);
+        T.tick(1 / 60);
+        B.forEach((b, i) => {
+          const v = mid(b),
+            free = b.k.hidden || b.drop !== undefined || b.k.moodT > 0 || b.k.dk > 0.01; // some emotes leap on purpose
+          if (last[i] && !free && !last[i].free && v.distanceTo(last[i].v) > 0.35) jumps++;
+          last[i] = { v, free };
+          if (st[i] === 'up' && b.st === 'stand') up++;
+        });
+        if (j > 150) for (const a of B) for (const b of B) if (a.i < b.i && !a.k.hidden && !b.k.hidden) worst = Math.max(worst, 0.62 - mid(a).distanceTo(mid(b)));
+      }
+      if (worst > 0.25) deep++;
+    }
+    T.reset();
+    T.set('outfits', true);
+    return { chest, jumps, up, deep };
+  });
+  say(review.chest === 24, 'chest shots hurt, scarf or no scarf', `${review.chest} of 24`);
+  say(review.up > 60 && review.jumps === 0, 'getting up never jumps', `${review.jumps} jumps in ${review.up} recoveries`);
+  say(review.deep <= 4, 'bodies do not lie inside each other', `${review.deep} of 40 tosses, limit 4`);
+  // ---- the whole wardrobe and every emote
+  const wear = await E(() => {
+    const T = testburg,
+      bad = [];
+    let n = 0, m = 0;
+    const b = T.birds[1],
+      fine = () => [...b.k.p.g.position.toArray(), ...b.k.p.tilt.quaternion.toArray(), ...b.k.p.head.quaternion.toArray()].every(Number.isFinite);
+    T.reset();
+    T.birds.forEach(b => (b.think = 1e9));
+    const before = T.cloths.length;
+    for (const [k, L] of Object.entries(T.WARDROBE))
+      for (const [id] of L) {
+        if (id === 'none') continue;
+        try {
+          T.dress(b, { f: 0, p: 'solid', [k]: id });
+          T.step(1 / 60, 4);
+          if (!fine()) throw 0;
+          n++;
+        } catch (e) { bad.push(k + ' ' + id); }
+      }
+    T.plain();
+    if (T.cloths.length !== before) bad.push('cloth left behind');
+    T.EMOTES.forEach((e, i) => {
+      try {
+        T.emote(1, i);
+        let j = 0;
+        do T.tick(1 / 60), j++; while (j < 720 && (b.k.moodT > 0 || j < 5));
+        T.step(1 / 60, 30);
+        if (!fine() || j >= 720) throw 0;
+        if (Math.hypot(b.x - b.home[0], b.z - b.home[1]) > 0.3) bad.push('emote ' + e[0] + ' wandered off');
+        b.plan = null;
+        b.think = 1e9;
+        m++;
+      } catch { bad.push('emote ' + e[0]); }
+    });
+    T.reset();
+    return { bad, n, m };
+  });
+  say(!wear.bad.length, `every outfit piece (${wear.n}) and emote (${wear.m}) works`, wear.bad.slice(0, 8).join(', '));
   // ---- each switch alone, then everything at once, hard
   const odd = await E(keys => {
     const T = testburg,
@@ -169,10 +311,11 @@ try {
       T.set(k, was);
       T.step(1 / 60, 3);
     }
-    const G = ['snowball', 'shotgun', 'rifle', 'minigun', 'sniper', 'bazooka', 'flame', 'harpoon', 'mackerel'];
+    T.set('outfits', true);
+    const G = Object.keys(T.W);
     for (let i = 0; i < 90; i++) {
       const b = T.birds[i % T.birds.length];
-      T.shoot(G[i % 9], b.x, 0.9, b.z);
+      T.shoot(G[(i * 5) % G.length], b.x, 0.9, b.z);
       if (i % 17 === 0) document.getElementById('bToss').click();
       if (i % 23 === 0) T.weather(['snow', 'blizzard', 'clear'][(i / 23) % 3 | 0]);
       if (i % 31 === 0) T.fade(['day', 'night', 'alpen'][(i / 31) | 0]);
@@ -191,6 +334,8 @@ try {
     const T = testburg;
     seed(7);
     T.reset();
+    T.set('outfits', false);
+    T.plain();
     T.step(1 / 60, 60);
     const a = T.info(),
       ms = () => { const t = performance.now(); for (let i = 0; i < 300; i++) T.tick(1 / 60); return (performance.now() - t) / 300; };
@@ -208,10 +353,15 @@ try {
     }
     T.weather('clear');
     T.reset();
-    return { calls: a.calls, tris: a.triangles, rough: r, after, before };
+    T.birds.forEach(b => T.restyle(b));
+    T.step(1 / 60, 60);
+    const d = T.info();
+    T.set('outfits', true);
+    return { dressed: d.calls, dressedTris: d.triangles, calls: a.calls, tris: a.triangles, rough: r, after, before };
   });
   say(cost.calls <= limit.calmDraws, 'draws in a calm town', `${cost.calls}, limit ${limit.calmDraws}`);
   say(cost.tris <= limit.calmTriangles, 'triangles', `${cost.tris}, limit ${limit.calmTriangles}`);
+  say(cost.dressed <= limit.dressedDraws && cost.dressedTris <= limit.dressedTriangles, 'everybody in random outfits', `${cost.dressed} draws, limit ${limit.dressedDraws}; ${cost.dressedTris} triangles, limit ${limit.dressedTriangles}`);
   say(cost.rough <= limit.roughDraws, 'draws in the thick of it', `${cost.rough}, limit ${limit.roughDraws}`);
   say(null, 'code time on this computer (not a limit)', `${cost.after.toFixed(2)} ms a tick, Before ${cost.before.toFixed(2)}`);
   await p.close();
@@ -223,6 +373,8 @@ try {
       night: [["T.reset();T.hour('night');T.step(1/60,120)"]],
       blizzard: [["T.hour('day');T.weather('blizzard');T.step(1/60,420)"]],
       clothes: [["T.weather('clear');T.hour('day');T.step(1/60,400);T.reset();T.birds.forEach(b=>(b.think=99));T.look=[0,2.4,2.8];T.step(1/60,40)"]],
+      outfits: [["T.reset();T.look=null;T.birds.forEach(b=>{b.think=99;T.restyle(b)});T.step(1/60,70)"]],
+      pie: [["T.reset();T.set('outfits',false);T.plain();T.birds.forEach(b=>(b.think=99));T.look=[2,.2,3.2];T.step(1/60,5);T.takeHit(T.birds[2],{x:0,z:-1},1,.6,'pie');T.step(1/60,60)"]],
       boom: [["T.look=null;T.reset();T.step(1/60,5);T.shoot('bazooka',1.4,.4,-.1);T.step(1/60,34)"]],
     };
   if (keep) fs.mkdirSync(refs, { recursive: true });
@@ -251,17 +403,39 @@ try {
     await m.click('#bTown');
     await m.click('#wx button[value=snow]');
     await m.click('#close2');
+    await m.click('#bStyle');
+    await m.click('#bDress');
+    await m.click('#walk button[value=emote]');
+    await m.click('#tellN');
+    await m.click('#tellX');
+    await m.click('#set button[value=wild]');
+    await m.click('#set button[value=toy]');
     await m.click('#bUp');
     await m.click('#sw-lives');
     await m.click('#sw-lives');
+    await m.click('#close');
+    await m.waitForTimeout(300);
+    const cover = await m.evaluate(() => {
+      const g = new Uint8Array(innerWidth * innerHeight),
+        row = document.getElementById('guns').getBoundingClientRect();
+      for (const e of document.querySelectorAll('.hud button,h1,#fps')) {
+        if (!e.checkVisibility()) continue;
+        const r = e.getBoundingClientRect(),
+          [a, b] = e.closest('#guns') ? [Math.max(r.left, row.left), Math.min(r.right, row.right)] : [r.left, r.right];
+        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) g[y * innerWidth + x] = 1;
+      }
+      return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
+    });
+    await m.click('#bUp');
     const v = await m.evaluate(() => {
       const small = [...document.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 43).map(b => b.id || b.textContent),
         wide = document.documentElement.scrollWidth > innerWidth;
       return [...small, ...(wide ? ['too wide'] : []), ...(document.querySelectorAll('.try label').length ? [] : ['no Testing now list'])];
     });
     await m.click('#close');
-    for (const w of ['first', 'follow', 'town']) await m.click('#bView');
-    say(!v.length && !m.errors.length, `phone ${width} x ${height}`, [...v, ...m.errors].join(', '));
+    for (let i = 0; i < 3; i++) await m.click('#bView');
+    if (cover > limit.controlsPercent) v.push('too much covered');
+    say(!v.length && !m.errors.length, `phone ${width} x ${height}`, [`controls cover ${cover.toFixed(0)}%`, ...v, ...m.errors].join(', '));
     await m.close();
   }
 } catch (e) {

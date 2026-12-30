@@ -47,6 +47,8 @@ const X = new T.Vector3(),
   Q = new T.Quaternion(),
   Q2 = new T.Quaternion(),
   DOWN = new T.Vector3(0, -1, 0);
+// Everybody else in town as balls, [owner, x, y, z, radius], filled in once a frame by main.js
+export const crowd = [];
 export class Ragdoll {
   // k: the game's Penguin. v: how it was already moving, so it does not stop dead before it falls
   constructor(k, v = [0, 0, 0]) {
@@ -203,6 +205,22 @@ export class Ragdoll {
         p.oy = p.y - Math.max(0, into) * 0.24 * (into / STEP > 1.4 ? 1 : 0);
       }
       for (const s of solids) s.off || s.out(p, r);
+      if (i < SL)
+        for (const [who, x, y, z, R] of crowd) {
+          if (who === this.k) continue;
+          const dx = p.x - x,
+            dy = p.y - y,
+            dz = p.z - z,
+            d = dx * dx + dy * dy + dz * dz,
+            w = r + R;
+          if (d > w * w || d < 1e-6) continue;
+          const q = Math.sqrt(d),
+            m = ((w - q) / q) * 0.34;
+          p.x += dx * m;
+          p.y += dy * m;
+          p.z += dz * m;
+          this.bump = who;
+        }
     });
   }
   // Turn the points back into the penguin's own parts

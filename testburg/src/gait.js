@@ -17,8 +17,7 @@ const { sin, cos, min, max, hypot, PI } = Math,
   NV = new T.Vector3();
 const X = 0.17,
   Z = 0.2, // the middle of a foot on the standing model
-  KX = 1.142,
-  KY = 1.17;
+  KX = 1.142;
 const turn = (a, b) => ((((b - a + PI) % (2 * PI)) + 2 * PI) % (2 * PI)) - PI;
 export class Gait {
   // step(foot, x, z, yaw, side, weight): a foot has just come down
@@ -27,6 +26,7 @@ export class Gait {
     this.step = step;
     const F = k.p.all[1];
     this.old = F;
+    this.ky = F.scale.y * 0.9; // shoes are not as tall as bare feet
     this.feet = feetOf(F.geo).slice(0, 3).map((g, i) => {
       if (i < 2) g = g.clone().translate(i ? -X : X, 0, -Z);
       const o = stand(g, F.mat, { cast: i < 2, receive: true });
@@ -145,7 +145,7 @@ export class Gait {
       f.o.visible = show;
       if (mode) {
         E.set(this.old.rotation.x + dangle * f.s, 0, 0);
-        L.compose(P.set(f.s * X * 1.12, this.old.position.y, Z * 1.12 + this.old.position.z), Q.setFromEuler(E), S.set(1.12, 1.3, 1.12));
+        L.compose(P.set(f.s * X * 1.12, this.old.position.y, Z * 1.12 + this.old.position.z), Q.setFromEuler(E), S.copy(this.old.scale));
         M.multiplyMatrices(p.torso.matrixWorld, L);
         P.setFromMatrixPosition(M);
         f.x = P.x;
@@ -156,15 +156,19 @@ export class Gait {
         norm(f.x, f.z, NV);
         Q.setFromUnitVectors(U1, NV);
         Q2.setFromEuler(E.set((f.pitch || 0) - si * 0.75, f.yaw, 0, 'YXZ'));
-        M.compose(P.set(f.x + sin(f.yaw) * si * 0.13, hAt(f.x, f.z) + f.y + 0.004 + si * 0.07, f.z + cos(f.yaw) * si * 0.13), Q.multiply(Q2), S.set(KX, KY, KX));
+        M.compose(P.set(f.x + sin(f.yaw) * si * 0.13, hAt(f.x, f.z) + f.y + 0.004 + si * 0.07 + (this.hop || 0) + (this.lift && f.s === this.liftS ? this.lift : 0), f.z + cos(f.yaw) * si * 0.13), Q.multiply(Q2), S.set(KX, this.ky, KX));
       }
       f.o.matrix.multiplyMatrices(I, M);
       f.o.matrixWorldNeedsUpdate = true;
     }
     this.tail.o.visible = show;
-    L.compose(P.set(0, this.old.position.y, this.old.position.z), Q.setFromEuler(this.old.rotation), S.set(1.12, 1.3, 1.12));
+    L.compose(P.set(0, this.old.position.y, this.old.position.z), Q.setFromEuler(this.old.rotation), S.copy(this.old.scale));
     M.multiplyMatrices(p.torso.matrixWorld, L);
     this.tail.o.matrix.multiplyMatrices(I, M);
+  }
+  // out of the scene for good
+  drop() {
+    for (const f of [...this.feet, this.tail]) f.o.removeFromParent();
   }
   hide(bare) {
     // back to the game's own one-piece feet

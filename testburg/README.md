@@ -1,0 +1,51 @@
+# Testburg
+
+A small town where Pen Island's graphics, animation and weapons are tried out before the game gets them. It uses the real penguins, clothes, emotes and guns from `../v1/js`, so what you see is what the game has today plus the parts being tested.
+
+Play it: https://claude.ai/artifact/JK8PSBuXTypC451GzkwfDf
+
+## How an upgrade gets into the game
+
+1. **Testing.** Built here, behind its own switch, with a line in `features.json` saying what to look for. It shows up at the top of Upgrades, marked New.
+2. **Checked.** `npm run check` has no FAIL, and the pictures in `test/out` have been looked at.
+3. **Reviewed.** A chat that did not build it reviews the version. No P0 or P1 faults may be open. Each fault it measures becomes a line in `test/check.mjs`.
+4. **Phone.** Brandt runs Town, Speed test on a real phone. The slowest moments stay at 45 fps or better in the calm rounds. The result goes in `CHANGELOG.md`.
+5. **Approved.** Only when Brandt says so. Change `status` to `approved` and add the date and `by`. Nobody else may do this for him.
+6. **In the game.** Moved into `v1`, one part per change, with v1's own tests. Then `status` becomes `live`.
+
+States in `features.json`: `testing` (new this round), `trial` (still being judged), `approved`, `live`.
+
+## Commands
+
+    npm ci
+    npm run check      # builds, then tests every promise (about 10 minutes without a graphics card)
+    npm run play       # http://localhost:8080
+    npm run pictures   # keep the new pictures, after looking at them
+
+Chrome is found by itself; set `CHROME` if it is somewhere unusual.
+
+## Saving a version
+
+1. Raise the first number in `package.json` and add a paragraph to `CHANGELOG.md`.
+2. `npm run check`, then commit `site/` with the source: they must match, and GitHub checks that they do.
+3. Tag it `testburg-N`. To see an old one: `git checkout testburg-3 -- testburg` in a spare copy.
+
+Limits live in `budget.json`. Raising one is its own change, with the reason in `CHANGELOG.md`.
+
+## Where things are
+
+- `src/main.js` weapons, hits, deaths, daily life, camera, buttons, speed test
+- `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing
+- `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces
+- `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
+- `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`
+
+## Known faults
+
+- Everything runs on one phone and uses its own dice. In a match, daily life and hit reactions must come from one phone or a shared seed.
+- Only capes, solid scarves and striped scarves are real cloth. The other neckwear and back pieces are stiff, and can poke through in a tumble.
+- Emotes use the game's one-piece feet, so those feet can slide while dancing.
+- Emotes with a clean and a dirty version always show the clean one here.
+- In the game itself: if "Walking the dog" is cut short, its lead stays on screen (`tidy` in `v1/js/acts.js`). Testburg hides it.
+- The cabin cannot be entered. Stacking, carrying and damage in stages are not built.
+- Sounds are stand-ins made in code.

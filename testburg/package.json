@@ -1,6 +1,6 @@
 {
   "name": "testburg",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "private": true,
   "type": "module",
   "description": "Where Pen Island's graphics and animation are tried out before the game gets them",

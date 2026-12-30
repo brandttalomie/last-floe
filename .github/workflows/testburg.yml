@@ -1,0 +1,38 @@
+name: Testburg checks
+# Runs when Testburg changes, or when the game's penguins change underneath it. It only tests: it publishes nothing.
+on:
+  push:
+    paths: ['testburg/**', 'v1/js/**', 'v1/tex/**', '.github/workflows/testburg.yml']
+  pull_request:
+    paths: ['testburg/**', 'v1/js/**', 'v1/tex/**', '.github/workflows/testburg.yml']
+permissions:
+  contents: read
+concurrency:
+  group: testburg-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: testburg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: testburg/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: The saved page matches the source
+        run: git diff --exit-code --stat -- site
+      - run: npm run check
+      - name: Keep the pictures and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testburg-pictures
+          path: testburg/test/out
+          if-no-files-found: ignore

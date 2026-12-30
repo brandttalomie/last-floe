@@ -9,6 +9,38 @@
  ],
  "features": [
   {
+   "key": "hits",
+   "name": "Every hit is different",
+   "group": "Penguins",
+   "status": "testing",
+   "since": 5,
+   "look": "Hit the head, belly and feet. Taps make them flinch, big ones send them reeling."
+  },
+  {
+   "key": "family",
+   "name": "Family weapons",
+   "group": "Weapons",
+   "status": "testing",
+   "since": 5,
+   "look": "Nine friendly ones. Tap Family or Wild at the left of the weapon row."
+  },
+  {
+   "key": "emotes",
+   "name": "Random emotes",
+   "group": "Penguins",
+   "status": "testing",
+   "since": 5,
+   "look": "They dance on their own. Style, Emotes shows every one in turn."
+  },
+  {
+   "key": "outfits",
+   "name": "Random outfits",
+   "group": "Penguins",
+   "status": "testing",
+   "since": 5,
+   "look": "They change clothes with a twirl. Style can show every piece in turn."
+  },
+  {
    "key": "heavy",
    "name": "Heavier clothes",
    "group": "Penguins",

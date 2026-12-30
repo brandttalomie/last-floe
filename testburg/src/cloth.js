@@ -163,7 +163,7 @@ export class Cloth {
     }
     // the penguin may have moved since the last step: make sure of the picture that is about to be drawn
     this.hold(v);
-    for (const p of this.P) p.held || this.clear(p);
+    for (const p of this.P) p.held || (this.clear(p), this.clear(p)); // twice: a flipper can push it back into the belly
     this.show();
   }
   step(t, v) {

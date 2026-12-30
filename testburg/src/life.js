@@ -139,14 +139,15 @@ export function choose(b, all, sky) {
     add('chat', 0.3 + s.social * 0.55, { mate: o, x: o.x + sin(a) * 1.05, z: o.z + cos(a) * 1.05 });
     add('throw', s.busy * 0.4 * (1 - cold), { mate: o, x: b.x + (random() - 0.5) * 2, z: min(4.6, b.z + random() * 1.5) });
   }
+  add('dance', 0.3 + s.social * 0.3 - cold * 0.3, { x: b.x, z: b.z });
   const e = events[events.length - 1];
   if (e && e.t < 14 && e.t > 2.5) add('see', s.curious * s.brave * 2.2, { x: e.x + (random() - 0.5) * 2.2, z: e.z + 1 + random(), look: e });
   L.sort((a, b) => b[0] - a[0]);
   const plan = L[0]?.[1];
   if (!plan) return null;
-  plan.path = route(b.x, b.z, plan.x, plan.z);
+  plan.path = plan.k === 'dance' ? [] : route(b.x, b.z, plan.x, plan.z);
   if (!plan.path) return null;
-  plan.secs = { warm: 7, sit: 11, fish: 13, look: 2.4, slide: 0, chat: 6.5, throw: 1.3, see: 4 }[plan.k] * (0.7 + random() * 0.7);
+  plan.secs = { warm: 7, sit: 11, fish: 13, look: 2.4, slide: 0, chat: 6.5, throw: 1.3, see: 4, dance: 4 }[plan.k] * (0.7 + random() * 0.7);
   return plan;
 }
 // Somewhere to run to: away from it, and behind something if the penguin is not a brave one
