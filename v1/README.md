@@ -55,6 +55,8 @@ The twelve-penguin maps and what is on them:
 - The left thumb walks, the right one looks. The fire button also turns the view while it is held, so does any button on the right (`drag()` in `js/brawl.js`). `#fire2` is a second trigger for the left thumb. Guns go off on the press (`atOnce()`), snowballs and grenades on the release. `aimHelp()` is the aim help, with a switch in the pause menu (`lf-aimhelp`)
 - Hidden indoors, both low views look out from the hiding place itself (`gapAt`, heights in `GAP`); outside, the close view circles it. `room4()` is what the camera may not pass through. Test: `tools/tests/thumbs.mjs`
 - What the first playtest of the Close view asked for (SB-01 to SB-13) is measured by `tools/tests/close.mjs`
+- What the first playtest of the Flipper Games asked for (FG-01 to FG-13, all but FG-05) is measured by `tools/tests/flipfix.mjs` (rules) and `tools/tests/flipsee.mjs` (picture). Weapon strength is `EVEN` in `js/brawl-sim.js`: a full load of anything must finish an unhurt rival. `KIND` there makes bots go easier on each other than on people, which is what keeps matches near four minutes; check with `balance.mjs` after touching either
+- `offer()` and `grabGun()` in `js/brawl-sim.js` are the Take button; `stung()` in `js/brawl-games.js` is what bots do when hit from far away; `walled()` is what blades and blasts may not go through
 - Tilt steering in Downhill Dash is offered on the start line (`tilts()` in `js/main.js`). Test: `tools/tests/tilt.mjs`
 
 ### Guns, sights and moving (stage 1 of the bigger Flipper Games)
