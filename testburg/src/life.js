@@ -185,8 +185,8 @@ export function steer(b, dt, all, me, fast = 1) {
     const ox = (o.rag ? o.rag.x : o.x) - b.x,
       oz = (o.rag ? o.rag.z : o.z) - b.z,
       q = hypot(ox, oz);
-    if (q > 1.25 || q < 0.01 || (ox * dx + oz * dz) / q < 0.1) continue;
-    const k = (1.25 - q) * 1.5;
+    if (q > 1.45 || q < 0.01 || (ox * dx + oz * dz) / q < 0.1) continue;
+    const k = (1.45 - q) * 1.5;
     dx += (-oz / q) * k - (ox / q) * k * 0.7;
     dz += (ox / q) * k - (oz / q) * k * 0.7;
   }

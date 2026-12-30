@@ -1498,8 +1498,9 @@ function live(b, dt) {
     const dx = b.x - o.x,
       dz = b.z - o.z,
       d = hypot(dx, dz) || 0.01;
-    if (d < 0.66) {
-      const m = min(1.6 * dt, (0.66 - d) * 0.5);
+    // wide enough that two waddling past each other do not lean into the same place
+    if (d < 0.86) {
+      const m = min(1.6 * dt, (0.86 - d) * 0.5);
       b.x += (dx / d) * m;
       b.z += (dz / d) * m;
     }
@@ -1577,7 +1578,7 @@ function turned(a, b, u, s) {
 }
 // The nearest place to stand up where nobody and nothing is already
 function room(b, x, z) {
-  const ok = (x, z) => !blocked(x, z, 0.3) && !birds.some(o => o !== b && !o.k.hidden && hypot((o.rag ? o.rag.x : o.x) - x, (o.rag ? o.rag.z : o.z) - z) < 0.72);
+  const ok = (x, z) => !blocked(x, z, 0.3) && !birds.some(o => o !== b && !o.k.hidden && hypot((o.rag ? o.rag.x : o.x) - x, (o.rag ? o.rag.z : o.z) - z) < 0.86);
   if (ok(x, z)) return [x, z];
   for (let q = 0.2; q < 2; q += 0.2)
     for (let i = 0; i < 12; i++) {
