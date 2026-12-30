@@ -818,7 +818,7 @@ try {
   await part('controls', async () => {
   // ---- every control: nothing lies over it, and pressing it changes what it should
   for (const [width, height] of [[402, 758], [844, 390]]) {
-    const m = await open(browser, url, { width, height });
+    const m = await open(browser, url, { width, height, sharp: 0.35 });
     const bad = await m.evaluate(() => {
       const T = testburg,
         $ = s => document.querySelector(s),
@@ -904,7 +904,7 @@ try {
   await part('phones', async () => {
   // ---- phones, with real taps and the clock running
   for (const [width, height] of [[390, 760], [320, 568], [760, 390]]) {
-    const m = await open(browser, url, { width, height, still: false, touch: true });
+    const m = await open(browser, url, { width, height, still: false, touch: true, sharp: 0.35 });
     await m.waitForTimeout(600);
     await m.mouse.click(width / 2, height / 2);
     await m.click('#bMenu');
