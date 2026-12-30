@@ -35,7 +35,7 @@ function map() {
   return grid;
 }
 const cell = (x, z) => [max(0, min(NX - 1, Math.round((x - X0) / C))), max(0, min(NZ - 1, Math.round((z - Z0) / C)))];
-const clear = (a, b) => {
+const clear = (a, b, grid) => {
   const n = Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / 0.2);
   for (let i = 1; i <= n; i++) {
     const [p, q] = cell(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n);
@@ -43,9 +43,19 @@ const clear = (a, b) => {
   }
   return true;
 };
-export function route(x, z, tx, tz) {
-  const g = map(),
-    near = (i, j) => {
+// around: penguins in the way, to be walked round as if they were posts
+export function route(x, z, tx, tz, around) {
+  let g = map();
+  if (around?.length) {
+    g = g.slice();
+    for (let j = 0; j < NZ; j++)
+      for (let i = 0; i < NX; i++) {
+        const a = X0 + i * C,
+          b = Z0 + j * C;
+        if (hypot(a - x, b - z) > 0.4 && hypot(a - tx, b - tz) > 0.5 && around.some(o => hypot(a - o.x, b - o.z) < 0.8)) g[j * NX + i] = 1;
+      }
+  }
+  const near = (i, j) => {
       if (!g[j * NX + i]) return j * NX + i;
       for (let r = 1; r < 9; r++)
         for (let b = -r; b <= r; b++)
@@ -93,7 +103,7 @@ export function route(x, z, tx, tz) {
     i = 0;
   while (i < L.length) {
     let j = L.length - 1;
-    while (j > i && !clear(at, L[j])) j--;
+    while (j > i && !clear(at, L[j], g)) j--;
     out.push((at = L[j]));
     i = j + 1;
   }
@@ -175,6 +185,8 @@ export function steer(b, dt, all, me, fast = 1) {
   const d = hypot(dx, dz);
   if (d < (p.path.length > 1 ? 0.28 : 0.1)) {
     p.path.shift();
+    p.near = undefined; // a new corner to head for, so start timing afresh
+    p.stuck = 0;
     return p.path.length ? b.sp || 0 : 0;
   }
   dx /= d;

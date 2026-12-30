@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { hAt, norm, SEA, onIce } from './world.js';
 import { solids } from './solids.js';
+import { PLAIN } from './bodies.js';
 const HIP = 0,
   NECK = 1,
   CROWN = 2,
@@ -23,7 +24,7 @@ const REST = [
   ],
   FAT = [0.31, 0.27, 0.25, 0.1, 0.1, 0.06, 0.06],
   LIGHT = [0.55, 0.7, 1, 1, 1, 1.8, 1.8];
-const len = (a, b) => Math.hypot(...REST[a].map((v, i) => v - REST[b][i]));
+const len = (a, b, h = 1, w = 1) => Math.hypot((REST[a][0] - REST[b][0]) * w, (REST[a][1] - REST[b][1]) * h, (REST[a][2] - REST[b][2]) * w);
 // [a, b, length, give]: give 0 holds exactly; 1 only pushes apart when closer than that (a joint's limit)
 const STICKS = [
   [HIP, NECK],
@@ -53,6 +54,10 @@ export class Ragdoll {
   // k: the game's Penguin. v: how it was already moving, so it does not stop dead before it falls
   constructor(k, v = [0, 0, 0]) {
     this.k = k;
+    const { h, w } = k.form || PLAIN; // tall ones have longer sticks, wide ones more belly
+    this.rest = REST.map(r => [r[0] * w, r[1] * h, r[2] * w]);
+    this.fat = FAT.map(f => f * w);
+    this.sticks = STICKS.map(([a, b, l, give]) => [a, b, give ? l * h : len(a, b, h, w), give]);
     this.t = this.acc = this.still = 0;
     this.awake = true;
     this.sq = this.sv = 0; // squash and stretch
@@ -60,7 +65,7 @@ export class Ragdoll {
     this.hard = 0; // hardest knock since last asked, for sounds and marks
     k.p.g.updateMatrixWorld(true);
     this.scale = k.p.g.scale.x;
-    this.P = REST.map((r, i) => {
+    this.P = this.rest.map((r, i) => {
       // start from the pose on screen, flippers included, so nothing jumps on the frame it lets go
       if (i > SR) {
         const f = k.p.fl[i - TL];
@@ -167,7 +172,7 @@ export class Ragdoll {
       p.oz = z;
     }
     for (let n = 0; n < 7; n++) {
-      for (const [a, b, l, give] of STICKS) {
+      for (const [a, b, l, give] of this.sticks) {
         const p = P[a],
           q = P[b],
           dx = q.x - p.x,
@@ -187,7 +192,7 @@ export class Ragdoll {
     }
     if (this.pin) Object.assign(P[NECK], this.pin); // nailed to something, or being carried off by it
     P.forEach((p, i) => {
-      const r = FAT[i],
+      const r = this.fat[i],
         h = hAt(p.x, p.z) + r;
       if (p.y < h) {
         norm(p.x, p.z, A);
@@ -243,7 +248,7 @@ export class Ragdoll {
       sz = 1 - q * 0.5 * up + (q < 0 ? q * (1 - up) : -q * 0.35 * (1 - up)),
       sx = 1 - q * 0.5;
     p.tilt.scale.set(sx, sy, sz);
-    p.tilt.position.set(P[HIP].x, P[HIP].y + (q < 0 ? q * 0.22 : 0), P[HIP].z).addScaledVector(Y, -REST[HIP][1] * sy);
+    p.tilt.position.set(P[HIP].x, P[HIP].y + (q < 0 ? q * 0.22 : 0), P[HIP].z).addScaledVector(Y, -this.rest[HIP][1] * sy);
     Q.copy(p.tilt.quaternion).invert();
     A.set(P[CROWN].x - P[NECK].x, P[CROWN].y - P[NECK].y, P[CROWN].z - P[NECK].z).normalize().applyQuaternion(Q);
     Q2.setFromUnitVectors(Y.set(0, 1, 0), A);

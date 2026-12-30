@@ -7,6 +7,7 @@ import { COLORS } from './game/config.js';
 import { front } from './game/penguin.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Cloth } from './cloth.js';
+import { PLAIN } from './bodies.js';
 import { scene } from './world.js';
 const { sin, cos, min, max, abs, random, PI, hypot } = Math,
   V = (x, y, z) => new T.Vector3(x, y, z),
@@ -140,7 +141,7 @@ export class Actor {
           (i, j, v) => {
             const y = 1.0 - (j / 7) * l,
               x = side[n] + (i - 1) * 0.074;
-            v.set(x, y, front(max(0.1, y)) + 0.07 + 0.02 * n - x * x * 1.2).applyMatrix4(j ? p.torso.matrixWorld : this.neckM);
+            v.set(x, y, front(max(0.1, y)) + 0.07 + 0.02 * n - x * x * 1.2).applyMatrix4(j ? p.torso.matrixWorld : this.neckM); // both know how wide this penguin is
           },
           (i, j) => j === 0,
           { gap: 0.045 + n * 0.018, air: 0.35, collar: true, turns: 5, fall: 14 },
@@ -260,12 +261,14 @@ export class Actor {
     if (this.soft) {
       this.collar.visible = fit;
       this.neck.visible = !fit;
-      this.collar.position.set(0, 0.945, 0.012);
+      const { h: tall, w: wide } = this.k.form || PLAIN;
+      this.collar.position.set(0, 0.945 * tall, 0.012);
+      this.collar.scale.set(wide, 1, wide);
       this.collar.quaternion.copy(Q);
       p.tilt.updateWorldMatrix(true, false);
       // the ends hang from the collar, not from the chest
-      A.set(0, 0.945, 0);
-      this.neckM.makeRotationFromQuaternion(Q).setPosition(A).multiply(M1.makeTranslation(0, -1.045, 0)).premultiply(p.tilt.matrixWorld);
+      A.set(0, 0.945 * tall, 0);
+      this.neckM.makeRotationFromQuaternion(Q).setPosition(A).multiply(M1.makeScale(wide, 1, wide).setPosition(0, -1.045, 0)).premultiply(p.tilt.matrixWorld);
       for (const c of this.ends) c.m.visible = fit && !this.k.hidden;
     } else if (this.neck) {
       this.neck.y0 ??= this.neck.position.y;

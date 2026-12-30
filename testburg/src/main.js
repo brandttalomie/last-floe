@@ -3,7 +3,7 @@ import { U, uPx, snowy, woven, ink } from './look.js';
 import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
 import { setTime, aimTime, S, now, dome, uSt } from './sky.js';
 import { Gait } from './gait.js';
-import { SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
+import { route, SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
 import { sky, setWeather, weatherTick } from './weather.js';
 import { perf, costs } from './perf.js';
 import { takeHit, hitTick, hitPose, tier } from './hits.js';
@@ -13,6 +13,8 @@ import { version } from '../package.json';
 import { uG, uW, water, falls, fire, FIRE, halos, halo, air, uAir, aimAir, props, furnish, paintSign, mats, V, lamps } from './town.js';
 import { Ragdoll, crowd } from './ragdoll.js';
 import { Cloth, cloths, shapeOf } from './cloth.js';
+import { shape, bearing } from './bodies.js';
+import { Sway, MOVES } from './sway.js';
 import { Actor } from './actor.js';
 import { solids, box, drum } from './solids.js';
 import { brass, shells, chunks, lumps, shards, fish, loose, sparks, tails, spark, hole, unhole } from './fx.js';
@@ -135,6 +137,8 @@ function build(b, ci, look) {
     if (!ice && v > 1.2) for (let n = 0; n < 3; n++) puff(f.x, hAt(f.x, f.z) + 0.04, f.z, r2() * 0.6, 0.5 + random() * 0.8, r2() * 0.6, 0.07, 0.4, ICY[0]);
     if (on('town')) snd.step(near(f.x, f.z) * min(1, 0.4 + v * 0.5), ice);
   });
+  shape(b, on('bodies'));
+  b.sway = new Sway(k, look);
 }
 CREW.forEach(([ci, look, x, z, yaw], i) => {
   const b = { i, ci, x, z, yaw, home: [x, z, yaw], hp: 100, st: 'stand', t: 0, vx: 0, vz: 0, fx: 0, fz: 0, fvx: 0, fvz: 0, bleed: 0, run: i === 4, soul: SOULS[i] };
@@ -155,6 +159,7 @@ function dress(b, look) {
     if (c === b.cape) c.m.material.dispose();
     cloths.splice(cloths.indexOf(c), 1);
   }
+  b.sway.drop();
   b.cape = b.stiff = null;
   b.shape = undefined;
   o.dispose();
@@ -180,7 +185,18 @@ const luck = () => {
   if (random() < 0.7) o.f = 0;
   return o;
 };
-function restyle(b, look = luck()) {
+// The one thing each of them is never seen without. Color and this stay, the rest is up for grabs
+const SIGN = ['x', 'h', 'h', 'h', 'h', 'h'];
+const own = b => {
+  const o = luck(),
+    mine = CREW[b.i][1],
+    s = SIGN[b.i];
+  o[s] = mine[s];
+  if (mine.f === 0) o.f = 0;
+  else delete o.f;
+  return o;
+};
+function restyle(b, look = on('own') ? own(b) : luck()) {
   // a twirl, a puff of snow, and it comes out in something else
   if (b.st !== 'stand' || b.rag) return;
   const at = b.k.p.g.position;
@@ -658,7 +674,7 @@ function die(b, how) {
   }
   if (how === 'sniper' && b.k.p.hat) {
     b.k.p.head.updateMatrixWorld(true);
-    const m = new T.Mesh(b.k.p.hat.geo, b.k.p.hat.mat);
+    const m = new T.Mesh(b.k.p.hat.geo || b.k.p.hat.geo0, b.k.p.hat.mat);
     b.k.p.hat.matrixWorld.decompose(m.position, m.quaternion, m.scale);
     m.castShadow = true;
     scene.add(m);
@@ -1037,7 +1053,20 @@ function live(b, dt) {
       if (m.st !== 'stand' || m.plan?.go || m.fright > 0) b.plan = null;
       else if (P.k === 'chat' && hypot(m.x - b.x, m.z - b.z) < 2.4) (m.busy = 0.4), (m.with = b), hypot(m.x - b.x, m.z - b.z) < 1.15 && (P.path.length = 0);
     }
-    if (P.stuck > 2.2 && (b.plan = null, b.think = 0.3)) b.lost = (b.lost || 0) + 1;
+    if (P.stuck > 1.2) {
+      // somebody is in the way. Near enough is good enough by the fire; otherwise look for a way round, and only then give up
+      P.tries = (P.tries || 0) + 1;
+      P.stuck = 0;
+      P.near = undefined;
+      if (P.mate && P.mate !== me) (P.x = P.mate.x + sin(P.mate.yaw || 0) * 1.05), (P.z = P.mate.z + cos(P.mate.yaw || 0) * 1.05);
+      const others = birds.filter(o => o !== b && o !== P.mate && o.st !== 'gone').map(o => (o.rag ? { x: o.rag.x, z: o.rag.z } : o));
+      if (['warm', 'sit', 'look', 'see'].includes(P.k) && hypot(P.x - b.x, P.z - b.z) < 1.3) P.path.length = 0;
+      else {
+        const path = P.tries < 5 && route(b.x, b.z, P.x, P.z, others);
+        if (path) P.path = path;
+        else (b.plan = null), (b.think = 0.3), (b.lost = (b.lost || 0) + 1);
+      }
+    }
     if (ice && on('pond') && on('steps') && b.sp > 0.35 && random() < dt * 0.3) (b.slip = 0.95), (b.fall = random() < 0.4), b.act.shout(0.5);
   } else {
     // there: do it
@@ -1392,7 +1421,18 @@ function birdDo(b, dt) {
   k.look = b.st !== 'stand' ? null : !lives ? [me.x, me.z] : b.busy > 0 && b.with ? [b.with.x, b.with.z] : b.plan?.mate ? [b.plan.mate.x, b.plan.mate.z] : b.plan?.path[0] ? [b.x + sin(k.yaw) * 4, b.z + cos(k.yaw) * 4] : null;
   if (slide || !lives) k.pose(t, dt, vx, vz);
   else k.pose(t, dt);
-  if (on('steps') && b.st === 'stand' && !(k.dk > 0.01)) {
+  bearing(b, b.st === 'stand' && !(k.lie > 0.12) ? 1 - min(1, k.dk || 0) : 0);
+  if (on('steps') && ['stand', 'dance'].includes(b.st) && !(k.dk > 0.01)) {
+    // the feet have to keep up with a body that is being knocked about
+    const g = b.gait,
+      ox = b.fx * 0.35,
+      oz = b.fz * 0.35,
+      hurt = b.st === 'dance' || !!b.hitR || hypot(ox, oz) > 0.02;
+    g.leash = b.st === 'dance' ? 0.05 : hurt ? 0.09 : 0;
+    if (b.st === 'dance') (vx = max(-2, min(2, (ox - g.ox) / dt))), (vz = max(-2, min(2, (oz - g.oz) / dt)));
+    g.ox = ox;
+    g.oz = oz;
+    if (g.skid > 0.02 && random() < dt * 40) puff(b.x + ox + r2() * 0.2, hAt(b.x, b.z) + 0.05, b.z + oz + r2() * 0.2, r2(), 0.6 + random(), r2(), 0.1, 0.45, ICY[0]);
     if (k.lie < 0.12) b.gait.walk(dt, slide ? 0 : vx, slide ? 0 : vz, onIce(b.x, b.z)), b.gait.body(t);
   }
   p.g.position.x += b.fx * 0.35;
@@ -1731,6 +1771,7 @@ function apply() {
   Object.assign(U.uF2.value, { x: n('haze'), y: n('wear'), z: n('weave'), w: n('ice') });
   U.uF3.value.x = n('sparkle');
   POND.on = uG.w.value.x = n('pond');
+  for (const b of birds) if (b.form && (b.form.h !== 1 || b.form.w !== 1) !== on('bodies')) shape(b, on('bodies'));
   if (on('lives') !== wasLive) {
     wasLive = on('lives');
     for (const b of birds) if (b.st === 'stand') wash(b, ...b.home);
@@ -1826,6 +1867,7 @@ function reset() {
     b.home = [CREW[i][2], CREW[i][3], CREW[i][4]];
     wash(b, b.home[0], b.home[1]);
     b.dir = 1;
+    if (on('own') && b.look !== CREW[i][1]) dress(b, CREW[i][1]); // back in what it is known for
   });
   for (const l of loose) l.clear();
   for (const q of [...boots.splice(0), ...hats.splice(0), ...shots.splice(0)]) scene.remove(q.m);
@@ -1913,10 +1955,12 @@ function tick(dt) {
     b.k.p.g.updateMatrixWorld(true);
     b.act.tick(dt, t, on);
     b.k.p.g.updateMatrixWorld(true);
+    if (b.sway) b.sway.carry(dt, t, on('sway')), b.k.p.g.updateMatrixWorld(true);
   }
   const fit = on('costume');
   shapes.length = 0;
   for (const b of [...birds, me]) if (!b.k.hidden) shapes.push((b.shape = shapeOf(b.k, b.shape)));
+  for (const b of birds) b.sway.hang(dt, t, b.k.hidden ? null : b.shape, on('sway'));
   if (on('cloth')) {
     for (const b of birds)
       if (b.cape) {
@@ -2482,4 +2526,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

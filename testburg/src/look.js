@@ -201,6 +201,9 @@ inkM.onBeforeCompile = s => {
       #ifdef USE_INSTANCING
       iN = mat3(instanceMatrix) * iN;
       #endif
+      #ifdef USE_SKINNING
+      iN = mat3(skinMatrix) * iN;
+      #endif
       vec2 iD = (projectionMatrix * vec4(normalMatrix * iN, 0.)).xy; float iL = length(iD);
       if (iL > 1e-6) gl_Position.xy += iD / iL * 2. / uPx * clamp(20. / gl_Position.w, .55, 1.7) * gl_Position.w;`,
   );
