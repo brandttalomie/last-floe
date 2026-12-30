@@ -339,9 +339,11 @@ mats.tree.onBeforeCompile = s => {
   );
 };
 const PINE = [pine(1), pine(4)];
+export const trees = [];
 export const tree = (x, z, k, i = 0, solid = true) => {
   const o = add(PINE[i % 2], mats.tree, x, hAt(x, z) - 0.05, z, i * 2.1, false);
   o.scale.setScalar(k);
+  trees.push(o);
   if (solid) drum(x, z, 0.25, -1, 2);
   return o;
 };

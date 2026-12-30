@@ -25,7 +25,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 #words{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 #words b{position:absolute;left:0;top:0;font:26px Bagel,sans-serif;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;white-space:nowrap}
 .hud{position:fixed;left:0;right:0;pointer-events:none;padding:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left))}
-.hud>*{pointer-events:auto}#bot,#bot>*,#guns,#tools{pointer-events:none}#bot button{pointer-events:auto}#aim{position:fixed;left:-17px;top:-17px;width:34px;height:34px;border:3px solid var(--sun);border-radius:50%;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--ink);pointer-events:none}#view:focus-visible{outline:3px solid var(--sun);outline-offset:-3px}
+.hud>*{pointer-events:auto}#bot,#bot>*{pointer-events:none}#bot #tools,#bot #guns,#bot button{pointer-events:auto}#tools,#guns{width:fit-content;max-width:100%}@media(min-width:900px){#tools{justify-self:center}#arms{justify-content:center}}@media(max-width:700px) and (min-height:481px){#bot{gap:4px}#bot #tools{flex-wrap:wrap;gap:6px}#bot #tools button{padding:0 9px;font-size:14px}}#aim{position:fixed;left:-17px;top:-17px;width:34px;height:34px;border:3px solid var(--sun);border-radius:50%;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--ink);pointer-events:none}#view:focus-visible{outline:3px solid var(--sun);outline-offset:-3px}
 #top{top:max(10px,env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px var(--ink);paint-order:stroke fill;pointer-events:none}
 #fps{color:#fff;font-size:13px;background:rgba(13,44,73,.72);border-radius:8px;padding:4px 8px;font-variant-numeric:tabular-nums}
@@ -34,17 +34,19 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 #bot{bottom:max(10px,env(safe-area-inset-bottom));display:grid;gap:8px}
 #tools,#guns{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:3px}#tools::-webkit-scrollbar,#guns::-webkit-scrollbar{display:none}
 #tools button,#guns button{flex:none}#guns button{min-height:50px}#guns button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+#bot #stick{pointer-events:auto;touch-action:none;width:104px;height:104px;border-radius:50%;background:rgba(244,249,253,.34);border:3px solid rgba(13,44,73,.55);position:relative;margin:0 0 2px 3px;cursor:grab}#stick i{position:absolute;inset:27px;border-radius:50%;background:var(--snow);border:3px solid var(--ink);pointer-events:none}
 #bUp{background:var(--red);color:#fff}
 #hint{justify-self:center;color:#fff;background:rgba(13,44,73,.78);border-radius:10px;padding:8px 12px;font-size:14px;transition:opacity .3s;text-align:center;pointer-events:none}#hint.off{opacity:0}
 @media(min-width:900px){#tools,#guns{justify-content:center}}
 @media(max-width:520px){h1{font-size:25px}#tools button{padding:0 11px}}
-@media(max-height:480px){#hint{display:none}h1{display:none}#top{right:auto;gap:6px}#top button,#tools button{min-height:44px;padding:0 10px;font-size:14px}#ba{margin:0}#tools{position:fixed;top:max(7px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));left:auto}#arms{max-width:62%}#guns button{min-height:44px;font-size:14px;padding:0 10px}}
+@media(max-height:480px){#bot #stick{width:92px;height:92px}#stick i{inset:23px}#hint{display:none}h1{display:none}#top{right:auto;gap:6px}#top button,#tools button{min-height:44px;padding:0 10px;font-size:14px}#ba{margin:0}#tools{position:fixed;top:max(7px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));left:auto}#arms{max-width:62%}#guns button{min-height:44px;font-size:14px;padding:0 10px}}
 #bUp b{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:8px;background:var(--sun);color:var(--ink);font-size:13px}
-#arms{display:flex;gap:8px;align-items:center;min-width:0}#guns{flex:1}
+#arms{display:flex;gap:8px;align-items:center;min-width:0}#guns{flex:0 1 auto}
 #tell{position:fixed;z-index:2;left:50%;top:max(62px,calc(env(safe-area-inset-top) + 56px));transform:translateX(-50%);width:min(430px,calc(100% - 24px));background:var(--snow);border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#tellT{grid-column:1/-1;font:400 20px Bagel,sans-serif;text-align:center}#tell button{background:#dbe8f3;padding:0 6px}#tell button[aria-pressed=true]{background:var(--ink)}
 #walk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#walk button{background:#dbe8f3;padding:0 6px}
 #res{position:fixed;z-index:2;left:50%;top:max(66px,calc(env(safe-area-inset-top) + 60px));transform:translateX(-50%);width:min(430px,calc(100% - 24px));background:var(--snow);border-radius:14px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px}
 #resT{width:100%;white-space:pre-line;line-height:1.5;-webkit-user-select:text;user-select:text;font-variant-numeric:tabular-nums}#res button{background:#dbe8f3}
+@media(max-width:350px) and (min-height:481px){h1,#fps{display:none}#bot #stick{width:78px;height:78px}#stick i{inset:19px}#bot #tools{gap:5px;padding:0 3px}#bot #tools button{padding:0 5px;font-size:13px}#bUp b{padding:0 4px;margin-left:2px;font-size:12px}#guns{padding:0 3px}#bot #guns button{min-height:44px;font-size:14px;padding:0 10px}#ba button{padding:0 9px;font-size:14px}}
 </style>
 <canvas id="view" tabindex="0" aria-label="Testburg, a small snow town. Tap something to shoot it, drag to look around. With a keyboard, arrows aim and space fires."></canvas><div id="aim" hidden></div>
 <div id="words" aria-hidden="true"></div>
@@ -54,7 +56,8 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 </header>
 <svg id="rLines" aria-hidden="true" style="display:none"><path id="rPath"/><circle id="rDot0" r="6"/><circle id="rDot1" r="6"/><circle id="rDot2" r="6"/></svg><div id="rTags" hidden></div>
 <footer class="hud" id="bot">
-  <span id="hint">Tap anything to shoot it. Hold for automatic fire. Drag to look around.</span>
+  <div id="stick" role="img" aria-label="Walking pad. Push it the way you want to go. On a keyboard, use W A S D."><i></i></div>
+  <span id="hint">Push the pad to walk. Tap to shoot, drag to look around.</span>
   <div id="tools"><button id="bUp" aria-expanded="false" aria-controls="sheet">Upgrades</button><button id="bRange">Weapons testing</button><button id="bTown" aria-expanded="false" aria-controls="town">Town</button><button id="bStyle" aria-expanded="false" aria-controls="style">Style</button><button id="bView">View: Town</button><button id="bWho" hidden>Scarlet</button></div>
   <div id="arms"><div id="guns" role="group" aria-label="Weapon"></div></div>
 </footer>

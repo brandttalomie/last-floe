@@ -275,6 +275,42 @@ try {
     return out;
   });
   say(!tidy.bad.length, 'the camera stays out of the cabin, and Reset puts everything back', tidy.bad.join(', '));
+  // ---- walking about: two minutes of a thumb going everywhere
+  const stroll = await E(() => {
+    const T = testburg,
+      m = T.me,
+      W = T.walk,
+      S = [],
+      seen = new Set();
+    let inside = 0, slip = 0, jump = 0;
+    T.reset();
+    let px = m.x, pz = m.z;
+    for (let i = 0; i < 60 * 120; i++) {
+      if (i % 80 === 0) {
+        const a = Math.random() * 6.28,
+          q = Math.random() < 0.15 ? 0 : 1;
+        W.x = Math.cos(a) * q;
+        W.y = Math.sin(a) * q;
+      }
+      T.tick(1 / 60);
+      const o = { x: m.x, y: 0.4, z: m.z, ox: m.x, oy: 0.4, oz: m.z };
+      for (const s of T.solids) s.off || s.out(o, 0.2);
+      if (o.x !== m.x || o.z !== m.z) inside++;
+      if (Math.hypot(m.x - px, m.z - pz) > 0.2) jump++;
+      px = m.x;
+      pz = m.z;
+      seen.add(Math.round(m.x) + ',' + Math.round(m.z));
+      m.gait.feet.forEach((f, j) => {
+        const w = S[j];
+        if (w && !w.a && !f.a) slip = Math.max(slip, Math.hypot(f.x - w.x, f.z - w.z));
+        S[j] = { x: f.x, z: f.z, a: !!f.a };
+      });
+    }
+    W.x = W.y = 0;
+    T.reset();
+    return { inside, slip, jump, places: seen.size, home: m.x === 0.7 && m.z === 5.1 };
+  });
+  say(!stroll.inside && !stroll.slip && !stroll.jump && stroll.places > 80 && stroll.home, 'you can walk all over town, not through things, and Reset brings you back', `${stroll.places} places, ${stroll.inside} inside, ${stroll.jump} jumps`);
   // ---- the whole wardrobe and every emote
   const wear = await E(() => {
     const T = testburg,
@@ -417,9 +453,71 @@ try {
   }
   if (keep) say(true, 'pictures kept', 'look at them before you commit');
   await q.close();
+  // ---- every control: nothing lies over it, and pressing it changes what it should
+  for (const [width, height] of [[402, 758], [844, 390]]) {
+    const m = await open(browser, url, { width, height });
+    const bad = await m.evaluate(() => {
+      const T = testburg,
+        $ = s => document.querySelector(s),
+        bad = [];
+      let n = 0;
+      const press = (s, did) => {
+        n++;
+        const e = $(s);
+        e.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = e.getBoundingClientRect(),
+          top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!top || !(e.contains(top) || top.contains(e))) return bad.push(s + ' is covered or off the screen');
+        if (getComputedStyle(e).pointerEvents === 'none') return bad.push(s + ' ignores touches');
+        e.click();
+        T.tick(1 / 60);
+        if (did && !did()) bad.push(s + ' does nothing');
+      };
+      const lit = s => $(s).getAttribute('aria-pressed') === 'true';
+      press('#bUp', () => !$('#sheet').hidden);
+      for (const k of [...document.querySelectorAll('#list input')].map(i => i.name)) {
+        const was = T.F[k];
+        press('#sw-' + k, () => T.F[k] !== was);
+        press('#sw-' + k, () => T.F[k] === was);
+      }
+      press('#allOff', () => !T.F.light);
+      press('#allOn', () => T.F.light);
+      press('#nOn', () => !T.F.walk);
+      press('#nOn', () => T.F.walk);
+      press('#close', () => $('#sheet').hidden);
+      press('#bTown', () => !$('#town').hidden);
+      for (const h of ['day', 'alpen', 'night', 'dusk']) press(`#hours button[value=${h}]`, () => lit(`#hours button[value=${h}]`));
+      for (const w of ['snow', 'blizzard', 'clear']) press(`#wx button[value=${w}]`, () => T.sky.kind === w);
+      for (const b of ['#bSlow', '#bSlow', '#bSnd', '#bSnd']) { const was = lit(b); press(b, () => lit(b) !== was); }
+      press('#bToss', () => T.birds.some(b => b.rag));
+      press('#bReset', () => !T.birds.some(b => b.rag));
+      press('#close2', () => $('#town').hidden);
+      press('#bStyle', () => !$('#style').hidden);
+      press('#bDance', () => T.birds.some(b => b.k.moodT > 0));
+      for (const b of ['#bMix', '#bDress', '#bPlain']) press(b);
+      press('#walk button[value=h]', () => !$('#tell').hidden);
+      const name = $('#tellT').textContent;
+      press('#tellN', () => $('#tellT').textContent !== name);
+      press('#tellB', () => $('#tellT').textContent === name);
+      press('#tellH', () => lit('#tellH'));
+      press('#tellX', () => $('#tell').hidden);
+      for (const v of ['First', 'Follow', 'Town']) press('#bView', () => $('#bView').textContent.includes(v));
+      for (const g of [...document.querySelectorAll('#guns button')].map(b => b.value)) press(`#guns button[value=${g}]`, () => lit(`#guns button[value=${g}]`));
+      press('#ba button[value=before]', () => lit('#ba button[value=before]'));
+      press('#ba button[value=after]', () => lit('#ba button[value=after]'));
+      press('#bRange', () => !$('#range').hidden);
+      for (let i = 0; i < T.range.WEAPONS.length; i++) press(`#rPick button[value="${i}"]`, () => T.range.S.i === i);
+      for (const b of ['#rUse', '#rSlow', '#rSlow', '#rWalk', '#rWalk', '#rCam', '#rTag', '#rTag']) press(b);
+      press('#rBack', () => $('#range').hidden);
+      press('#bTown', () => !$('#town').hidden);
+      return [n, bad];
+    });
+    say(!bad[1].length && !m.errors.length, `every control works, ${width} x ${height}`, bad[1].concat(m.errors).slice(0, 8).join(', ') || bad[0] + ' presses');
+    await m.close();
+  }
   // ---- phones, with real taps and the clock running
   for (const [width, height] of [[390, 760], [320, 568], [760, 390]]) {
-    const m = await open(browser, url, { width, height, still: false });
+    const m = await open(browser, url, { width, height, still: false, touch: true });
     await m.waitForTimeout(600);
     await m.mouse.click(width / 2, height / 2);
     await m.click('#bTown');
@@ -443,11 +541,11 @@ try {
     const cover = await m.evaluate(() => {
       const g = new Uint8Array(innerWidth * innerHeight),
         row = document.getElementById('guns').getBoundingClientRect();
-      for (const e of document.querySelectorAll('.hud button,h1,#fps')) {
+      for (const e of document.querySelectorAll('.hud button,h1,#fps,#stick')) {
         if (!e.checkVisibility()) continue;
         const r = e.getBoundingClientRect(),
           [a, b] = e.closest('#guns') ? [Math.max(r.left, row.left), Math.min(r.right, row.right)] : [r.left, r.right];
-        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) g[y * innerWidth + x] = 1;
+        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (e.id !== 'stick' || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1; // the pad is round
       }
       return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
     });
@@ -483,6 +581,31 @@ try {
     await m.click('#close');
     for (let i = 0; i < 3; i++) await m.click('#bView');
     if (cover > limit.controlsPercent) v.push('too much covered');
+    // a finger must be able to reach every button: straight away in the small menu, by swiping in the weapon row
+    const touch = await m.context().newCDPSession(m),
+      row = await m.evaluate(() => { const r = document.getElementById('guns').getBoundingClientRect(); return [r.right - 60, r.top + r.height / 2]; });
+    const far = await m.evaluate(() => {
+      const L = [...document.querySelectorAll('#tools button')].filter(b => b.offsetParent);
+      return L.filter(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.right > innerWidth || r.left < 0 || !b.contains(e); }).map(b => 'cannot reach ' + b.textContent);
+    });
+    v.push(...far);
+    const finger = (type, x) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: row[1] }] });
+    for (let k = 0; k < 6; k++) {
+      await finger('touchStart', row[0]);
+      for (let i = 1; i <= 8; i++) await finger('touchMove', row[0] - i * 20), await m.waitForTimeout(30);
+      await finger('touchEnd');
+      await m.waitForTimeout(500);
+    }
+    // and the pad walks
+    const from = await m.evaluate(() => [testburg.me.x, testburg.me.z]),
+      padAt = await m.evaluate(() => { const r = document.getElementById('stick').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await m.mouse.move(...padAt);
+    await m.mouse.down();
+    await m.mouse.move(padAt[0], padAt[1] - 40, { steps: 3 });
+    const went = await m.waitForFunction(([x, z]) => Math.hypot(testburg.me.x - x, testburg.me.z - z) > 0.5, from, { timeout: 30000, polling: 100 }).then(() => true, () => false);
+    await m.mouse.up();
+    if (!went) v.push('the pad does not walk');
+    if (await m.evaluate(() => { const g = document.getElementById('guns'); return g.scrollWidth - g.clientWidth > 3 && g.scrollLeft < 40; })) v.push('the weapon row does not swipe');
     say(!v.length && !m.errors.length, `phone ${width} x ${height}`, [`controls cover ${cover.toFixed(0)}%`, ...v, ...m.errors].join(', '));
     await m.close();
   }

@@ -9,6 +9,14 @@
  ],
  "features": [
   {
+   "key": "walk",
+   "name": "Walk around",
+   "group": "Movement",
+   "status": "testing",
+   "since": 7,
+   "look": "Push the round pad to explore. The camera follows you. On a computer, use W A S D."
+  },
+  {
    "key": "hits",
    "name": "Every hit is different",
    "group": "Penguins",
