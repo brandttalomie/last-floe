@@ -431,6 +431,7 @@ export function grow(o) {
       TREES.push([x, z, 0.42, 0.85 + r() * 0.35]);
     }
   }
+  const boxes = HOUSES.flatMap(h => [...h.walls, ...h.extra]);
   return {
     id: o.id,
     name: o.name,
@@ -461,7 +462,8 @@ export function grow(o) {
       ...TREES,
       ...HIDES.filter(q => q[2] !== 'tree' && !FLOOR.includes(q[2])).map(([x, z]) => [x, z, 0.46, 1, 1.75]),
     ] /* the last: how high it is, if things can go over it */,
-    boxes: HOUSES.flatMap(h => [...h.walls, ...h.extra]),
+    boxes,
+    way: [...boxes, ...PILES.map(([x, z, a, n]) => ({ x, z, a, hu: n * 0.57 + 0.05, hw: 0.62 }))], // what bots have to walk round
     drifts: DRIFTS,
     walls: WALLS,
     banks: [],
@@ -529,7 +531,7 @@ export function along(pts, u) {
 }
 // A spot somebody can stand on: moved off any wall it is in or up against. Nobody can walk to the middle of a wall.
 export function offWall(M, x, z, gap = 0.6) {
-  for (const b of M.boxes) {
+  for (const b of M.way) {
     if (Math.abs(x - b.x) + Math.abs(z - b.z) > 2 * (b.hu + b.hw + gap)) continue;
     const [u, w] = into({ x: b.x, z: b.z, co: Math.cos(b.a), si: Math.sin(b.a) }, x, z);
     if (Math.abs(u) > b.hu + gap * 0.5 || Math.abs(w) > b.hw + gap) continue;
@@ -553,7 +555,7 @@ export const inside = (M, x, z) =>
 function open(M, x, z, X, Z, pad = 0.47) {
   const dx = X - x,
     dz = Z - z;
-  for (const b of M.boxes) {
+  for (const b of M.way) {
     const R = b.hu + 1;
     if (Math.min(x, X) > b.x + R || Math.max(x, X) < b.x - R || Math.min(z, Z) > b.z + R || Math.max(z, Z) < b.z - R) continue;
     const co = Math.cos(b.a),
@@ -596,8 +598,13 @@ function web(M) {
     for (const a of [-1, 1]) for (const b of [-1, 1]) L.push(turn(h, a * (h.hu + 1), b * (h.hw + 1)));
     if (h.P.bow) for (const b of [-1, 1]) L.push(turn(h, h.hu + 2.5, b * 1.5)); // round the bow
   }
+  // round a row of crates
+  for (const b of M.way.slice(M.boxes.length))
+    for (const i of [-1, 1])
+      for (const j of [-1, 1]) L.push(turn({ x: b.x, z: b.z, co: Math.cos(b.a), si: Math.sin(b.a) }, i * (b.hu + 0.7), j * (b.hw + 0.7)));
   const free = ([x, z]) =>
-    M.boxes.every(b => {
+    hyp(x, z) < M.reach(x, z) - 0.8 &&
+    M.way.every(b => {
       const [u, w] = into({ x: b.x, z: b.z, co: Math.cos(b.a), si: Math.sin(b.a) }, x, z);
       return Math.abs(u) > b.hu + 0.38 || Math.abs(w) > b.hw + 0.38;
     });

@@ -894,7 +894,16 @@ const V = new T.Vector3(),
 // ---- the little map in the corner ------------------------------------------------------------------------------
 let base = null,
   baseOf = '';
-const PAPER = { valley: '#eef6fa', harbor: '#b9e2f0', station: '#e6edf2', village: '#f1e9e2', village2: '#f1e9e2' },
+const PAPER = {
+    valley: '#eef6fa',
+    harbor: '#b9e2f0',
+    station: '#e6edf2',
+    village: '#f1e9e2',
+    village2: '#f1e9e2',
+    harbor2: '#b9e2f0',
+    station2: '#e6edf2',
+    valley2: '#eef6fa',
+  },
   ROOFS = { container: '#c8432b', hull: '#27415c', lab: '#ff7a2f', tunnel: '#7f93a3', inn: '#a8472c', stall: '#e09a26' };
 export function chart(c, s, p, dots) {
   const { reach, trees, houses, wreck, size, core, thin, hides, rides, tops, id, lane, roads, piles } = LAND;

@@ -69,7 +69,7 @@ export function plansOf(b) {
       len = long ? hw : hu,
       wide = long ? hu : hw;
     if (len > 5.4 && wide > 2.6) {
-      const busy = [...(long ? [sides.left, sides.right] : [sides.front, sides.back])].flat().filter(q => q[2] !== 'none');
+      const busy = [...(long ? [sides.left, sides.right] : [sides.front, sides.back])].flat().map(q => (q[2] === 'none' ? [q[0], q[3]] : q)); // no wall in the middle of a way through
       const c = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4].find(c => busy.every(q => Math.abs(q[0] - c) > q[1] + 0.35));
       if (c !== undefined) {
         const g = (b.parts.length + i) % 2 ? wide * 0.35 : -wide * 0.35,
@@ -116,10 +116,39 @@ export function plansOf(b) {
         w = (((q * 0.414 + 0.57) % 1) * 2 - 1) * (hw - 1.1);
       if (clear(u, w, 0.8, 0.9) && [...hide, ...loot].every(p => hyp(p[0] - u, p[1] - w) > 1.5)) loot.push([u, w]);
     }
+    // the way into the pipes, in a corner that is still free
+    if (b.vent === i)
+      for (const [a, c] of [
+        [-1, 1],
+        [1, -1],
+        [1, 1],
+        [-1, -1],
+      ]) {
+        const u = a * (hu - 1.1),
+          w = c * (hw - 1.1);
+        if (hide.some(q => q[2] === 'vent') || !clear(u, w, 1, 1.75) || hide.some(q => hyp(q[0] - u, q[1] - w) < 1.6)) continue;
+        hide.push([u, w, 'vent', 1]);
+      }
     const co = Math.cos(b.turn),
       si = Math.sin(b.turn);
     return {
-      P: { kind: b.kind, flat: 1, hu, hw, sides, in: inner, gaps, hide, loot, chimney, hue: b.hue, joins, sign: i === (b.sign || 0) },
+      P: {
+        kind: b.kind,
+        flat: 1,
+        hu,
+        hw,
+        sides,
+        in: inner,
+        gaps,
+        hide,
+        loot,
+        chimney,
+        hue: b.hue,
+        joins,
+        sign: i === (b.sign || 0),
+        masts: b.masts?.[i],
+        bow: b.bow === i ? 1 : 0,
+      },
       x: b.x + U * co + W * si,
       z: b.z - U * si + W * co,
       a: b.turn,

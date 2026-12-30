@@ -46,7 +46,7 @@ The Flipper Games, in more detail: the ground, buildings, hiding places, loot an
 The twelve-penguin maps and what is on them:
 - `js/brawl-lands.js`: the four places as plain lists (outline, buildings, holes, rides). Add a map there; `js/brawl-maps.js` grows it, and `DYE` in `js/brawl-town.js` colours its ground
 - Buildings with corners (L, T, U, stepped): give a place `buildings`, each a list of rectangles and doors. `js/brawl-build.js` makes one plan per rectangle, with a wide opening between them, and adds windows, inside walls, hiding places and loot. `together()` says whether two of them are one building
-- A place marked `trial` is still being built: only the owner gets a button for it, and it is not in the vote or the surprise. `village2`, the new Lantern Village, is the first. To let everybody in, take `trial` out. Test: `tools/tests/village.mjs`
+- A place marked `trial` is still being built: only the owner gets a button for it, and it is not in the vote or the surprise. `village2`, `harbor2`, `station2` and `valley2` are new versions of the four places and borrow their look (`like`). To let everybody in, take `trial` out. Test: `tools/tests/newmaps.mjs`
 - `lane` is a strip of ice (quicker, harder to stop on), `piles` are rows of crates, `roads` colour the ground
 - Bots find their way over one net for the whole place (`route()` in `js/brawl-maps.js`). `offWall()` keeps their goals out of walls
 - `js/brawl-ride.js`: lifts, crane, zip lines, ladders, the snowcat, swim holes, vents, thin ice and the light switch
