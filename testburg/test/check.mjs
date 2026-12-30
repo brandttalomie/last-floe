@@ -456,19 +456,23 @@ try {
     if (width === 390) {
       await m.click('#close');
       await m.click('#guns button[value=shotgun]');
-      const n0 = await m.evaluate(() => testburg.me.lastT ?? -9);
+      // however slowly this computer draws: a shot must come while the finger is still down, and another from the space bar
+      const shots = () => m.evaluate(() => testburg.me.lastT ?? -9),
+        later = n => m.waitForFunction(n => (testburg.me.lastT ?? -9) > n, n, { timeout: 30000, polling: 100 }).then(() => true, () => false);
+      const n0 = await shots();
       await m.mouse.move(150, 330);
       await m.mouse.down();
-      await m.waitForTimeout(1500);
-      const n1 = await m.evaluate(() => testburg.me.lastT ?? -9);
+      const held = await later(n0);
       await m.mouse.up();
-      await m.waitForTimeout(1500);
+      const t0 = await m.evaluate(() => testburg.time());
+      await m.waitForFunction(t => testburg.time() > t + 1, t0, { timeout: 60000, polling: 100 });
+      const n1 = await shots();
       await m.focus('#view');
       await m.keyboard.press('ArrowLeft');
       await m.keyboard.press(' ');
-      await m.waitForTimeout(600);
-      const n2 = await m.evaluate(() => testburg.me.lastT ?? -9);
-      say(n1 > n0 && n2 > n1, 'holding fires every weapon, and so does the keyboard');
+      const typed = await later(n1);
+      say(held, 'holding fires every weapon');
+      say(typed, 'arrows aim and space fires');
       await m.click('#bUp');
     }
     const v = await m.evaluate(() => {
