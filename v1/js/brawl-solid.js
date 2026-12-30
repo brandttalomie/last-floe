@@ -36,7 +36,7 @@ function partsOf(h) {
       put(HEAD, WALLH);
     } else put(0, WALLH);
   }
-  for (const d of h.doors) L.push(box('beam', d[4], d[5], d[6] ? THICK : 1, d[6] ? 1 : THICK, 1.9, WALLH));
+  for (const d of h.doors) if (d[8] !== 'none') L.push(box('beam', d[4], d[5], d[6] ? THICK : d[7] + 0.05, d[6] ? d[7] + 0.05 : THICK, 1.9, WALLH));
   if (h.flat) L.push(box('roof', 0, 0, h.hu + 0.15, h.hw + 0.15, WALLH, RH));
   else {
     // a pitched roof, attic and all, and the strip that hangs over on either side
@@ -55,7 +55,15 @@ function partsOf(h) {
       // the bow, in four slices: narrower and higher the further out it goes
       const s = 0.41 + i * 0.82;
       L.push(
-        box('bow', h.hu + 0.1 + s, 0, 0.42, (h.hw + 0.15) * (1 - s / 3.3) * 0.9, s < 1.7 ? 0.95 + 0.2 * s : 1.3 + (s - 1.7) * 1.3, RH + 0.4 + s * 0.2),
+        box(
+          'bow',
+          h.hu + 0.1 + s,
+          0,
+          0.42,
+          (h.hw + 0.15) * (1 - s / 3.3) * 0.9,
+          s < 1.7 ? 0.95 + 0.2 * s : 1.3 + (s - 1.7) * 1.3,
+          RH + 0.4 + s * 0.2,
+        ),
       );
     }
   return L;
@@ -129,7 +137,8 @@ export function ray(s, M, x, y, z, X, Y, Z, pad = 0, skip = '') {
       [a, c] = own(x, z),
       [A, C] = own(X, Z),
       q = cut(box('low', 0, 0, b.hu, b.hw, 0, LOW).F, [a, y, c], [A, Y, C], pad);
-    if (q && (!best || q[0] < best.t)) best = { t: q[0], kind: 'low', gid: b.gid, x: b.x, z: b.z, n: [q[1][0] * co + q[1][2] * si, q[1][1], -q[1][0] * si + q[1][2] * co] };
+    if (q && (!best || q[0] < best.t))
+      best = { t: q[0], kind: 'low', gid: b.gid, x: b.x, z: b.z, n: [q[1][0] * co + q[1][2] * si, q[1][1], -q[1][0] * si + q[1][2] * co] };
   }
   return best;
 }

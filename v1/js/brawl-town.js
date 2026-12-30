@@ -4,7 +4,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stand, track3 } from './batch.js';
 import { paint, M } from './brawl-kit.js';
-import { LAND, WALLH, RH, SILL, turn, along, into } from './brawl-maps.js';
+import { LAND, WALLH, RH, SILL, turn, along, into, offPath, stack } from './brawl-maps.js';
 import { SPOTS } from './brawl-lands.js';
 import { cat, holeOpen, isDark } from './brawl-ride.js';
 import { ink } from './look.js';
@@ -62,6 +62,15 @@ export const DYE = {
     },
   },
 };
+// The new village: the same colours, but the paving follows the streets.
+DYE.village2 = {
+  ...DYE.village,
+  spot(x, z) {
+    const r = hypot(x, z),
+      d = min(...SPOTS.village2.roads.map((q, i) => offPath(q, x, z) - (i ? 0.2 : 0.9)));
+    return r < 13.4 ? ['#c4ab95', 0.62 * min(1, (13.4 - r) / 1.5)] : d < 1.4 ? ['#cbb6a2', 0.55 * min(1, 1.4 - max(0, d))] : null;
+  },
+};
 // ---- buildings with flat roofs ----------------------------------------------------------------------------------------------------
 const BOX = ['#c8432b', '#2b78b5', '#e09a26', '#2f8f6b', '#7f8c96', '#8a4fa3'],
   INN = ['#f1e4cf', '#e9d3c0', '#f3ead9', '#dfe3e0', '#f0d9c4'],
@@ -83,7 +92,7 @@ export function shell(h, wallM, n) {
             : k === 'tunnel'
               ? ['#a9bfce', '#5f7688']
               : k === 'inn'
-                ? [INN[n % 5], '#5d3a28']
+                ? h.P.hue || [INN[n % 5], '#5d3a28']
                 : ['#a8672f', '#7d4a22'],
     turned = (b, G) => (b.t ? G.rotateY(PI / 2) : G).translate(b.u, 0, b.w);
   const dark = new T.Color(hue[0]).multiplyScalar(0.8);
@@ -121,8 +130,9 @@ export function shell(h, wallM, n) {
   for (const d of h.doors) {
     const b = { u: d[4], w: d[5], t: d[6] },
       c = k === 'lab' ? '#ff7a2f' : k === 'tunnel' ? '#5f7688' : k === 'hull' ? '#f4f1e8' : k === 'container' ? '#f4f1e8' : '#5d3a28';
-    W.push(turned(b, bx(c, 2.1, 0.2, 0.36, 0, 2, 0)));
-    for (const q of [-1, 1]) W.push(turned(b, bx(c, 0.13, 1.95, 0.38, q * 0.98, 0.97, 0)));
+    if (d[8] === 'none') continue; // the part next door has the wall
+    W.push(turned(b, bx(c, d[7] * 2 + 0.2, 0.2, 0.36, 0, 2, 0)));
+    for (const q of [-1, 1]) W.push(turned(b, bx(c, 0.13, 1.95, 0.38, q * (d[7] + 0.03), 0.97, 0)));
   }
   const fl = {
       container: ['#8a6d4c', '#7b6043'],
@@ -134,7 +144,7 @@ export function shell(h, wallM, n) {
     }[k],
     m = Math.round(h.hu * (k === 'lab' || k === 'tunnel' ? 0.9 : 2));
   for (let i = 0; i < m; i++) F.push(bx(fl[i % 2], (h.hu * 2) / m - 0.02, 0.04, h.hw * 2 - 0.1, -h.hu + ((i + 0.5) * h.hu * 2) / m, 0.02, 0));
-  if (k === 'inn')
+  if (k === 'inn' && !(h.P.gaps?.length > 0))
     F.push(bx('#b3342a', 2.6, 0.02, 1.8, 0.2, 0.055, 0), bx('#f0c25a', 2.1, 0.02, 1.3, 0.2, 0.062, 0), bx('#b3342a', 1.6, 0.02, 0.8, 0.2, 0.069, 0));
   if (k === 'lab')
     F.push(
@@ -230,12 +240,13 @@ export function shell(h, wallM, n) {
     slab(hue[1]);
     R.push(bx('#c9b7a4', w - 0.5, 0.03, l - 0.5, 0, top + 0.008, 0));
     // snow along the edges, open at the corners where planks and ladders come up
-    for (const q of [-1, 1]) R.push(bx('#ffffff', w - 2.6, 0.13, 0.26, 0, top + 0.05, q * (l / 2 - 0.08)));
-    R.push(
-      bx(hue[1], 0.9, 0.5, 0.12, 1.7, 1.2, h.hw + 0.55),
-      bx(['#d8321e', '#2f7db8', '#1fa574', '#e09a26', '#8a4fa3'][n % 5], 0.74, 0.36, 0.13, 1.7, 1.2, h.hw + 0.56),
-      bar(hue[1], 0.04, [1.7, 1.5, h.hw], [1.7, 1.5, h.hw + 0.6]),
-    );
+    if (!h.P.joins) for (const q of [-1, 1]) R.push(bx('#ffffff', w - 2.6, 0.13, 0.26, 0, top + 0.05, q * (l / 2 - 0.08)));
+    if (h.P.sign !== false)
+      R.push(
+        bx(hue[1], 0.9, 0.5, 0.12, 1.7, 1.2, h.hw + 0.55),
+        bx(['#d8321e', '#2f7db8', '#1fa574', '#e09a26', '#8a4fa3'][n % 5], 0.74, 0.36, 0.13, 1.7, 1.2, h.hw + 0.56),
+        bar(hue[1], 0.04, [1.7, 1.5, h.hw], [1.7, 1.5, h.hw + 0.6]),
+      );
   } else {
     // a striped awning
     const c = CLOTH[n % 4];
@@ -266,7 +277,8 @@ export function shell(h, wallM, n) {
   const L = [];
   if (k === 'inn' || k === 'stall')
     for (let x = -h.hu + 0.6; x <= h.hu; x += k === 'inn' ? 1.9 : 1.25)
-      L.push(ob(['#ffb13d', '#ff7a4a', '#ffd76a'][Math.round(x * 3 + 90) % 3], 0.15, x, 1.86, h.hw + 0.36, 1, 1.25, 1));
+      !(h.P.sides?.front || []).some(q => q[2] === 'none' && abs(q[0] - x) < q[1]) &&
+        L.push(ob(['#ffb13d', '#ff7a4a', '#ffd76a'][Math.round(x * 3 + 90) % 3], 0.15, x, 1.86, h.hw + 0.36, 1, 1.25, 1));
   if (k === 'lab') L.push(bx('#ffe9a8', 0.5, 0.1, 0.08, 0, 1.96, h.hw + 0.22), bx('#ffe9a8', 0.5, 0.1, 0.08, -2.6, 1.96, -h.hw - 0.22));
   if (k === 'hull') L.push(ob('#ffd76a', 0.13, -h.hu - 0.1, 1.9, h.hw), ob('#ffd76a', 0.13, h.hu + 1.9, 2.5, 0));
   if (L.length) {
@@ -340,8 +352,8 @@ export const NOOKS = {
 const lantern = (x, y, z, c = '#ffb13d', r = 0.2) => ob(c, r, x, y, z, 1, 1.25, 1);
 let S = null; // what is on show now
 export function scenery(G, wallM) {
-  const id = LAND.id,
-    plan = SPOTS[id],
+  const plan = SPOTS[LAND.id],
+    id = plan.like || LAND.id, // a new version of a place is dressed like the old one
     L = [],
     Li = [];
   S = { ice: [], cars: [], id, G };
@@ -494,6 +506,7 @@ export function scenery(G, wallM) {
       const a = (i / 8) * 2 * PI + 0.39,
         X = cos(a) * 16.6,
         Z = sin(a) * 16.6;
+      if (LAND.houses.some(h => into(h, X, Z).every((v, q) => abs(v) < (q ? h.hw : h.hu) + 0.7))) continue;
       L.push(up('#5d3a28', 0.09, 3.6, X, 1.8, Z, 0.06));
       for (let u = 1; u < 9; u++) {
         const f = u / 9,
@@ -507,6 +520,46 @@ export function scenery(G, wallM) {
       ]);
       for (let u = 0; u < 8; u++) L.push(bar('#3a3140', 0.018, pts[u], pts[u + 1], 4));
     }
+  }
+  // crates to duck behind
+  for (const q of LAND.piles)
+    stack(q).forEach(([x, z], i) => {
+      const g = bx(i % 2 ? '#b97a3f' : '#c08a4e', 1.06, 1.08, 1.06, 0, 0.54, 0),
+        bits = [
+          g,
+          bx('#8a5530', 1.12, 0.13, 1.12, 0, 0.09, 0),
+          bx('#8a5530', 1.12, 0.13, 1.12, 0, 1.02, 0),
+          ob('#f6fafd', 0.5, 0.05, 1.08, 0, 1, 0.2, 0.9),
+        ];
+      for (const o of bits) L.push(o.rotateY(q[2] + 0.06 * sin(i * 9 + x)).translate(x, 0, z));
+    });
+  // the frozen canal: a strip of bare blue ice with scratches along it
+  if (LAND.lane) {
+    const { pts, half } = LAND.lane,
+      ice = [];
+    pts.slice(1).forEach(([X, Z], i) => {
+      const [x, z] = pts[i],
+        l = hypot(X - x, Z - z),
+        a = atan2(X - x, Z - z),
+        put = (c, w, len, u, v, y) =>
+          ice.push(
+            paint(
+              new T.PlaneGeometry(w, len)
+                .rotateX(-PI / 2)
+                .translate(u, y, v)
+                .rotateY(a)
+                .translate(x, 0, z),
+              c,
+            ),
+          );
+      put('#8fd0e8', half * 2, l, 0, l / 2, 0.03);
+      ice.push(paint(new T.CircleGeometry(half, 24).rotateX(-PI / 2).translate(X, 0.03, Z), '#8fd0e8'));
+      if (!i) ice.push(paint(new T.CircleGeometry(half, 24).rotateX(-PI / 2).translate(x, 0.03, z), '#8fd0e8'));
+      for (let n = 0; n < l / 1.6; n++) put('#d9f3fb', 0.05, 1.1 + sin(n * 5) * 0.6, half * 0.8 * sin(n * 2.7 + i), 0.8 + n * 1.5, 0.036);
+    });
+    const o = new T.Mesh(flatG(ice), M.prop);
+    o.receiveShadow = true;
+    G.add(o);
   }
   // cables, pylons and grips
   LAND.rides.forEach((r, n) => {
@@ -598,7 +651,8 @@ export function scenery(G, wallM) {
     const o = new T.Mesh(
       flatG(
         fire.flatMap(([x, z, , n]) => {
-          const [X, Z] = turn(LAND.houses[n], ...[LAND.houses[n].P.hide[1][0], LAND.houses[n].P.hide[1][1] + 0.12]);
+          const [u, w] = LAND.houses[n].P.hide.find(q => q[2] === 'hearth'),
+            [X, Z] = turn(LAND.houses[n], u, w + 0.12);
           return [ob('#ff9a2e', 0.2, X, 0.3, Z, 1, 1.3, 0.8), ob('#ffe07a', 0.12, X, 0.27, Z, 1, 1.4, 1)];
         }),
       ),

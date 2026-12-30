@@ -1,7 +1,7 @@
 // Whatever looks solid is solid: every building on the four Flipper Games maps against bullets, snowballs, rockets, grenades, blades
 // and bodies. Faults BLD-01 to BLD-04 and BLD-08 of the building review. Run: node --experimental-default-type=module tools/tests/solid.mjs
 import { makeBrawl, step, fire, roofAt } from '../../js/brawl-sim.js';
-import { LANDS, landOf, turn, into, inside, RH, SILL, HEAD } from '../../js/brawl-maps.js';
+import { LANDS, TRIALS, landOf, turn, into, inside, RH, SILL, HEAD } from '../../js/brawl-maps.js';
 import { emerge } from '../../js/brawl-games.js';
 const hyp = Math.hypot,
   all = Array.from({ length: 12 }, (_, i) => i),
@@ -14,7 +14,7 @@ const add = (k, yes) => {
 };
 const put = (p, x, z, y = 0) =>
   Object.assign(p, { x, z, y, vx: 0, vz: 0, vy: 0, safe: 0, out: false, dead: false, hp: 9999, nest: -1, dug: false, cool: 0, stun: 0, frozen: false });
-for (const map of LANDS) {
+for (const map of [...LANDS, ...TRIALS]) {
   const L = landOf(map),
     s = makeBrawl({ mode: 'games', map, humans: all, rnd: () => 0.5 });
   s.uv = true;

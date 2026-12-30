@@ -4,7 +4,7 @@
 // network. s.out collects what the other phones need to hear, and hear() acts on what they say.
 // makeBrawl() starts a match, step() moves it on by one tick, and s.events says what just happened for the picture and sound.
 import { KOS } from './config.js';
-import { inside, useLand, landOf, LANDS, floorAt, RH } from './brawl-maps.js';
+import { inside, useLand, landOf, LANDS, TRIALS, floorAt, onLane, RH } from './brawl-maps.js';
 import { ray, bare, roofAt, aside } from './brawl-solid.js';
 import {
   GEAR,
@@ -178,7 +178,7 @@ export const MAPS = {
   },
 };
 // The Flipper Games' own places, grown the first time somebody asks for them.
-for (const id of LANDS) Object.defineProperty(MAPS, id, { get: () => landOf(id), enumerable: true });
+for (const id of [...LANDS, ...TRIALS]) Object.defineProperty(MAPS, id, { get: () => landOf(id), enumerable: true });
 export const MODES = { freeze: 'Deep Freeze', dm: 'Deathmatch', fish: 'Fish Grab', games: 'The Flipper Games', seek: 'Hide and Seek' },
   LEN = { freeze: 120, dm: 240, fish: 180, games: 360 };
 export { GEAR, FROST, seen, ray, roofAt };
@@ -197,7 +197,7 @@ export const rim = (s, x, z) => (MAPS[s.map].reach ? reach(x, z) : s.R * round1(
 export function makeBrawl(o = {}) {
   const seek = o.mode === 'seek';
   if (o.mode === 'games' || seek)
-    o = { ...o, mode: 'games', map: LANDS.includes(o.map) ? o.map : 'valley', players: 12, ...(seek ? { pairs: false, uv: false } : {}) };
+    o = { ...o, mode: 'games', map: LANDS.includes(o.map) || TRIALS.includes(o.map) ? o.map : 'valley', players: 12, ...(seek ? { pairs: false, uv: false } : {}) };
   if (o.mode === 'games') useLand(o.map);
   const s = {
     mode: o.mode || 'freeze',
@@ -1981,8 +1981,10 @@ function move(s, p, m, dt) {
     const l = Math.min(1, hyp(m.mx, m.mz)),
       a = Math.atan2(m.mx, m.mz),
       wild = p.burn > 0,
+      icy = s.mode === 'games' && p.y < 0.05 && onLane(landOf(s.map), p.x, p.z), // the frozen canal: quick, and hard to turn on
       top =
         TUNE.speed *
+        (icy ? 1.3 : 1) *
         (1 - (0.2 * p.chill) / 100) *
         (p.chg > 0 ? TUNE.hold : 1) *
         (has(p, 'speed') ? 1.45 : p.boots ? 1.14 : 1) *
@@ -1994,7 +1996,7 @@ function move(s, p, m, dt) {
         (p.ads ? 0.6 : p.runT > 0.45 ? TUNE.run : 1) *
         (p.sledT > 0 ? 1.95 : 1) *
         (p.stun > 0 || p.flat > 0 ? 0 : 1),
-      k = p.kb > 0 ? 1.6 : p.sledT > 0 ? 2.6 : TUNE.accel,
+      k = p.kb > 0 ? 1.6 : p.sledT > 0 ? 2.6 : icy ? 2.2 : TUNE.accel,
       e = 1 - Math.exp(-k * dt);
     p.vx += (Math.sin(a) * l * top - p.vx) * e;
     p.vz += (Math.cos(a) * l * top - p.vz) * e;

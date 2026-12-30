@@ -39,7 +39,7 @@ import {
   phone,
 } from './world.js';
 import { MAPS, COLORS, HUES, HATS, FACES, SCARVES, GEAR as PACKS, SHOES, BRAWLS, EMOTES, newLook } from './config.js';
-import { real } from './access.js';
+import { real, role } from './access.js';
 import * as F from './brawl-valley.js';
 import { Penguin, wrapAng, asSeen } from './penguin.js';
 import { EGG } from './acts2.js';
@@ -55,7 +55,7 @@ import { wolfTick, clearWolves, sample as wolfSample } from './brawl-wolf.js';
 import * as Den from './brawl-den.js';
 import * as Show from './brawl-show.js';
 import { SPOTS } from './brawl-lands.js';
-import { LAND, floorAt } from './brawl-maps.js';
+import { LAND, floorAt, together, TRIALS } from './brawl-maps.js';
 import { RAR, GAD, full } from './brawl-gear.js';
 import { RIDES, nearby, ways, cat } from './brawl-ride.js';
 import { counting, hiders, peek, COUNT } from './brawl-seek.js';
@@ -5797,6 +5797,9 @@ for (const b of document.querySelectorAll('.snd'))
     sound(!audio.mute);
     snd.click();
   };
+// Maps still being built: a button for the owner, and for nobody else
+if (role() === 'owner')
+  for (const id of TRIALS) $('lands').append(Object.assign(document.createElement('button'), { textContent: SPOTS[id].tag })), ($('lands').lastChild.dataset.v = id);
 const paintOpts = () => {
   const lock = !!room && G?.host !== pid;
   for (const [id, k] of [
@@ -6669,7 +6672,7 @@ function moveTags() {
           v.gone ||
           p.dug ||
           p.nest >= 0 ||
-          (p.house >= 0 && p.house !== s.P[me].house) ||
+          (p.house >= 0 && !together(LAND, p.house, s.P[me].house)) ||
           (hypot(p.x - C.x, p.z - C.z) > (downNow ? 16 : 9) && p.team !== s.P[me].team))
       ) &&
       S.alive(p) &&

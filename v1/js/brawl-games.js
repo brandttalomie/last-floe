@@ -8,7 +8,7 @@ import { devices, wantGun, carry, GAD, wits } from './brawl-gear.js';
 import { yeti } from './brawl-yeti.js';
 import { SEEK, wander, caught } from './brawl-seek.js';
 import { standing, WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy, VEST, sight } from './brawl-sim.js';
-import { LAND, dice, inside, route, PEDR } from './brawl-maps.js';
+import { LAND, dice, inside, route, together, offWall, PEDR } from './brawl-maps.js';
 export { LAND, PEDR };
 export const PED = i => LAND.ped(i),
   reach = (x, z) => LAND.reach(x, z);
@@ -260,7 +260,7 @@ export const seen = (p, q) => {
   if (s1 && showdown(s1)) return true;
   if (q.nest >= 0) return false;
   if (q.dug) return d < 1.5;
-  if (q.house >= 0 && q.house !== p.house && (d > 3.2 || p.y > 1.6)) return false;
+  if (q.house >= 0 && !together(LAND, q.house, p.house) && (d > 3.2 || p.y > 1.6)) return false;
   return !q.hid || d < 2.3;
 };
 export const FIDGET = 15; // seconds in one hiding place before it gives you away
@@ -472,7 +472,7 @@ export function noise(s, n, far = 5) {
       !q.dug &&
       !(q.brain.target !== undefined && q.brain.go === null) &&
       hyp(q.x - x, q.z - z) < far &&
-      (h < 0 || q.house === h || far > 5) &&
+      (h < 0 || together(LAND, q.house, h) || far > 5) &&
       s.rnd() < [0.3, 0.55, 0.8][s.skill]
     ) {
       q.brain.go = { x, z, near: 1.2, hide: 1 };
@@ -781,7 +781,8 @@ function scheme(s, p, T) {
       x = (near ? p.x : N.x) + Math.cos(a) * q,
       z = (near ? p.z : N.z) + Math.sin(a) * q,
       k = Math.min(1, (reach(x, z) - 2) / (hyp(x, z) || 1));
-    b.go = { x: x * k, z: z * k, near: 0.8 };
+    const [X, Z] = offWall(LAND, x * k, z * k);
+    b.go = { x: X, z: Z, near: 0.8 };
     b.goT = e + 11;
   }
   return b.go;

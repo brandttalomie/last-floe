@@ -10,7 +10,7 @@ import { KIT, denTick, clear as clearDen } from './brawl-den.js';
 import { isDark } from './brawl-ride.js';
 import { PED, TIER, zone, elapsed } from './brawl-games.js';
 export { nook, diggable, TIER } from './brawl-games.js';
-import { LAND } from './brawl-maps.js';
+import { LAND, stack } from './brawl-maps.js';
 import { twistOn, twistOf, slide, BAND, TWIST } from './brawl-extra.js';
 import { camp, uncamp, campTick, show, chute, lowView } from './brawl-camp.js';
 export { clearFor } from './brawl-camp.js';
@@ -894,10 +894,10 @@ const V = new T.Vector3(),
 // ---- the little map in the corner ------------------------------------------------------------------------------
 let base = null,
   baseOf = '';
-const PAPER = { valley: '#eef6fa', harbor: '#b9e2f0', station: '#e6edf2', village: '#f1e9e2' },
+const PAPER = { valley: '#eef6fa', harbor: '#b9e2f0', station: '#e6edf2', village: '#f1e9e2', village2: '#f1e9e2' },
   ROOFS = { container: '#c8432b', hull: '#27415c', lab: '#ff7a2f', tunnel: '#7f93a3', inn: '#a8472c', stall: '#e09a26' };
 export function chart(c, s, p, dots) {
-  const { reach, trees, houses, wreck, size, core, thin, hides, rides, tops, id } = LAND;
+  const { reach, trees, houses, wreck, size, core, thin, hides, rides, tops, id, lane, roads, piles } = LAND;
   if (baseOf !== id) {
     // as tall as the place needs, and no wider than it was
     baseOf = id;
@@ -944,6 +944,17 @@ export function chart(c, s, p, dots) {
     for (const [a, z] of trees) disc('#4f8565', a, z, k * 0.95);
     if (wreck) disc('#8cc7e0', wreck.POND[0], wreck.POND[1], wreck.POND[2] * k);
     for (const [a, z, r] of thin) disc('#6db4d6', a, z, r * k);
+    const path = (L, col, wide) => {
+      b.strokeStyle = col;
+      b.lineWidth = wide * k;
+      b.lineCap = b.lineJoin = 'round';
+      b.beginPath();
+      L.forEach(q => b.lineTo(X(q[0]), Y(q[1])));
+      b.stroke();
+    };
+    roads.forEach((q, i) => path(q, 'rgba(190,165,140,.55)', i ? 2 : 3.4));
+    if (lane) path(lane.pts, '#7cc4e0', lane.half * 2);
+    for (const q of piles) for (const [a, z] of stack(q)) disc('#8a5530', a, z, 0.9 * k);
     for (const q of hides) if (q[2] === 'hole') disc('#0c3a5c', q[0], q[1], 1.3 * k);
     for (const r of rides) {
       if (r.k === 'ladder') continue;
