@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { U, uPx, snowy, woven, ink } from './look.js';
-import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
+import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
 import { setTime, aimTime, S, now, dome, uSt } from './sky.js';
 import { Gait } from './gait.js';
 import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip, away as aimAway } from './shoulder.js';
@@ -11,6 +11,9 @@ import { Pace } from './pace.js';
 import { takeHit, hitTick, hitPose, tier } from './hits.js';
 import { HATS, FACES, SCARVES, GEAR, SHOES, EMOTES } from './game/config.js';
 import FEATURES from '../features.json';
+import RESULTS from '../results.json';
+import BUDGET from '../budget.json';
+import { store, steps, did, faults, onFault, said, judge, pack, unpack } from './note.js';
 import { version } from '../package.json';
 import { uG, uW, water, falls, fire, FIRE, halos, halo, air, uAir, aimAir, props, trees, furnish, paintSign, mats, V, lamps } from './town.js';
 import { lens, lean, stand as standBack, off as noLens, develop, choose as develops } from './lens.js';
@@ -400,7 +403,7 @@ function shoot() {
   jolt(w.jolt);
   if (gun === 'flame') return spray(mz, dir);
   if (snd[gun]) snd[gun]();
-  if (navigator.vibrate && w.jolt > 0.2) navigator.vibrate(25);
+  if (navigator.vibrate && !rehearsal && navigator.userActivation?.hasBeenActive !== false && w.jolt > 0.2) navigator.vibrate(25);
   if (w.fl) {
     me.fl = me.fl0 = on('flash') ? w.fl : 0.035;
     flashM.uniforms.s.value = random() * 40;
@@ -418,7 +421,7 @@ function shoot() {
     return;
   }
   if (gun === 'minigun') me.spin = 34;
-  setTimeout(() => eject(w.shell), w.shell ? 260 : gun === 'sniper' ? 300 : 0);
+  if (!rehearsal) setTimeout(() => eject(w.shell), w.shell ? 260 : gun === 'sniper' ? 300 : 0);
   for (let i = 0; i < w.pel; i++) {
     const d = dir.clone();
     d.x += r2() * w.spread;
@@ -704,6 +707,13 @@ function limp(b, d, v, up, h = 0.6, side = 0) {
   b.rag.sv = -min(7, v * 1.2);
   b.rag.push(d.x * v, up, d.z * v, h, side * 0.7);
 }
+// How many puffs a cloud needs. Far away they are small and it takes all of them; close by each one fills much of the screen, and the
+// ones behind are never seen. n is the most, few the least, room how many screens' worth of drawing it may take
+function enough(n, few, size, room, x, y, z) {
+  if (!on('lean')) return n;
+  const px = min(520, (size * 1.5 * uPt.value) / max(0.5, cam.position.distanceTo(C.set(x, y, z))));
+  return max(few, min(n, Math.round((room * R.domElement.width * R.domElement.height) / (px * px))));
+}
 function boom(x, y, z, R1 = 3.2, own) {
   snd.boom();
   jolt(0.9);
@@ -711,12 +721,22 @@ function boom(x, y, z, R1 = 3.2, own) {
   if (on('kick')) hold = max(hold, 0.045);
   alarm(V(x, y + 0.6, z), own, 1);
   if (on('cloth')) for (const c of cloths) c.blast(x, y, z, 9, R1 * 2.4);
-  for (let i = 0; i < 46; i++) {
-    const a = random() * 6.28,
-      q = random() ** 0.5 * R1 * 0.5;
-    puff(x + cos(a) * q * 0.4, y + random() * 0.4, z + sin(a) * q * 0.4, cos(a) * q * 3.6, 1 + random() * 5, sin(a) * q * 3.6, 0.55 + random() * 0.8, 0.25 + random() * 0.35, HOT[i % 4], 2);
+  const lean = on('lean'),
+    fires = enough(46, 16, 0.8, 0.8, x, y, z),
+    smokes = enough(24, 8, 1.7, 0.95, x, y, z),
+    fat = (46 / fires) ** 0.3,
+    fat2 = (24 / smokes) ** 0.3;
+  for (let i = 0; i < fires; i++) {
+    // spread evenly and a little bigger, so fewer of them still make a full, round blast
+    const a = lean ? i * 2.4 + r2() * 0.4 : random() * 6.28,
+      q = (lean ? (i + random()) / fires : random()) ** 0.5 * R1 * 0.5;
+    puff(x + cos(a) * q * 0.4, y + random() * 0.4, z + sin(a) * q * 0.4, cos(a) * q * 3.6, 1 + random() * 5, sin(a) * q * 3.6, (0.55 + random() * 0.8) * fat, 0.25 + random() * 0.35, HOT[i % 4], 2, 1, true);
   }
-  for (let i = 0; i < 24; i++) puff(x + r2() * R1 * 0.5, y + random(), z + r2() * R1 * 0.5, r2() * 2, 1.4 + random() * 2.4, r2() * 2, 0.9 + random() * 0.6, 1.1 + random() * 0.9, pick(SMOKE), -0.6, 0.5);
+  for (let i = 0; i < smokes; i++) {
+    const a = i * 2.4 + r2() * 0.3,
+      q = ((i + 0.3 + random() * 0.7) / smokes) ** 0.5 * R1 * 0.6;
+    puff(x + (lean ? cos(a) * q : r2() * R1 * 0.5), y + random(), z + (lean ? sin(a) * q : r2() * R1 * 0.5), r2() * 2, 1.4 + random() * 2.4, r2() * 2, (0.9 + random() * 0.6) * fat2, 1.1 + random() * 0.9, pick(SMOKE), -0.6, 0.5 + 0.14 * (1 - smokes / 24), true);
+  }
   if (on('tail')) spark(x, y, z, 40, [0, 3, 0], undefined, 2.2);
   if (on('trails')) trails.add(x, z, R1 * 0.42, 0, [1, 1, 1], 0.9);
   if (on('mess')) blood.add(x, z, R1 * 0.62, random() * 6, [0.012, 0.014, 0.018], 0.85, random() * 9);
@@ -761,7 +781,8 @@ const harpG = GUNS.harpoon.clone();
   harpG.setAttribute('color', new T.Float32BufferAttribute(C1, 3));
   harpG.computeVertexNormals();
 }
-let shots = [];
+let shots = [],
+  rehearsal = false; // the first shots, fired behind the loading screen
 // ---- the snowballs penguins throw at each other, and at you ---------------------------------------------------------------------
 const ballM = new T.MeshStandardMaterial({ color: '#f3f9ff', roughness: 0.95 }),
   ballG = new T.IcosahedronGeometry(0.11, 2);
@@ -1651,6 +1672,20 @@ function setView(m) {
 function aimed() {
   return aiming.want && (mode === 'shoulder' || first);
 }
+// The cross is on somebody's hat, or a finger's breadth beside them: on a phone that looks like a hit, so it is one
+function fair(h, o = cam.position, d = cam.getWorldDirection(new T.Vector3())) {
+  if (h.bird || h.prop?.kind === 'board') return null;
+  let best = null;
+  for (const b of birds) {
+    if (b.k.hidden || b.st !== 'stand' || b.rag) continue;
+    const g = b.k.p.g.position,
+      z = ((g.x - o.x) * d.x + (g.z - o.z) * d.z) / (d.x * d.x + d.z * d.z || 1),
+      side = hypot(o.x + d.x * z - g.x, o.z + d.z * z - g.z),
+      up = o.y + d.y * z - g.y;
+    if (z > 0.3 && z < h.d && side < 0.43 && up > 0 && up < 1.75 && (!best || z < best.z)) best = { bird: b, z, p: V(g.x, g.y + max(0.35, min(1.15, up)), g.z) };
+  }
+  return best;
+}
 let near1 = 0; // where the focus really is, on its way to whoever stands in front
 // How far to focus: on what was asked for, or on somebody standing in front of it
 function inFront(far, from = 1.9) {
@@ -1774,9 +1809,9 @@ function look(dt) {
     cam.lookAt(x, y, z);
   }
   // a panel over the bottom of a phone: slide the town up into what is left to see
-  const open = ['sheet', 'town', 'style'].map($).find(o => !o.hidden),
+  const open = $('menu'),
     // held upright the buttons cover the lower part, so the cross and everything round it sit a little higher
-    up = open && innerWidth < 900 ? open.offsetHeight * 0.55 : !$('cross').hidden && innerWidth < innerHeight ? innerHeight * 0.12 : 0;
+    up = !open.hidden && innerWidth < 900 && innerHeight > 480 ? open.offsetHeight * 0.55 : !$('cross').hidden && innerWidth < innerHeight ? innerHeight * 0.12 : 0;
   lifted += (up - lifted) * (calm ? 1 : min(1, dt * 9));
   if (lifted > 0.5) cam.setViewOffset(innerWidth, innerHeight, 0, lifted, innerWidth, innerHeight);
   else if (cam.view?.enabled) cam.clearViewOffset();
@@ -1796,6 +1831,7 @@ function look(dt) {
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
+  uLean.value.y = first ? 0.2 : mode === 'shoulder' ? 0.9 : lens.skip + min(2, orbit.d * 0.25); // through its own eyes, the smoke of the gun belongs right in front of you
   crossTick();
 }
 // what the cross is on, and how far away it is
@@ -1804,8 +1840,9 @@ function crossTick() {
   if ($('cross').hidden) return;
   $('cross').style.transform = `translateY(${-round(lifted)}px)`;
   const h = aiming.hit,
-    who1 = h?.bird ? h.bird.soul.name : h?.prop?.kind === 'board' ? 'Target' : '',
-    m = h && h.mat !== 'sky' ? round(hypot(h.p.x - me.x, h.p.z - me.z)) : 0,
+    f1 = aimed() && h && fair(h),
+    who1 = f1 ? f1.bird.soul.name : h?.bird ? h.bird.soul.name : h?.prop?.kind === 'board' ? 'Target' : '',
+    m = f1 ? round(hypot(f1.p.x - me.x, f1.p.z - me.z)) : h && h.mat !== 'sky' ? round(hypot(h.p.x - me.x, h.p.z - me.z)) : 0,
     s = m > 3 || who1 ? `${who1} ${m} m`.trim() : '';
   if (s !== told) $('crossT').textContent = told = s;
   $('cross').classList.toggle('on', !!who1);
@@ -1934,6 +1971,7 @@ function apply() {
   }
   develops(n('film'), n('real'), !after || on('ink')); // Before always has its outlines
   uShape.value = n('shapes');
+  uLean.value.x = n('lean');
   uFit.value = n('costume');
   $('stick').hidden = !on('walk');
   for (const p of props) if (p.kind === 'board') p.m.visible = !p.dead && on('far');
@@ -2048,7 +2086,7 @@ let last = 0,
   PR = min(devicePixelRatio || 1, phone ? 1.5 : 2), // 1.5 is what version 3 was measured at; 1.75 was a third more to draw
   pace = new Pace(PR),
   pr = pace.at,
-  odd = false;
+  still = 0;
 function size() {
   R.setPixelRatio(pr);
   R.setSize(innerWidth, innerHeight, false);
@@ -2159,7 +2197,11 @@ function frame(ms) {
   const dt = min(real, 0.05) * (slowmo ? 0.2 : 1) * (hold > 0 ? 0.04 : 1);
   const c0 = performance.now();
   // shadows are drawn every other picture: half the work of the second most expensive pass, and nobody can see a sixtieth of a second
-  R.shadowMap.autoUpdate = (odd = !odd);
+  // While there is a lot of smoke to draw they wait a little longer, so the two never land on the same picture for long
+  still++;
+  const due = still > (on('lean') && smog.now > 0.7 ? 2 : 1);
+  if (due) still = 0;
+  R.shadowMap.autoUpdate = due;
   draw(dt, real);
   R.shadowMap.autoUpdate = true;
   perf.frame(took, performance.now() - c0);
@@ -2220,7 +2262,9 @@ function target(x, y) {
       ahead = ((me.x - o.x) * d.x + (me.z - o.z) * d.z) / (D || 1);
     if (ahead > 0.2) o.addScaledVector(d, max(0, (D - 0.6) / max(0.35, hypot(d.x, d.z))) * (D < 14 ? 1 : 0));
   }
-  const h = cast(o, d, 90);
+  const h = cast(o, d, 90),
+    near = aimed() && fair(h, o, d);
+  if (near) return near.p;
   if (h.bird && !h.bird.rag) h.p.addScaledVector(d, 0.2);
   return h.p;
 }
@@ -2239,6 +2283,7 @@ function fire1(x, y, held) {
     me.lastT = t;
   }
   queue = { n: W[gun].n, t: 0, held };
+  did('fired ' + W[gun].name);
   $('hint').classList.add('off');
 }
 const wheel = d => {
@@ -2250,6 +2295,7 @@ view.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('pointerup', e => e.button === 2 && setAim(false));
 view.addEventListener('pointerdown', e => {
   wake();
+  if (document.body.classList.contains('bare')) return bare(false);
   if (e.button === 2) return setAim(true); // the right button of a mouse, held
   if (ptr && !two && e.pointerType === 'touch' && !first) {
     // a second finger: pinch to come closer
@@ -2308,13 +2354,17 @@ const lift = e => {
 view.addEventListener('pointerup', lift);
 view.addEventListener('pointercancel', lift);
 view.addEventListener('wheel', e => (e.preventDefault(), mode === 'shoulder' ? wheel(e.deltaY) : (orbit.d = max(2.4, min(17, orbit.d * (1 + e.deltaY * 0.001))))), { passive: false });
-const press = (id, f) => ($(id).onclick = () => (wake(), f()));
+const press = (id, f) => ($(id).onclick = () => (wake(), did($(id).firstChild.textContent.trim()), f()));
+// how it was set up last time, so a reload does not start all over
+const keep1 = store.get('set', {}),
+  remember = o => store.set('set', Object.assign(keep1, o));
 $('guns').innerHTML = Object.entries(W)
   .map(([k, w]) => `<button value="${k}" aria-pressed="false">${w.name}</button>`)
   .join('');
 const arm = k => {
   range.leave?.();
   gun = k;
+  if (!testing && !rehearsal) remember({ gun: k });
   queue = null;
   for (const g in guns) guns[g].visible = g === gun;
   $('guns').querySelectorAll('button').forEach(q => q.setAttribute('aria-pressed', String(q.value === k)));
@@ -2325,9 +2375,9 @@ $('guns').onclick = e => {
   arm(b.value);
   b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' });
 };
-arm('shotgun');
+arm(W[keep1.gun] ? keep1.gun : 'shotgun');
 for (const g in guns) guns[g].visible = g === gun;
-$('hours').onclick = e => e.target.value && setHour(e.target.value);
+$('hours').onclick = e => e.target.value && (remember({ hour: e.target.value }), setHour(e.target.value));
 $('ba').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -2338,12 +2388,23 @@ $('list').innerHTML = LIST.filter(g => g[1].length)
   .map(([g, L]) => {
     const t = L === NEW;
     return `<fieldset${t ? ' class="try"' : ''}><legend>${g}</legend>${t ? `<p>${COUNT}. Switch one off and on to see what it does.</p><button type="button" id="nOn">Turn these off</button>` : ''}${L.map(
-      f => `<label${f.status === 'trial' && f.since === LAST ? ' class="late"' : ''}><span>${TAG(f)}${f.name}${t ? `<small>${f.look}</small>` : ''}</span><input type="checkbox" role="switch" name="${f.key}" id="sw-${f.key}"></label>`,
+      f => `<label${f.status === 'trial' && f.since === LAST ? ' class="late"' : ''}><span>${TAG(f)}${f.name}${t ? `<small>${f.look}</small>` : ''}</span><input type="checkbox" role="switch" name="${f.key}" id="sw-${f.key}"></label>${t ? `<div class="say" role="group" aria-label="What you think of it"><button type="button" name="${f.key}" value="good">Good</button><button type="button" name="${f.key}" value="work">Needs work</button></div>` : ''}`,
     ).join('')}</fieldset>`;
   })
   .join('');
-$('bUp').innerHTML = NEW.length ? `Upgrades <b>${NEW.length} new</b>` : 'Upgrades';
-$('ver').textContent = 'v' + version.split('.')[0];
+const VER = version.split('.')[0];
+$('ver').textContent = 'Version ' + VER;
+// the number on the menu is what still waits for a verdict
+const waiting = () => {
+  const n = NEW.filter(f => !said[f.key]).length;
+  $('bMenu').innerHTML = n ? `Menu <b>${n} new</b>` : 'Menu';
+  $('list').querySelectorAll('.say button').forEach(b => b.setAttribute('aria-pressed', String(said[b.name] === b.value)));
+};
+waiting();
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('.say button');
+  if (b) judge(b.name, b.value), waiting();
+});
 const save = () => {
   try {
     localStorage.setItem('testburg-on', JSON.stringify(F));
@@ -2374,20 +2435,26 @@ const every = v => {
 };
 press('allOn', () => every(true));
 press('allOff', () => every(false));
-const panes = { sheet: 'bUp', town: 'bTown', style: 'bStyle' };
-const pane = id => {
-  for (const n in panes) {
-    const o = n === id && $(n).hidden;
-    $(n).hidden = !o;
-    $(panes[n]).setAttribute('aria-expanded', String(o));
-  }
+// one menu, four pages. It opens on the page used last
+const PAGES = ['sheet', 'town', 'style', 'test'];
+function page(id) {
+  for (const n of PAGES) $(n).hidden = n !== id;
+  $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.value === id)));
+  remember({ page: id });
+  if (id === 'test') past();
+}
+const pane = (v = false) => {
+  $('menu').hidden = !v;
+  $('bMenu').setAttribute('aria-expanded', String(v));
+  if (v) $('res').hidden = true;
 };
-press('bUp', () => pane('sheet'));
-press('bTown', () => pane('town'));
+page(PAGES.includes(keep1.page) ? keep1.page : 'sheet');
+$('tabs').onclick = e => e.target.value && page(e.target.value);
+press('bMenu', () => pane($('menu').hidden));
 press('close', () => pane());
-press('close2', () => pane());
-press('close3', () => pane());
-press('bStyle', () => pane('style'));
+// nothing but the town, for a clean look or a picture. The next tap brings the buttons back
+const bare = v => document.body.classList.toggle('bare', v);
+press('bBare', () => (pane(), bare(true)));
 const ready = () => birds.filter(b => b.st === 'stand' && !b.rag);
 press('bDress', () => ready().forEach(b => restyle(b)));
 press('bPlain', () => ready().forEach(b => restyle(b, CREW[b.i][1])));
@@ -2461,13 +2528,17 @@ $('wx').onclick = e => {
   F.sky = after = true;
   save();
   apply();
-  setWeather(e.target.value);
-  $('wx').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target)));
+  remember({ wx: e.target.value });
+  weather(e.target.value);
 };
-const guns1 = () => Object.fromEntries([...$('guns').children].map(b => [b.value, () => b.click()]));
+function weather(k) {
+  setWeather(k);
+  $('wx').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.value === k)));
+}
 // ---- speed test: the same quiet town three ways, so the numbers can be compared -----------------------------------------------
 const rest = s => new Promise(f => setTimeout(f, s * 1000));
-press('bTest', async () => {
+// Always the same: dusk, clear, the usual view, full sharpness and full cloth, whatever the town had been set to
+async function speed(k1 = 1) {
   if (testing) return;
   range.leave();
   pane();
@@ -2477,59 +2548,99 @@ press('bTest', async () => {
     out = [],
     pr0 = pr,
     ease0 = cloths.ease,
-    wx = sky.kind;
-  // full sharpness and full cloth, whatever this phone had been lowered to, so two results can be compared
+    wx = sky.kind,
+    hour0 = hour,
+    mode0 = mode,
+    g0 = gun;
   pr = PR;
   cloths.ease = 1;
   size();
+  weather('clear');
+  setHour('dusk', true);
+  setView('town');
+  reset();
   const full = `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)}`;
-  $('res').hidden = false;
+  report('Speed test', '');
   $('copy').hidden = true;
   for (const [n, f, rough] of [
     ['Everything on', () => (after = true)],
     ['Without the new parts', () => ((after = true), NEW.forEach(f => (F[f.key] = false)))],
     ['Before', () => (after = false)],
-    ['Rough (blizzard and explosions)', () => ((after = true), setWeather('blizzard')), 12],
+    ['Blizzard', () => ((after = true), weather('blizzard'))],
+    ['Rough (blizzard and explosions)', () => (after = true), 12],
   ]) {
     Object.assign(F, keep);
     f();
     apply();
     $('resT').textContent = `Testing: ${n}. Please leave the phone alone for a moment.`;
-    await rest(1.2);
+    await rest(k1 * (n === 'Blizzard' ? 4 : 1.2)); // a storm takes a few seconds to blow up
     perf.clear();
-    if (!rough) await rest(5);
+    if (!rough) await rest(5 * k1);
     else {
       // everybody thrown about, bullets and blasts, over and over
-      const g0 = gun,
-        P = guns1();
       for (let i = 0; i < rough; i++) {
-        P[['minigun', 'bazooka', 'shotgun'][i % 3]]();
+        const k = ['minigun', 'bazooka', 'shotgun'][i % 3];
+        arm(k);
+        perf.now = W[k].name;
         aim = V(r2() * 4 + 1, 0.7, r2() * 2);
         queue = { n: W[gun].n, t: 0 };
-        if (i % 4 === 1) $('bToss').click();
-        await rest(1);
+        if (i % 4 === 1) toss();
+        await rest(k1);
       }
-      P[g0]();
+      perf.now = '';
+      arm(g0);
     }
     const q = perf.read(),
       i = R.info.render;
-    out.push([n, q ? `${Math.round(q.fps)} fps, slowest ${Math.round(q.low)}, code ${q.cpu.toFixed(1)} ms` : 'too slow to measure', `${i.calls} draws, ${Math.round(i.triangles / 1000)}k triangles`]);
+    out.push({ n, fps: q && Math.round(q.fps), low: q && Math.round(q.low), cpu: q?.cpu, calls: i.calls, tris: i.triangles, each: rough ? perf.each() : [] });
   }
   Object.assign(F, keep);
   after = was;
   apply();
-  setWeather(wx);
+  weather(wx);
+  setHour(hour0, true);
+  setView(mode0);
   reset();
   pr = pr0;
   cloths.ease = ease0;
   size();
   testing = false;
-  const text = out.map(o => o.join(': ').replace(/: (\d+ draws)/, ' ($1') + ')').join('\n') + `\n${full} pixels, Testburg v${version.split('.')[0]}${pr0 < PR ? '. This phone had been running at lower sharpness before the test' : ''}`;
-  report('Testburg speed test', text);
-});
+  const by = n => out.find(o => o.n.startsWith(n)),
+    run = { v: +VER, on: [by('Every').fps, by('Every').low], rough: [by('Rough').fps, by('Rough').low], px: full },
+    old = [...RESULTS.runs, ...store.get('runs', [])].filter(r => r.v !== run.v).at(-1),
+    each = by('Rough').each;
+  if (run.on[0] && run.rough[0]) store.set('runs', [...store.get('runs', []), run].slice(-6));
+  const text = [
+    ...out.map(o => `${o.n}: ${o.fps ? `${o.fps} fps, slowest ${o.low}, code ${o.cpu.toFixed(1)} ms` : 'too slow to measure'} (${o.calls} draws, ${Math.round(o.tris / 1000)}k triangles)`),
+    ...(each.length ? ['Slowest with each: ' + each.map(q => `${q.k} ${Math.round(q.low)}`).join(', ')] : []),
+    ...(old && old.px !== full ? [`Version ${old.v} was measured at ${old.px} pixels, so it is not a fair comparison`] : []),
+    `${full} pixels, Testburg v${VER}${pr0 < PR ? '. This phone had been running at lower sharpness before the test' : ''}`,
+  ].join('\n');
+  report('Testburg speed test', text, verdict(out, old));
+  return text;
+}
+// one line anybody can read: does it pass, and is it better than last time?
+function verdict(out, old) {
+  const L = BUDGET.slowestFps,
+    by = n => out.find(o => o.n.startsWith(n));
+  if (out.some(o => !o.fps)) return 'Too slow to measure on this device';
+  const bad = ['Everything', 'Blizzard', 'Rough'].map(by).filter(o => o.low < L),
+    head = bad.length ? `Below ${L} at times: ${bad.map(o => o.n.split(' ')[0].toLowerCase().replace('everything', 'calm town')).join(' and ')}` : `Pass. It never dropped below ${min(...['Everything', 'Blizzard', 'Rough'].map(n => by(n).low))}`;
+  return head + (old ? `. In fights: ${by('Rough').low} at the slowest, version ${old.v} had ${old.rough[1]}` : '');
+}
+function past() {
+  $('past').innerHTML = [...RESULTS.runs, ...store.get('runs', [])]
+    .slice(-6)
+    .reverse()
+    .map(r => `<span><b>v${+r.v}</b> Calm ${+r.on[0]}, slowest ${+r.on[1]}. Fights ${+r.rough[0]}, slowest ${+r.rough[1]}</span>`)
+    .join('');
+}
+press('bTest', () => speed());
+press('bQuick', () => quick());
 // ---- the quick test: tap the number at the top. Ten seconds, the town as it is now
 async function quick() {
   if (testing) return;
+  report('', '');
   wake();
   range.leave();
   pane();
@@ -2568,17 +2679,82 @@ async function quick() {
   return text;
 }
 $('fps').onclick = () => quick();
-function report(title, text) {
+function report(title, text, head = '', ask = false) {
+  $('res').hidden = false;
+  $('res').classList.toggle('long', ask);
+  $('resV').hidden = !head;
+  $('resV').textContent = head;
+  $('note').hidden = !ask;
   $('resT').textContent = text;
   $('copy').hidden = false;
-  $('copy').textContent = 'Copy result';
-  $('copy').onclick = () => navigator.clipboard?.writeText(title + '\n' + text).then(() => ($('copy').textContent = 'Copied'), () => ($('copy').textContent = 'Press and hold the text to copy'));
+  $('copy').textContent = ask ? 'Copy report' : 'Copy result';
+  $('copy').onclick = () => {
+    const all = [title, ask && $('note').value.trim(), head, text].filter(Boolean).join('\n');
+    const no = () => ($('copy').textContent = 'Press and hold the text to copy');
+    if (!navigator.clipboard) return no();
+    navigator.clipboard.writeText(all).then(() => ($('copy').textContent = 'Copied. Paste it in the chat'), no);
+  };
 }
+// ---- a report that writes itself: what was set, what was done last, how fast it ran, and a code that opens it all again
+const setting = () => ({ v: +VER, h: hour, w: sky.kind, g: gun, m: mode, i: who, t: range.on || range.out ? range.WEAPONS[range.S.i].id : 0, a: +after, x: [me.x, me.z, me.yaw].map(v => +v.toFixed(2)), o: [orbit.az, orbit.el, orbit.d].map(v => +v.toFixed(2)), e: [eye.yaw, eye.pitch].map(v => +v.toFixed(2)), f: ALL.filter(k => !F[k]) });
+function restore(code) {
+  const s = unpack(code);
+  if (!s) return false;
+  for (const k of ALL) F[k] = !s.f?.includes(k);
+  after = s.a !== 0;
+  apply();
+  if (W[s.g]) arm(s.g);
+  weather(['snow', 'blizzard'].includes(s.w) ? s.w : 'clear');
+  setHour(['day', 'dusk', 'alpen', 'night'].includes(s.h) ? s.h : 'dusk', true);
+  if (birds[s.i]) who = s.i;
+  setView(['first', 'follow', 'shoulder'].includes(s.m) ? s.m : 'town');
+  const n = a => Array.isArray(a) && a.every(Number.isFinite);
+  if (n(s.x) && !blocked(s.x[0], s.x[1], 0.3)) (me.x = s.x[0]), (me.z = s.x[1]), (me.yaw = s.x[2]), (walk.roam = mode === 'town' && hypot(me.x - me.x0, me.z - me.z0) > 0.5);
+  if (n(s.o)) (orbit.az = s.o[0]), (orbit.el = s.o[1]), (orbit.d = max(2.4, min(17, s.o[2])));
+  if (n(s.e)) (eye.yaw = s.e[0]), (eye.pitch = s.e[1]);
+  const w = range.WEAPONS.findIndex(q => q.id === s.t);
+  if (w >= 0) range.open(true), range.pick(w);
+  return true;
+}
+function problem() {
+  const q = perf.read(min(600, perf.count())),
+    off = ALL.filter(k => !F[k] && !FEATURES.features.find(f => f.key === k).off);
+  pane();
+  $('note').value = '';
+  report(
+    'Testburg report',
+    [
+      `Version ${VER}, ${{ day: 'day', dusk: 'dusk', alpen: 'alpenglow', night: 'night' }[hour]}, ${sky.kind}, ${range.on ? 'Weapons testing' : $('bView').textContent.toLowerCase()}, ${range.on || range.out ? range.WEAPONS[range.S.i].name : W[gun].name}${after ? '' : ', showing Before'}`,
+      `Just now: ${q ? `${Math.round(q.fps)} fps, slowest ${Math.round(q.low)}` : 'not measured'}. ${innerWidth} x ${innerHeight}, ${Math.round((pr / PR) * 100)}% sharpness`,
+      ...(steps.length ? ['Last: ' + steps.join(', ')] : []),
+      ...(off.length ? ['Switched off: ' + off.join(', ')] : []),
+      ...faults.map(f => 'Error: ' + f),
+      '#s=' + pack(setting()),
+    ].join('\n'),
+    '',
+    true,
+  );
+}
+press('bNote', () => problem());
+press('bNote2', () => problem());
+onFault.f = () => ($('bNote').innerHTML = 'Report <b>!</b>');
+if (faults.length) onFault.f();
+press('bSaid', () => {
+  const name = Object.fromEntries([...FEATURES.features.map(f => [f.key, f.name]), ...range.WEAPONS.map(q => [q.id, q.name])]),
+    list = (v, h) => {
+      const L = Object.keys(said).filter(k => said[k] === v && name[k]);
+      return L.length ? [`${h}: ${L.map(k => name[k]).join(', ')}`] : [];
+    },
+    rest1 = NEW.filter(f => !said[f.key]).length;
+  pane();
+  report('Testburg verdicts, version ' + VER, [...list('good', 'Good'), ...list('work', 'Needs work'), ...list('drop', 'Drop'), rest1 ? `No verdict yet: ${rest1} new part${rest1 === 1 ? '' : 's'}` : 'Every new part has a verdict'].join('\n'));
+});
 // ---- find what is slow: one group switched off at a time, then the parts of the groups that cost the most ---------------------
 // It draws sharper than usual on purpose. A phone never shows more than 60 pictures a second, so unless it is kept busy every
 // round would read 60 and nothing would seem to cost anything.
 async function hunt(sec = 2.4) {
   if (testing) return;
+  report('', '');
   range.leave();
   pane();
   testing = true;
@@ -2687,7 +2863,7 @@ const slower = v => {
 };
 press('bSlow', () => slower(!slowmo));
 press('bReset', reset);
-press('bToss', () => {
+function toss() {
   for (const b of birds) {
     if (b.st === 'gone' || b.st === 'up') continue;
     const d = V(r2(), 0, r2() - 0.3).normalize();
@@ -2702,7 +2878,8 @@ press('bToss', () => {
     if (b.old) b.old.vy = 7;
   }
   snd.squeal();
-});
+}
+press('bToss', toss);
 press('bSnd', () => {
   audio.on = !audio.on;
   $('bSnd').setAttribute('aria-pressed', String(audio.on));
@@ -2773,6 +2950,40 @@ for (const n of ['keydown', 'keyup'])
 addEventListener('blur', () => ((walk.keys = {}), thumb === null || letGo()));
 addEventListener('resize', size);
 // ---- go ---------------------------------------------------------------------------------------------------------------------
+// Gets every shader ready behind the loading screen. Otherwise the first shot, the first blast and the first flame each stop the
+// picture while the phone puts theirs together
+async function warm() {
+  const extra = [new T.Mesh(rocketG, KM.steel), new T.Mesh(harpG, KM.steel), new T.Mesh(ballG, ballM), new T.Mesh(DEBRIS.boots[0], KM.prop), ...birds.filter(b => b.k.p.hat).map(b => new T.Mesh(b.k.p.hat.geo || b.k.p.hat.geo0, b.k.p.hat.mat))];
+  scene.add(...extra);
+  try {
+    if (R.extensions.has('KHR_parallel_shader_compile')) await Promise.race([R.compileAsync(scene, cam), new Promise(f => setTimeout(f, 6000))]);
+    else R.compile(scene, cam);
+  } catch {}
+  scene.remove(...extra);
+  // and a dress rehearsal nobody sees, very small: what is only made by a shot or a blast gets made here
+  const g = gun,
+    keepPr = pr;
+  rehearsal = true;
+  pr = 0.1;
+  size();
+  birds[0].k.dizzy = 1; // the stars round a dizzy head
+  for (const [k, n] of [['shotgun', 24], ['flame', 44], ['bazooka', 60]]) {
+    arm(k);
+    for (const l of loose) l.add(me.x, 1, me.z - 1, 0, 0, 0, 1, 2);
+    hole(V(0, 1, -6), V(0, 0, 1), 0.1, '#fff', 0);
+    aim = V(birds[2].x, 0.7, birds[2].z);
+    queue = { n: W[k].n, t: 0 };
+    for (let i = 0; i < n; i++) i % 4 ? tick(1 / 60) : (draw(1 / 60), trails.draw(R), blood.draw(R));
+  }
+  for (const w of words.splice(0)) w.e.remove();
+  pr = keepPr;
+  size();
+  clearAir();
+  for (const l of [sparks, tails]) for (let i = 0; i < 90; i++) l.tick(0.1);
+  reset();
+  arm(g);
+  rehearsal = false;
+}
 async function start() {
   furnish();
   for (const b of birds) if (b.look.x === 'cape') b.k.p.g.updateMatrixWorld(true), b.k.pose(0, 0.01), b.k.p.g.updateMatrixWorld(true), capeOn(b);
@@ -2791,12 +3002,11 @@ async function start() {
   block.updateMatrixWorld();
   walls.push(block);
   size();
-  setHour(hour, true);
+  setHour(['day', 'dusk', 'alpen', 'night'].includes(keep1.hour) ? keep1.hour : hour, true);
+  if (['snow', 'blizzard'].includes(keep1.wx)) weather(keep1.wx);
   setView('town');
   cut.k = 1;
   apply();
-  // old trails, so the snow has been walked on
-  for (let i = 0; i < 46; i++) trails.add(-4 + i * 0.19, 3 + 0.5 * sin((-4 + i * 0.19) * 0.7), 0.27, 0, [1, 1, 1], 0.5);
   range.start({
     say,
     wake,
@@ -2838,7 +3048,12 @@ async function start() {
       if (!v) setView('town');
     },
   });
+  await warm();
+  // old trails, so the snow has been walked on
+  for (let i = 0; i < 46; i++) trails.add(-4 + i * 0.19, 3 + 0.5 * sin((-4 + i * 0.19) * 0.7), 0.27, 0, [1, 1, 1], 0.5);
   draw(0.016);
+  const code = /[#&]s=([\w-]+)/.exec(location.hash)?.[1];
+  if (code) restore(code), draw(0.016);
   $('load').hidden = true;
   requestAnimationFrame(frame);
 }
@@ -2847,4 +3062,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

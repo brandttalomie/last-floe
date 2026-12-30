@@ -1,18 +1,19 @@
 # Versions
 
-## 12 (30 December 2026)
+## 13 (30 December 2026)
 Asked for by Brandt: Pen Island's shooter will be played from behind the shoulder, so the lens has to work for that, and far things have to be easier to see. He also asked for the lens to go into Testburg's main version.
 - Over the shoulder: push the pad and the camera drops behind one shoulder, as a 35 mm lens would see it. Swap changes shoulder. The camera comes closer when a wall is behind it
 - Aim: the camera stays where you are and the lens changes to 85 mm, or 200 for the sniper. Far things come at least 2.6 times closer. Spread two fingers, or use the wheel, to go further. Turning slows down to match. It works in first person too. On a computer: right button held, or Q, and E for the other shoulder
 - While aiming, a tap anywhere shoots at the cross. The cross turns red on a penguin or a target, and says how far it is
 - Focus follows the cross. Focused far away, everything out there is sharp and only your own shoulder is soft. Mist is thinner through the long lens, in a blizzard as well
+- While aiming, the cross on a hat or a finger's breadth beside a penguin counts as a hit
 - Six targets, 15 to 43 meters out, to try it on
 - Held upright, the cross sits above the middle, clear of the buttons, and the testing buttons step aside while you are over the shoulder
 - Weapons testing now has the long lens too, and in Town and Follow somebody stepping in front gets the focus
 - **Not measured on a phone yet**
 
-## 11 (30 December 2026)
-Asked for by Brandt: the feel of an 85 mm lens, muted color, and a world that looks real. Made on the branch `testburg-lens`, away from any work on review 3. If another chat has also made an 11, renumber one of them.
+## 12 (30 December 2026)
+Asked for by Brandt: the feel of an 85 mm lens, muted color, and a world that looks real. Made on the branch `testburg-lens` as 11, and renumbered because another chat had saved an 11.
 - 85 mm lens: the camera stands about three times further back with a view as narrow as a real 85 mm on a full frame camera. Whoever you look at keeps their size. It stands lower, rises just enough to clear a drift, and what is far behind goes soft. First person and Weapons testing keep their own camera
 - With the lens on, the mountains are moved further off. At their real place they would fill the sky
 - Muted film color: strong colors are turned down the most, fire least, snow keeps its detail, a little grain and darker corners
@@ -21,6 +22,20 @@ Asked for by Brandt: the feel of an 85 mm lens, muted color, and a world that lo
 - All of it is in `src/lens.js`, behind three switches. Before is as it was
 - The wood grain overlaps TB-50 from review 3. If that is being built too, keep one
 - **Not measured on a phone yet.** It adds two passes over the whole screen and takes away the ink
+
+## 11 (30 December 2026)
+Asked for by Brandt: fix the dips in blizzards and explosions, and streamline the controls and the tools.
+- Blasts that keep moving, behind a switch (`lean`). A blast beside you took about four screens' worth of see-through drawing, now under three, and covers as much of the picture as before. Puffs are fewer, fuller and spread evenly; smoke thins out before it blows over the lens; shadows wait one more picture while there is a lot of smoke
+- Every shader is got ready behind the loading screen, with a dress rehearsal nobody sees. The first shotgun shot, flame and rocket each used to stop the picture to make theirs
+- **Whether this cures the dip to 30 is not known until it is measured on a phone.** The speed test now says which weapon was slowest, and has a round with a blizzard and no shooting, to tell the two apart
+- One menu with four pages instead of three panels: Upgrades, Town, Style, Tests. It opens on the page used last and takes half the screen, so the town stays in view. Time of day, weather and weapon are remembered after a reload. Town has Hide the buttons
+- Report, always at the top: writes down version, weather, weapon, view, speed, last steps and errors, with room for a note, and a code (`#s=...` after the link, or `testburg.restore(code)`) that opens the same town again
+- Good or Needs work for each new part, and Keep, Change or Drop for each experimental weapon. Tests, Copy my verdicts lists them. The number on the menu is how many still wait
+- The speed test always runs in the same town (dusk, clear, usual view), says pass or not in one line, and compares with the version before. Past results are in `results.json`
+- The checks come in parts: `npm run quick` for a few minutes, `npm run check -- blasts phones` for those two, and each part's time is printed
+- Fixed: the Squeezebox Blower got no reaction in town about one time in four, by luck of the dice
+- Reset also clears marks that were still waiting to be drawn
+- The kept pictures were renewed: the rehearsal changes how the dice fall, so penguins stand elsewhere, and the blast is the new one
 
 ## 10 (30 December 2026)
 Asked for by Brandt, who saw 25 to 30 fps in the opening view and wanted Weapons testing to hold new ideas.

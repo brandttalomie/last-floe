@@ -9,6 +9,7 @@ import { snd } from './sound.js';
 import { Rig } from './rig.js';
 import { WEAPONS as SET } from './contraptions.js';
 import { TRIAL, icicle, herring } from './trial.js';
+import { said, judge, did } from './note.js';
 // new ones go last, so a number always means the same weapon
 const WEAPONS = [...SET, ...TRIAL];
 const $ = i => document.getElementById(i),
@@ -182,7 +183,8 @@ const shots = [],
           if (b.st !== 'stand' || q.D > 3.6 || q.a < 0.8) continue;
           b.fvx += q.x * 0.55 * k;
           b.fvz += q.z * 0.55 * k;
-          if (Math.random() < 0.035) api.landed({ bird: b, p: V(b.x, 0.7, b.z), h: 0.5, side: Math.random() - 0.5 }, V(q.x, 0, q.z), 0.35);
+          // one flinch for each squeeze. It used to be left to luck, and one time in four nobody reacted at all
+          if (t - (b.blown ?? -9) > 0.6) (b.blown = t), api.landed({ bird: b, p: V(b.x, 0.7, b.z), h: 0.5, side: Math.random() - 0.5 }, V(q.x, 0, q.z), 0.35);
         }
       } else if (!S.walk) (man.vz += 0.13 * k), hit(0, 1, 0.11 * k);
     },
@@ -451,6 +453,8 @@ function pick(i) {
   $('rWorn').textContent = W.worn;
   $('rWorks').textContent = W.works;
   $('rPick').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.value === i)));
+  $('rSay').hidden = !W.test; // only the undecided ones need deciding
+  verdict();
   $('rTags').replaceChildren(
     ...W.tags.map(([, s]) => {
       const b = document.createElement('b');
@@ -459,8 +463,10 @@ function pick(i) {
     }),
   );
 }
+const verdict = () => $('rSay').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(said[W.id] === b.value)));
 function go() {
   if (S.u >= 0) return;
+  did('used ' + W.name);
   S.u = 0;
   done = new Set();
 }
@@ -667,6 +673,7 @@ export const range = {
       b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' });
     };
     const on = (id, f) => ($(id).onclick = () => (a.wake(), f($(id))));
+    $('rSay').onclick = e => e.target.value && (judge(W.id, e.target.value), verdict());
     on('bRange', () => open(true));
     on('rBack', () => open(false));
     on('rTake', take);
