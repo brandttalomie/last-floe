@@ -1,9 +1,17 @@
 # Versions
 
-## 8 (29 December 2026)
+## 9 (29 December 2026)
 - Walk around: a pad on the phone, W A S D on a computer. The camera comes along, trees step aside for it, and footprints follow you. Asked for by Brandt
 - Fixed: version 6 made the button rows ignore touches between buttons, which could stop them swiping on an iPhone and left Style, View and later weapons out of reach. The small menu now wraps, so every button shows without swiping
 - A new check presses every control at two phone sizes
+
+## 8 (29 December 2026)
+The first five fixes from review 2 (71 out of 100), asked for by Brandt. Each has a line in `test/check.mjs`.
+- Feet keep up with a shot body (TB-18): they step after it, and skid when it goes further than legs reach. The gap was up to 151 cm, now 35
+- Walks get finished (TB-19): the timer for being stuck starts afresh at every corner, and a blocked penguin looks for a way round or settles for near enough. Walks given up went from 31% to 7%. The limit is now 4 a minute, was 15
+- Always themselves (TB-22): each keeps its color and one piece through every change of clothes, and Reset brings back the usual outfit
+- Six bodies and walks (TB-23): height, girth, bearing and waddle in `src/bodies.js`
+- Clothes that move (TB-27): 22 more kinds swing, trail, bounce or flap, in `src/sway.js`
 
 ## 7 (29 December 2026)
 - Town has a new button, Find what is slow: about a minute and a half on a phone. It switches off one group of upgrades at a time, then the parts of the groups that cost the most, and says what each one saves

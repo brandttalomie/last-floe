@@ -13,8 +13,32 @@
    "name": "Walk around",
    "group": "Movement",
    "status": "testing",
-   "since": 8,
+   "since": 9,
    "look": "Push the round pad to explore. The camera follows you. On a computer, use W A S D."
+  },
+  {
+   "key": "bodies",
+   "name": "Six different bodies and walks",
+   "group": "Penguins",
+   "status": "testing",
+   "since": 8,
+   "look": "Baron is tall and struts, Skids is small and leans, Chef rocks, Sunny skips, Rosie is pigeon-toed."
+  },
+  {
+   "key": "own",
+   "name": "Always themselves",
+   "group": "Penguins",
+   "status": "testing",
+   "since": 8,
+   "look": "However often they change, each keeps its color and one piece, such as the top hat. Reset brings back the usual outfit."
+  },
+  {
+   "key": "sway",
+   "name": "Clothes that move",
+   "group": "Penguins",
+   "status": "testing",
+   "since": 8,
+   "look": "Style, Backs and Scarves: ponchos swing, balloons trail, wings flap, backpacks bounce."
   },
   {
    "key": "hits",

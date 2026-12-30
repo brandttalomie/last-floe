@@ -249,6 +249,76 @@ try {
   say(review.chest === 24, 'chest shots hurt, scarf or no scarf', `${review.chest} of 24`);
   say(review.up > 60 && review.jumps === 0, 'getting up never jumps', `${review.jumps} jumps in ${review.up} recoveries`);
   say(review.deep <= 4, 'bodies do not lie inside each other', `${review.deep} of 40 tosses, limit 4`);
+  // ---- what the second review found (71 out of 100)
+  const second = await E(() => {
+    const T = testburg,
+      B = T.birds,
+      V = new T.T.Vector3(),
+      go = n => { while (n--) T.tick(1 / 60); };
+    let gap = 0, shot = 0;
+    T.set('outfits', false);
+    for (let i = 0; i < 24; i++) {
+      T.reset();
+      go(40);
+      const b = B[i % 6];
+      if (b.st !== 'stand') continue;
+      shot++;
+      T.shoot(i % 3 ? 'rifle' : 'minigun', b.x, 0.75, b.z);
+      for (let j = 0; j < 150; j++) {
+        T.tick(1 / 60);
+        if (b.rag || b.k.hidden) break;
+        const [f, g] = b.gait.feet;
+        if (!f.o.visible) continue; // in the middle of an emote, which brings its own feet
+        V.set(0, 0.05, 0).applyMatrix4(b.k.p.torso.matrixWorld);
+        gap = Math.max(gap, Math.hypot((f.x + g.x) / 2 - V.x, (f.z + g.z) / 2 - V.z));
+      }
+    }
+    // who is who, after three changes of clothes, and after Reset
+    T.set('outfits', true);
+    T.reset();
+    const usual = B.map(b => b.look),
+      sign = ['x', 'h', 'h', 'h', 'h', 'h'];
+    let lost = 0;
+    for (let n = 0; n < 3; n++) {
+      B.forEach(b => { b.st === 'stand' && !b.rag && T.restyle(b); });
+      go(5);
+      B.forEach((b, i) => { if (b.look[sign[i]] !== usual[i][sign[i]] || b.look.f !== usual[i].f) lost++; });
+    }
+    T.reset();
+    const back = B.filter((b, i) => b.look === usual[i]).length;
+    let alike = 0;
+    for (const a of B) for (const b of B) if (a.i < b.i && Math.abs(a.form.h - b.form.h) < 0.045 && Math.abs(a.form.w - b.form.w) < 0.045) alike++;
+    // each moving piece: run, stop, and see whether it was late and then came to rest
+    T.set('outfits', false);
+    const still = [], wild = [];
+    const b = B[2];
+    for (const id of T.MOVES) {
+      T.reset();
+      B.forEach(o => { o.think = 1e9; o.plan = null; if (o !== b) (o.x = -7), (o.z = -1.5 + o.i); });
+      const slot = Object.entries(T.WARDROBE).find(([, L]) => L.some(w => w[0] === id))[0];
+      T.dress(b, { p: 'solid', f: 0, [slot]: id });
+      b.x = -3; b.z = 1.6; b.k.yaw = b.k.face = 1.5; b.think = 1e9;
+      go(60);
+      const read = () => b.sway.L.reduce((m, q) => Math.max(m, q.N ? Math.max(...q.N.map(p => Math.hypot(p.x - p.W.x, p.y - p.W.y, p.z - p.W.z))) : q.two ? q.go : Math.hypot(q.ax, q.az)), 0),
+        rest = read();
+      let top = 0;
+      b.plan = { k: 'look', path: [[1, 1.6]], x: 1, z: 1.6, secs: 9 };
+      for (let j = 0; j < 100; j++) go(1), (top = Math.max(top, Math.abs(read() - rest)));
+      b.plan = null; b.think = 1e9;
+      go(75);
+      if (top < 0.02) still.push(id);
+      const a = read(); go(1);
+      if (Math.abs(read() - a) > 0.03) wild.push(id);
+    }
+    T.plain();
+    T.reset();
+    T.set('outfits', true);
+    return { gap, shot, lost, back, alike, still, wild, n: T.MOVES.length };
+  });
+  say(second.shot >= 20 && second.gap < limit.feetGapCm / 100, 'feet keep up with a body that is shot', `furthest ${(second.gap * 100).toFixed(0)} cm in ${second.shot} attacks, limit ${limit.feetGapCm}`);
+  say(!second.lost && second.back === 6, 'each keeps its color and its own piece, and Reset brings back the usual outfit', `${second.lost} lost, ${second.back} of 6 back`);
+  say(!second.alike, 'no two bodies are alike', second.alike);
+  say(!second.still.length && !second.wild.length, `clothes swing when they walk and settle when they stop (${second.n} kinds)`, [...second.still.map(k => k + ' never moved'), ...second.wild.map(k => k + ' never settled')].join(', '));
   const tidy = await E(() => {
     const T = testburg,
       out = { bad: [] };

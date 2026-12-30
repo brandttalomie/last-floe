@@ -36,8 +36,8 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 ## Where things are
 
 - `src/main.js` weapons, hits, deaths, daily life, camera, buttons, speed test
-- `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing
-- `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces
+- `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing. `src/bodies.js` how each is built and carries itself
+- `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces. `src/sway.js` clothes that swing
 - `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: eight worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`
@@ -47,7 +47,7 @@ A part drawn in a shader must be skipped when its switch is off (`if (uF2.y > 0.
 ## Known faults
 
 - Everything runs on one phone and uses its own dice. In a match, daily life and hit reactions must come from one phone or a shared seed.
-- Only capes, solid scarves and striped scarves are real cloth. The other neckwear and back pieces are stiff, and can poke through in a tumble.
+- Capes and knitted scarves are real cloth. Ponchos, bandanas, tails, the mullet and the paper trail are the game's models bent by a small net of points (`src/sway.js`), kept off the body but not off the flippers. Carried pieces turn on a spring and can still sink into the snow in a tumble.
 - Emotes use the game's one-piece feet, so those feet can slide while dancing.
 - Emotes with a clean and a dirty version always show the clean one here.
 - In the game itself: if "Walking the dog" is cut short, its lead stays on screen (`tidy` in `v1/js/acts.js`). Testburg hides it.
