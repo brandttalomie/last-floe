@@ -282,8 +282,8 @@ export const nook = p => {
 export function emerge(s, p, own = true) {
   if (!(p.nest >= 0) && !p.dug) return;
   if (p.nest >= 0) {
-    const [x, z, , h, y] = LAND.hides[p.nest],
-      H = LAND.houses[h];
+    const [x, z, k, h, y, g] = LAND.hides[p.nest],
+      H = LAND.houses[k === 'chimney' ? +g.slice(1) : h]; // out of a chimney, onto the roof and not off it
     p.y = y || 0;
     p.vy = 0;
     p.crawl = 0;

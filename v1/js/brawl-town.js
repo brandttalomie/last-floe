@@ -4,7 +4,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stand, track3 } from './batch.js';
 import { paint, M } from './brawl-kit.js';
-import { LAND, WALLH, RH, turn, along, into } from './brawl-maps.js';
+import { LAND, WALLH, RH, SILL, turn, along, into } from './brawl-maps.js';
 import { SPOTS } from './brawl-lands.js';
 import { cat, holeOpen, isDark } from './brawl-ride.js';
 import { ink } from './look.js';
@@ -90,9 +90,9 @@ export function shell(h, wallM, n) {
   for (const b of h.walls) {
     const w = b.hu * 2;
     if (b.open) {
-      W.push(turned(b, bx(hue[0], w, 0.82, 0.24, 0, 0.41, 0)), turned(b, bx(hue[0], w, 0.42, 0.24, 0, 1.89, 0)));
+      W.push(turned(b, bx(hue[0], w, SILL, 0.24, 0, SILL / 2, 0)), turned(b, bx(hue[0], w, 0.42, 0.24, 0, 1.89, 0)));
       W.push(
-        turned(b, bx(k === 'inn' || k === 'stall' ? '#5d3a28' : '#f4f8fa', w + 0.14, 0.09, 0.34, 0, 0.86, 0)),
+        turned(b, bx(k === 'inn' || k === 'stall' ? '#5d3a28' : '#f4f8fa', w + 0.14, 0.09, 0.34, 0, SILL, 0)),
         turned(b, bx(k === 'inn' ? '#5d3a28' : '#f4f8fa', w + 0.14, 0.09, 0.34, 0, 1.66, 0)),
       );
       continue;

@@ -2773,7 +2773,7 @@ function draw1(v, p, a, t, dt) {
   const x = v.px + (p.x - v.px) * a,
     z = v.pz + (p.z - v.pz) * a,
     sp = hypot(p.vx, p.vz),
-    fl = solo() && p.y > 0.05 ? floorAt(LAND, x, z, p.y + 0.3) : 0,
+    fl = solo() && p.y > 0.05 ? floorAt(LAND, x, z, p.y + 0.3) || (p.y > 1.4 && max(0, min(p.y + 0.1, S.roofAt(LAND, x, z)?.y ?? 0))) : 0,
     rides = p.y > 0.3 && solo() && riding(p),
     dashing = (p.dash > 0 || p.sledT > 0) && p.y - fl < 0.3,
     up = (p.y - fl > 0.05 && !rides) || p.fell;
@@ -3760,9 +3760,9 @@ function aimMarks(p) {
   let far = !W ? S.power(p.chg, solo()).r : flat ? W.melee || min(13, W.range || 0) || { flame: 4 }[p.gun] || 9 : D;
   let block = false;
   if (flat && !W?.melee) {
-    const w = S.sight(s, X0, Z0, X0 + ux * far, Z0 + uz * far, 0.8);
+    const w = solo() ? S.barrier(s, p, ux, uz, far, S.EYE + p.y) : S.sight(s, X0, Z0, X0 + ux * far, Z0 + uz * far, 0.8);
     if (w) {
-      far = max(0.8, w.d - 0.3);
+      far = max(0.8, w.d - (solo() ? -0.3 : 0.3));
       block = true;
     }
   }
@@ -3918,7 +3918,7 @@ function rivalAt(p, cone) {
     if (q === p || q.team === p.team || !S.active(q) || !S.seen(p, q)) continue;
     const d = hypot(q.x - P.x, q.z - P.z),
       e = abs(wrapAng(atan2(q.x - P.x, q.z - P.z) - look.yaw)) / (cone + 0.9 / max(2, d));
-    if (d < reach && d > 1.2 && e < bs && !S.sight(s, p.x, p.z, q.x, q.z, 1.3)) {
+    if (d < reach && d > 1.2 && e < bs && (solo() ? S.clearShot(s, p, q.x - p.x, q.z - p.z, q.y) : !S.sight(s, p.x, p.z, q.x, q.z, 1.3))) {
       bs = e;
       on = q;
     }
@@ -3990,7 +3990,9 @@ function room4(X, Z, x, z, y, up) {
   solid.C = s.C;
   const w = S.sight(up ? { ...solid, T: solid.T.filter(q => hypot(q[0] - X, q[1] - Z) > q[2] + 0.1) } : solid, X, Z, x, z, y),
     l = hypot(x - X, z - Z);
-  return w ? min(l, w.d ?? l) : l;
+  // up on a roof there are chimneys, masts and other roofs to keep out of
+  const h = solo() && y > 2.2 && S.ray(s, LAND, X, y, Z, x, y, z);
+  return min(w ? min(l, w.d ?? l) : l, h ? h.t * l : l);
 }
 // Inside a hiding place you look out through a gap, from where your penguin really is, whichever of the two low views is on:
 // a camera behind it would be in the wall. Out in the open, the close view circles the thing instead.
@@ -4233,8 +4235,8 @@ function crosshair() {
   if (!on || !I.aim) return;
   const W = S.WEAPONS[p.gun],
     a = S.assist(s, p, ...I.aim.map(v => v / (hypot(...I.aim) || 1)), 0.1, 0.4, p.gun ? 24 : 19),
-    wall = a && S.sight(s, p.x, p.z, a[0] + p.x, a[1] + p.z, 0.8),
-    blk = !!wall && wall.d < hypot(...a) - 0.4,
+    wall = a && !solo() && S.sight(s, p.x, p.z, a[0] + p.x, a[1] + p.z, 0.8),
+    blk = a && solo() ? !S.clearShot(s, p, a[0], a[1], a.y) : !!wall && wall.d < hypot(...a) - 0.4,
     far = W ? W.range || W.melee || { shotgun: 6, flame: 4 }[p.gun] || 12 : 12,
     hot = !p.gun && p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1];
   x.style.setProperty('--u', p.gun ? 0 : clamp(p.chg / S.TUNE.win[0]));

@@ -51,6 +51,12 @@ The twelve-penguin maps and what is on them:
 - `js/brawl-town.js` and `js/brawl-den.js` draw all of it, except decoys: `decoys()` in `js/brawl.js` draws those as a full copy of their owner. Test: `tools/tests/decoy.mjs` `js/brawl-show.js`: the replay and the podium
 - Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
 
+### What stops what
+`js/brawl-solid.js` knows every wall, window, floor, roof, chimney, mast and bow at its real height. `ray()` finds the first of them on a line, and everything in the Flipper Games asks it: bullets and the harpoon (`barrier()` in `js/brawl-sim.js`), snowballs, rockets and grenades (`balls()`), blades, blasts (`bare()`), the aim mark, aim help and the bots (`clearShot()`). `aside()` keeps bodies out of chimneys, masts and bows, `roofAt()` slides them off pitched roofs. The three small maps still use the simpler `sight()`.
+- A new kind of building needs a plan in `PLANS` (`js/brawl-maps.js`) and nothing else, unless it has parts of its own: add those in `partsOf()` with the numbers the picture uses
+- A window is open from `SILL` to `HEAD`, in the rules and in the picture alike
+- Test: `node --experimental-default-type=module tools/tests/solid.mjs` (about a minute) tries every building on every map
+
 ### Two thumbs, and looking out of a hiding place
 - The left thumb walks, the right one looks. The fire button also turns the view while it is held, so does any button on the right (`drag()` in `js/brawl.js`). `#fire2` is a second trigger for the left thumb. Guns go off on the press (`atOnce()`), snowballs and grenades on the release. `aimHelp()` is the aim help, with a switch in the pause menu (`lf-aimhelp`)
 - Hidden indoors, both low views look out from the hiding place itself (`gapAt`, heights in `GAP`); outside, the close view circles it. `room4()` is what the camera may not pass through. Test: `tools/tests/thumbs.mjs`
@@ -85,7 +91,7 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
-    for t in emotes brawl-emotes brawl brawl-net flipper lands cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
+    for t in emotes brawl-emotes brawl brawl-net flipper lands solid cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
     for p in host name rules manners eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.

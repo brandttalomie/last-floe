@@ -46,7 +46,9 @@ export const turn = (h, u, w) => [h.x + u * h.co + w * h.si, h.z - u * h.si + w 
     return [X * h.co - Z * h.si, X * h.si + Z * h.co];
   };
 export const WALLH = 2.1,
-  THICK = 0.13;
+  THICK = 0.13,
+  SILL = 0.64, // a window is open from here...
+  HEAD = 1.66; // ...up to here. The pictures use the same two
 const D = 0.95, // half a doorway
   W = 0.75; // half a window
 // Each side: [doors at, windows at]. in: walls inside [u, w, half long, turned]. hide and loot: spots inside.
@@ -126,6 +128,11 @@ const PLANS = {
     left: [[], []],
     right: [[], []],
     in: [[-1, -1.7, 1.1, 1]],
+    masts: [
+      [-2.2, 5.4],
+      [3.4, 4.4],
+    ], // where along the deck, how tall
+    bow: 1,
     hide: [
       [-7.2, -2, 'barrel'],
       [7.2, 2, 'crate'],
@@ -142,7 +149,7 @@ const PLANS = {
     hu: 5,
     hw: 3.6,
     front: [[0], [-3, 3]],
-    back: [[-2.6], [1.6]],
+    back: [[-2.6], [0.2]], // clear of the wall inside
     left: [[0], []],
     right: [[0], []],
     in: [[1.5, -2.3, 1.1, 1]],
@@ -229,6 +236,16 @@ export function house(kind, x, z, a) {
   side(P.left, P.hw, -P.hu, 1, -1, 0);
   side(P.right, P.hw, P.hu, 1, 1, 0);
   for (const [u, w, half, t] of P.in) put(u, w, half, t);
+  // the low part of a ship's bow, for feet and for finding the way: further out there is room to walk underneath
+  h.extra = [];
+  if (P.bow)
+    for (const [u, half] of [
+      [0.5, 2.3],
+      [1.2, 1.7],
+    ]) {
+      const [X, Z] = turn(h, P.hu + u, 0);
+      h.extra.push({ x: X, z: Z, a: a + Math.PI / 2, u: P.hu + u, w: 0, t: 1, hu: half, hw: 0.4, open: false });
+    }
   h.r = hyp(P.hu, P.hw);
   return h;
 }
@@ -404,8 +421,8 @@ export function grow(o) {
     tops,
     thin: o.thin || [],
     button: o.button || null,
-    solid: [...o.core, ...TREES, ...HIDES.filter(q => q[2] !== 'tree' && !FLOOR.includes(q[2])).map(([x, z]) => [x, z, 0.46])],
-    boxes: HOUSES.flatMap(h => h.walls),
+    solid: [...o.core, ...TREES, ...HIDES.filter(q => q[2] !== 'tree' && !FLOOR.includes(q[2])).map(([x, z]) => [x, z, 0.46, 1, 1.75])] /* the last: how high it is, if things can go over it */,
+    boxes: HOUSES.flatMap(h => [...h.walls, ...h.extra]),
     drifts: DRIFTS,
     walls: WALLS,
     banks: [],
@@ -502,6 +519,7 @@ function web(M) {
     for (const d of h.doors) L.push([d[0], d[1]], [d[2], d[3]]);
     for (const [u, w] of h.P.gaps || []) L.push(turn(h, u - 0.95, w), turn(h, u + 0.95, w));
     for (const a of [-1, 1]) for (const b of [-1, 1]) L.push(turn(h, a * (h.hu + 1), b * (h.hw + 1)));
+    if (h.P.bow) for (const b of [-1, 1]) L.push(turn(h, h.hu + 2.5, b * 1.5)); // round the bow
     return L.map(([x, z]) => ({ x, z, to: [] }));
   });
   for (const L of N) for (const a of L) for (const b of L) if (a !== b && open(M, a.x, a.z, b.x, b.z, 0.4)) a.to.push([b, hyp(a.x - b.x, a.z - b.z)]);
@@ -563,7 +581,7 @@ export function route(M, x, z, X, Z) {
 }
 // Does the straight line from here miss this one building?
 function clearOf(h, n, X, Z) {
-  return open({ boxes: h.walls }, n.x, n.z, X, Z, 0.4);
+  return open({ boxes: [...h.walls, ...h.extra] }, n.x, n.z, X, Z, 0.4);
 }
 // ---- the vote for a map -----------------------------------------------------------------------------------
 // tally: { choice: votes }. The most votes win; a tie, or a win for the surprise, is settled by lot.

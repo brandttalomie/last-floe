@@ -5,6 +5,7 @@
 // makeBrawl() starts a match, step() moves it on by one tick, and s.events says what just happened for the picture and sound.
 import { KOS } from './config.js';
 import { inside, useLand, landOf, LANDS, floorAt, RH } from './brawl-maps.js';
+import { ray, bare, roofAt, aside } from './brawl-solid.js';
 import {
   GEAR,
   PED,
@@ -180,7 +181,7 @@ export const MAPS = {
 for (const id of LANDS) Object.defineProperty(MAPS, id, { get: () => landOf(id), enumerable: true });
 export const MODES = { freeze: 'Deep Freeze', dm: 'Deathmatch', fish: 'Fish Grab', games: 'The Flipper Games', seek: 'Hide and Seek' },
   LEN = { freeze: 120, dm: 240, fish: 180, games: 360 };
-export { GEAR, FROST, seen };
+export { GEAR, FROST, seen, ray, roofAt };
 export const label = (s, k) => (!s.uv && FROST[k]) || (WEAPONS[k] || POWERS[k] || GEAR[k]).name;
 const hyp = Math.hypot,
   clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
@@ -487,6 +488,7 @@ export function assist(s, p, ax, az, cone = 0.14, k = 0.5, v = TUNE.full.v) {
     if (e < bs) {
       bs = e;
       best = [x, z];
+      best.y = q.y || 0; // how high up they are
     }
   }
   return best;
@@ -503,7 +505,8 @@ export function autoAim(s, p) {
   if (w && (!q || hyp(w.x - p.x, w.z - p.z) < hyp(q.x - p.x, q.z - p.z))) return [w.x - p.x, w.z - p.z];
   return q ? [q.x - p.x, q.z - p.z] : [Math.sin(p.yaw) * 6, Math.cos(p.yaw) * 6];
 }
-export function sight(s, x, z, X, Z, y = 0.8) {
+// Y: how high the line is at its far end, if it climbs or drops on the way.
+export function sight(s, x, z, X, Z, y = 0.8, Y = y) {
   // the first wall in the way, or null
   const dx = X - x,
     dz = Z - z,
@@ -511,18 +514,18 @@ export function sight(s, x, z, X, Z, y = 0.8) {
   let best = null,
     bd = 9e9;
   for (const c of s.C) {
-    if (c.h * BRICK < y) continue;
     const u = ((c.x - x) * dx + (c.z - z) * dz) / L;
-    if (u < 0 || u > L) continue;
+    if (u < 0 || u > L || c.h * BRICK < y + ((Y - y) * u) / L) continue;
     const e = Math.abs((c.x - x) * dz - (c.z - z) * dx) / L;
     if (e < 0.4 && u < bd) {
       bd = u;
       best = c;
     }
   }
-  for (const [cx, cz, r] of s.T) {
+  for (const [cx, cz, r, , top] of s.T) {
     const u = ((cx - x) * dx + (cz - z) * dz) / L;
     if (u < 0 || u - r > L || u - r > bd) continue;
+    if (y + ((Y - y) * Math.min(u, L)) / L > (top ?? (Y === y ? 99 : 4))) continue; // over it
     const e = Math.abs((cx - x) * dz - (cz - z) * dx) / L;
     if (e < r) {
       bd = Math.max(0, u - r);
@@ -558,6 +561,32 @@ export function sight(s, x, z, X, Z, y = 0.8) {
     }
   }
   return best && { c: best, d: bd };
+}
+// What stops a shot of somebody's within d of where it leaves the barrel, 0.6 in front of them. Y: how high it is by then.
+// In the Flipper Games walls, floors and roofs count at their real height; the snow walls of the other maps are simpler.
+const bareS = { C: [], T: [], wall: [] };
+export function barrier(s, p, ux, uz, d, Y, y = EYE + p.y) {
+  const x0 = p.x + ux * 0.6,
+    z0 = p.z + uz * 0.6,
+    X = x0 + ux * d,
+    Z = z0 + uz * d;
+  if (s.mode !== 'games') return sight(s, x0, z0, X, Z, Math.max(p.y, Y - 1.25) > 1.6 ? 3 : 0.8);
+  bareS.C = s.C;
+  bareS.T = s.T;
+  const flat = Math.abs(Y - y) < 0.6 && p.y < 1.6,
+    a = flat ? sight(bareS, x0, z0, X, Z, 0.8) : sight(bareS, x0, z0, X, Z, y, Y),
+    // measured from the middle of the penguin: hugging a wall does not put the barrel through it
+    b = ray(s, landOf(s.map), p.x, y, p.z, X, Y, Z);
+  if (!b) return a;
+  const u = Math.max(0, b.t * (d + 0.6) - 0.6);
+  return a && a.d < u ? a : { c: { x: b.x ?? X, z: b.z ?? Z, solid: true, h: 9, gid: b.gid }, d: u };
+}
+// Is there a clear shot from one penguin at another (or at a spot that far off)?
+export function clearShot(s, p, x, z, y = 0) {
+  const d = Math.max(0, hyp(x, z) - 0.6),
+    l = hyp(x, z) || 1,
+    w = barrier(s, p, x / l, z / l, d, y + 1);
+  return !w || w.d > d - 0.5;
 }
 function lob(s, p, ax, az, o = {}) {
   // up and over: grenades and giant snowballs
@@ -856,6 +885,7 @@ function shoot(s, p, ax, az, ux, uz) {
         d = hyp(dx, dz) || 1;
       if (d > W.melee + (q.frozen ? 0.3 : 0) || Math.abs(q.y - p.y) > 1.5 || Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)) > (saw ? 0.8 : 1.15))
         continue;
+      if (s.mode === 'games' && ray(s, landOf(s.map), p.x, p.y + 1, p.z, q.x, q.y + 1, q.z)) continue; // not through a wall
       any = true;
       hurt(
         s,
@@ -943,7 +973,11 @@ function bullet(s, p, a, range, dmg, kick, tilt = 0) {
     hit = null;
     beast = q;
   }
-  const w = sight(s, x0, z0, x0 + ux * d, z0 + uz * d, Math.max(p.y, hit?.y || 0) > 1.6 ? 3 : pit === null ? 0.8 : Math.max(0.4, at(d * 0.6)));
+  const wild = s.mode === 'games';
+  let w = wild
+    ? barrier(s, p, ux, uz, d, pit === null ? (hit ? hit.y + 1 : EYE + p.y) : at(d), EYE + p.y)
+    : sight(s, x0, z0, x0 + ux * d, z0 + uz * d, Math.max(p.y, hit?.y || 0) > 1.6 ? 3 : pit === null ? 0.8 : Math.max(0.4, at(d * 0.6)));
+  if (w && wild && pit !== null && at(w.d) < -0.05) w = null; // it is in the snow before it gets there
   if (w) {
     d = w.d;
     hit = beast = null;
@@ -1339,9 +1373,11 @@ function doomed(s, q, dt) {
   q.doom = 0;
   kill(s, q, p, q.doomHow, ((q.x - p.x) / d) * 6, ((q.z - p.z) / d) * 6);
 }
-function blast(s, x, z, by, R = 2.7) {
+// y: how high up it goes off. Walls, floors and roofs shelter whoever is behind them.
+function blast(s, x, z, by, R = 2.7, y = 0.3) {
+  const M = s.mode === 'games' && landOf(s.map);
   s.events.push({ k: 'boom', x, z, R });
-  if (by?.mine) for (const w of beasts(s)) if (hyp(w.x - x, w.z - z) < R + 0.4) whack(s, w.id, 60, (w.x - x) / R, (w.z - z) / R);
+  if (by?.mine) for (const w of beasts(s)) if (hyp(w.x - x, w.z - z) < R + 0.4 && (!M || bare(s, M, x, y, z, { x: w.x, z: w.z }))) whack(s, w.id, 60, (w.x - x) / R, (w.z - z) / R);
   for (const q of s.P) {
     if (!alive(q) || !q.mine) continue;
     const mate = q.team === by.team,
@@ -1349,13 +1385,15 @@ function blast(s, x, z, by, R = 2.7) {
     if (mate && !me) continue;
     let dx = q.x - x,
       dz = q.z - z;
-    const d = hyp(dx, dz) || 0.01;
-    if (d > R + 0.3) continue;
+    const l = hyp(dx, dz) || 0.01,
+      d = M ? hyp(l, Math.max(0, q.y - y, y - q.y - 1.5)) : l;
+    if (d > R + 0.3 || (M && !bare(s, M, x, y, z, q))) continue;
     const f = 1.15 - (d / R) * 0.7;
-    dx /= d;
-    dz /= d;
+    dx /= l;
+    dz /= l;
     hurt(s, q, (me ? 28 : 88 * even(s, 'blast')) * f, by, 'blast', dx * 9 * f, dz * 9 * f, 4.5 * f);
   }
+  if (M && by?.mine) for (const w of [...s.wall]) if (w.low && hyp(w.x - x, w.z - z) < R) dent(s, w.gid, 4);
   for (const c of s.C) {
     const d = hyp(c.x - x, c.z - z);
     if (c.h && d < R) crumble(s, c, (c.x - x) / (d || 1), (c.z - z) / (d || 1), d < R * 0.6 ? 9 : 2);
@@ -1882,6 +1920,21 @@ function move(s, p, m, dt) {
       p.hopped = false;
       s.events.push({ k: 'land', i: p.i, v: -v });
     }
+    const roof = s.mode === 'games' && p.vy <= 0 && p.y > 1.5 && roofAt(landOf(s.map), p.x, p.z);
+    if (roof && p.y <= roof.y + 0.1 && p.y > roof.y - 0.7) {
+      // down on a pitched roof: no standing on that, off you slide
+      if (p.vy < -2) s.events.push({ k: 'land', i: p.i, v: -p.vy });
+      p.y = roof.y;
+      p.vy = 0;
+      p.hopped = false;
+      const v = p.vx * roof.dx + p.vz * roof.dz;
+      if (v < 0) {
+        p.vx -= v * roof.dx;
+        p.vz -= v * roof.dz;
+      }
+      p.x += roof.dx * 2.6 * dt;
+      p.z += roof.dz * 2.6 * dt;
+    }
   }
   if (p.frozen) {
     const f = Math.exp(-0.75 * dt);
@@ -1943,8 +1996,9 @@ function move(s, p, m, dt) {
   }
   p.x += p.vx * dt;
   p.z += p.vz * dt;
-  if (p.y > 1.2) return p.frozen ? undefined : tick1(s, p, dt);
   const r = p.frozen ? BLOCK : PR;
+  if (s.mode === 'games') aside(landOf(s.map), p, r);
+  if (p.y > 1.2) return p.frozen ? undefined : tick1(s, p, dt);
   for (const c of s.C) {
     if (!c.h || c.h * BRICK < p.y) continue;
     const X = p.x - c.x,
@@ -2003,6 +2057,7 @@ function move(s, p, m, dt) {
       deep = r + b.hw - Math.abs(w);
       d = 1;
     }
+    if (b.hw > 0.3) deep = Math.min(deep, 0.2); // a ship's bow, come down beside: out of it bit by bit
     du /= d;
     dw /= d;
     const dx = du * co + dw * si,
@@ -2194,47 +2249,48 @@ function balls(s, dt) {
       crumble(s, c, b.vx / l, b.vz / l, big ? 3 : 1);
       if (big && !c.solid && (b.plow = (b.plow || 0) + 1) < 4) continue;
       gone = true;
-      if (boomy) blast(s, b.x, b.z, by);
+      if (boomy) blast(s, b.x, b.z, by, 2.7, b.y);
       else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
     }
-    if (!gone && s.wall.length) {
-      const h = b.y < 2.3 && b.y - b.vy * dt >= 2.1 && b.vy < 0 && inside(MAPS[s.map], b.x, b.z) >= 0; // onto a roof
-      let hit = h;
-      if (!hit && b.y < 2.1)
-        for (const w of s.wall) {
-          if (w.open && b.y > 0.5) continue;
-          const X = b.x - w.x,
-            Z = b.z - w.z;
-          if (Math.abs(X) > w.hu + 1 || Math.abs(Z) > w.hu + 1) continue;
-          const co = Math.cos(w.a),
-            si = Math.sin(w.a),
-            u = X * co - Z * si,
-            v = X * si + Z * co;
-          if (Math.abs(u) > w.hu + b.r * 0.4 || Math.abs(v) > w.hw + b.r * 0.6 || (w.low && b.y > 1.5)) continue;
-          if (w.gid && b.k !== 'grenade' && by?.mine) dent(s, w.gid, big ? 4 : 1);
-          if (b.k === 'grenade') {
-            const n = Math.sign(v) || 1,
-              q = (b.vx * si + b.vz * co) * n;
-            if (q < 0) {
-              b.vx -= 1.5 * q * si * n;
-              b.vz -= 1.5 * q * co * n;
+    if (!gone && s.mode === 'games') {
+      // from where it was a moment ago, or on its first moment from whoever let go of it, so that no wall is ever skipped
+      const from = b.t <= dt * 1.01 && by && !(by.nest >= 0) && hyp(by.x - b.x, by.z - b.z) < 1.5,
+        x0 = from ? by.x : b.x - b.vx * dt,
+        z0 = from ? by.z : b.z - b.vz * dt,
+        y0 = b.y - b.vy * dt,
+        h = ray(s, landOf(s.map), x0, y0, z0, b.x, b.y, b.z, b.r * 0.4);
+      if (h) {
+        const u = Math.max(0, h.t - 0.02);
+        b.x = x0 + (b.x - x0) * u;
+        b.y = y0 + (b.y - y0) * u;
+        b.z = z0 + (b.z - z0) * u;
+        if (h.gid && b.k !== 'grenade' && by?.mine) dent(s, h.gid, big ? 4 : 1);
+        if (b.k === 'grenade') {
+          const q = b.vx * h.n[0] + b.vy * h.n[1] + b.vz * h.n[2],
+            up = h.n[1] > 0.5;
+          if (q < 0) {
+            const e = up ? 1.42 : 1.5;
+            b.vx -= e * q * h.n[0];
+            b.vy -= e * q * h.n[1];
+            b.vz -= e * q * h.n[2];
+            if (up) {
+              b.vx *= 0.62;
+              b.vz *= 0.62;
             }
-            continue;
+            if (q < -1) s.events.push({ k: 'tink', x: b.x, z: b.z });
           }
-          hit = true;
-          break;
+        } else {
+          gone = true;
+          if (boomy) blast(s, b.x, b.z, by, 2.7, b.y);
+          else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
         }
-      if (hit) {
-        gone = true;
-        if (boomy) blast(s, b.x, b.z, by);
-        else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
       }
     }
     if (!gone && s.mode === 'games' && b.k !== 'grenade')
       for (const p of s.P) {
         if (!(p.nest >= 0) || !alive(p) || p.team === b.team || b.y > 2.4 || hyp(p.x - b.x, p.z - b.z) > 0.75 + b.r) continue;
         gone = true;
-        if (boomy) blast(s, b.x, b.z, by);
+        if (boomy) blast(s, b.x, b.z, by, 2.7, b.y);
         else {
           s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
           if (p.mine) chill(s, p, by, b.chill, b.perfect, 0, 0);
@@ -2242,12 +2298,12 @@ function balls(s, dt) {
         break;
       }
     if (!gone)
-      for (const [x, z, r] of s.T) {
+      for (const [x, z, r, , top] of s.T) {
         if (Math.abs(b.x - x) > 2.4 || Math.abs(b.z - z) > 2.4) continue;
         const dx = b.x - x,
           dz = b.z - z,
           d = hyp(dx, dz) || 1;
-        if (d > r + b.r * 0.7 || b.y > 3.4) continue;
+        if (d > r + b.r * 0.7 || b.y > (top ?? 3.4)) continue;
         if (b.k === 'grenade') {
           const v = (b.vx * dx + b.vz * dz) / d;
           if (v < 0) {
@@ -2257,7 +2313,7 @@ function balls(s, dt) {
           continue;
         }
         gone = true;
-        if (boomy) blast(s, b.x, b.z, by);
+        if (boomy) blast(s, b.x, b.z, by, 2.7, b.y);
         else s.events.push({ k: 'puff', x: b.x, y: b.y, z: b.z, big });
         break;
       }
@@ -2273,7 +2329,7 @@ function balls(s, dt) {
       const w = wolfAt(s, b.x, b.z, 0.62 + b.r);
       if (w && !(b.hitW === w.id)) {
         b.hitW = w.id;
-        if (boomy) blast(s, b.x, b.z, by);
+        if (boomy) blast(s, b.x, b.z, by, 2.7, b.y);
         else {
           const l = hyp(b.vx, b.vz) || 1;
           if (by.mine) whack(s, w.id, big ? 60 : b.perfect ? 40 : 22, b.vx / l, b.vz / l);
@@ -2299,7 +2355,7 @@ function balls(s, dt) {
           uz = b.vz / l;
         if (boomy) {
           gone = true;
-          blast(s, b.x, b.z, by);
+          blast(s, b.x, b.z, by, 2.7, b.y);
           break;
         }
         if (!p.mine) {
@@ -2341,11 +2397,11 @@ function balls(s, dt) {
       }
       if (b.t > 1.7) {
         gone = true;
-        blast(s, b.x, b.z, by, 3);
+        blast(s, b.x, b.z, by, 3, b.y);
       }
     } else if (!gone && ((b.k === 'cannon' && s.uv) || b.k === 'rocket') && b.y < b.r && on) {
       gone = true;
-      blast(s, b.x, b.z, by);
+      blast(s, b.x, b.z, by, 2.7, b.y);
     } else if (!gone && big && b.y < b.r && on) {
       b.y = b.r;
       b.vy = 0;
@@ -2886,8 +2942,9 @@ function think(s, p, dt) {
     simple = !W && !has(p, 'rapid'),
     [x, z] = lead(p, aimAt, simple ? power(b.goal || 0.4, wild).v : 17, [0.35, 0.7, 0.95][lv]),
     d = hyp(x, z),
-    wall = sight(s, p.x, p.z, aimAt.x, aimAt.z, p.y > 1.6 || aimAt.y > 1.6 ? 3 : W?.lob || has(p, 'giant') ? 1.1 : 0.8),
-    clear = !(wall && wall.d < d - 0.5);
+    up = W?.lob || has(p, 'giant'),
+    wall = !(wild && !up) && sight(s, p.x, p.z, aimAt.x, aimAt.z, p.y > 1.6 || aimAt.y > 1.6 ? 3 : up ? 1.1 : 0.8),
+    clear = wild && !up ? clearShot(s, p, aimAt.x - p.x, aimAt.z - p.z, aimAt.y || 0) : !(wall && wall.d < d - 0.5);
   if (simple) {
     if (p.chg > 0) {
       o.charge = true;

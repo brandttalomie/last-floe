@@ -3,7 +3,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stand, track3, drop3 } from './batch.js';
 import { paint, M } from './brawl-kit.js';
-import { LAND, WALLH } from './brawl-maps.js';
+import { LAND, WALLH, SILL } from './brawl-maps.js';
 import { seen } from './brawl-games.js';
 import { nearby } from './brawl-ride.js';
 import { shell as shell2, flatKind, NOOKS, scenery, townTick, props as town } from './brawl-town.js';
@@ -28,12 +28,12 @@ function shell(h, wallM) {
     const w = b.hu * 2;
     if (b.open) {
       walls.push(
-        turned(b, bx(c1, w, 0.8, 0.24, 0, 0.4, 0)),
+        turned(b, bx(c1, w, SILL - 0.02, 0.24, 0, SILL / 2, 0)),
         turned(b, bx(c2, w, 0.42, 0.24, 0, 1.89, 0)),
-        turned(b, bx('#f4f1e8', w + 0.1, 0.09, 0.34, 0, 0.84, 0)),
+        turned(b, bx('#f4f1e8', w + 0.1, 0.09, 0.34, 0, SILL - 0.02, 0)),
         turned(b, bx('#f4f1e8', w + 0.1, 0.09, 0.32, 0, 1.66, 0)),
-        turned(b, bx('#f4f1e8', 0.07, 0.8, 0.12, 0, 1.25, 0)),
-        turned(b, bx('#fdfdfd', w, 0.1, 0.4, 0, 0.92, 0)),
+        turned(b, bx('#f4f1e8', 0.07, 1, 0.12, 0, 1.15, 0)),
+        turned(b, bx('#fdfdfd', w, 0.06, 0.4, 0, SILL + 0.03, 0)),
       );
       continue;
     }
