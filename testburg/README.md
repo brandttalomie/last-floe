@@ -41,6 +41,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
 - `src/trial.js` experimental weapons, not decided on yet: how to add one is at the top of the file. They work on the snowman and, with Use in town, on everybody
 - `src/pace.js` how sharp the picture is, so that it keeps moving
+- `src/lens.js` the 85 mm camera, film color, and real light and surfaces. It changes shader pieces from `src/look.js` by name, and stops with an error if they have moved
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`
 
@@ -55,5 +56,7 @@ A part drawn in a shader must be skipped when its switch is off (`if (uF2.y > 0.
 - In the game itself: if "Walking the dog" is cut short, its lead stays on screen (`tidy` in `v1/js/acts.js`). Testburg hides it.
 - Weapons testing holds the only family weapons (Brandt's decision, 29 December 2026). New ideas go in its Experimental row (30 December 2026). On the range there is no damage and there are no rivals; Use in town tries a weapon on the townsfolk, who do react.
 - From review 1, still open: there is no goal to play for (TB-06), which is fine while this is a test bench.
+- Two checks fail now and then, in version 10 as well, so run them again before blaming a change: the Snow Squeezebox misses the penguin in town (6 of 8 tries in version 10, 2 of 8 in 11), and a penguin getting up right beside you can push you 30 cm in one picture (1 of 40 two-minute walks).
+- The kept pictures in `test/pictures` still show the look before version 11. Keep new ones once Brandt has chosen.
 - The cabin cannot be entered. Stacking, carrying and damage in stages are not built.
 - Sounds are stand-ins made in code.

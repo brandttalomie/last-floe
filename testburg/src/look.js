@@ -16,6 +16,7 @@ export const U = {
   uHw: { value: v(1, 0.8, 0.6) }, // haze towards it
   uHz: { value: v(0.012, 0.06, 26, 120) }, // haze: how thick, how fast it thins out higher up. Old fog: near, far
   uSd: { value: v(0, 1, 0) },
+  uLn: { value: v(0, 0, 1, 0) }, // src/lens.js: how far the camera stepped back, real surfaces, exposure, where trees thin out
 };
 // ---- one repeating picture of warped noise: rg is its slope, b its height, a a second finer noise --------------------
 export const N = 256;
@@ -77,7 +78,7 @@ export const bump = (x, z) => {
   return (q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - w) + (q(0, 1) * (1 - u) + q(1, 1) * u) * w;
 };
 const C = T.ShaderChunk;
-export const DECL = 'uniform vec3 uLkK, uLkS, uLkL, uHc, uHw, uSd; uniform vec4 uF1, uF2, uF3, uFlash, uFire, uHz; uniform sampler2D uWarp;\n';
+export const DECL = 'uniform vec3 uLkK, uLkS, uLkL, uHc, uHw, uSd; uniform vec4 uF1, uF2, uF3, uFlash, uFire, uHz; uniform sampler2D uWarp; uniform vec4 uLn;\n';
 for (const n of ['physical', 'standard', 'basic', 'points', 'sprite']) Object.assign(T.ShaderLib[n].uniforms, U);
 // ---- haze instead of flat fog. It is thicker low down, and glows towards the sun --------------------------------------
 C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFV;\n#endif';
@@ -85,7 +86,7 @@ C.fog_vertex = '#ifdef USE_FOG\n vFV = mvPosition.xyz;\n#endif';
 C.fog_pars_fragment = '';
 export const HAZE = `
 vec3 hazed(vec3 c, vec3 rel) {
-  float d = length(rel); if (uF2.x <= 0.) return mix(c, uHc, smoothstep(uHz.z, uHz.w, d)); vec3 r = rel / max(d, .001);
+  float d = length(rel); if (uF2.x <= 0.) return mix(c, uHc, smoothstep(uHz.z, uHz.w, d)); vec3 r = rel / max(d, .001); d = max(d - uLn.x, 0.);
   float k = uHz.y * r.y, camH = exp(-max(cameraPosition.y, 0.) * uHz.y);
   float q = clamp(d * k, -3., 60.); if (abs(q) < .002) q = .002; float a = 1. - exp(-uHz.x * camH * d * (1. - exp(-q)) / q);
   float g = pow(max(dot(r, normalize(uSd)), 0.), 5.);

@@ -65,7 +65,7 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
       .replace(
         '#include <map_fragment>',
         `vec2 q = vWp.xz; vec4 a1 = vec4(.5); if (uF1.z > 0.) a1 = texture2D(uWarp, q * .058); vec4 a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = texture2D(uWarp, q * .9);
-        gSl = ((a1.xy - .5) * 1.5 + (a2.yx - .5) * .6 + (a3.xy - .5) * .22 * smoothstep(16., 3., length(vViewPosition))) * uF1.z;
+        gSl = ((a1.xy - .5) * 1.5 + (a2.yx - .5) * .6 + (a3.xy - .5) * .22 * smoothstep(16., 3., length(vViewPosition) - uLn.x)) * uF1.z;
         diffuseColor.rgb *= 1. + (a1.b - .47) * .3 * uF1.z;
         // packed snow along the street, bare ice by the water, rock where it is steep: blended by height, so one shows through the other
         float lane = smoothstep(1.9, .9, abs(q.y - 1.2 - sin(q.x * .4) * .5) + (a2.b - .5) * 1.6) * smoothstep(9., 5., abs(q.x));
@@ -98,7 +98,7 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         '#include <opaque_fragment>',
         `{ vec2 cell = floor(vWp.xz * 46.); float hh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); vec3 vd = normalize(vViewPosition); vec2 cf = fract(vWp.xz * 46.) - .5;
         float fr = pow(1. - max(0., dot(normalize(normal), vd)), 3.); outgoingLight = mix(outgoingLight, mix(uHc, uHw, .35) * 1.05, gPond * fr * .75);
-        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
+        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z - uLn.x) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
         #include <opaque_fragment>`,
       );
   };
@@ -369,7 +369,7 @@ for (const [x, z, k] of [
     if (x - shoreX(z) > -3.5 || (z > 9 && abs(x) < 9) || (z < -7 && x > -8.5 - abs(z) * 0.12)) continue;
     L.push([x, z]);
   }
-  const o = new T.InstancedMesh(PINE[0], snowy(std({ side: T.DoubleSide }), '.6'), L.length),
+  const o = new T.InstancedMesh(PINE[0], snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '.6'), L.length),
     m = new T.Matrix4();
   L.forEach(([x, z], i) => o.setMatrixAt(i, m.compose(V(x, hAt(x, z) - 0.1, z), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), i), V(1, 1, 1).multiplyScalar(1.1 + (i % 7) * 0.13))));
   scene.add(o);

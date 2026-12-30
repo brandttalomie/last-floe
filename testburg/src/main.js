@@ -12,6 +12,7 @@ import { HATS, FACES, SCARVES, GEAR, SHOES, EMOTES } from './game/config.js';
 import FEATURES from '../features.json';
 import { version } from '../package.json';
 import { uG, uW, water, falls, fire, FIRE, halos, halo, air, uAir, aimAir, props, trees, furnish, paintSign, mats, V, lamps } from './town.js';
+import { lens, lean, stand as standBack, off as noLens, develop, choose as develops } from './lens.js';
 import { Ragdoll, crowd } from './ragdoll.js';
 import { Cloth, cloths, shapeOf } from './cloth.js';
 import { shape, bearing } from './bodies.js';
@@ -210,7 +211,7 @@ function restyle(b, look = on('own') ? own(b) : luck()) {
 }
 // how loud something over there is from here
 function near(x, z) {
-  return min(1, 3.2 / (1 + hypot(cam.position.x - x, cam.position.y - 1, cam.position.z - z)));
+  return min(1, 3.2 / (1 + hypot(lens.eye.x - x, lens.eye.y - 1, lens.eye.z - z)));
 }
 function rodOf(g) {
   const o = new T.Group(),
@@ -1622,7 +1623,7 @@ let lifted = 0,
   walls = [];
 function setView(m) {
   if (m === 'first') range.leave?.();
-  cut.p.copy(cam.position);
+  cut.p.copy(range.on ? cam.position : lens.eye);
   cut.q.copy(cam.quaternion);
   cut.k = on('camera') && !calm ? 0 : 1;
   if (m === 'follow' && mode !== 'follow') orbit.d = min(orbit.d, 5);
@@ -1639,6 +1640,7 @@ function setView(m) {
 function look(dt) {
   if (range.on) {
     range.look(dt);
+    noLens(cam);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
@@ -1680,8 +1682,9 @@ function look(dt) {
     n.el += (orbit.el - n.el) * e(11);
     n.d += (orbit.d - n.d) * e(8);
     ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(walk.roam && !f ? 9 : 5)));
-    const c = cos(n.el);
-    A.set(sin(n.az) * c, sin(n.el), cos(n.az) * c);
+    const el = lean(n.el, n.x, n.z, n.az, n.d + lens.skip, soft ? dt : 0),
+      c = cos(el);
+    A.set(sin(n.az) * c, sin(el), cos(n.az) * c);
     B.set(n.x, max(n.y, 0.9), n.z);
     if (soft) {
       // whatever solid stands between pulls it in, quickly, and lets it out slowly
@@ -1721,6 +1724,16 @@ function look(dt) {
     cam.fov = 40;
     cam.position.set(x + sin(az) * d, y + 0.35, z + cos(az) * d);
     cam.lookAt(x, y, z);
+  }
+  // the 85 mm lens steps back from here. Not in first person: nobody walks about looking through one
+  {
+    const L = window.testburg.look;
+    standBack(cam, L ? L[2] : first ? 0 : min(now1.d, now1.wall), on('lens') && !first ? 1 : 0, calm || L ? 0 : dt, innerWidth < innerHeight, (o, d, far) => {
+      ray.set(o, d);
+      ray.far = far + 0.4;
+      const h = ray.intersectObjects(walls, false)[0];
+      return h ? max(0, h.distance - 0.4) : 99;
+    });
   }
   // a panel over the bottom of a phone: slide the town up into what is left to see
   const open = ['sheet', 'town', 'style'].map($).find(o => !o.hidden),
@@ -1847,6 +1860,7 @@ function apply() {
     wasLive = on('lives');
     for (const b of birds) if (b.st === 'stand') wash(b, ...b.home);
   }
+  develops(n('film'), n('real'));
   uShape.value = n('shapes');
   uFit.value = n('costume');
   $('stick').hidden = !on('walk');
@@ -1907,7 +1921,7 @@ function skySet(u) {
 }
 function skyTick(dt) {
   if (skyT < 1) skySet((skyT = min(1, skyT + dt / 3.5)));
-  weatherTick(dt, on('sky'), cam, uPt.value, cloths.ease === 0.6);
+  weatherTick(dt, on('sky'), { position: lens.eye }, uPt.value, cloths.ease === 0.6);
   U.uF3.value.y = on('wind') ? min(2.6, sky.wind / 0.8) : 0;
   sun.intensity = base.i * sky.dim;
   scene.environmentIntensity = base.env * (0.55 + 0.45 * sky.dim);
@@ -2113,7 +2127,7 @@ export function draw(dt, real = dt) {
   trails.draw(R);
   blood.draw(R);
   dome.position.copy(cam.position);
-  R.render(scene, cam);
+  develop(R, scene, cam, t);
 }
 // ---- fingers and keys --------------------------------------------------------------------------------------------------------
 const view = $('view');
@@ -2122,7 +2136,7 @@ let ptr = null,
 function target(x, y) {
   C.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(cam);
   const d = C.clone().sub(cam.position).normalize(),
-    o = cam.position.clone();
+    o = cam.position.clone().addScaledVector(d, lens.skip); // from where the view would start without the long lens
   if (!first && mode !== 'follow') {
     // start just beyond your own penguin, so a tap near it does not land behind it
     const D = hypot(me.x - o.x, me.z - o.z),
@@ -2729,4 +2743,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { lens, pick: target, ground: hAt, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

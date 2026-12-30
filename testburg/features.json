@@ -8,6 +8,9 @@
   "Weapons"
  ],
  "features": [
+    { "key": "lens", "name": "85 mm lens", "group": "Light and air", "status": "testing", "since": 11, "look": "The mountains come up close behind the town, and the far ones go soft. Switch it off and on to watch the camera step back." },
+    { "key": "film", "name": "Muted film color", "group": "Light and air", "status": "testing", "since": 11, "look": "Loud colors calm down, snow keeps its detail, and there is a trace of film grain." },
+    { "key": "real", "name": "Real light and surfaces", "group": "Snow and surfaces", "status": "testing", "since": 11, "look": "No ink lines. Light rolls round shapes, wood has grain, rock has cracks, and things shade the snow they stand on." },
   {
    "key": "walk",
    "name": "Walk around",

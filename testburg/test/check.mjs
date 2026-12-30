@@ -48,6 +48,51 @@ try {
     return { n: c.noise, off: Math.max(...c.saved.map(q => Math.abs(q.share - cost[q.k]))), first: c.saved[0].k };
   });
   say(hunt.off < 0.01 && hunt.first === 'sky' && hunt.n < 0.05, 'a phone warming up does not fool Find what is slow', `off by ${(hunt.off * 100).toFixed(1)}%`);
+  // ---- the 85 mm lens: a tap still means the same thing, nothing changes size, nobody's feet are hidden, and off is really off
+  const lens = await E(() => {
+    const T = testburg,
+      V = T.cam.position.constructor,
+      see = (b, y) => { const q = b.k.p.g.position; return new V(q.x, q.y + y, q.z).project(T.cam); };
+    let taps = 0, right = 0, worst = 0, feet = 0;
+    T.reset();
+    T.birds.forEach(b => (b.think = 99));
+    for (const az of [-1.1, -0.3, 0.4, 1.1]) {
+      T.orbit.az = az;
+      const size = {};
+      for (const on of [false, true]) {
+        T.set('lens', on);
+        T.step(1 / 60, 150);
+        // height on screen of a two metre pole at the point the camera is turned to
+        const n = T.lens.skip, c = T.cam, d = new V(0, 0, -1).applyQuaternion(c.quaternion), D = T.lens.d + n;
+        size[on] = 2 / (D * Math.tan((c.fov * Math.PI) / 360));
+        if (!on) continue;
+        for (const b of T.birds) {
+          const p = see(b, 0.75);
+          if (Math.abs(p.x) > 0.9 || Math.abs(p.y) > 0.9) continue;
+          const old = T.pick(((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight), q = b.k.p.g.position;
+          taps++;
+          // whatever is hit is on the line to this penguin: it, or somebody standing in front of it, never something near the lens
+          if (Math.hypot(old.x - q.x, old.z - q.z) < 0.6 || old.distanceTo(c.position) > n + 1) right++;
+          const f = see(b, 0.08), g = new V(f.x, f.y, 0.5).unproject(c).sub(c.position).normalize(), F = b.k.p.g.position.distanceTo(c.position);
+          for (let s = c.near + 1; s < F - 2; s += 0.5) if (c.position.y + g.y * s < T.ground(c.position.x + g.x * s, c.position.z + g.z * s)) { feet++; break; }
+        }
+      }
+      worst = Math.max(worst, Math.abs(size[true] / size[false] - 1));
+    }
+    T.orbit.az = -0.3;
+    const fov = T.cam.fov;
+    T.after(false);
+    T.step(1 / 60, 150);
+    const was = [T.cam.fov, T.lens.skip, T.cam.near];
+    T.after(true);
+    T.reset();
+    return { taps, right, worst, feet, fov, was };
+  });
+  say(lens.taps > 12 && lens.right === lens.taps, 'taps land where they should through the long lens', `${lens.right} of ${lens.taps}`);
+  say(lens.worst < 0.02, 'the long lens keeps everybody the same size', `${(lens.worst * 100).toFixed(1)}% off`);
+  say(lens.feet === 0, 'no drift hides anybody\'s feet', lens.feet);
+  say(Math.abs(lens.fov - 16.07) < 0.1, 'it really is an 85 mm view', `${lens.fov.toFixed(1)} degrees high, 16.1 on a full frame camera`);
+  say(lens.was[0] === 46 && lens.was[1] === 0 && lens.was[2] === 0.05, 'Before still has the old camera', lens.was.join(', '));
   // ---- walking and daily life
   const life = await E(() => {
     const T = testburg,
