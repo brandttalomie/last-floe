@@ -319,6 +319,69 @@ try {
   say(!second.lost && second.back === 6, 'each keeps its color and its own piece, and Reset brings back the usual outfit', `${second.lost} lost, ${second.back} of 6 back`);
   say(!second.alike, 'no two bodies are alike', second.alike);
   say(!second.still.length && !second.wild.length, `clothes swing when they walk and settle when they stop (${second.n} kinds)`, [...second.still.map(k => k + ' never moved'), ...second.wild.map(k => k + ' never settled')].join(', '));
+  // ---- Weapons testing: every weapon used from start to finish on the snowman, then on somebody in town
+  const arms = await E(() => {
+    const T = testburg,
+      R = T.range,
+      go = n => { while (n--) T.tick(1 / 60); },
+      bad = [], miss = [];
+    T.set('outfits', false);
+    R.WEAPONS.forEach((w, i) => {
+      try {
+        R.open(true);
+        R.S.loop = false;
+        R.pick(i);
+        go(20);
+        R.go();
+        go(Math.ceil(w.dur * 60) + 90);
+        if (R.S.u >= 0) bad.push(w.id + ' never finished');
+        T.reset();
+        R.take();
+        const b = T.birds[1], d = w.melee ? 1.15 : w.id === 'squeezebox' ? 1.6 : 3.4;
+        T.birds.forEach((o, j) => { o.plan = null; o.think = 1e9; if (o !== b) (o.x = -7), (o.z = -1.5 + j); });
+        T.me.yaw = Math.PI;
+        go(30);
+        b.x = T.me.x; b.z = T.me.z - d; b.st = 'stand';
+        R.fire(new T.T.Vector3(b.x, 0.75, b.z));
+        let hit = false;
+        for (let n = 0; n < w.dur * 60 + 120; n++) {
+          if (!b.hitR && b.st === 'stand' && Math.hypot(b.fvx, b.fvz) < 0.3) (b.x = T.me.x), (b.z = T.me.z - d);
+          go(1);
+          b.plan = null; b.think = 1e9;
+          if (b.hitR || b.st !== 'stand' || b.rag) hit = true;
+        }
+        if (!hit) miss.push(w.id);
+        if (T.me.k.p.g.visible || !R.out) bad.push(w.id + ' two of you in town');
+        if (R.shots.length > 40) bad.push(w.id + ' leaves things flying');
+        R.leave();
+        go(2);
+        if (!T.me.k.p.g.visible) bad.push(w.id + ' you did not come back');
+      } catch (e) {
+        bad.push(w.id + ': ' + e.message);
+        R.open(false);
+      }
+    });
+    T.reset();
+    T.set('outfits', true);
+    return { n: R.WEAPONS.length, bad, miss };
+  });
+  say(!arms.bad.length, `all ${arms.n} weapons in Weapons testing work to the end, on the range and in town`, arms.bad.join(', '));
+  say(!arms.miss.length, 'each of them reaches a penguin in town', arms.miss.length ? 'missed: ' + arms.miss.join(', ') : '');
+  // ---- keeping the picture moving, on made-up phones: pictures a second for a given sharpness
+  const pace = await E(() => {
+    const run = (f, n = 600) => {
+      localStorage.removeItem('testburg-sharp');
+      const p = new testburg.Pace(1.5), L = [], C = [];
+      for (let i = 0; i < n; i++) { const v = Math.min(60, f(p.at)); L.push(v); if (p.tick(v)) C.push(p.at); }
+      localStorage.removeItem('testburg-sharp');
+      return { L, C, at: p.at, held: p.held };
+    };
+    const slow = run(s => 62 / (s * s)), held = run(() => 30), good = run(() => 60), edge = run(s => 118 / (s * s));
+    return { soon: slow.L.findIndex(v => v >= 52), slow: slow.L.at(-1), held: [held.held, held.at, held.C.length], good: [good.at, good.C.length], edge: [edge.L.at(-1), edge.C.length] };
+  });
+  say(pace.soon >= 0 && pace.soon <= 5 && pace.slow >= 52, 'a phone at 28 fps is smooth within three seconds', `${pace.soon / 2} s, then ${Math.round(pace.slow)} fps`);
+  say(pace.held[0] && pace.held[1] === 1.5 && pace.held[2] <= 3, 'a phone held at 30 keeps its sharp picture', JSON.stringify(pace.held));
+  say(pace.good[0] === 1.5 && !pace.good[1] && pace.edge[0] >= 50 && pace.edge[1] <= 14, 'the sharpness does not keep jumping about', `${pace.edge[1]} changes in five minutes on a phone at the edge`);
   const tidy = await E(() => {
     const T = testburg,
       out = { bad: [] };
@@ -613,7 +676,10 @@ try {
       press('#bRange', () => !$('#range').hidden);
       for (let i = 0; i < T.range.WEAPONS.length; i++) press(`#rPick button[value="${i}"]`, () => T.range.S.i === i);
       for (const b of ['#rUse', '#rSlow', '#rSlow', '#rWalk', '#rWalk', '#rCam', '#rTag', '#rTag']) press(b);
-      press('#rBack', () => $('#range').hidden);
+      press('#rTake', () => $('#range').hidden && !$('#out').hidden);
+      press('#outB', () => !$('#range').hidden && $('#out').hidden);
+      press('#rTake', () => !$('#out').hidden);
+      press('#outX', () => $('#out').hidden);
       press('#bTown', () => !$('#town').hidden);
       return [n, bad];
     });

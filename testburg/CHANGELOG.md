@@ -1,5 +1,15 @@
 # Versions
 
+## 10 (30 December 2026)
+Asked for by Brandt, who saw 25 to 30 fps in the opening view and wanted Weapons testing to hold new ideas.
+- Weapons testing has a new row, Experimental, for weapons nobody has decided on yet. The first three: Icicle Crossbow, Snow Roller, Fish Boomerang. They live in `src/trial.js`, each with the question it should answer
+- Use in town: any of the eleven can be taken into town and used on the townsfolk, crates and windows, walking about as usual. They stagger, tumble and get up; nobody bleeds
+- Fixed: a sound removed in version 6 made the Slingshot, Crank Slinger and Backpack Catapult fail on every shot
+- Sharpness follows the phone in one step, within a second and a half, and is remembered for next time. It used to wait two seconds for each of two small steps. It gives the sharpness back when there is room, and notices a phone held at 30 by Low Power Mode (`src/pace.js`)
+- Shadows are drawn every other picture
+- Tap the fps number for a ten-second quick test. It also lists the first seconds after loading
+- **Not measured on a phone yet**
+
 ## 9 (29 December 2026)
 - Walk around: a pad on the phone, W A S D on a computer. The camera comes along, trees step aside for it, and footprints follow you. Asked for by Brandt
 - Fixed: version 6 made the button rows ignore touches between buttons, which could stop them swiping on an iPhone and left Style, View and later weapons out of reach. The small menu now wraps, so every button shows without swiping

@@ -38,7 +38,9 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/main.js` weapons, hits, deaths, daily life, camera, buttons, speed test
 - `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing. `src/bodies.js` how each is built and carries itself
 - `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces. `src/sway.js` clothes that swing
-- `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: eight worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
+- `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
+- `src/trial.js` experimental weapons, not decided on yet: how to add one is at the top of the file. They work on the snowman and, with Use in town, on everybody
+- `src/pace.js` how sharp the picture is, so that it keeps moving
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`
 
@@ -51,7 +53,7 @@ A part drawn in a shader must be skipped when its switch is off (`if (uF2.y > 0.
 - Emotes use the game's one-piece feet, so those feet can slide while dancing.
 - Emotes with a clean and a dirty version always show the clean one here.
 - In the game itself: if "Walking the dog" is cut short, its lead stays on screen (`tidy` in `v1/js/acts.js`). Testburg hides it.
-- Weapons testing holds the only family weapons (Brandt's decision, 29 December 2026). It has no damage or rivals yet, and the townsfolk do not react to it.
+- Weapons testing holds the only family weapons (Brandt's decision, 29 December 2026). New ideas go in its Experimental row (30 December 2026). On the range there is no damage and there are no rivals; Use in town tries a weapon on the townsfolk, who do react.
 - From review 1, still open: there is no goal to play for (TB-06), which is fine while this is a test bench.
 - The cabin cannot be entered. Stacking, carrying and damage in stages are not built.
 - Sounds are stand-ins made in code.

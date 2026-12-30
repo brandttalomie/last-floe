@@ -6,6 +6,7 @@ import { Gait } from './gait.js';
 import { route, SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
 import { sky, setWeather, weatherTick } from './weather.js';
 import { perf, costs } from './perf.js';
+import { Pace } from './pace.js';
 import { takeHit, hitTick, hitPose, tier } from './hits.js';
 import { HATS, FACES, SCARVES, GEAR, SHOES, EMOTES } from './game/config.js';
 import FEATURES from '../features.json';
@@ -1620,6 +1621,7 @@ let lifted = 0,
   who = 0,
   walls = [];
 function setView(m) {
+  if (m === 'first') range.leave?.();
   cut.p.copy(cam.position);
   cut.q.copy(cam.quaternion);
   cut.k = on('camera') && !calm ? 0 : 1;
@@ -1647,7 +1649,7 @@ function look(dt) {
   const j = shake * 0.22;
   cut.k = min(1, cut.k + dt / 0.7);
   viewGun.visible = first && !me.dash && cut.k > 0.8;
-  me.k.p.g.visible = !viewGun.visible;
+  me.k.p.g.visible = !range.out && !viewGun.visible;
   if (viewGun.visible || first) {
     cam.fov = innerWidth < innerHeight ? 74 : 62;
     cam.position.set(me.x, 1.22 + hAt(me.x, me.z), me.z);
@@ -1955,8 +1957,9 @@ let last = 0,
   acc = 0,
   frames = 0,
   PR = min(devicePixelRatio || 1, phone ? 1.5 : 2), // 1.5 is what version 3 was measured at; 1.75 was a third more to draw
-  pr = PR,
-  slowT = 0;
+  pace = new Pace(PR),
+  pr = pace.at,
+  odd = false;
 function size() {
   R.setPixelRatio(pr);
   R.setSize(innerWidth, innerHeight, false);
@@ -1999,7 +2002,7 @@ function tick(dt) {
   for (const l of loose) l.tick(dt, l === brass || l === shells ? b => b.clink++ < 2 && on('brass') && snd.clink(l === shells ? 0.55 : 1) : l === chunks ? null : null);
   sparks.tick(dt);
   tails.tick(dt);
-  if (range.on) range.tick(dt, t, on);
+  if (range.on || range.out) range.tick(dt, t, on);
   puffs(dt, drip);
   for (const q of [...boots]) {
     q.t += dt;
@@ -2065,15 +2068,18 @@ function frame(ms) {
   hold = max(0, hold - real);
   const dt = min(real, 0.05) * (slowmo ? 0.2 : 1) * (hold > 0 ? 0.04 : 1);
   const c0 = performance.now();
+  // shadows are drawn every other picture: half the work of the second most expensive pass, and nobody can see a sixtieth of a second
+  R.shadowMap.autoUpdate = (odd = !odd);
   draw(dt, real);
+  R.shadowMap.autoUpdate = true;
   perf.frame(took, performance.now() - c0);
   acc += real;
   if (++frames && acc > 0.5) {
     fps = frames / acc;
     $('fps').textContent = Math.round(fps) + ' fps';
     // a phone that cannot keep up gets fewer pixels before it gets fewer effects
-    slowT = fps < 42 && !document.hidden && !testing ? slowT + acc : 0;
-    if (slowT > 2 && pr > 1) (pr = max(1, pr - 0.25)), size(), (slowT = 0), (cloths.ease = 0.6);
+    if (!document.hidden && !testing && acc < 1.2 && pace.tick(fps)) (pr = pace.at), size();
+    if (!testing) cloths.ease = pace.at < pace.top * 0.8 ? 0.6 : 1;
     acc = frames = 0;
   }
 }
@@ -2128,6 +2134,13 @@ function target(x, y) {
   return h.p;
 }
 function fire1(x, y, held) {
+  if (range.out) {
+    if (held) return;
+    const p = target(x, y);
+    me.yaw = atan2(p.x - me.x, p.z - me.z);
+    $('hint').classList.add('off');
+    return range.fire(p);
+  }
   if (me.dash || (queue && !queue.held)) return;
   aim.copy(target(x, y));
   if (gun === 'sniper' || gun === 'shotgun' || gun === 'bazooka' || gun === 'harpoon' || gun === 'mackerel') {
@@ -2192,6 +2205,7 @@ $('guns').innerHTML = Object.entries(W)
   .map(([k, w]) => `<button value="${k}" aria-pressed="false">${w.name}</button>`)
   .join('');
 const arm = k => {
+  range.leave?.();
   gun = k;
   queue = null;
   for (const g in guns) guns[g].visible = g === gun;
@@ -2345,6 +2359,7 @@ const guns1 = () => Object.fromEntries([...$('guns').children].map(b => [b.value
 const rest = s => new Promise(f => setTimeout(f, s * 1000));
 press('bTest', async () => {
   if (testing) return;
+  range.leave();
   pane();
   testing = true;
   const keep = { ...F },
@@ -2402,6 +2417,47 @@ press('bTest', async () => {
   const text = out.map(o => o.join(': ').replace(/: (\d+ draws)/, ' ($1') + ')').join('\n') + `\n${full} pixels, Testburg v${version.split('.')[0]}${pr0 < PR ? '. This phone had been running at lower sharpness before the test' : ''}`;
   report('Testburg speed test', text);
 });
+// ---- the quick test: tap the number at the top. Ten seconds, the town as it is now
+async function quick() {
+  if (testing) return;
+  wake();
+  range.leave();
+  pane();
+  testing = true;
+  const was = after,
+    pr0 = pr;
+  $('res').hidden = false;
+  $('copy').hidden = true;
+  const round = async (s, n = 3) => {
+    $('resT').textContent = `Quick test: ${s}`;
+    await rest(0.8);
+    perf.clear();
+    await rest(n);
+    const q = perf.read();
+    return q ? { fps: Math.round(q.fps), low: Math.round(q.low) } : { fps: 0, low: 0 };
+  };
+  const now = await round('the town as you see it', 4);
+  pr = 1;
+  after = false;
+  apply();
+  size();
+  const least = await round('the least it can draw');
+  after = was;
+  pr = pr0;
+  apply();
+  size();
+  testing = false;
+  const text = [
+    `Now: ${now.fps ? `${now.fps} fps, slowest ${now.low}` : 'too slow to measure'}`,
+    `With almost nothing on: ${least.fps ? `${least.fps} fps, slowest ${least.low}` : 'too slow to measure'}`,
+    `First seconds after loading: ${pace.opening.join(', ') || 'not measured'}`,
+    `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)} pixels (${Math.round((pr / PR) * 100)}% sharpness), Testburg v${version.split('.')[0]}`,
+    ...(least.fps && least.fps < 33 ? ['This phone is being held at 30. Turn off Low Power Mode and try again'] : []),
+  ].join('\n');
+  report('Testburg quick test', text);
+  return text;
+}
+$('fps').onclick = () => quick();
 function report(title, text) {
   $('resT').textContent = text;
   $('copy').hidden = false;
@@ -2413,6 +2469,7 @@ function report(title, text) {
 // round would read 60 and nothing would seem to cost anything.
 async function hunt(sec = 2.4) {
   if (testing) return;
+  range.leave();
   pane();
   testing = true;
   const keep = { ...F },
@@ -2626,11 +2683,40 @@ async function start() {
     say,
     wake,
     slow: () => slower(!slowmo),
+    // for trying a contraption out on the town: where you are, what a throw meets, and what it does there
+    me,
+    birds,
+    lit: () => $('guns').querySelectorAll('button').forEach(q => q.setAttribute('aria-pressed', String(q.value === gun))),
+    town() {
+      if (mode !== 'town') setView('town');
+    },
+    show: v => (me.k.show(v), (hand.visible = v)),
+    cast,
+    // s: 0.3 a snowball, 1 and over sends somebody tumbling. Nobody bleeds: this is the friendly side
+    landed(h, d, s) {
+      const b = h.bird;
+      if (b) {
+        if (s < 0.95 || !on('rag') || b.rag || b.st !== 'stand') return struck(b, d, h, min(s, 1), me);
+        b.last = { d: d.clone(), h: h.h, side: h.side || 0, w: W.shotgun };
+        feathers(h.p.x, h.p.y, h.p.z, 8);
+        limp(b, d, 1.6 + s * 2, 0.8 + s, h.h, h.side || 0);
+        b.wake = true;
+        alarm(h.p, b, 0.8);
+        jolt(0.12 * s);
+      } else if (h.prop) {
+        const p = h.prop;
+        p.wob = 1;
+        p.wd = [d.x, d.z];
+        p.hp -= s * 45;
+        if (p.hp <= 0 && !p.dead && on('smash')) smash(p, d);
+      } else if (h.mat === 'ground' && on('trails')) trails.add(h.p.x, h.p.z, 0.12 + s * 0.12, 0, [1, 1, 1], 0.5);
+    },
     changed(v) {
       // your own penguin steps out while the range is open
       pane();
       queue = null;
       me.k.show(!v);
+      hand.visible = !v;
       if (!v) setView('town');
     },
   });
@@ -2643,4 +2729,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

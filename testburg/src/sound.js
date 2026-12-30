@@ -76,6 +76,7 @@ export const snd = {
   crackle: v => noise(3000 + Math.random() * 3000, 3, 0.03, 0.28 * v, 1500, 'bandpass'),
   chirp: v => tone(520 * j(), 860 * j(), 0.09, 0.07 * v, 'triangle'),
   poof: v => (noise(1300 * j(), 0.6, 0.16, 0.7 * v, 260), tone(170 * j(), 70, 0.08, 0.3 * v)),
+  lob: () => (noise(620 * j(), 0.7, 0.16, 0.45, 1500), tone(190 * j(), 420 * j(), 0.12, 0.16, 'triangle')), // something thrown, not fired
   pop: v => (tone(1300 * j(), 420, 0.05, 0.4 * v), noise(4200, 1.2, 0.04, 0.3 * v, 2000, 'bandpass')),
   shotgun: () => (noise(5200, 0.4, 0.42, 1.1, 260), tone(150, 38, 0.24, 0.9), setTimeout(() => (noise(2400, 3, 0.05, 0.3, 1800, 'bandpass'), setTimeout(() => noise(1700, 3, 0.06, 0.3, 1200, 'bandpass'), 110)), 260)),
   rifle: () => (noise(4600 * j(), 0.5, 0.13, 0.65, 500), tone(210 * j(), 60, 0.09, 0.45)),
