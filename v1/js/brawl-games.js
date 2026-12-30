@@ -7,7 +7,7 @@ import { grounds, nearby, board, flip, isDark, ways } from './brawl-ride.js';
 import { devices, wantGun, carry, GAD, wits } from './brawl-gear.js';
 import { yeti } from './brawl-yeti.js';
 import { SEEK, wander, caught } from './brawl-seek.js';
-import { standing, WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy, VEST } from './brawl-sim.js';
+import { standing, WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy, VEST, sight } from './brawl-sim.js';
 import { LAND, dice, inside, route, PEDR } from './brawl-maps.js';
 export { LAND, PEDR };
 export const PED = i => LAND.ped(i),
@@ -525,7 +525,8 @@ const boldness = (s, p) =>
 // By way of a door or a corner, if there is a building in between.
 function via(p, go) {
   const n = route(LAND, p.x, p.z, go.x, go.z);
-  return n ? { x: n.x, z: n.z, near: 0 } : go;
+  // standing on that very corner already: on to where it was going, instead of walking to where it is
+  return n && hyp(n.x - p.x, n.z - p.z) > 0.45 ? { x: n.x, z: n.z, near: 0 } : go;
 }
 // A bot that is hidden: stay, strike or leave. Gives a move, or null if it is not hiding.
 export function lurk(s, p) {
@@ -559,8 +560,44 @@ export function lurk(s, p) {
 }
 // Gives { x, z, near } to walk to, or null to stand and fight T. hide: press Hide on arrival.
 export function plan(s, p, T) {
-  const go = s.seek ? wander(s, p, T) : unstick(s, p) || scheme(s, p, T);
+  const go = s.seek ? wander(s, p, T) : stung(s, p, T) || unstick(s, p) || scheme(s, p, T);
   return go && via(p, go);
+}
+// Shot at from far away. The bold ones with something that reaches shoot back, on the move. Everybody else puts something solid
+// between themselves and whoever it was.
+function stung(s, p, T) {
+  const b = p.brain;
+  if (!(b.stungT > s.t)) return (b.dive = null);
+  const q = s.P[b.stung],
+    dx = b.stungX - p.x,
+    dz = b.stungZ - p.z,
+    d = hyp(dx, dz) || 1,
+    N = ahead(s);
+  if (d < 11 || !active(q) || (T && T !== q && hyp(T.x - p.x, T.z - p.z) < 8) || !inZone(s, N, p.x, p.z, 1)) return null;
+  const W = WEAPONS[p.gun];
+  if (T === q && W?.range * 0.92 > d && boldness(s, p) > 0.42) {
+    const f = Math.sin(s.t * 1.7 + p.i * 2) > 0 ? 1 : -1;
+    return { x: p.x - (dz / d) * f * 3, z: p.z + (dx / d) * f * 3, near: 0 };
+  }
+  if (b.dive && b.diveOf === b.stung) return b.dive;
+  let m = 99;
+  const a0 = Math.atan2(-dx, -dz),
+    f = b.side || 1;
+  // nothing to hide behind: off to the side and away
+  let to = { x: p.x + Math.sin(a0 + 0.9 * f) * 7, z: p.z + Math.cos(a0 + 0.9 * f) * 7, near: 0.4 };
+  for (const l of [2.5, 4.5, 7, 9.5])
+    for (let n = 0; n < 12; n++) {
+      const a = a0 + (n / 12) * 6.283,
+        x = p.x + Math.sin(a) * l,
+        z = p.z + Math.cos(a) * l,
+        c = l + (n > 3 && n < 9 ? 3 : 0); // rather not toward them
+      if (c >= m || !inZone(s, N, x, z, 1) || hyp(x, z) > reach(x, z) - 1.5 || s.T.some(([X, Z, r]) => hyp(X - x, Z - z) < r + 0.5)) continue;
+      if (!sight(s, b.stungX, b.stungZ, x, z, 1.2)) continue;
+      m = c;
+      to = { x, z, near: 0.4 };
+    }
+  b.diveOf = b.stung;
+  return (b.dive = to);
 }
 // Nobody stands about doing nothing: after a few seconds in one spot with nobody to fight, go somewhere else.
 function unstick(s, p) {

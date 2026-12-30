@@ -17,11 +17,14 @@ export const worth = (k, r = 0) => (TIER[k] ?? 0) + r * 0.8;
 // Something better than what is in your flippers, or room for a second one.
 export const wantGun = (p, k, r = 0) =>
   !p.gun ||
+  (p.spurn !== k && better(p, k, r));
+const better = (p, k, r) =>
   (p.gun === k && r >= (p.gunR || 0) && (r > (p.gunR || 0) || p.gunN < full(k, r) * 0.6)) ||
   (p.gun !== k && p.gun2 !== k && (!p.gun2 || worth(k, r) > worth(p.gun, p.gunR))) ||
-  (p.gun2 === k && r > (p.gun2R || 0));
+  (p.gun2 === k && (r > (p.gun2R || 0) || (r === (p.gun2R || 0) && p.gun2N < full(k, r) * 0.6)));
 export function takeGun(s, p, k, r = 0, used = 0) {
   const n = full(k, r) * (used ? 0.5 : 1);
+  if (p.spurn === k || (p.spurn && p.spurn !== p.gun)) p.spurn = null;
   if (p.gun === k) p.gunN = Math.max(n, p.gunN);
   else if (p.gun2 === k) {
     p.gun2N = Math.max(n, p.gun2N);
