@@ -1,5 +1,9 @@
 # Versions
 
+## 6 (29 December 2026)
+- The nine family weapons from version 5 are gone, along with their four special reactions. Weapons testing is the one family set, as Brandt decided
+- From review 1: the player steps through the mackerel dash and turns to come home (TB-08), the waterfall takes the color of the sky and its stray ice is gone (TB-09), holding fires every weapon (TB-12), Reset puts lamps, crates and attacks right (TB-13), taps go through the gaps between buttons (TB-14), the bazooka's sight is attached (TB-15), hits squash less so the splash stays on the body (TB-16), arrows aim and space fires (TB-17), and the camera can no longer slip into the cabin through a window (TB-04)
+
 ## 5 (29 December 2026)
 - Every hit is different: 17 reactions chosen by where it lands and how hard, never the same twice running, plus four special ones
 - Nine family weapons: snowball, snow blaster, party popper, pie launcher, bubble wand, giant snowball, plunger bow, pillow, boing glove. Nobody is hurt by them

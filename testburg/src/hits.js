@@ -27,11 +27,6 @@ export const KINDS = {
   spintop: { len: 1.3, go: 1.1, air: 1, dizzy: 2, pose(u, k, o) { o.y = (k.r > 0 ? -1 : 1) * 6 * PI * (1 - (1 - u) ** 2); o.up = 0.3 * sin(min(1, u * 1.6) * PI); o.l[1] = o.r[1] = 1.55 * (1 - u) ** 0.5; o.z = 0.2 * sin(u * 20) * (1 - u); o.sq = 0.12 * (1 - u); } },
   stagger: { len: 1.7, go: 2, dizzy: 1, pose(u, k, o) { const e = held(u, 0.06, 0.45); o.z = sin(u * 17) * 0.32 * e; o.x = k.f * 0.28 * e; o.hz = -sin(u * 17 - 0.8) * 0.4 * e; o.l[1] = (1 + 0.6 * sin(k.t * 19)) * e; o.r[1] = (1 + 0.6 * sin(k.t * 19 + 2.4)) * e; } },
   bum: { len: 2.3, go: 1.5, dizzy: 1.2, pose(u, k, o) { const e = held(u, 0.12, 0.8); o.sit = e; o.up = 0.18 * sin(min(1, u * 8) * PI) + 0.22 * sin(max(0, u - 0.8) * 5 * PI); o.x = -0.3 * e; o.hy = sin(u * 42) * 0.5 * held(u, 0.35, 0.6); o.sq = -0.25 * up(max(0, u - 0.12), 0.05) * (u > 0.12); o.l[1] = o.r[1] = 0.9 * e; } },
-  // ---- from the friendly weapons
-  pie: { len: 3.1, pose(u, k, o) { const hit = up(min(1, u * 5)), grope = held(min(1, u / 0.62), 0.15, 0.85), wipe = held(max(0, (u - 0.6) / 0.36), 0.15, 0.85) * (u < 0.96); o.x = -0.35 * hit * (u < 0.2); o.hx = -0.5 * hit * (u < 0.2) + 0.25 * wipe; o.hy = sin(u * 13) * 0.6 * grope; o.z = sin(u * 9) * 0.14 * grope; const w = sin(k.t * 21) * 0.35 * wipe; o.l = [-1.5 * grope - 2.5 * wipe + w, 0.35 * sin(k.t * 5) * grope - 0.3 * wipe]; o.r = [-1.5 * grope - 2.5 * wipe - w, -0.35 * sin(k.t * 5 + 1) * grope - 0.3 * wipe]; } },
-  bubble: { len: 3.6, air: 1, pose(u, k, o) { const e = sm(u * 3); o.up = 1.5 * e + 0.09 * sin(k.t * 2.4) * e; o.x = 0.3 * sin(k.t * 1.3) * e; o.z = 0.35 * sin(k.t * 1.7 + 1) * e; o.y = u * 5 * k.m; o.l = [sin(k.t * 11) * 0.8 * e, 0.7 * e]; o.r = [sin(k.t * 11 + PI) * 0.8 * e, 0.7 * e]; o.hy = 0.5 * sin(k.t * 2.1); } },
-  flat: { len: 2, dizzy: 1.6, pose(u, k, o) { const e = held(u, 0.03, 0.55), boing = u > 0.62 ? sin((u - 0.62) * 34) * (1 - u) * 1.6 : 0; o.flat = e; o.sq = boing * 0.6; o.up = u > 0.6 ? 0.4 * sin(min(1, (u - 0.6) * 4) * PI) : 0; o.l[1] = o.r[1] = 1.5 * e; } },
-  tug: { len: 3, pose(u, k, o) { const pull = held(min(1, u / 0.7), 0.15, 0.97), off = u > 0.7 ? held((u - 0.7) / 0.3, 0.12, 0.7) : 0, j = max(0, sin(k.t * 9)); o.l[0] = o.r[0] = (-1.35 + 0.15 * j) * pull; o.l[1] = o.r[1] = -0.2 * pull + 0.9 * off; o.x = (0.1 - 0.42 * j) * pull - 0.25 * off; o.hx = 0.25 * pull; o.sit = off; o.up = 0.2 * sin(min(1, off * 2) * PI) * off; o.hy = off * sin(k.t * 26) * 0.35; } },
 };
 const MENU = {
   tap: { head: ['duck', 'shake', 'swat'], belly: ['oof', 'rub', 'swat'], low: ['hop', 'rub', 'oof'] },
@@ -66,7 +61,7 @@ export function takeHit(b, d, h, s, kind) {
   if (K.dizzy) k.dizzy = max(k.dizzy, K.dizzy * K.len * 0.7);
   return b.hitR;
 }
-const O = () => ({ x: 0, y: 0, z: 0, hx: 0, hy: 0, hz: 0, l: [0, 0], r: [0, 0], up: 0, sq: 0, sit: 0, lift: 0, flat: 0 });
+const O = () => ({ x: 0, y: 0, z: 0, hx: 0, hy: 0, hz: 0, l: [0, 0], r: [0, 0], up: 0, sq: 0, sit: 0, lift: 0 });
 // Moves the clock on. Gives the shove along the ground as [vx, vz], or null when it is over
 export function hitTick(b, dt) {
   const R = b.hitR;
@@ -98,8 +93,8 @@ export function hitPose(b, t) {
   p.fl[0].rotation.z -= o.l[1];
   p.fl[1].rotation.z += o.r[1];
   const q = max(-0.5, min(0.5, o.sq * a)),
-    y = (1 + q) * (1 - 0.74 * o.flat),
-    w = (1 - q * 0.5) * (1 + 0.55 * o.flat);
+    y = 1 + q,
+    w = 1 - q * 0.5;
   p.tilt.scale.y *= y;
   p.tilt.scale.x *= w;
   p.tilt.scale.z *= w;

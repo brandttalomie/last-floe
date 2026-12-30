@@ -17,14 +17,6 @@
    "look": "Hit the head, belly and feet. Taps make them flinch, big ones send them reeling."
   },
   {
-   "key": "family",
-   "name": "Family weapons",
-   "group": "Weapons",
-   "status": "testing",
-   "since": 5,
-   "look": "Nine friendly ones. Tap Family or Wild at the left of the weapon row."
-  },
-  {
    "key": "emotes",
    "name": "Random emotes",
    "group": "Penguins",
@@ -70,7 +62,7 @@
    "group": "Weapons",
    "status": "testing",
    "since": 3,
-   "look": "They throw at each other. Hit one with your Snowball and it throws back."
+   "look": "They throw at each other, and whoever is hit throws back."
   },
   {
    "key": "pond",

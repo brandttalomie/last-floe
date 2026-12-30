@@ -105,11 +105,11 @@ try {
     T.reset();
     T.set('outfits', false);
     T.plain();
-    const G = ['shotgun', 'rifle', 'mackerel', 'sniper', 'bazooka', 'pillow', 'giant'];
+    const G = ['shotgun', 'rifle', 'mackerel', 'sniper', 'bazooka'];
     for (let i = 0; i < 40; i++) {
       const b = T.birds[[0, 4, 1, 3, 5][i % 5]],
         q = b.k.p.g.position;
-      T.shoot(G[i % 7], q.x, 0.8, q.z);
+      T.shoot(G[i % 5], q.x, 0.8, q.z);
       if (i % 4 === 1) document.getElementById('bToss').click();
       for (let j = 0; j < 100; j++) {
         T.tick(1 / 60);
@@ -160,7 +160,7 @@ try {
   const hits = await E(() => {
     const T = testburg,
       calmly = () => (T.reset(), T.birds.forEach(b => (b.think = 99)), T.tick(1 / 60)),
-      out = { kinds: {}, twice: 0, move: {}, dead: [], stuck: [] };
+      out = { kinds: {}, twice: 0, move: {} };
     const b = T.birds[1],
       Q = new T.T.Quaternion(),
       Q0 = new T.T.Quaternion();
@@ -191,27 +191,12 @@ try {
       }
       out.move[n] = sum;
     }
-    for (const w of Object.keys(T.W).filter(w => T.W[w].toy)) {
-      calmly();
-      let touched = false;
-      for (let i = 0; i < 4; i++) {
-        const g = T.birds[2].k.p.g.position;
-        T.shoot(w, g.x, w === 'pie' ? 1.1 : 0.75, g.z);
-        for (let j = 0; j < 110; j++) T.tick(1 / 60), (touched ||= T.birds.some(b => b.hitR || b.rag || b.plan?.k === 'dance'));
-      }
-      if (T.birds.some(b => b.hp < 100)) out.dead.push(w);
-      if (!touched) out.stuck.push(w + ' did nothing');
-      for (let j = 0; j < 420; j++) T.tick(1 / 60);
-      if (T.birds.some(b => b.st !== 'stand')) out.stuck.push(w);
-    }
     calmly();
     return out;
   });
   const few = Object.entries(hits.kinds).filter(k => k[1] < 3);
   say(!few.length && !hits.twice, 'at least three reactions for each place and strength, never the same twice running', few.join(' ') || Object.values(hits.kinds).reduce((a, b) => a + b, 0) + ' in all');
   say(hits.move.hit > hits.move.tap * 1.3 && hits.move.big > hits.move.hit * 1.3, 'harder hits move them more', Object.entries(hits.move).map(([k, v]) => k + ' ' + v.toFixed(2)).join(', '));
-  say(!hits.dead.length, 'family weapons never hurt anybody', hits.dead.join());
-  say(!hits.stuck.length, 'every family weapon does something, and everybody gets up again', hits.stuck.join());
   // ---- what the first independent review found (61 out of 100), so it can never quietly come back
   const review = await E(() => {
     const T = testburg,
@@ -256,6 +241,40 @@ try {
   say(review.chest === 24, 'chest shots hurt, scarf or no scarf', `${review.chest} of 24`);
   say(review.up > 60 && review.jumps === 0, 'getting up never jumps', `${review.jumps} jumps in ${review.up} recoveries`);
   say(review.deep <= 4, 'bodies do not lie inside each other', `${review.deep} of 40 tosses, limit 4`);
+  const tidy = await E(() => {
+    const T = testburg,
+      out = { bad: [] };
+    // the camera, all the way round at every distance, against the cabin walls
+    T.reset();
+    const o = { ...T.orbit };
+    let inside = 0;
+    for (const d of [2.4, 5, 8, 12, 17])
+      for (let i = 0; i < 24; i++) {
+        Object.assign(T.orbit, { d, az: (i / 24) * 2 * Math.PI, el: 0.12 });
+        T.step(1 / 60, 40);
+        const c = T.cam.position;
+        if (T.cabin(c.x, c.y, c.z)) inside++;
+      }
+    Object.assign(T.orbit, o);
+    if (inside) out.bad.push('camera inside the cabin ' + inside);
+    // reset in the middle of an attack, with a window broken and the crates down
+    T.reset();
+    const n = T.solids.length,
+      glow = T.halos[0].material.opacity;
+    for (const p of T.props) if (['glass', 'crate'].includes(p.kind) && p.m.position.y < 1.6) T.smash(p, { x: 0, y: 0, z: 1 });
+    for (let j = 0; j < 90; j++) T.tick(1 / 60);
+    const g = T.birds[1].k.p.g.position;
+    T.shoot('mackerel', g.x, 0.9, g.z);
+    for (let j = 0; j < 12; j++) T.tick(1 / 60);
+    T.reset();
+    for (let j = 0; j < 60; j++) T.tick(1 / 60);
+    if (T.solids.length !== n) out.bad.push('collision boxes left behind');
+    if (Math.abs(T.halos[0].material.opacity - glow) > 0.01) out.bad.push('lamp still dim');
+    if (T.birds.some(b => b.hp < 100 || b.rag)) out.bad.push('attack carried on');
+    if (T.me.x !== T.me.x0) out.bad.push('player not back');
+    return out;
+  });
+  say(!tidy.bad.length, 'the camera stays out of the cabin, and Reset puts everything back', tidy.bad.join(', '));
   // ---- the whole wardrobe and every emote
   const wear = await E(() => {
     const T = testburg,
@@ -265,6 +284,8 @@ try {
       fine = () => [...b.k.p.g.position.toArray(), ...b.k.p.tilt.quaternion.toArray(), ...b.k.p.head.quaternion.toArray()].every(Number.isFinite);
     T.reset();
     T.birds.forEach(b => (b.think = 1e9));
+    T.set('outfits', false); // nobody changes clothes by themselves meanwhile
+    T.plain();
     const before = T.cloths.length;
     for (const [k, L] of Object.entries(T.WARDROBE))
       for (const [id] of L) {
@@ -291,6 +312,7 @@ try {
         m++;
       } catch { bad.push('emote ' + e[0]); }
     });
+    T.set('outfits', true);
     T.reset();
     return { bad, n, m };
   });
@@ -374,7 +396,7 @@ try {
       blizzard: [["T.hour('day');T.weather('blizzard');T.step(1/60,420)"]],
       clothes: [["T.weather('clear');T.hour('day');T.step(1/60,400);T.reset();T.birds.forEach(b=>(b.think=99));T.look=[0,2.4,2.8];T.step(1/60,40)"]],
       outfits: [["T.reset();T.look=null;T.birds.forEach(b=>{b.think=99;T.restyle(b)});T.step(1/60,70)"]],
-      pie: [["T.reset();T.set('outfits',false);T.plain();T.birds.forEach(b=>(b.think=99));T.look=[2,.2,3.2];T.step(1/60,5);T.takeHit(T.birds[2],{x:0,z:-1},1,.6,'pie');T.step(1/60,60)"]],
+      reel: [["T.reset();T.set('outfits',false);T.plain();T.birds.forEach(b=>(b.think=99));T.look=[2,.2,3.2];T.step(1/60,5);T.takeHit(T.birds[2],{x:0,z:-1},1,.9,'reel');T.step(1/60,16)"]],
       boom: [["T.look=null;T.reset();T.step(1/60,5);T.shoot('bazooka',1.4,.4,-.1);T.step(1/60,34)"]],
     };
   if (keep) fs.mkdirSync(refs, { recursive: true });
@@ -408,8 +430,7 @@ try {
     await m.click('#walk button[value=emote]');
     await m.click('#tellN');
     await m.click('#tellX');
-    await m.click('#set button[value=wild]');
-    await m.click('#set button[value=toy]');
+    await m.click('#guns button[value=rifle]');
     await m.click('#bRange');
     await m.click('#rUse');
     await m.waitForTimeout(500);
@@ -431,6 +452,25 @@ try {
       return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
     });
     await m.click('#bUp');
+    // hold to fire, and the keyboard
+    if (width === 390) {
+      await m.click('#close');
+      await m.click('#guns button[value=shotgun]');
+      const n0 = await m.evaluate(() => testburg.me.lastT ?? -9);
+      await m.mouse.move(150, 330);
+      await m.mouse.down();
+      await m.waitForTimeout(1500);
+      const n1 = await m.evaluate(() => testburg.me.lastT ?? -9);
+      await m.mouse.up();
+      await m.waitForTimeout(1500);
+      await m.focus('#view');
+      await m.keyboard.press('ArrowLeft');
+      await m.keyboard.press(' ');
+      await m.waitForTimeout(600);
+      const n2 = await m.evaluate(() => testburg.me.lastT ?? -9);
+      say(n1 > n0 && n2 > n1, 'holding fires every weapon, and so does the keyboard');
+      await m.click('#bUp');
+    }
     const v = await m.evaluate(() => {
       const small = [...document.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 43).map(b => b.id || b.textContent),
         wide = document.documentElement.scrollWidth > innerWidth;

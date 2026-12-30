@@ -243,7 +243,7 @@ export const falls = { m: null, u: { value: 1 } };
         `void main(){float t=uF3.z,y=1.-u.y,L=dot(hor,vec3(.33));vec2 q=vec2(u.x*.55,u.y*.3+t*.36*on+y*y*-.12);float a=texture2D(uWarp,q).b,b=texture2D(uWarp,q*vec2(2.3,1.4)+vec2(.3,t*.22*on)).b,n=a*.6+b*.45;
         float edge=smoothstep(0.,.12,u.x+(b-.5)*.12)*smoothstep(1.,.88,u.x+(b-.5)*.12);
         vec3 c=mix(vec3(.10,.50,.62),vec3(.55,.87,.95),smoothstep(.42,.6,n));float fo=max(smoothstep(.56,.64,n),max(smoothstep(.14,.0,y)*.7,smoothstep(.66,1.,y+(n-.5)*.7)));
-        c=mix(c,vec3(.95,.99,1.),fo)*(.22+L*.85);gl_FragColor=vec4(hazed(c,w-cameraPosition),edge*mix(.82,1.,fo));
+        c=mix(c,vec3(.95,.99,1.),fo)*(.22+L*.85)*mix(vec3(1.),hor/max(L,.05),.45);gl_FragColor=vec4(hazed(c,w-cameraPosition),edge*mix(.82,1.,fo));
         #include <colorspace_fragment>
         }`,
     }),
@@ -255,7 +255,7 @@ export const falls = { m: null, u: { value: 1 } };
   const L = [];
   for (let i = 0; i < 26; i++) {
     const s = i % 2 ? 1 : -1,
-      x = s * (0.85 + rnd() * 1.05),
+      x = s * (0.62 + rnd() * 0.34),
       l = 0.7 + rnd() * 2.2;
     L.push(paint(new T.ConeGeometry(0.07 + rnd() * 0.13, l, 7).rotateX(PI).translate(x, 3 - l / 2 - rnd() * 0.7 - abs(x) * 0.25, 0.55 + rnd() * 0.45 - abs(x) * 0.12), i % 3 ? '#bdeaf8' : '#8fd6ee'));
   }

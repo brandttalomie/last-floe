@@ -49,6 +49,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - Emotes use the game's one-piece feet, so those feet can slide while dancing.
 - Emotes with a clean and a dirty version always show the clean one here.
 - In the game itself: if "Walking the dog" is cut short, its lead stays on screen (`tidy` in `v1/js/acts.js`). Testburg hides it.
-- Weapons testing has no damage or rivals yet, and the townsfolk do not react to it. Its ideas overlap with the family weapons: one of the two sets has to win, or they must share.
+- Weapons testing holds the only family weapons (Brandt's decision, 29 December 2026). It has no damage or rivals yet, and the townsfolk do not react to it.
+- From review 1, still open: there is no goal to play for (TB-06), which is fine while this is a test bench.
 - The cabin cannot be entered. Stacking, carrying and damage in stages are not built.
 - Sounds are stand-ins made in code.
