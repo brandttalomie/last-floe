@@ -111,7 +111,8 @@ export function stand(cam, d, want, dt, tall, hit) {
   cam.position.addScaledVector(back, s);
   cam.fov = (atan((half * D) / (D + s)) * 360) / PI;
   // nothing nearer than the first snow in the picture has to be drawn: that takes hills and branches out of the way
-  const a = (cam.fov * PI) / 360;
+  const o = cam.view?.enabled ? cam.view.offsetY / cam.view.fullHeight : 0, // a panel over part of the screen slides the picture up
+    a = atan(tan((cam.fov * PI) / 360) * (1 + 2 * max(0, o)));
   low.set(0, -Math.sin(a), -Math.cos(a)).applyQuaternion(cam.quaternion);
   let q = D + s;
   for (; q > 1; q -= 0.5) if (cam.position.y + low.y * q > hAt(cam.position.x + low.x * q, cam.position.z + low.z * q)) break;
@@ -132,7 +133,7 @@ const quad = f =>
       `precision highp float;varying vec2 u;uniform sampler2D tC,tB;uniform highp sampler2D tD;uniform vec2 px;uniform vec4 cam,len;uniform float film,t;
       // cam: near, far, tan of half the view, wide by high. len: focus, blur, contact shade, height in pixels
       float dist(vec2 p){float z=texture2D(tD,p).r;return cam.x*cam.y/(cam.y-z*(cam.y-cam.x));}
-      float coc(float z){return clamp(abs(1.-len.x/z)-.1,0.,.8)*len.y;}
+      float coc(float z){return min(max(abs(1.-len.x/z)-.1,0.)*len.y,.016);}
       ` + f,
   });
 // half size: the soft background, and in alpha the shade where things meet
@@ -140,12 +141,12 @@ const softM = quad(`void main(){float z=dist(u),r=coc(z);vec3 c=texture2D(tC,u).
   if(r*len.w>.7){vec4 s=vec4(c*c,1.);for(int i=1;i<20;i++){float a=float(i)*2.39996+n*.35,q=sqrt(float(i)/19.);vec2 o=vec2(cos(a)/cam.w,sin(a))*q*r;vec2 p=u+o;float zz=dist(p),rr=coc(zz);
     float w=max(step(z*.97,zz),0.)*smoothstep(q*r*.5,q*r,rr+.0004);vec3 g=texture2D(tC,p).rgb;w*=1.+3.*smoothstep(.75,1.,max(g.r,max(g.g,g.b)));s+=vec4(g*g,1.)*w;}c=sqrt(s.rgb/s.a);}
   // whole pixels only, so a point and its opposite are truly opposite: otherwise flat snow gets stripes
-  vec2 sz=vec2(textureSize(tD,0)),u0=(floor(u*sz)+.5)/sz;float ao=0.;if(len.z>0.&&z<len.x*2.2){z=dist(u0);for(int i=0;i<5;i++){float a=n+float(i)*2.39996,q=(float(i)+.7)/5.;float R=.42*q;vec2 o=vec2(cos(a)/cam.w,sin(a))*R/(z*cam.z*2.);o=floor(o*sz+.5)/sz;
+  vec2 sz=vec2(textureSize(tD,0)),u0=(floor(u*sz)+.5)/sz;float ao=0.;if(len.z>0.&&z<max(len.x*2.2,16.)){z=dist(u0);for(int i=0;i<5;i++){float a=n+float(i)*2.39996,q=(float(i)+.7)/5.;float R=.42*q;vec2 o=vec2(cos(a)/cam.w,sin(a))*R/(z*cam.z*2.);o=floor(o*sz+.5)/sz;
     float z1=dist(u0+o),z2=dist(u0-o),d1=z-z1,d2=z-z2;float h=(1./z1+1./z2-2./z)*z*z/R;ao+=smoothstep(.12,.9,h)*smoothstep(1.6,.5,max(abs(d1),abs(d2)));}ao/=5.;}
   gl_FragColor=vec4(c,1.-ao*len.z);}`);
 const showM = quad(`
   vec3 grade(vec3 c){c=pow(c,vec3(2.2));float l=dot(c,vec3(.2126,.7152,.0722)),ch=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
-    c=mix(vec3(l),c,mix(mix(.82,.62,smoothstep(.05,.6,ch)),1.05,smoothstep(.72,.95,c.r-c.b))); // the louder a color, the more it is turned down, all but fire
+    c=mix(vec3(l),c,mix(mix(.82,.62,smoothstep(.05,.6,ch)),1.,smoothstep(.55,.85,c.r-c.b)*smoothstep(.93,1.,c.r))); // the louder a color, the more it is turned down, all but fire
     c=1.-exp(-c*1.5);c*=1.1; // a shoulder: snow keeps its detail
     l=dot(c,vec3(.2126,.7152,.0722));c*=mix(vec3(.92,1.,1.07),vec3(1.02,1.,.965),smoothstep(.03,.75,l));
     c=mix(c,c*c*(3.-2.*c),.5)+vec3(.006,.0075,.0095);return pow(clamp(c,0.,1.),vec3(1./2.2));}

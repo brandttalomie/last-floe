@@ -41,6 +41,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
 - `src/trial.js` experimental weapons, not decided on yet: how to add one is at the top of the file. They work on the snowman and, with Use in town, on everybody
 - `src/pace.js` how sharp the picture is, so that it keeps moving
+- `src/shoulder.js` the camera behind the shoulder, Aim, and where the focus goes
 - `src/lens.js` the 85 mm camera, film color, and real light and surfaces. It changes shader pieces from `src/look.js` by name, and stops with an error if they have moved
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`

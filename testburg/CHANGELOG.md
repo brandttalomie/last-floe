@@ -1,5 +1,16 @@
 # Versions
 
+## 12 (30 December 2026)
+Asked for by Brandt: Pen Island's shooter will be played from behind the shoulder, so the lens has to work for that, and far things have to be easier to see. He also asked for the lens to go into Testburg's main version.
+- Over the shoulder: push the pad and the camera drops behind one shoulder, as a 35 mm lens would see it. Swap changes shoulder. The camera comes closer when a wall is behind it
+- Aim: the camera stays where you are and the lens changes to 85 mm, or 200 for the sniper. Far things come at least 2.6 times closer. Spread two fingers, or use the wheel, to go further. Turning slows down to match. It works in first person too. On a computer: right button held, or Q, and E for the other shoulder
+- While aiming, a tap anywhere shoots at the cross. The cross turns red on a penguin or a target, and says how far it is
+- Focus follows the cross. Focused far away, everything out there is sharp and only your own shoulder is soft. Mist is thinner through the long lens, in a blizzard as well
+- Six targets, 15 to 43 meters out, to try it on
+- Held upright, the cross sits above the middle, clear of the buttons, and the testing buttons step aside while you are over the shoulder
+- Weapons testing now has the long lens too, and in Town and Follow somebody stepping in front gets the focus
+- **Not measured on a phone yet**
+
 ## 11 (30 December 2026)
 Asked for by Brandt: the feel of an 85 mm lens, muted color, and a world that looks real. Made on the branch `testburg-lens`, away from any work on review 3. If another chat has also made an 11, renumber one of them.
 - 85 mm lens: the camera stands about three times further back with a view as narrow as a real 85 mm on a full frame camera. Whoever you look at keeps their size. It stands lower, rises just enough to clear a drift, and what is far behind goes soft. First person and Weapons testing keep their own camera

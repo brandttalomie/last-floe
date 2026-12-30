@@ -93,6 +93,79 @@ try {
   say(lens.feet === 0, 'no drift hides anybody\'s feet', lens.feet);
   say(Math.abs(lens.fov - 16.07) < 0.1, 'it really is an 85 mm view', `${lens.fov.toFixed(1)} degrees high, 16.1 on a full frame camera`);
   say(lens.was[0] === 46 && lens.was[1] === 0 && lens.was[2] === 0.05, 'Before still has the old camera', lens.was.join(', '));
+  // ---- over the shoulder: Aim brings far things close, and what the cross is on is what gets hit
+  const far = await E(() => {
+    const T = testburg,
+      m = T.me,
+      out = { hit: 0, n: 0, furthest: 0, grow: 9, miss: [], blind: 0, inside: 0, seen: 0 },
+      V = T.cam.position.constructor,
+      boards = T.props.filter(p => p.kind === 'board');
+    T.reset();
+    T.set('walk', true);
+    T.walk.y = 1;
+    T.tick(1 / 60);
+    T.walk.y = 0;
+    out.view = T.mode();
+    const clear = () => T.birds.forEach((b, i) => { b.plan = null; b.think = 1e9; b.x = b.k.x = -9; b.z = b.k.z = -1 + i; });
+    const at = (p, y) => {
+      // turn until the cross is on it, as a player would
+      for (let i = 0; i < 7; i++) {
+        T.step(1 / 60, 18);
+        const q = new V(p.x, p.y + y, p.z).sub(T.cam.position), f = new V(0, 0, -1).applyQuaternion(T.cam.quaternion),
+          a = Math.atan2(-q.x, -q.z) - Math.atan2(-f.x, -f.z);
+        T.orbit.az += Math.atan2(Math.sin(a), Math.cos(a)) * 0.9;
+        T.aiming.pitch += (Math.atan2(q.y, Math.hypot(q.x, q.z)) - Math.asin(f.y)) * 0.9;
+      }
+      T.step(1 / 60, 20);
+    };
+    const tall = p => { const a = new V(p.x, p.y + 0.85, p.z).project(T.cam), b = new V(p.x, p.y + 2.05, p.z).project(T.cam); return b.y - a.y; };
+    for (const p of boards) {
+      out.n++;
+      // from the open side of town, so nothing of the town itself stands between
+      m.x = m.x0 = p.z < 0 ? 1.9 : 0.5;
+      m.z = m.z0 = p.z < 0 ? -4.9 : 5.1;
+      clear();
+      T.setAim(false);
+      at(p, 1.45);
+      const small = tall(p);
+      document.querySelector('#guns button[value=sniper]').click();
+      T.setAim(true);
+      at(p, 1.45);
+      if (T.aiming.hit?.prop !== p) out.miss.push('cross not on ' + p.z);
+      document.querySelector('#guns button[value=rifle]').click();
+      T.step(1 / 60, 60);
+      out.grow = Math.min(out.grow, tall(p) / small);
+      at(p, 1.45);
+      const D = Math.hypot(p.x - m.x, p.z - m.z);
+      T.fire(5, 5); // a finger in the corner: the shot still goes to the cross
+      T.step(1 / 60, 30);
+      if (p.dead) out.hit++, (out.furthest = Math.max(out.furthest, D));
+      else out.miss.push('shot missed ' + p.z);
+    }
+    T.setAim(false);
+    // all round, all over town: the camera never ends up in the cabin or under the snow
+    for (let i = 0; i < 80; i++) {
+      m.x = m.x0 = -7 + (i % 8) * 2; m.z = m.z0 = -7 + ((i / 8) | 0) % 5 * 2.8; T.orbit.az = i * 0.7;
+      if (T.cabin(m.x, 0.5, m.z)) continue;
+      T.setAim(i % 2 === 0);
+      T.step(1 / 60, 45);
+      const c = T.cam.position;
+      out.seen++;
+      if (T.cabin(c.x, c.y, c.z) || c.y < T.ground(c.x, c.z) + 0.2) out.inside++;
+    }
+    T.setAim(false);
+    T.set('shoulder', false);
+    out.off = T.mode();
+    T.set('shoulder', true);
+    T.reset();
+    T.view('town');
+    document.querySelector('#guns button[value=shotgun]').click();
+    return out;
+  });
+  say(far.view === 'shoulder' && far.off === 'town', 'walking goes over the shoulder, and switching that off goes back', far.view + ', ' + far.off);
+  say(far.hit === far.n && far.n >= 6, 'what the cross is on is what gets hit, far out', `${far.hit} of ${far.n}, furthest ${far.furthest.toFixed(0)} m${far.miss.length ? '. ' + far.miss.join(', ') : ''}`);
+  say(far.grow > 2.2, 'Aim brings far things close', `at least ${far.grow.toFixed(1)} times bigger`);
+  say(far.inside === 0, 'the shoulder camera stays out of the cabin and out of the snow', `${far.inside} of ${far.seen}`);
   // ---- walking and daily life
   const life = await E(() => {
     const T = testburg,
@@ -695,7 +768,7 @@ try {
       press('#allOff', () => !T.F.light);
       press('#allOn', () => T.F.light);
       press('#nOn', () => !T.F.walk);
-      press('#nOn', () => T.F.walk);
+      press('#nOn', () => T.F.walk && !T.F.ink);
       press('#close', () => $('#sheet').hidden);
       press('#bTown', () => !$('#town').hidden);
       for (const h of ['day', 'alpen', 'night', 'dusk']) press(`#hours button[value=${h}]`, () => lit(`#hours button[value=${h}]`));
@@ -714,7 +787,11 @@ try {
       press('#tellB', () => $('#tellT').textContent === name);
       press('#tellH', () => lit('#tellH'));
       press('#tellX', () => $('#tell').hidden);
-      for (const v of ['First', 'Follow', 'Town']) press('#bView', () => $('#bView').textContent.includes(v));
+      for (const v of ['Shoulder', 'First', 'Follow', 'Town']) {
+        press('#bView', () => $('#bView').textContent.includes(v));
+        if (v === 'Shoulder' || v === 'First') for (const s of [true, false]) press('#bAim', () => T.aiming.want === s);
+        if (v === 'Shoulder') for (const s of [-1, 1]) press('#bSide', () => T.aiming.side === s);
+      }
       for (const g of [...document.querySelectorAll('#guns button')].map(b => b.value)) press(`#guns button[value=${g}]`, () => lit(`#guns button[value=${g}]`));
       press('#ba button[value=before]', () => lit('#ba button[value=before]'));
       press('#ba button[value=after]', () => lit('#ba button[value=after]'));
@@ -754,17 +831,21 @@ try {
     await m.click('#sw-lives');
     await m.click('#close');
     await m.waitForTimeout(300);
-    const cover = await m.evaluate(() => {
+    const covers = () => m.evaluate(() => {
       const g = new Uint8Array(innerWidth * innerHeight),
         row = document.getElementById('guns').getBoundingClientRect();
       for (const e of document.querySelectorAll('.hud button,h1,#fps,#stick')) {
         if (!e.checkVisibility()) continue;
         const r = e.getBoundingClientRect(),
           [a, b] = e.closest('#guns') ? [Math.max(r.left, row.left), Math.min(r.right, row.right)] : [r.left, r.right];
-        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (e.id !== 'stick' || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1; // the pad is round
+        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (!['stick', 'bAim'].includes(e.id) || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1; // the pad is round
       }
       return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
     });
+    const cover = await covers();
+    await m.click('#bView');
+    const over = await covers();
+    for (let i = 0; i < 3; i++) await m.click('#bView');
     await m.click('#bUp');
     // hold to fire, and the keyboard
     if (width === 390) {
@@ -795,8 +876,8 @@ try {
       return [...small, ...(wide ? ['too wide'] : []), ...(document.querySelectorAll('.try label').length ? [] : ['no Testing now list'])];
     });
     await m.click('#close');
-    for (let i = 0; i < 3; i++) await m.click('#bView');
-    if (cover > limit.controlsPercent) v.push('too much covered');
+    for (let i = 0; i < 4; i++) await m.click('#bView');
+    if (Math.max(cover, over) > limit.controlsPercent) v.push('too much covered');
     // a finger must be able to reach every button: straight away in the small menu, by swiping in the weapon row
     const touch = await m.context().newCDPSession(m),
       row = await m.evaluate(() => { const r = document.getElementById('guns').getBoundingClientRect(); return [r.right - 60, r.top + r.height / 2]; });
@@ -822,7 +903,7 @@ try {
     await m.mouse.up();
     if (!went) v.push('the pad does not walk');
     if (await m.evaluate(() => { const g = document.getElementById('guns'); return g.scrollWidth - g.clientWidth > 3 && g.scrollLeft < 40; })) v.push('the weapon row does not swipe');
-    say(!v.length && !m.errors.length, `phone ${width} x ${height}`, [`controls cover ${cover.toFixed(0)}%`, ...v, ...m.errors].join(', '));
+    say(!v.length && !m.errors.length, `phone ${width} x ${height}`, [`controls cover ${cover.toFixed(0)}%, over the shoulder ${over.toFixed(0)}%`, ...v, ...m.errors].join(', '));
     await m.close();
   }
 } catch (e) {

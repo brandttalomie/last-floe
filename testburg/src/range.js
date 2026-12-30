@@ -643,6 +643,7 @@ export const range = {
   tick,
   look,
   labels,
+  far: () => (S.cam === 3 ? 0 : o1.d), // how far the camera is from what it shows, for the long lens
   open,
   go,
   pick,

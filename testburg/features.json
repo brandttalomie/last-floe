@@ -8,6 +8,8 @@
   "Weapons"
  ],
  "features": [
+    { "key": "shoulder", "name": "Over the shoulder, and Aim", "group": "Movement", "status": "testing", "since": 12, "look": "Push the pad and the camera drops behind your shoulder. Aim puts on the 85 mm lens, or 200 for the sniper. Spread two fingers to zoom further. The number is how far away it is." },
+    { "key": "far", "name": "Far targets", "group": "Weapons", "status": "testing", "since": 12, "look": "Six red and white targets, 15 to 43 meters out. Aim to bring them close." },
     { "key": "lens", "name": "85 mm lens", "group": "Light and air", "status": "testing", "since": 11, "look": "The mountains come up close behind the town, and the far ones go soft. Switch it off and on to watch the camera step back." },
     { "key": "film", "name": "Muted film color", "group": "Light and air", "status": "testing", "since": 11, "look": "Loud colors calm down, snow keeps its detail, and there is a trace of film grain." },
     { "key": "ink", "name": "Ink outlines", "group": "Snow and surfaces", "status": "testing", "since": 11, "off": true, "look": "Off for now, as Brandt chose. Switch it on to bring back the Storybook lines, with any of the other parts." },
