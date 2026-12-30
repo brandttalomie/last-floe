@@ -40,6 +40,10 @@ export function eye(game, first = 0) {
       Shelf.set(key, String(e.mine));
       return true;
     },
+    set(n) {
+      e.mine = n;
+      Shelf.set(key, String(n));
+    },
     // a thumb or a mouse has moved this many pixels
     turn(dx, dy, k = 0.0072) {
       if (e.yaw === null) return;

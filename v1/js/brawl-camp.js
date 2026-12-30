@@ -271,6 +271,21 @@ export const uncamp = () => {
 // Seen from the ground rather than from above: buildings stay shut, and things further off matter.
 let low = false;
 export const lowView = on => (low = on);
+// The hiding place somebody is looking out of is not drawn, nor is furniture between the close camera and its penguin.
+let outOf = -1,
+  lane = null;
+export const clearFor = (n, L) => {
+  outOf = n;
+  lane = L;
+};
+const inWay = (x, z) => {
+  const [a, b, X, Z] = lane,
+    dx = X - a,
+    dz = Z - b,
+    l = dx * dx + dz * dz || 1,
+    u = max(0, min(1, ((x - a) * dx + (z - b) * dz) / l));
+  return hypot(x - a - dx * u, z - b - dz * u) < 0.6 && hypot(x - X, z - Z) > 0.5;
+};
 export const show = on => {
   if (!on) for (const o of [...props, ...lumps, mark, ...town()]) if (o) o.visible = false;
 };
@@ -309,6 +324,7 @@ export function campTick(s, t, dt, me, demo) {
   props.forEach((o, i) => {
     const [x, z] = LAND.hides[i];
     o.visible = !demo ? near(x, z, low ? 48 : 27) : hypot(x, z) < 30;
+    if (o.visible && !demo && (i === outOf || (lane && LAND.hides[i][2] !== 'tree' && !(LAND.hides[i][4] > 0) && inWay(x, z)))) o.visible = false;
     if (!o.visible) return;
     o.shake = max(0, o.shake - dt * 1.7);
     // whoever is in there sees it breathe, and so does nobody else

@@ -13,6 +13,7 @@ export { nook, diggable, TIER } from './brawl-games.js';
 import { LAND } from './brawl-maps.js';
 import { twistOn, twistOf, slide, BAND, TWIST } from './brawl-extra.js';
 import { camp, uncamp, campTick, show, chute, lowView } from './brawl-camp.js';
+export { clearFor } from './brawl-camp.js';
 import { DYE } from './brawl-town.js';
 export { rattle } from './brawl-camp.js';
 const { sin, cos, abs, min, max, PI, hypot } = Math,
@@ -877,8 +878,8 @@ export function tick(s, t, dt, me, demo) {
     uMe.value.set(
       ((V.x + 1) / 2) * w,
       ((V.y + 1) / 2) * h,
-      h * (low ? 0.34 : 0.085),
-      cam.position.distanceTo(V2.set(me.x, 0.8 + max(0, me.y), me.z)) + (low ? 3.4 : 0.9),
+      h * 0.085,
+      low ? 0 : cam.position.distanceTo(V2.set(me.x, 0.8 + max(0, me.y), me.z)) + 0.9, // only from above: down low the camera stays on your side of the wall
     );
     view.sunAt = [me.x, 0, me.z - 2];
   } else {

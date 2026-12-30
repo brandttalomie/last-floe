@@ -7209,7 +7209,7 @@ function teach(T, r) {
     h = L && !r?.fin ? L[1]() : '';
   if ($('hint').textContent !== h) $('hint').textContent = h;
   if (!L) return;
-  if (L[0] === 'steer' && (Math.abs(steerTo) > 0.35 || keysX)) lesson.ok ||= T;
+  if (L[0] === 'steer' && (Math.abs(steerTo) > 0.35 || (tiltLive() && Math.abs(tiltU) > 0.35) || keysX)) lesson.ok ||= T;
   lesson.t ||= T;
   if ((lesson.ok && T > lesson.ok + 0.9 && T > lesson.t + 1.6) || T > lesson.t + (L[0] ? 18 : 6)) lesson = { i: lesson.i + 1, t: 0, ok: 0 };
 }
@@ -7493,15 +7493,16 @@ $('bRoom2').onclick = () => ask('room');
 function grab(e) {
   if (pend) return;
   ready();
-  wheel = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, t: now(), far: 0 };
+  wheel = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, t: now(), far: 0, side: 0 };
   if (!tiltLive()) anchor(e.clientX);
-  else steerTo = tiltU;
+  else steerTo = 0; // a resting thumb leaves the steering to the tilt
   canvas.setPointerCapture(e.pointerId);
   e.preventDefault();
 }
 canvas.addEventListener('pointermove', e => {
   if (!wheel || e.pointerId !== wheel.id) return;
   wheel.far = Math.max(wheel.far, Math.hypot(e.clientX - wheel.x0, e.clientY - wheel.y));
+  wheel.side = Math.max(wheel.side, Math.abs(e.clientX - wheel.x0));
   point(e.clientX);
   const f = (wheel.f ||= [wheel.x0, wheel.y]),
     dx = e.clientX - f[0],
@@ -7522,13 +7523,17 @@ function anchor(x) {
   if (wheel) wheel.ax = x - steerTo * REACH;
 }
 function point(x) {
-  if (wheel?.ax === undefined) return anchor(x);
+  if (wheel?.ax === undefined) {
+    if (!wheel || !tiltLive()) return anchor(x);
+    wheel.ax = wheel.x0; // tilting: the thumb starts from straight ahead
+  }
   const d = x - wheel.ax;
   if (Math.abs(d) > REACH * 1.12) wheel.ax = x - Math.sign(d) * REACH * 1.12;
   const u = Math.max(-1, Math.min(1, (x - wheel.ax) / REACH));
   steerTo = Math.abs(u) < 0.06 ? 0 : u;
 }
-// Off unless somebody switches it on: with both going, the phone's lean fights the thumb.
+// One tap on the start line, or a switch in the settings, turns it on. A thumb takes over only while it is dragged sideways:
+// resting it on the glass, tapping to hop and flicking a trick all leave the tilt in charge.
 // Tilt steering: how far the phone leans to the side, worked out from gravity, so it doesn't matter how upright you hold it.
 let tiltOn = keep(localStorage, 'lf-tilt') === '1',
   tiltU = 0,
@@ -7555,15 +7560,33 @@ function askTilt() {
   DeviceOrientationEvent.requestPermission()
     .then(r => {
       tiltAsk = r === 'granted' ? 2 : 3;
+      if (tiltAsk === 3) tiltSay('This iPhone said no to tilting. Close the browser fully, open the game again and tap Allow.');
+      else tiltCheck();
       tilts();
     })
     .catch(() => {
       tiltAsk = 0;
+      tilts();
     });
 } // iPhones only allow this from a tap
 addEventListener('click', () => {
   if (tiltOn && tiltAsk === 0 && g?.set.game >= 2) askTilt();
 });
+// In a race the ticker is kept quiet, so this goes where the hints go, and stays long enough to read.
+function tiltSay(t) {
+  if (!raceOn() || g.ph !== 'race') return feed(t);
+  lesson = null;
+  $('hint').textContent = t;
+  setTimeout(() => $('hint').textContent === t && ($('hint').textContent = ''), 7000);
+}
+// Switched on, but nothing arrives: say so, instead of leaving somebody leaning their phone at a penguin that goes straight on.
+function tiltCheck() {
+  setTimeout(() => {
+    if (tiltOn && !tiltLive() && !document.hidden) tiltSay('No tilt from this phone here. Hold a side of the screen to steer.');
+    else if (tiltLive() && raceOn() && g.ph === 'race' && raceClock() < 0) $('hint').textContent = 'Tilt to steer. Tap to hop.';
+  }, 1200);
+}
+const TOUCH = matchMedia('(pointer:coarse)').matches && 'DeviceOrientationEvent' in window;
 function tilts() {
   for (const id of ['tTilt', 'tTilt2']) {
     $(id).setAttribute('aria-checked', tiltOn);
@@ -7572,15 +7595,20 @@ function tilts() {
       keep(localStorage, 'lf-tilt', tiltOn ? 1 : 0);
       if (tiltOn) {
         if (tiltAsk !== 2) tiltAsk = 0;
-        askTilt();
+        needAsk ? askTilt() : tiltCheck();
       }
       tilts();
     };
   }
-  $('bTilt').hidden = !(needAsk && tiltOn && tiltAsk === 0);
+  const offer = TOUCH && !tiltOn && keep(localStorage, 'lf-tilt') === null;
+  $('bTilt').textContent = offer ? 'Steer by tilting' : 'Turn on tilt steering';
+  $('bTilt').hidden = !(raceOn() && g.ph === 'race' && mine() >= 0 && raceClock() < 0 && (offer || (needAsk && tiltOn && tiltAsk === 0)));
 }
-$('bTilt').onclick = () => {
-  askTilt();
+$('bTilt').onclick = e => {
+  e.stopPropagation();
+  tiltOn = true;
+  keep(localStorage, 'lf-tilt', 1);
+  needAsk ? askTilt() : tiltCheck();
   tilts();
 };
 tilts();
@@ -7735,14 +7763,17 @@ let stretch = 0,
   fastOn = 0,
   shakeUI = 0;
 const raceEndAt = () => LENGTHS[g.X.len] * 0.82;
+let steered = 0; // what the steering came to this frame, for the tests
 function racing(t, sdt, dt) {
   const tap = wheel && wheel.far < 14 && now() - wheel.t < 0.05; // maybe just a tap to hop: don't swerve for it
   const k = window.__auto
     ? pilot()
     : tap && !tiltLive()
       ? 0
-      : keysX || (wheel && (!tiltLive() || wheel.far > 14 || now() - wheel.t > 0.3) ? steerTo : tiltLive() ? tiltU : 0);
+      : keysX || (wheel && (!tiltLive() || wheel.side > 24) ? steerTo : tiltLive() ? tiltU : 0);
+  steered = k;
   if (g.ph === 'race' || g.ph === 'round' || g.ph === 'over') raceTick(t, sdt, k);
+  if (!$('bTilt').hidden && raceClock() >= 0) $('bTilt').hidden = true; // out of the way once they are off
   if (g.ph === 'race') {
     const d = packet(solo || isHost(), g.id + g.rd);
     if (d && !solo) net.fast(d);
@@ -9986,6 +10017,9 @@ const start = d =>
   });
 hot?.ready ? hot.ready(start) : start(hot?.data);
 window.__lf = {
+  get steer() {
+    return steered;
+  },
   absent, // how long since a phone was heard, in ms
   board: boardDebug,
   // what everybody in the room is up to, by name

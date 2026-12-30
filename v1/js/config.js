@@ -2,6 +2,7 @@
 // Everything you are likely to want to change lives here.
 // Add a map: copy an entry in MAPS.
 // ---------------------------------------------------------------------------
+export const KOS = 15; // knockouts that win Deathmatch: the menu, the banner and the rule all read this
 export const COLORS = [
   '#e8413c',
   '#2f7df0',
@@ -404,7 +405,7 @@ export const BRAWLS = [
     id: 'dm',
     n: 'Deathmatch',
     line: 'Three against three. Every knockout scores a point, and everyone comes right back.',
-    facts: ['3 against 3', 'Up to 4 min', 'First to 15'],
+    facts: ['3 against 3', 'Up to 4 min', `First to ${KOS}`],
   },
   {
     id: 'fish',
