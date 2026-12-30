@@ -5,7 +5,8 @@ Asked for by Brandt: the feel of an 85 mm lens, muted color, and a world that lo
 - 85 mm lens: the camera stands about three times further back with a view as narrow as a real 85 mm on a full frame camera. Whoever you look at keeps their size. It stands lower, rises just enough to clear a drift, and what is far behind goes soft. First person and Weapons testing keep their own camera
 - With the lens on, the mountains are moved further off. At their real place they would fill the sky
 - Muted film color: strong colors are turned down the most, fire least, snow keeps its detail, a little grain and darker corners
-- Real light and surfaces: no ink lines, smooth light instead of two painted steps, wood grain, cracked rock, needles, sharp feathers, and shade where things meet
+- Ink outlines have their own switch, off for now. Brandt decided this on 30 December 2026 and wants to be able to go back. Before always shows them
+- Real light and surfaces: smooth light instead of two painted steps, wood grain, cracked rock, needles, sharp feathers, and shade where things meet
 - All of it is in `src/lens.js`, behind three switches. Before is as it was
 - The wood grain overlaps TB-50 from review 3. If that is being built too, keep one
 - **Not measured on a phone yet.** It adds two passes over the whole screen and takes away the ink

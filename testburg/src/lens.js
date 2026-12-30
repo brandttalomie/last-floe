@@ -204,10 +204,10 @@ export function develop(R, scene, cam, t) {
   R.info.render.calls = n.calls + (both ? 2 : 1);
   R.info.render.triangles = n.triangles + (both ? 4 : 2);
 }
-export function choose(film, real) {
+export function choose(film, real, ink) {
   use.film = film;
   use.real = real;
   uLn.value.y = real;
   uLn.value.z = real ? 0.84 : 1;
-  inkM.visible = !real;
+  inkM.visible = !!ink;
 }

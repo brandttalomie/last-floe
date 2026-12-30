@@ -1860,7 +1860,7 @@ function apply() {
     wasLive = on('lives');
     for (const b of birds) if (b.st === 'stand') wash(b, ...b.home);
   }
-  develops(n('film'), n('real'));
+  develops(n('film'), n('real'), !after || on('ink')); // Before always has its outlines
   uShape.value = n('shapes');
   uFit.value = n('costume');
   $('stick').hidden = !on('walk');
