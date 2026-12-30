@@ -9,6 +9,14 @@
  ],
  "features": [
   {
+   "key": "lean",
+   "name": "Blasts that keep moving",
+   "group": "Weapons",
+   "status": "testing",
+   "since": 11,
+   "look": "Fire the Bazooka in a blizzard. The blast is as big as before, and its smoke no longer blows over the lens."
+  },
+  {
    "key": "walk",
    "name": "Walk around",
    "group": "Movement",

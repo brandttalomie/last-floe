@@ -1,5 +1,7 @@
 {
   "why": "Limits the checks hold Testburg to. Raise one only on purpose, in its own change, and say why in CHANGELOG.md.",
+  "slowestFps": 45,
+  "smokeLayers": 3,
   "calmDraws": 235,
   "calmTriangles": 600000,
   "roughDraws": 250,

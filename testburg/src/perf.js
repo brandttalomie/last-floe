@@ -1,15 +1,29 @@
 // Numbers instead of impressions: frame times as they really were, the slowest one in a hundred, and where the time goes.
 const F = [],
-  C = [];
+  C = [],
+  N = []; // what was going on in each of them
+const low = a => {
+  const w = [...a].sort((x, y) => y - x).slice(0, Math.max(1, Math.ceil(a.length / 100)));
+  return w.reduce((x, y) => x + y, 0) / w.length;
+};
 export const perf = {
+  now: '',
   frame(ms, cpu) {
     F.push(ms);
     C.push(cpu);
-    if (F.length > 900) F.shift(), C.shift();
+    N.push(this.now);
+    if (F.length > 900) F.shift(), C.shift(), N.shift();
   },
   clear() {
-    F.length = C.length = 0;
+    F.length = C.length = N.length = 0;
   },
+  // the slowest of each thing that was going on: which weapon was it?
+  each() {
+    const o = {};
+    F.forEach((ms, i) => N[i] && (o[N[i]] ||= []).push(ms));
+    return Object.entries(o).map(([k, a]) => ({ k, low: 1000 / low(a) })).sort((a, b) => a.low - b.low);
+  },
+  count: () => F.length,
   read(n = F.length) {
     const a = F.slice(-n);
     if (a.length < 5) return null;

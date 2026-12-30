@@ -1,5 +1,19 @@
 # Versions
 
+## 11 (30 December 2026)
+Asked for by Brandt: fix the dips in blizzards and explosions, and streamline the controls and the tools.
+- Blasts that keep moving, behind a switch (`lean`). A blast beside you took about four screens' worth of see-through drawing, now under three, and covers as much of the picture as before. Puffs are fewer, fuller and spread evenly; smoke thins out before it blows over the lens; shadows wait one more picture while there is a lot of smoke
+- Every shader is got ready behind the loading screen, with a dress rehearsal nobody sees. The first shotgun shot, flame and rocket each used to stop the picture to make theirs
+- **Whether this cures the dip to 30 is not known until it is measured on a phone.** The speed test now says which weapon was slowest, and has a round with a blizzard and no shooting, to tell the two apart
+- One menu with four pages instead of three panels: Upgrades, Town, Style, Tests. It opens on the page used last and takes half the screen, so the town stays in view. Time of day, weather and weapon are remembered after a reload. Town has Hide the buttons
+- Report, always at the top: writes down version, weather, weapon, view, speed, last steps and errors, with room for a note, and a code (`#s=...` after the link, or `testburg.restore(code)`) that opens the same town again
+- Good or Needs work for each new part, and Keep, Change or Drop for each experimental weapon. Tests, Copy my verdicts lists them. The number on the menu is how many still wait
+- The speed test always runs in the same town (dusk, clear, usual view), says pass or not in one line, and compares with the version before. Past results are in `results.json`
+- The checks come in parts: `npm run quick` for a few minutes, `npm run check -- blasts phones` for those two, and each part's time is printed
+- Fixed: the Squeezebox Blower got no reaction in town about one time in four, by luck of the dice
+- Reset also clears marks that were still waiting to be drawn
+- The kept pictures were renewed: the rehearsal changes how the dice fall, so penguins stand elsewhere, and the blast is the new one
+
 ## 10 (30 December 2026)
 Asked for by Brandt, who saw 25 to 30 fps in the opening view and wanted Weapons testing to hold new ideas.
 - Weapons testing has a new row, Experimental, for weapons nobody has decided on yet. The first three: Icicle Crossbow, Snow Roller, Fish Boomerang. They live in `src/trial.js`, each with the question it should answer

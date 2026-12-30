@@ -6,11 +6,11 @@ Play it: https://claude.ai/artifact/JK8PSBuXTypC451GzkwfDf
 
 ## How an upgrade gets into the game
 
-1. **Testing.** Built here, behind its own switch, with a line in `features.json` saying what to look for. It shows up at the top of Upgrades, marked New.
+1. **Testing.** Built here, behind its own switch, with a line in `features.json` saying what to look for. It shows up at the top of Menu, Upgrades, marked New, with Good and Needs work under it.
 2. **Checked.** `npm run check` has no FAIL, and the pictures in `test/out` have been looked at.
 3. **Reviewed.** A chat that did not build it reviews the version. No P0 or P1 faults may be open. Each fault it measures becomes a line in `test/check.mjs`.
-4. **Phone.** Brandt runs Town, Speed test on a real phone. The slowest moments stay at 45 fps or better in the calm rounds. The result goes in `CHANGELOG.md`. If it falls short, Town, Find what is slow says which parts to look at.
-5. **Approved.** Only when Brandt says so. Change `status` to `approved` and add the date and `by`. Nobody else may do this for him.
+4. **Phone.** Brandt runs Menu, Tests, Speed test on a real phone. The slowest moments stay at 45 fps or better (`slowestFps` in `budget.json`). The result goes in `results.json`. If it falls short, Find what is slow says which parts to look at.
+5. **Approved.** Only when Brandt says so. A Good in his copied verdicts is what he thinks of it; ask before calling it approved. Change `status` to `approved` and add the date and `by`. Nobody else may do this for him.
 6. **In the game.** Moved into `v1`, one part per change, with v1's own tests. Then `status` becomes `live`.
 
 States in `features.json`: `testing` (new this round), `trial` (still being judged), `approved`, `live`.
@@ -18,7 +18,9 @@ States in `features.json`: `testing` (new this round), `trial` (still being judg
 ## Commands
 
     npm ci
-    npm run check      # builds, then tests every promise (about 10 minutes without a graphics card)
+    npm run check      # builds, then tests every promise (about 20 minutes without a graphics card)
+    npm run quick      # the parts most changes touch, while working. Not enough to save a version
+    npm run check -- blasts phones   # only these parts; a wrong name lists them all
     npm run play       # http://localhost:8080
     npm run pictures   # keep the new pictures, after looking at them
 
@@ -40,6 +42,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces. `src/sway.js` clothes that swing
 - `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
 - `src/trial.js` experimental weapons, not decided on yet: how to add one is at the top of the file. They work on the snowman and, with Use in town, on everybody
+- `src/note.js` reports, verdicts, and what is remembered between visits. A report ends in `#s=...`: put that after the link of `npm run play` to open the same town
 - `src/pace.js` how sharp the picture is, so that it keeps moving
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`

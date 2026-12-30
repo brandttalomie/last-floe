@@ -2,6 +2,8 @@
 import fs from 'fs';
 import path from 'path';
 import { root, serve, launch, open } from './browser.mjs';
+import { BLAST } from './blasts.js';
+import { TOOLS } from './tools.js';
 const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
   { features, groups } = read('features.json'),
   limit = read('budget.json'),
@@ -10,6 +12,22 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
   refs = path.join(root, 'test/pictures');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
+// npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
+const PARTS = ['life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+  QUICK = ['ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
+  asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
+  only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
+  took = [];
+if (only.some(n => !PARTS.includes(n))) {
+  console.log('The parts are: ' + PARTS.join(', '));
+  process.exit(2);
+}
+const part = async (name, f) => {
+  if (!only.includes(name)) return;
+  const t = Date.now();
+  await f();
+  took.push(`${name} ${Math.round((Date.now() - t) / 1000)} s`);
+};
 let failed = 0;
 const lines = [];
 const say = (ok, name, detail = '') => {
@@ -48,6 +66,7 @@ try {
     return { n: c.noise, off: Math.max(...c.saved.map(q => Math.abs(q.share - cost[q.k]))), first: c.saved[0].k };
   });
   say(hunt.off < 0.01 && hunt.first === 'sky' && hunt.n < 0.05, 'a phone warming up does not fool Find what is slow', `off by ${(hunt.off * 100).toFixed(1)}%`);
+  await part('life', async () => {
   // ---- walking and daily life
   const life = await E(() => {
     const T = testburg,
@@ -78,6 +97,8 @@ try {
   say(life.near < 60, 'nobody stands inside anybody', `${life.near} moments`);
   say(life.lost / 2 <= limit.giveUpsPerMinute, 'walkers find their way', `gave up ${life.lost / 2} times a minute, limit ${limit.giveUpsPerMinute}`);
   say(life.acts.length >= 6, 'penguins do different things', life.acts.join(', '));
+  });
+  await part('ice', async () => {
   // ---- ice against snow
   const slide = await E(() => {
     const T = testburg,
@@ -104,6 +125,8 @@ try {
     return r;
   });
   say(slide[0] > slide[1] * 1.4, 'ice is more slippery than snow', slide.map(v => v.toFixed(1) + ' m').join(' against '));
+  });
+  await part('clothes', async () => {
   // ---- clothes
   const cloth = await E(() => {
     const T = testburg,
@@ -164,6 +187,8 @@ try {
   });
   say((100 * cloth.bad) / cloth.n <= limit.clothInsidePercent && cloth.worst * 100 <= limit.clothInsideCm, 'capes and scarves stay outside the body', `${((100 * cloth.bad) / cloth.n).toFixed(2)}% of ${cloth.n} points inside, worst ${(cloth.worst * 100).toFixed(1)} cm`);
   say(cloth.f[0] < cloth.f[1], 'heavier clothes hang lower in the wind', 'hem at ' + cloth.f.map(v => v.toFixed(1)).join(' cm against ') + ' cm');
+  });
+  await part('hits', async () => {
   // ---- being hit
   const hits = await E(() => {
     const T = testburg,
@@ -205,6 +230,8 @@ try {
   const few = Object.entries(hits.kinds).filter(k => k[1] < 3);
   say(!few.length && !hits.twice, 'at least three reactions for each place and strength, never the same twice running', few.join(' ') || Object.values(hits.kinds).reduce((a, b) => a + b, 0) + ' in all');
   say(hits.move.hit > hits.move.tap * 1.3 && hits.move.big > hits.move.hit * 1.3, 'harder hits move them more', Object.entries(hits.move).map(([k, v]) => k + ' ' + v.toFixed(2)).join(', '));
+  });
+  await part('review1', async () => {
   // ---- what the first independent review found (61 out of 100), so it can never quietly come back
   const review = await E(() => {
     const T = testburg,
@@ -249,6 +276,8 @@ try {
   say(review.chest === 24, 'chest shots hurt, scarf or no scarf', `${review.chest} of 24`);
   say(review.up > 60 && review.jumps === 0, 'getting up never jumps', `${review.jumps} jumps in ${review.up} recoveries`);
   say(review.deep <= 4, 'bodies do not lie inside each other', `${review.deep} of 40 tosses, limit 4`);
+  });
+  await part('review2', async () => {
   // ---- what the second review found (71 out of 100)
   const second = await E(() => {
     const T = testburg,
@@ -319,6 +348,8 @@ try {
   say(!second.lost && second.back === 6, 'each keeps its color and its own piece, and Reset brings back the usual outfit', `${second.lost} lost, ${second.back} of 6 back`);
   say(!second.alike, 'no two bodies are alike', second.alike);
   say(!second.still.length && !second.wild.length, `clothes swing when they walk and settle when they stop (${second.n} kinds)`, [...second.still.map(k => k + ' never moved'), ...second.wild.map(k => k + ' never settled')].join(', '));
+  });
+  await part('weapons', async () => {
   // ---- Weapons testing: every weapon used from start to finish on the snowman, then on somebody in town
   const arms = await E(() => {
     const T = testburg,
@@ -367,6 +398,8 @@ try {
   });
   say(!arms.bad.length, `all ${arms.n} weapons in Weapons testing work to the end, on the range and in town`, arms.bad.join(', '));
   say(!arms.miss.length, 'each of them reaches a penguin in town', arms.miss.length ? 'missed: ' + arms.miss.join(', ') : '');
+  });
+  await part('pace', async () => {
   // ---- keeping the picture moving, on made-up phones: pictures a second for a given sharpness
   const pace = await E(() => {
     const run = (f, n = 600) => {
@@ -382,6 +415,8 @@ try {
   say(pace.soon >= 0 && pace.soon <= 5 && pace.slow >= 52, 'a phone at 28 fps is smooth within three seconds', `${pace.soon / 2} s, then ${Math.round(pace.slow)} fps`);
   say(pace.held[0] && pace.held[1] === 1.5 && pace.held[2] <= 3, 'a phone held at 30 keeps its sharp picture', JSON.stringify(pace.held));
   say(pace.good[0] === 1.5 && !pace.good[1] && pace.edge[0] >= 50 && pace.edge[1] <= 14, 'the sharpness does not keep jumping about', `${pace.edge[1]} changes in five minutes on a phone at the edge`);
+  });
+  await part('tidy', async () => {
   const tidy = await E(() => {
     const T = testburg,
       out = { bad: [] };
@@ -416,6 +451,8 @@ try {
     return out;
   });
   say(!tidy.bad.length, 'the camera stays out of the cabin, and Reset puts everything back', tidy.bad.join(', '));
+  });
+  await part('stroll', async () => {
   // ---- walking about: two minutes of a thumb going everywhere
   const stroll = await E(() => {
     const T = testburg,
@@ -452,6 +489,8 @@ try {
     return { inside, slip, jump, places: seen.size, home: m.x === 0.7 && m.z === 5.1 };
   });
   say(!stroll.inside && !stroll.slip && !stroll.jump && stroll.places > 80 && stroll.home, 'you can walk all over town, not through things, and Reset brings you back', `${stroll.places} places, ${stroll.inside} inside, ${stroll.jump} jumps`);
+  });
+  await part('wardrobe', async () => {
   // ---- the whole wardrobe and every emote
   const wear = await E(() => {
     const T = testburg,
@@ -494,6 +533,8 @@ try {
     return { bad, n, m };
   });
   say(!wear.bad.length, `every outfit piece (${wear.n}) and emote (${wear.m}) works`, wear.bad.slice(0, 8).join(', '));
+  });
+  await part('switches', async () => {
   // ---- each switch alone, then everything at once, hard
   const odd = await E(keys => {
     const T = testburg,
@@ -528,6 +569,8 @@ try {
   }, features.map(f => f.key));
   say(!odd.length, `all ${features.length} switches, then a minute of everything at once`, odd.slice(0, 5).join(', '));
   say(!p.errors.length, 'no errors on the way', p.errors.slice(0, 3).join(' | '));
+  });
+  await part('cost', async () => {
   // ---- cost
   const cost = await E(() => {
     const T = testburg;
@@ -589,7 +632,21 @@ try {
   }, features.filter(f => f.key !== 'gore' && !f.off).map(f => f.key));
   say(skip > 0.1, 'switching everything off really saves drawing', `${Math.round(skip * 100)}% here, at least 10% wanted`);
   say(null, 'code time on this computer (not a limit)', `${cost.after.toFixed(2)} ms a tick, Before ${cost.before.toFixed(2)}`);
+  });
+  // ---- blasts: as big as ever, with fewer layers to draw
+  await part('blasts', async () => {
+    const b = await E(BLAST);
+    say(b.size >= 0.88, 'a lean blast is as big as the old one', `${Math.round(b.size * 100)}% of it, at least 88% wanted`);
+    say(b.layers <= limit.smokeLayers && b.layers < b.old * 0.8, 'smoke does not pile up over the screen', `${b.layers.toFixed(1)} layers in the closest blast, limit ${limit.smokeLayers}; the old way ${b.old.toFixed(1)}`);
+    say(!b.fresh.length, 'nothing is left to get ready when the first shot is fired', b.fresh.join(', '));
+  });
+  // ---- the tools: reports, verdicts, the speed test
+  await part('tools', async () => {
+    const t = await E(TOOLS);
+    say(!t.length, 'a report opens again just as it was, verdicts are kept, and the speed test puts everything back', t.join(', '));
+  });
   await p.close();
+  await part('pictures', async () => {
   // ---- pictures: the same moments every time, compared with the last ones somebody looked at and kept
   const q = await open(browser, url),
     shots = {
@@ -620,6 +677,8 @@ try {
   }
   if (keep) say(true, 'pictures kept', 'look at them before you commit');
   await q.close();
+  });
+  await part('controls', async () => {
   // ---- every control: nothing lies over it, and pressing it changes what it should
   for (const [width, height] of [[402, 758], [844, 390]]) {
     const m = await open(browser, url, { width, height });
@@ -641,7 +700,8 @@ try {
         if (did && !did()) bad.push(s + ' does nothing');
       };
       const lit = s => $(s).getAttribute('aria-pressed') === 'true';
-      press('#bUp', () => !$('#sheet').hidden);
+      press('#bMenu', () => !$('#menu').hidden && !$('#sheet').hidden);
+      const tab = n => press(`#tabs button[value=${n}]`, () => !$('#' + n).hidden && [...document.querySelectorAll('#menu>div')].filter(d => !d.hidden).length === 1);
       for (const k of [...document.querySelectorAll('#list input')].map(i => i.name)) {
         const was = T.F[k];
         press('#sw-' + k, () => T.F[k] !== was);
@@ -651,16 +711,26 @@ try {
       press('#allOn', () => T.F.light);
       press('#nOn', () => !T.F.walk);
       press('#nOn', () => T.F.walk);
-      press('#close', () => $('#sheet').hidden);
-      press('#bTown', () => !$('#town').hidden);
+      for (const f of document.querySelectorAll('.try .say')) for (const v of ['good', 'work']) { const s = `.say button[name=${f.firstChild.name}][value=${v}]`; press(s, () => lit(s)); press(s, () => !lit(s)); }
+      tab('town');
       for (const h of ['day', 'alpen', 'night', 'dusk']) press(`#hours button[value=${h}]`, () => lit(`#hours button[value=${h}]`));
       for (const w of ['snow', 'blizzard', 'clear']) press(`#wx button[value=${w}]`, () => T.sky.kind === w);
       if (!$('#bHunt')) bad.push('no Find what is slow');
       for (const b of ['#bSlow', '#bSlow', '#bSnd', '#bSnd']) { const was = lit(b); press(b, () => lit(b) !== was); }
       press('#bToss', () => T.birds.some(b => b.rag));
       press('#bReset', () => !T.birds.some(b => b.rag));
-      press('#close2', () => $('#town').hidden);
-      press('#bStyle', () => !$('#style').hidden);
+      press('#bBare', () => !$('#bMenu').checkVisibility() && $('#menu').hidden);
+      $('#view').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 5, clientY: 200 }));
+      if (!$('#bMenu').checkVisibility()) bad.push('the buttons do not come back');
+      press('#bMenu', () => !$('#town').hidden);
+      tab('test');
+      if (!$('#past').children.length) bad.push('no past speed tests');
+      press('#bSaid', () => !$('#res').hidden && $('#menu').hidden);
+      press('#resX', () => $('#res').hidden);
+      press('#bNote', () => !$('#note').hidden);
+      press('#resX', () => $('#res').hidden);
+      press('#bMenu');
+      tab('style');
       press('#bDance', () => T.birds.some(b => b.k.moodT > 0));
       for (const b of ['#bMix', '#bDress', '#bPlain']) press(b);
       press('#walk button[value=h]', () => !$('#tell').hidden);
@@ -676,25 +746,30 @@ try {
       press('#bRange', () => !$('#range').hidden);
       for (let i = 0; i < T.range.WEAPONS.length; i++) press(`#rPick button[value="${i}"]`, () => T.range.S.i === i);
       for (const b of ['#rUse', '#rSlow', '#rSlow', '#rWalk', '#rWalk', '#rCam', '#rTag', '#rTag']) press(b);
+      press('#rPick button[value="8"]');
+      for (const v of ['good', 'work', 'drop', 'drop']) { const s = `#rSay button[value=${v}]`, w = lit(s); press(s, () => lit(s) !== w); }
       press('#rTake', () => $('#range').hidden && !$('#out').hidden);
       press('#outB', () => !$('#range').hidden && $('#out').hidden);
       press('#rTake', () => !$('#out').hidden);
       press('#outX', () => $('#out').hidden);
-      press('#bTown', () => !$('#town').hidden);
+      press('#bMenu', () => !$('#menu').hidden);
+      press('#close', () => $('#menu').hidden);
       return [n, bad];
     });
     say(!bad[1].length && !m.errors.length, `every control works, ${width} x ${height}`, bad[1].concat(m.errors).slice(0, 8).join(', ') || bad[0] + ' presses');
     await m.close();
   }
+  });
+  await part('phones', async () => {
   // ---- phones, with real taps and the clock running
   for (const [width, height] of [[390, 760], [320, 568], [760, 390]]) {
     const m = await open(browser, url, { width, height, still: false, touch: true });
     await m.waitForTimeout(600);
     await m.mouse.click(width / 2, height / 2);
-    await m.click('#bTown');
+    await m.click('#bMenu');
+    await m.click('#tabs button[value=town]');
     await m.click('#wx button[value=snow]');
-    await m.click('#close2');
-    await m.click('#bStyle');
+    await m.click('#tabs button[value=style]');
     await m.click('#bDress');
     await m.click('#walk button[value=emote]');
     await m.click('#tellN');
@@ -704,7 +779,8 @@ try {
     await m.click('#rUse');
     await m.waitForTimeout(500);
     await m.click('#rBack');
-    await m.click('#bUp');
+    await m.click('#bMenu');
+    await m.click('#tabs button[value=sheet]');
     await m.click('#sw-lives');
     await m.click('#sw-lives');
     await m.click('#close');
@@ -720,7 +796,7 @@ try {
       }
       return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
     });
-    await m.click('#bUp');
+    await m.click('#bMenu');
     // hold to fire, and the keyboard
     if (width === 390) {
       await m.click('#close');
@@ -742,7 +818,7 @@ try {
       const typed = await later(n1);
       say(held, 'holding fires every weapon');
       say(typed, 'arrows aim and space fires');
-      await m.click('#bUp');
+      await m.click('#bMenu');
     }
     const v = await m.evaluate(() => {
       const small = [...document.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 43).map(b => b.id || b.textContent),
@@ -780,12 +856,17 @@ try {
     say(!v.length && !m.errors.length, `phone ${width} x ${height}`, [`controls cover ${cover.toFixed(0)}%`, ...v, ...m.errors].join(', '));
     await m.close();
   }
+  });
 } catch (e) {
   say(false, 'the checks themselves', e.message.slice(0, 600));
 } finally {
   await browser.close();
   server.close();
 }
+const time = 'Time: ' + took.join(', ');
+lines.push('', time);
+console.log('\n' + time);
+if (only !== PARTS) console.log('Only part of the checks. Run npm run check before a version goes in');
 fs.writeFileSync(path.join(out, 'result.txt'), lines.join('\n') + '\n');
 console.log(failed ? `\n${failed} failed` : '\nAll good');
 process.exit(failed ? 1 : 0);
