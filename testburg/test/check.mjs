@@ -410,6 +410,10 @@ try {
     await m.click('#tellX');
     await m.click('#set button[value=wild]');
     await m.click('#set button[value=toy]');
+    await m.click('#bRange');
+    await m.click('#rUse');
+    await m.waitForTimeout(500);
+    await m.click('#rBack');
     await m.click('#bUp');
     await m.click('#sw-lives');
     await m.click('#sw-lives');

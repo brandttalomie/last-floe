@@ -156,7 +156,7 @@ export class Gait {
         norm(f.x, f.z, NV);
         Q.setFromUnitVectors(U1, NV);
         Q2.setFromEuler(E.set((f.pitch || 0) - si * 0.75, f.yaw, 0, 'YXZ'));
-        M.compose(P.set(f.x + sin(f.yaw) * si * 0.13, hAt(f.x, f.z) + f.y + 0.004 + si * 0.07 + (this.hop || 0) + (this.lift && f.s === this.liftS ? this.lift : 0), f.z + cos(f.yaw) * si * 0.13), Q.multiply(Q2), S.set(KX, this.ky, KX));
+        M.compose(P.set(f.x + sin(f.yaw) * si * 0.13, hAt(f.x, f.z) + f.y + (f.lift || 0) + 0.004 + si * 0.07 + (this.hop || 0) + (this.lift && f.s === this.liftS ? this.lift : 0), f.z + cos(f.yaw) * si * 0.13), Q.multiply(Q2), S.set(KX, this.ky, KX));
       }
       f.o.matrix.multiplyMatrices(I, M);
       f.o.matrixWorldNeedsUpdate = true;

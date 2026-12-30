@@ -28,7 +28,8 @@ Chrome is found by itself; set `CHROME` if it is somewhere unusual.
 
 1. Raise the first number in `package.json` and add a paragraph to `CHANGELOG.md`.
 2. `npm run check`, then commit `site/` with the source: they must match, and GitHub checks that they do.
-3. Tag it `testburg-N`. To see an old one: `git checkout testburg-3 -- testburg` in a spare copy.
+3. Start the commit message with `Testburg N:`. To see an old one, find it with `git log --oneline --grep '^Testburg'` and check it out in a spare copy.
+4. Before publishing the page, read the live version first. If it is not the last one saved here, another chat has changed it: merge its files (`git merge-file`) and keep both.
 
 Limits live in `budget.json`. Raising one is its own change, with the reason in `CHANGELOG.md`.
 
@@ -37,6 +38,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/main.js` weapons, hits, deaths, daily life, camera, buttons, speed test
 - `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing
 - `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces
+- `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: eight worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`
 
@@ -47,5 +49,6 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - Emotes use the game's one-piece feet, so those feet can slide while dancing.
 - Emotes with a clean and a dirty version always show the clean one here.
 - In the game itself: if "Walking the dog" is cut short, its lead stays on screen (`tidy` in `v1/js/acts.js`). Testburg hides it.
+- Weapons testing has no damage or rivals yet, and the townsfolk do not react to it. Its ideas overlap with the family weapons: one of the two sets has to win, or they must share.
 - The cabin cannot be entered. Stacking, carrying and damage in stages are not built.
 - Sounds are stand-ins made in code.

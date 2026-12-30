@@ -4,6 +4,7 @@
 - Every hit is different: 17 reactions chosen by where it lands and how hard, never the same twice running, plus four special ones
 - Nine family weapons: snowball, snow blaster, party popper, pie launcher, bubble wand, giant snowball, plunger bow, pillow, boing glove. Nobody is hurt by them
 - Penguins dance the game's 28 emotes and change into random outfits by themselves. Style shows every emote and outfit piece in turn
+- Weapons testing, made in another chat and merged here: eight worn snow contraptions, a snowman to try them on
 - From the first independent review: chest shots always count, getting up never jumps, tumbling penguins bump into each other, and sideways controls cover far less
 
 ## 4 (29 December 2026)

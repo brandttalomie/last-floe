@@ -19,6 +19,7 @@ import { Loose, brass, shells, chunks, lumps, shards, fish, loose, sparks, tails
 import { snd, wake, audio, hum } from './sound.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { range } from './range.js';
 import { gather, stand, quality } from './game/batch.js';
 import { jobs } from './game/assets.js';
 import { Penguin, wrapAng, girth, front } from './game/penguin.js';
@@ -1889,6 +1890,14 @@ function setView(m) {
   $('bWho').textContent = birds[who].soul.name;
 }
 function look(dt) {
+  if (range.on) {
+    range.look(dt);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
+    range.labels();
+    return;
+  }
   shake *= Math.exp(-7 * dt);
   const j = shake * 0.22;
   cut.k = min(1, cut.k + dt / 0.7);
@@ -2231,6 +2240,7 @@ function tick(dt) {
   for (const l of loose) l.tick(dt, l === brass || l === shells ? b => b.clink++ < 2 && on('brass') && snd.clink(l === shells ? 0.55 : 1) : l === chunks ? null : null);
   sparks.tick(dt);
   tails.tick(dt);
+  if (range.on) range.tick(dt, t, on);
   puffs(dt, drip);
   for (const q of [...boots]) {
     q.t += dt;
@@ -2374,7 +2384,7 @@ view.addEventListener('pointerdown', e => {
   view.setPointerCapture(e.pointerId);
   ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, far: false };
   ptr.timer = setTimeout(() => {
-    if (ptr && !ptr.far && W[gun].gap) (ptr.auto = true), fire1(ptr.x, ptr.y, true);
+    if (ptr && !ptr.far && W[gun].gap && !range.on) (ptr.auto = true), fire1(ptr.x, ptr.y, true);
   }, 240);
 });
 view.addEventListener('pointermove', e => {
@@ -2394,6 +2404,7 @@ view.addEventListener('pointermove', e => {
   if (ptr.auto) return void aim.copy(target(ptr.x, ptr.y));
   if (hypot(ptr.x - ptr.x0, ptr.y - ptr.y0) > 9) ptr.far = true;
   if (!ptr.far) return;
+  if (range.on) return range.drag(dx, dy);
   if (first) (eye.yaw += dx * 0.0042), (eye.pitch = max(-0.7, min(0.6, eye.pitch + dy * 0.0036)));
   else (orbit.az -= dx * 0.006), (orbit.el = max(0.04, min(1.15, orbit.el + dy * 0.004)));
 });
@@ -2402,6 +2413,7 @@ const lift = e => {
   if (!ptr || e.pointerId !== ptr.id) return;
   clearTimeout(ptr.timer);
   if (ptr.auto) queue = null;
+  else if (range.on) !ptr.far && e.type === 'pointerup' && range.go();
   else if (!ptr.far && e.type === 'pointerup') fire1(e.clientX, e.clientY, false);
   ptr = null;
 };
@@ -2509,7 +2521,14 @@ function showOff(kind) {
   show = { L, i: -1, t: 0, kind };
   $('tell').hidden = false;
   if (birds[who].st !== 'stand') who = max(0, birds.findIndex(b => b.st === 'stand'));
-  orbit.az = birds[who].k.yaw + 0.35;
+  $('hint').classList.add('off');
+  // everybody else gives it some room
+  for (const o of ready()) {
+    if (o === birds[who] || hypot(o.x - birds[who].x, o.z - birds[who].z) > 3) continue;
+    const q = flee(o, birds[who]);
+    if (q) o.plan = { ...q, k: 'look', secs: 6 };
+  }
+  orbit.az = birds[who].k.yaw + (kind === 'x' ? 2.6 : 0.35); // what is worn on the back is seen from behind
   setView('follow');
   orbit.d = 3.8;
   next(1);
@@ -2538,6 +2557,7 @@ function showEnd() {
   $('tell').hidden = true;
   birds[who].plan = null;
   if (kind && kind !== 'emote') restyle(birds[who], CREW[who][1]);
+  if (kind) setView('town');
 }
 $('walk').innerHTML = `<button value="emote">Emotes</button>` + Object.entries(CUPBOARD).map(([k, n]) => `<button value="${k}">${n}</button>`).join('');
 $('walk').onclick = e => e.target.value && showOff(e.target.value);
@@ -2623,10 +2643,12 @@ press('bTest', async () => {
   $('copy').onclick = () => navigator.clipboard?.writeText('Testburg speed test\n' + text).then(() => ($('copy').textContent = 'Copied'), () => ($('copy').textContent = 'Press and hold the text to copy'));
 });
 press('resX', () => ($('res').hidden = true));
-press('bSlow', () => {
-  audio.slow = slowmo = !slowmo;
-  $('bSlow').setAttribute('aria-pressed', String(slowmo));
-});
+const slower = v => {
+  audio.slow = slowmo = v;
+  for (const id of ['bSlow', 'rSlow']) $(id).setAttribute('aria-pressed', String(slowmo));
+  return slowmo;
+};
+press('bSlow', () => slower(!slowmo));
 press('bReset', reset);
 press('bToss', () => {
   for (const b of birds) {
@@ -2651,7 +2673,7 @@ press('bSnd', () => {
 addEventListener('keydown', e => {
   if (e.key === 'Escape') pane();
   const n = +e.key;
-  if (n >= 1 && n <= 9 && e.target.tagName !== 'INPUT') [...$('guns').children].filter(b => !b.hidden)[n - 1]?.click();
+  if (!range.on && n >= 1 && n <= 9 && e.target.tagName !== 'INPUT') [...$('guns').children].filter(b => !b.hidden)[n - 1]?.click();
 });
 addEventListener('resize', size);
 // ---- go ---------------------------------------------------------------------------------------------------------------------
@@ -2674,6 +2696,18 @@ async function start() {
   apply();
   // old trails, so the snow has been walked on
   for (let i = 0; i < 46; i++) trails.add(-4 + i * 0.19, 3 + 0.5 * sin((-4 + i * 0.19) * 0.7), 0.27, 0, [1, 1, 1], 0.5);
+  range.start({
+    say,
+    wake,
+    slow: () => slower(!slowmo),
+    changed(v) {
+      // your own penguin steps out while the range is open
+      pane();
+      queue = null;
+      me.k.show(!v);
+      if (!v) setView('town');
+    },
+  });
   draw(0.016);
   $('load').hidden = true;
   requestAnimationFrame(frame);
@@ -2683,4 +2717,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

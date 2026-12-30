@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <link rel="icon" href="data:,"><title>Testburg</title>
-<meta name="claude:search" content="Testburg is a small 3D snow town for testing Pen Island's graphics and animation. Tap to shoot penguins, crates, barrels and windows with friendly or wild weapons, see every outfit and emote, change the weather, watch ragdolls, cloth, casings and blood, and switch each upgrade on or off or compare before and after. Look test scene, effects sandbox.">
+<meta name="claude:search" content="Testburg is a small 3D snow town for testing Pen Island's graphics and animation. Tap to shoot penguins, crates, barrels and windows with friendly or wild weapons, see every outfit and emote, change the weather, watch ragdolls, cloth, casings and blood, and switch each upgrade on or off or compare before and after. Weapons testing is a range in the street with eight family-friendly snow contraptions, such as a slingshot, an ice cube stomper and a spring glove, tried out on a snowman. Look test scene, effects sandbox.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 @font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2")}
@@ -52,9 +52,10 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
   <h1>Testburg</h1><span id="fps">-- fps</span>
   <div class="seg" id="ba" role="group" aria-label="Compare"><button value="before">Before</button><button value="after">After</button></div>
 </header>
+<svg id="rLines" aria-hidden="true" style="display:none"><path id="rPath"/><circle id="rDot0" r="6"/><circle id="rDot1" r="6"/><circle id="rDot2" r="6"/></svg><div id="rTags" hidden></div>
 <footer class="hud" id="bot">
   <span id="hint">Tap anything to shoot it. Hold for automatic fire. Drag to look around.</span>
-  <div id="tools"><button id="bUp" aria-expanded="false" aria-controls="sheet">Upgrades</button><button id="bTown" aria-expanded="false" aria-controls="town">Town</button><button id="bStyle" aria-expanded="false" aria-controls="style">Style</button><button id="bView">View: Town</button><button id="bWho" hidden>Scarlet</button></div>
+  <div id="tools"><button id="bUp" aria-expanded="false" aria-controls="sheet">Upgrades</button><button id="bRange">Weapons testing</button><button id="bTown" aria-expanded="false" aria-controls="town">Town</button><button id="bStyle" aria-expanded="false" aria-controls="style">Style</button><button id="bView">View: Town</button><button id="bWho" hidden>Scarlet</button></div>
   <div id="arms"><div class="seg" id="set" role="group" aria-label="Weapon set"><button value="toy">Family</button><button value="wild">Wild</button></div><div id="guns" role="group" aria-label="Weapon"></div></div>
 </footer>
 <style>
@@ -84,6 +85,24 @@ label small{display:block;font-weight:500;font-size:13.5px;line-height:1.35;marg
 <h3>Everybody</h3><div class="acts"><button id="bDress">New outfits</button><button id="bPlain">Usual outfits</button><button id="bDance">Dance together</button><button id="bMix">Mix of emotes</button></div>
 <h3>Show me every one</h3><div id="walk"></div><p>One penguin goes through the whole list from the game, with the name on screen.</p></div></section>
 <div id="tell" role="status" hidden><span id="tellT"></span><button id="tellB">Back</button><button id="tellH" aria-pressed="false">Hold</button><button id="tellN">Next</button><button id="tellX">Done</button></div>
+<h3>Play</h3><div id="acts"><button id="bToss">Toss everyone</button><button id="bSlow" aria-pressed="false">Slow motion</button><button id="bReset">Reset town</button><button id="bSnd" aria-pressed="true">Sound</button><button id="bTest">Speed test</button></div><p>The speed test takes 20 seconds and compares everything on, the new parts off, and Before.</p></div></section>
+<style>
+#bRange{background:var(--sun)}
+.testing #bot,.testing #res{display:none}
+#rLines{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}#rLines path{stroke:var(--ink);stroke-width:2.5;fill:none}#rLines circle{fill:var(--sun);stroke:var(--ink);stroke-width:2.5}
+#rTags b{position:fixed;left:0;top:0;background:var(--ink);color:#fff;font-size:14px;line-height:1.2;padding:6px 10px;border-radius:8px;pointer-events:none;white-space:nowrap}
+#range{position:fixed;z-index:2;inset:auto 0 0 0;background:var(--snow);border-radius:20px 20px 0 0;padding:12px 0 max(12px,env(safe-area-inset-bottom));display:grid;gap:9px}#range>*{margin-inline:16px}
+#range button{background:#dbe8f3}#range button[aria-pressed=true]{background:var(--ink)}
+#range header{display:flex;align-items:center;gap:8px}#range h2{font:400 25px/1 Bagel,sans-serif;margin:0 auto 0 0}#range header button{padding:0 12px;font-size:14px}
+#rHow{display:grid;gap:5px;font-weight:500;font-size:14.5px;line-height:1.35}#rHow p{margin:0;display:grid;grid-template-columns:56px 1fr;gap:8px}#rHow b{font-weight:750}
+#rPick{margin-inline:0!important;padding:2px 16px;display:flex;gap:8px;overflow-x:auto;align-items:center;scrollbar-width:none}#rPick::-webkit-scrollbar{display:none}#rPick button{flex:none}#rPick span{flex:none;font-size:14px;color:#47647a}#rPick button+span{margin-left:8px}
+#rAct{display:grid;grid-template-columns:1fr 1fr 1.35fr 1fr;gap:7px}#rAct button{padding:0 4px;font-size:14.5px}#range #rUse{grid-column:1/-1;background:var(--sun);font:400 20px/1 Bagel,sans-serif;min-height:50px}
+@media(min-width:900px){#range{inset:0 auto 0 0;width:380px;border-radius:0;align-content:start;padding-top:20px}#rPick{flex-wrap:wrap}#rPick span{width:100%;margin:4px 0 0!important}#rAct{grid-template-columns:1fr 1fr}.testing #top{left:380px}}
+</style>
+<section id="range" aria-label="Weapons testing" hidden><header><h2 id="rName">Slingshot</h2><button id="rBack">Back to town</button></header>
+<div id="rHow"><p><b>Worn</b><span id="rWorn"></span></p><p><b>Worked</b><span id="rWorks"></span></p></div>
+<div id="rPick" role="group" aria-label="Pick a snow weapon"></div>
+<div id="rAct"><button id="rUse">Use it</button><button id="rSlow" aria-pressed="false">Slow</button><button id="rWalk" aria-pressed="false">Waddle</button><button id="rCam">View: Side</button><button id="rTag" aria-pressed="true">Labels</button></div></section>
 <div id="res" role="status" hidden><span id="resT"></span><button id="copy">Copy result</button><button id="resX">Close</button></div>
 <div id="load">Testburg<i><span id="bar"></span></i></div>
 <script type="module" src="testburg.js"></script>
