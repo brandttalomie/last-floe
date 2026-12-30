@@ -51,6 +51,12 @@ The twelve-penguin maps and what is on them:
 - `js/brawl-town.js` and `js/brawl-den.js` draw all of it, except decoys: `decoys()` in `js/brawl.js` draws those as a full copy of their owner. Test: `tools/tests/decoy.mjs` `js/brawl-show.js`: the replay and the podium
 - Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
 
+### Two thumbs, and looking out of a hiding place
+- The left thumb walks, the right one looks. The fire button also turns the view while it is held, so does any button on the right (`drag()` in `js/brawl.js`). `#fire2` is a second trigger for the left thumb. Guns go off on the press (`atOnce()`), snowballs and grenades on the release. `aimHelp()` is the aim help, with a switch in the pause menu (`lf-aimhelp`)
+- Hidden indoors, both low views look out from the hiding place itself (`gapAt`, heights in `GAP`); outside, the close view circles it. `room4()` is what the camera may not pass through. Test: `tools/tests/thumbs.mjs`
+- What the first playtest of the Close view asked for (SB-01 to SB-13) is measured by `tools/tests/close.mjs`
+- Tilt steering in Downhill Dash is offered on the start line (`tilts()` in `js/main.js`). Test: `tools/tests/tilt.mjs`
+
 ### Guns, sights and moving (stage 1 of the bigger Flipper Games)
 - Aiming up and down: `eyeLine()` in `js/brawl.js` turns what the mark rests on into `pit`; without it (from above, or a bot) shots stay flat. `bullet()` in `js/brawl-sim.js` decides body, head or miss
 - Magazines: `clip()`, `reload()`. How loose a weapon is: `loose()`. All per weapon in `WEAPONS` (`mag`, `rel`, `spread`, `head`, `rec`, `zoom`)

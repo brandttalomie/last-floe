@@ -3,6 +3,7 @@
 // the host's phone. A phone moves only those, and it alone decides what hits them, so dodging and catching never wait for the
 // network. s.out collects what the other phones need to hear, and hear() acts on what they say.
 // makeBrawl() starts a match, step() moves it on by one tick, and s.events says what just happened for the picture and sound.
+import { KOS } from './config.js';
 import { inside, useLand, landOf, LANDS, floorAt, RH } from './brawl-maps.js';
 import {
   GEAR,
@@ -56,7 +57,7 @@ export const TUNE = {
   small: [9.4, 7.9, 6.5],
   respawn: 3,
   back: 4.5,
-  target: 25,
+  target: KOS,
   // A throw: hold to charge. Let go inside win (seconds) for a perfect one. Harder throws fly faster, further and flatter.
   charge: 0.55,
   win: [0.5, 0.7],
@@ -2395,8 +2396,8 @@ function edge(s, p) {
     return;
   }
   if (!p.frozen && p.kb <= 0) {
-    p.x = ux * lim;
-    p.z = uz * lim;
+    p.x *= lim / r; // straight back in: the shoreline's own direction is only right on a round island
+    p.z *= lim / r;
     if (out > 0) {
       p.vx -= ux * out;
       p.vz -= uz * out;

@@ -1,6 +1,7 @@
 // Somebody's first go at each game. Everything here is read from the record this phone keeps, so nobody who has already
 // played a game sees any of it for that game again. Test: tools/tests/first.mjs
 import { get, record } from './shelf.js';
+import { KOS } from './config.js';
 export const KEYS = ['slide', 'cards', 'dash', 'party', 'brawl']; // places in GAMES (js/config.js)
 export const goes = k => record()[k]?.p || 0;
 export const first = k => !goes(k);
@@ -15,7 +16,7 @@ export const EASY = {
 export const GOAL = {
   slide: ['Knock everyone into the sea', 'Last one standing wins the round'],
   dash: 'First to the bottom wins!',
-  brawl: ['Freeze the other team', 'First to 15 knockouts wins'],
+  brawl: ['Freeze the other team', `First to ${KOS} knockouts wins`],
 };
 export const FIRST_TURN = 30; // seconds to aim on the first turn when somebody in the room has never played
 export const HAT = ['h:duck', 'duck', 'Rubber duck'];

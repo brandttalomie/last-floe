@@ -4,7 +4,7 @@
 <meta name="claude:search" content="Pen Island version 1, a cartoon 3D penguin party game for phones. Pick one of three games: Penguin Slide (knock rivals off the ice), Downhill Dash (a downhill race with items) or Snowbrawl (snowball battles), and play with bots or friends by room code.">
 <meta property="og:title" content="Pen Island"><meta property="og:description" content="Three penguin games for up to 15 friends. Tap to join."><meta property="og:type" content="website"><meta property="og:url" content="https://brandttalomie.github.io/last-floe/v1/"><meta property="og:image" content="https://brandttalomie.github.io/last-floe/v1/icon/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=29974919"><script>try{const l=document.createElement('link');l.rel='preload';l.as='image';l.href=localStorage.getItem('lf-look')==='classic'?"tex/day.webp?v=41":"tex/day2.webp?v=41";document.head.append(l)}catch{}</script><link rel="preload" as="image" href="tex/skin_c.webp?v=41"><link rel="preload" as="image" href="tex/water_n.webp?v=41"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#d5e6ee"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" href="icon/192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pen Island"><link rel="modulepreload" href="app.js?v=29976590"><script>try{const l=document.createElement('link');l.rel='preload';l.as='image';l.href=localStorage.getItem('lf-look')==='classic'?"tex/day.webp?v=41":"tex/day2.webp?v=41";document.head.append(l)}catch{}</script><link rel="preload" as="image" href="tex/skin_c.webp?v=41"><link rel="preload" as="image" href="tex/water_n.webp?v=41"><link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2");font-display:block}
 @font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
@@ -290,7 +290,7 @@ body[data-game="2"] #hint{position:fixed;left:0;right:0;top:calc(env(safe-area-i
 
 @media (max-width:350px){.two .pk{font-size:18px;padding-left:12px;padding-right:8px}}
 @media (orientation:landscape) and (max-height:560px){#ban #banB :is(#bPals,#bClip){order:1}#ban #banB:has(:is(#bPals,#bClip):not([hidden])) #bRoom{order:2;grid-column:1/-1}#ban #banB:has(#bPals:not([hidden])):has(#bClip:not([hidden])) #bRoom{grid-column:auto}}
-</style>
+@media (orientation:landscape) and (max-height:560px){#bTilt{top:54vh}}</style>
 <section id="hud" class="scr" hidden>
   <div class="tp"><div class="row"><button class="ic" id="bMenu" aria-label="Menu"></button><div id="chips" class="x"></div><button class="ic" id="emo" aria-label="Dances"></button></div>
   <div id="wind" hidden></div><div id="tr"><div id="turn" aria-live="polite"></div><div id="clock" hidden></div></div><div id="feed" aria-live="polite"></div></div>
@@ -337,8 +337,8 @@ body[data-game="2"] #hint{position:fixed;left:0;right:0;top:calc(env(safe-area-i
 </style>
 <section id="fit" hidden aria-label="Outfit"><div class="sheet"><div class="row"><h3 class="x" style="font-size:31px">Outfit</h3><div class="purse"><svg viewBox="0 0 24 24"><path fill="#ffb21f" d="M2 12c3-5 9-6 13-1.500L21 6c-.8 4-.8 8 0 12l-6-4.500C11 18 5 17 2 12z"/><circle cx="6.500" cy="10.800" r="1.300" fill="#14202a"/></svg><b id="wal2">0</b></div><button id="bFitX">Done</button></div><div id="fitT" role="group" aria-label="What to change"><button class="seg" data-t="color">Color</button><button class="seg" data-t="hat">Hat</button><button class="seg" data-t="face">Face</button><button class="seg" data-t="scarf">Neck</button><button class="seg" data-t="gear">Back</button><button class="seg" data-t="shoes">Feet</button><button class="seg" data-t="sets">Saved</button></div><div data-p="color" class="gp"><div id="cols"></div><small id="colN" hidden></small><button class="tg" id="tFur" role="switch"><span>Colored feathers</span><u></u></button></div><div class="wrap" id="hats" data-p="hat" hidden></div><div class="wrap" id="faces" data-p="face" hidden></div><div class="wrap" id="scarves" data-p="scarf" hidden></div><div class="wrap" id="gears" data-p="gear" hidden></div><div class="wrap" id="shoes" data-p="shoes" hidden></div><div id="sets" class="gp" data-p="sets" hidden></div><small id="fitN"></small></div></section>
 
-<script type="module" src="app.js?v=29974919" onerror="__load.fail()"></script>
-<script type="module" src="notes.js?v=29974919"></script>
+<script type="module" src="app.js?v=29976590" onerror="__load.fail()"></script>
+<script type="module" src="notes.js?v=29976590"></script>
 <style>
 /* version 1: one way in, three games, and everything a host needs in one place */
 #set{z-index:8}
