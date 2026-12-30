@@ -3682,10 +3682,11 @@ function flying(a, dt, L = s.B) {
     } else {
       m.rotation.x += dt * 9;
       m.rotation.z += dt * 5;
-      if ((m.n += dt) > (b.k === 'giant' || b.lv ? 0.015 : 0.035)) {
+      const hard = b.k === 'snow' ? clamp((b.chill - 20) / 30) : 0; // the harder the throw, the longer and thicker its trail
+      if ((m.n += dt) > (b.k === 'giant' || b.lv ? 0.015 : 0.035 - 0.02 * hard)) {
         m.n = 0;
         if (b.lv) puff(b.x, b.y, b.z, 0, 0.3, 0, 0.3 + b.lv * 0.06, 0.22, FIRE[(rnd() * 3) | 0], -1);
-        else puff(b.x + r2() * b.r, b.y + r2() * b.r, b.z + r2() * b.r, 0, 0.2, 0, b.k === 'giant' ? 0.24 : 0.1, 0.3);
+        else puff(b.x + r2() * b.r, b.y + r2() * b.r, b.z + r2() * b.r, 0, 0.2, 0, b.k === 'giant' ? 0.24 : 0.1 + 0.08 * hard, 0.3 + 0.25 * hard);
       }
       if (b.k === 'grenade' && sin(b.t * b.t * 26) > 0) puff(b.x, b.y + 0.3, b.z, 0, 0.5, 0, 0.14, 0.1, RED, 0);
     }
@@ -3721,14 +3722,17 @@ function fishes(t) {
     }
 }
 // ---- aiming marks ------------------------------------------------------------------------
-const dots = Array.from({ length: 11 }, (_, i) => {
+const dots = Array.from({ length: 16 }, (_, i) => {
     const o = track3(stand(Q.ballG, meM, { order: 6 }));
-    o.scale.setScalar(0.085 - i * 0.003);
+    o.scale.setScalar(0.085 - i * 0.002);
     o.visible = false;
     return o;
   }),
   goal = track3(stand(new T.RingGeometry(0.42, 0.52, 36).rotateX(-PI / 2), Q.M.basic('#ffd83d'), { order: 3 }));
 goal.visible = false;
+const leadDot = track3(stand(Q.ballG, Q.M.basic('#ffd83d'), { order: 7 }));
+leadDot.scale.setScalar(0.09);
+leadDot.visible = false;
 const laneM = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false }),
   lane = new T.Mesh(new T.PlaneGeometry(0.34, 1).rotateX(-PI / 2).translate(0, 0, 0.5), laneM),
   tipG = (() => {
@@ -3751,8 +3755,54 @@ for (const o of [lane, laneTip]) {
   o.frustumCulled = false;
   deck.add(o);
 }
+// The arc of a wound-up snowball: dots along the way it will really fly, and a ring where it comes down. Longer the longer you hold.
+function arcMarks(p) {
+  const [qx, qz] = I.aim ? aimNow(p) : S.autoAim(s, p),
+    ax = qx / (hypot(qx, qz) || 1),
+    az = qz / (hypot(qx, qz) || 1),
+    w = S.power(p.chg, solo()),
+    { L, hit } = S.flight(s, p, atan2(ax, az), w),
+    dx = V[me].k.x - p.x,
+    dz = V[me].k.z - p.z,
+    n = min(dots.length, max(4, Math.round(L.length * 0.62)));
+  for (let i = 0; i < n; i++) {
+    const u = (0.12 + (0.86 * i) / (n - 1)) * (L.length - 1),
+      k = min(L.length - 2, Math.floor(u)),
+      f = u - k,
+      a = L[k],
+      b = L[k + 1],
+      d = dots[i];
+    d.mat = w.perfect ? hotM : hit ? lateM : meM;
+    d.visible = true;
+    // seen from behind it starts at the flipper with the ball in it, or the whole arc would lie on one spot behind the mark
+    const side = (downNow === 1 ? -0.42 : downNow === 2 ? 0.4 : 0) * (1 - i / (n - 1)) ** 1.5;
+    d.position.set(a[0] + (b[0] - a[0]) * f + dx - az * side, a[1] + (b[1] - a[1]) * f - (downNow === 2 ? abs(side) * 0.6 : 0), a[2] + (b[2] - a[2]) * f + dz + ax * side);
+  }
+  if (hit) return;
+  const e = L[L.length - 1];
+  goal.visible = true;
+  goal.position.set(e[0] + dx, max(0.03, e[1] - 0.02), e[2] + dz);
+  goal.scale.setScalar(0.75 + 0.6 * w.c);
+}
+// Where a quick snowball meets a rival who is on the move, once the mark is near them.
+function leadMark(p) {
+  if (!downNow || p.gun || p.ammo < 1 || !live() || !S.active(p) || s.over || s.wait > 0 || p.nest >= 0 || p.dug) return;
+  const q = rivalAt(p, 0.16);
+  if (!q || hypot(q.vx, q.vz) < 1.2) return;
+  const [x, z] = S.lead(p, q, S.power(p.chg, solo()).v);
+  leadDot.visible = true;
+  leadDot.position.set(p.x + x, q.y + 1, p.z + z);
+}
 function aimMarks(p) {
-  lane.visible = laneTip.visible = false;
+  lane.visible = laneTip.visible = leadDot.visible = false;
+  goal.scale.setScalar(1);
+  if (!demo) leadMark(p);
+  if (!p.gun && !has(p, 'giant') && !has(p, 'rapid')) {
+    dots.forEach(d => (d.visible = false));
+    goal.visible = false;
+    if (I.hold && !I.block && p.chg > S.TUNE.tap && S.active(p) && !demo && !s.over) arcMarks(p);
+    return;
+  }
   const on = I.aim && (I.hold || I.exact) && S.active(p) && !demo && !s.over && !(downNow === 2 && !S.WEAPONS[p.gun]?.lob);
   dots.forEach(d => {
     d.visible = false;
@@ -3796,6 +3846,7 @@ function aimMarks(p) {
     return;
   }
   dots.forEach((d, i) => {
+    if (i > 10) return;
     const u = (i + 1.5) / 12;
     d.mat = block ? lateM : p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1] ? hotM : meM;
     d.visible = true;
@@ -3806,6 +3857,14 @@ function aimMarks(p) {
     goal.position.set(X0 + ux * D, 0.03, Z0 + uz * D);
   }
 }
+// Snowballs: help for whoever points at the rival, and just as much for whoever points ahead of them.
+function snowAim(p, x, z, v) {
+  const cone = (kind ? 1.5 : 1) * (downNow ? (mouseLook ? 0.06 : 0.15) : I.exact ? 0.05 : 0.13),
+    off = q => (q ? abs(wrapAng(atan2(q[0], q[1]) - atan2(x, z))) : 9),
+    a = S.assist(s, p, x, z, cone, 0.5, v),
+    b = S.assist(s, p, x, z, cone, 1, v);
+  return off(b) < off(a) ? b : a;
+}
 function aimNow(p) {
   const m = min(1, hypot(...I.aim)),
     l = hypot(...I.aim) || 1,
@@ -3813,6 +3872,7 @@ function aimNow(p) {
     x = I.aim[0] / l,
     z = I.aim[1] / l;
   const w = p.gun ? 24 : S.power(p.chg, solo()).v;
+  if (!p.gun && !has(p, 'giant')) return snowAim(p, x, z, w) || [x * d, z * d];
   return (
     S.assist(s, p, x, z, (kind ? 1.5 : 1) * (downNow ? (mouseLook ? 0.06 : 0.15) : I.exact ? 0.05 : p.gun ? 0.16 : 0.13) * (p.ads ? 0.7 : 1), p.gun ? (downNow ? 0 : 0.8) : 0.5, w) || [
       x * d,
@@ -3942,12 +4002,12 @@ function rivalAt(p, cone) {
 function aimHelp(p) {
   const was = helpQ;
   helpQ = null;
-  if (!helpOn || mouseLook || s.over || !S.active(p) || p.nest >= 0 || p.dug || !p.gun || S.WEAPONS[p.gun].lob) return;
+  if (!helpOn || mouseLook || s.over || !S.active(p) || p.nest >= 0 || p.dug || S.WEAPONS[p.gun]?.lob) return;
   if (lookT.id === null && gunT.id === null && !p.ads) return;
   const q = rivalAt(p, 0.03),
     a = q && atan2(q.x - eyeCam.position.x, q.z - eyeCam.position.z);
   if (!q) return;
-  if (q === was) look.yaw += clamp(wrapAng(a - helpA), -0.05, 0.05) * (p.ads ? 0.6 : 0.45);
+  if (q === was) look.yaw += clamp(wrapAng(a - helpA), -0.05, 0.05) * (p.ads ? 0.6 : p.gun ? 0.45 : 0.35);
   helpQ = q;
   helpA = a;
 }
@@ -3961,8 +4021,8 @@ function eyeLine(p) {
     P = eyeCam.position,
     back = (p.x - P.x) * fx + (p.z - P.z) * fz,
     W = S.WEAPONS[p.gun],
-    reach = W?.range || 17;
-  let D = min(14, reach),
+    reach = W?.range || (p.gun ? 17 : S.power(p.chg, solo()).r); // a harder throw is aimed further off
+  let D = p.gun ? min(14, reach) : reach,
     on = null;
   let best = 1;
   for (const q of s.P) {
@@ -4247,7 +4307,7 @@ function myHealth() {
   $('myVest').style.setProperty('--u', max(0.04, vest));
 }
 // How far whatever is in your flippers really gets.
-const reachOf = (p, W) => (W ? W.range || W.melee || { flame: 4, bazooka: 24, grenade: 13 }[p.gun] || 12 : solo() ? 13.4 : 12);
+const reachOf = (p, W) => (W ? W.range || W.melee || { flame: 4, bazooka: 24, grenade: 13 }[p.gun] || 12 : S.power(p.chg, solo()).r + 0.6);
 function crosshair() {
   const x = $('xh'),
     p = s?.P[me],
@@ -4255,7 +4315,7 @@ function crosshair() {
   x.hidden = !on;
   if (!on || !I.aim) return;
   const W = S.WEAPONS[p.gun],
-    a = S.assist(s, p, ...I.aim.map(v => v / (hypot(...I.aim) || 1)), 0.1, 0.4, p.gun ? 24 : 19),
+    a = S.assist(s, p, ...I.aim.map(v => v / (hypot(...I.aim) || 1)), 0.1, 0.4, p.gun ? 24 : S.power(p.chg, solo()).v),
     wall = a && !solo() && S.sight(s, p.x, p.z, a[0] + p.x, a[1] + p.z, 0.8),
     blk = a && solo() ? !S.clearShot(s, p, a[0], a[1], a.y) : !!wall && wall.d < hypot(...a) - 0.4,
     d = a ? hypot(...a) : 0,
@@ -4377,7 +4437,7 @@ function camera(dt, t) {
 }
 // ---- the words and buttons on top --------------------------------------------------------
 const TIPS = [
-  ['Hold Throw to wind up. Let go when the ring turns gold.', 'throw', e => e.perfect],
+  ['Tap Throw for a quick one. Hold for a long, hard one.', 'throw', e => e.c > 0.5 || e.perfect],
   ['Slide just before a snowball hits to dodge it.', 'dodge', () => true],
   ['Stand still and tap Catch as a snowball arrives. Then throw it back.', 'catch', e => e.i === me],
   ['Slide into a frozen rival to shove them.', 'shove', e => e.by === me],
@@ -4389,7 +4449,7 @@ let tip = +(save('tip') || 0),
 let drill = null;
 const DRILL = [
   ['Drag on the left side to move', () => hypot(s.P[me].x - drill.x, s.P[me].z - drill.z) > 2.2],
-  ['Hold Throw to wind up. Let go to throw', () => drill.did === 'throw'],
+  ['Tap Throw, or hold it to throw harder', () => drill.did === 'throw'],
   ['Keep moving and tap Slide to dodge', () => drill.did === 'dash'],
 ];
 function drillOn() {
@@ -4659,7 +4719,8 @@ function hud() {
   $('gad').hidden = !p.gad || p.out || s.wait > 0;
   if (p.gad) $('gad').firstChild.textContent = { mine: 'Mine', wallkit: 'Wall', decoy: 'Decoy', sled: 'Sled' }[p.gad];
   if (p.gad) $('gad').lastChild.textContent = p.gadN > 1 ? '×' + p.gadN : '';
-  $('fire2').hidden = !(W && look.n > 0 && !W.lob && !p.out && !p.frozen && !p.dug && !(p.nest >= 0) && !s.over);
+  $('fire2').classList.toggle('snow', !W);
+  $('fire2').hidden = !((W ? look.n > 0 && !W.lob : !has(p, 'rapid') && !wolf) && !p.out && !p.frozen && !p.dug && !(p.nest >= 0) && !s.over);
   $('fireN').textContent = wolf
     ? 'Pounce'
     : W
@@ -5311,7 +5372,7 @@ function results() {
   $('rS').textContent =
     `${best.i === me ? 'You were' : NAMES[best.i] + ' was'} the best bird on the ice.` +
     (cruel.fins ? ` Most ruthless: ${cruel.i === me ? 'you' : NAMES[cruel.i]}, with ${cruel.fins} finished off.` : '') +
-    (n < 4 && w !== myT() ? (s.P[me].kills ? ' Tip: slide just before a snowball hits to dodge it.' : ' Tip: hold Throw until the ring turns gold for a much harder throw.') : '');
+    (n < 4 && w !== myT() ? (s.P[me].kills ? ' Tip: slide just before a snowball hits to dodge it.' : ' Tip: hold Throw until the ring turns gold for the hardest throw.') : '');
   $('rB').replaceChildren(
     ...[...s.P]
       .sort((a, b) => a.team - b.team || b.kills - a.kills)
@@ -5358,6 +5419,8 @@ document.addEventListener('pointerlockchange', () => {
 });
 const stick = { id: null },
   gunT = { id: null },
+  quickT = { id: null, t: -9 }, // the left thumb's own trigger, for snowballs
+  coast = { x: 0, y: 0, now: 0, t: -9, until: -9 }, // where the stick was pointing when the left thumb left it
   keys = {};
 const live = () => !demo && !paused && s && me >= 0 && $('result').hidden;
 const knob = (el, x, y) => {
@@ -5420,6 +5483,15 @@ $('hud').addEventListener(
       return;
     }
     mouseLook = false;
+    if (e.target.closest('#fire2') && !S.WEAPONS[p.gun]) {
+      // The left thumb throws a quick one at once. While the right one is winding up, it calls that throw off instead.
+      quickT.id = e.pointerId;
+      if (coast.now - coast.t < 0.45) coast.until = coast.now + 0.4;
+      if (gunT.id !== null && p.chg > S.TUNE.tap) I.cancel = I.block = true;
+      else I.quick = 1;
+      $('fire2').classList.add('dn');
+      return;
+    }
     const left = !!e.target.closest('#fire2'),
       trig = left || !!e.target.closest('#fire');
     if (downAt() && (!trig || (gunT.id !== null && !left)) && e.clientX > innerWidth * 0.45) {
@@ -5500,8 +5572,9 @@ addEventListener('pointermove', e => {
 // Everything off the glass. A phone sometimes forgets to say that a finger was lifted (a call, a swipe from the edge, a notification),
 // and then a stick would stay pushed for good.
 function letGo() {
-  stick.id = lookT.id = gunT.id = null;
-  Object.assign(I, { mx: 0, mz: 0, sx: 0, sy: 0, hold: false, aim: null });
+  stick.id = lookT.id = gunT.id = quickT.id = null;
+  coast.until = -9;
+  Object.assign(I, { mx: 0, mz: 0, sx: 0, sy: 0, hold: false, aim: null, quick: 0 });
   knob($('nub'), 0, 0);
   knob($('fire'), 0, 0);
   $('fire').classList.remove('dn');
@@ -5517,7 +5590,7 @@ const overNix = e => {
 };
 function nixTick() {
   const p = s.P[me],
-    on = live() && downNow > 0 && gunT.id !== null && (p.chg > 0.12 || !!S.WEAPONS[p.gun]?.lob);
+    on = live() && downNow > 0 && gunT.id !== null && (p.chg > S.TUNE.tap + 0.05 || !!S.WEAPONS[p.gun]?.lob);
   if ($('nix').hidden === on) $('nix').hidden = !on;
 }
 const lift = e => {
@@ -5541,8 +5614,15 @@ const lift = e => {
     I.hold = false;
     return;
   }
+  if (e.pointerId === quickT.id) {
+    quickT.id = null;
+    $('fire2').classList.remove('dn');
+    return;
+  }
   if (e.pointerId === stick.id) {
     stick.id = null;
+    // the thumb may be on its way to the left trigger: carry on walking for a moment, and for longer if that is where it lands
+    if (!$('fire2').hidden && !S.WEAPONS[s.P[me]?.gun] && hypot(I.sx, I.sy) > 0.6) Object.assign(coast, { x: I.sx, y: I.sy, t: coast.now, until: coast.now + 0.16 });
     I.mx = I.mz = I.sx = I.sy = 0;
     knob($('nub'), 0, 0);
     const q = $('pad').style;
@@ -5651,7 +5731,9 @@ function input() {
     auto = W?.auto || has(p, 'rapid') || (gunT.id !== null && gunT.shot && again(W)),
     f1 = flip(),
     down = downAt() > 0 && look.yaw !== null,
-    [wx, wz] = down ? look.walk(kx || I.sx || 0, kz || I.sy || 0) : [kx * f1 || I.mx, kz * f1 || I.mz];
+    on = stick.id === null && coast.now < coast.until ? coast : { x: I.sx || 0, y: I.sy || 0 },
+    [wx, wz] = down ? look.walk(kx || on.x, kz || on.y) : [kx * f1 || on.x * f1, kz * f1 || on.y * f1];
+  coast.now += S.TICK;
   if (down) sightLine(p);
   const o = {
     mx: wx,
@@ -5684,6 +5766,19 @@ function input() {
     }
     return o;
   }
+  if (I.quick) {
+    if (W || p.ammo < 1 || ++I.quick > 24) I.quick = 0;
+    else if (p.cool <= 0) {
+      const was = p.chg;
+      p.chg = 0; // aimed as the quick throw it is
+      o.fire = I.aim ? aimNow(p) : S.autoAim(s, p);
+      p.chg = was;
+      o.quick = true;
+      o.charge = false;
+      I.quick = 0;
+      return o;
+    }
+  }
   if ((I.hold && auto) || I.tap) {
     if (p.cool <= 0 || W?.fuel) {
       o.fire = I.shot || (I.aim ? aimNow(p) : S.autoAim(s, p));
@@ -5703,8 +5798,9 @@ const pause = on => {
   lookT.id = null;
   I.sx = I.sy = 0;
   I.sight = false;
-  Object.assign(I, { mx: 0, mz: 0, hold: false, aim: null, tap: 0, shot: null });
-  stick.id = gunT.id = null;
+  Object.assign(I, { mx: 0, mz: 0, hold: false, aim: null, tap: 0, shot: null, quick: 0 });
+  coast.until = -9;
+  stick.id = gunT.id = quickT.id = null;
   knob($('nub'), 0, 0);
   knob($('fire'), 0, 0);
   $('fire').classList.remove('dn');
@@ -7022,6 +7118,7 @@ window.brawl = {
   S,
   X2,
   houses: () => F.VAL,
+  arcOn: () => dots.filter(d => d.visible).length,
   land: () => LAND,
   get cam() {
     return cam;

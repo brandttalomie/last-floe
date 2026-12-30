@@ -70,6 +70,12 @@ The twelve-penguin maps and what is on them:
 - `offer()` and `grabGun()` in `js/brawl-sim.js` are the Take button; `stung()` in `js/brawl-games.js` is what bots do when hit from far away. What blades and blasts may not go through is under What stops what
 - Tilt steering in Downhill Dash is offered on the start line (`tilts()` in `js/main.js`). Test: `tools/tests/tilt.mjs`
 
+### Throwing snowballs
+- Tap Throw (shorter than `TUNE.tap`): the quick one. Hold: `power()` makes it go further, faster and colder until `TUNE.charge`, and inside `TUNE.win` it is perfect. Chill is the damage: 20 for a tap, up to 38, 54 for a perfect one
+- `arc()` in `js/brawl-sim.js` is the way a snowball flies, `toss()` throws along it and `flight()` hands the same line to the dots on screen, so change it in one place only. Under a roof it is thrown flatter
+- `#fire2` is the left thumb's button: a quick throw on the press, or it calls off a throw the right thumb is winding up. The penguin walks on for a moment when the left thumb leaves the stick (`coast` in `js/brawl.js`). With a gun it is a second trigger
+- `snowAim()` helps the aim, `leadMark()` draws the spot to aim at in front of somebody who is walking. Tests: `tools/tests/throws.mjs` (rules) and `tools/tests/quick.mjs` (two thumbs)
+
 ### Guns, sights and moving (stage 1 of the bigger Flipper Games)
 - Aiming up and down: `eyeLine()` in `js/brawl.js` turns what the mark rests on into `pit`; without it (from above, or a bot) shots stay flat. `bullet()` in `js/brawl-sim.js` decides body, head or miss
 - Magazines: `clip()`, `reload()`. How loose a weapon is: `loose()`. All per weapon in `WEAPONS` (`mag`, `rel`, `spread`, `head`, `rec`, `zoom`)

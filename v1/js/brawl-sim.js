@@ -48,7 +48,7 @@ export const TUNE = {
   ammo: 3,
   reload: 1.05,
   bankReload: 0.3,
-  throwCool: 0.22,
+  throwCool: 0.17,
   stun: 0.45,
   thaw: 1.6,
   selfThaw: 9,
@@ -59,13 +59,15 @@ export const TUNE = {
   respawn: 3,
   back: 4.5,
   target: KOS,
-  // A throw: hold to charge. Let go inside win (seconds) for a perfect one. Harder throws fly faster, further and flatter.
-  charge: 0.55,
-  win: [0.5, 0.7],
+  // A throw. Tapped (let go within tap seconds): the quick one. Held: it gets harder, further and colder until charge, and let go
+  // inside win it is a perfect one. After that it stays at full strength.
+  tap: 0.15,
+  charge: 0.6,
+  win: [0.6, 0.8],
   hold: 0.72,
-  quick: { v: 11.5, r: 6, chill: 20 },
-  full: { v: 19, r: 12, chill: 36 },
-  perfect: { v: 23, r: 13, chill: 55 },
+  quick: { v: 18, r: 10, chill: 20 },
+  full: { v: 22, r: 17, chill: 38 },
+  perfect: { v: 24, r: 20, chill: 54 },
   perfectDodge: 0.24,
   hp: 140,
   head: 1.25, // a hard throw dead center
@@ -96,9 +98,54 @@ export const WEAPONS = {
   crossbow: { name: 'Crossbow', n: 8, cool: 1.05, kick: 1.5, want: 9, range: 28, head: 1.6, rec: 0.03, zoom: 0.55 },
   mackerel: { name: 'Frozen mackerel', n: 12, cool: 0.5, melee: 2, dmg: 27, slap: 15, want: 0.8 },
   harpoon: { name: 'Harpoon', n: 6, cool: 1.1, kick: 1, want: 7, range: 17, rec: 0.03, zoom: 0.75 },
-  rifle: { name: 'Assault rifle', n: 72, cool: 0.115, auto: 1, kick: 0.35, want: 8.5, range: 30, mag: 24, rel: 1.6, spread: 0.022, dmg: 13.5, head: 1.5, rec: 0.011, zoom: 0.62 },
-  smg: { name: 'Submachine gun', n: 90, cool: 0.07, auto: 1, kick: 0.2, want: 4.6, range: 15, mag: 26, rel: 1.15, spread: 0.05, dmg: 8, head: 1.4, rec: 0.007, zoom: 0.8 },
-  sniper: { name: 'Sniper rifle', n: 9, cool: 1.25, kick: 2.5, want: 14, range: 55, mag: 3, rel: 2.1, spread: 0.05, dmg: 135, head: 2, rec: 0.09, zoom: 0.26, scope: 1 },
+  rifle: {
+    name: 'Assault rifle',
+    n: 72,
+    cool: 0.115,
+    auto: 1,
+    kick: 0.35,
+    want: 8.5,
+    range: 30,
+    mag: 24,
+    rel: 1.6,
+    spread: 0.022,
+    dmg: 13.5,
+    head: 1.5,
+    rec: 0.011,
+    zoom: 0.62,
+  },
+  smg: {
+    name: 'Submachine gun',
+    n: 90,
+    cool: 0.07,
+    auto: 1,
+    kick: 0.2,
+    want: 4.6,
+    range: 15,
+    mag: 26,
+    rel: 1.15,
+    spread: 0.05,
+    dmg: 8,
+    head: 1.4,
+    rec: 0.007,
+    zoom: 0.8,
+  },
+  sniper: {
+    name: 'Sniper rifle',
+    n: 9,
+    cool: 1.25,
+    kick: 2.5,
+    want: 14,
+    range: 55,
+    mag: 3,
+    rel: 2.1,
+    spread: 0.05,
+    dmg: 135,
+    head: 2,
+    rec: 0.09,
+    zoom: 0.26,
+    scope: 1,
+  },
 };
 export const has = (p, k) => p.pows.find(o => o.k === k),
   strip = (p, k) => {
@@ -187,10 +234,49 @@ export const MAPS = {
     shape: 'bay2',
     swap: 1,
     start: 10,
-    spouts: [[5.2, -1.2], [-6.6, 0.5], [0.2, 3.6], [-1.2, -4.6], [-1.5, 10.6], [3.4, -9.6]],
-    once: [[-7.68, -7.65, 0.3, 2, 3], [-3.81, -8.84, 0.3, 4, 3], [-1.98, -8.12, -1.27, 3, 3], [-3.55, -4.79, -1.27, 4, 3], [-3.55, -3.23, -2.84, 1, 3], [-6.24, -2.41, -2.84, 1, 3], [-6.78, -2.6, 1.87, 1, 3], [-7.85, -6.11, 1.87, 4, 3], [3.89, 3.79, -0.28, 2, 3], [7.01, 4.68, -0.28, 2, 3], [7.14, 6.67, -1.85, 5, 3], [5.97, 8.28, -3.42, 2, 3], [2.85, 7.39, -3.42, 2, 3], [2.34, 6.73, 1.29, 1, 3], [3.11, 4.07, 1.29, 1, 3], [4.55, -7.16, 0.21, 1, 2], [7.3, -7.74, 0.21, 1, 2], [8.08, -6.52, -1.36, 3, 2], [7.86, -5.08, -2.93, 1, 2], [5.11, -4.5, -2.93, 1, 2], [4.33, -5.72, 1.78, 3, 2], [1.7, -2.55, -0.52, 3, 2], [-2.55, 4.25, 0.35, 3, 2], [4.25, 1.7, 0.0, 2, 2], [-4.25, 6.8, 0.0, 2, 2]],
+    spouts: [
+      [5.2, -1.2],
+      [-6.6, 0.5],
+      [0.2, 3.6],
+      [-1.2, -4.6],
+      [-1.5, 10.6],
+      [3.4, -9.6],
+    ],
+    once: [
+      [-7.68, -7.65, 0.3, 2, 3],
+      [-3.81, -8.84, 0.3, 4, 3],
+      [-1.98, -8.12, -1.27, 3, 3],
+      [-3.55, -4.79, -1.27, 4, 3],
+      [-3.55, -3.23, -2.84, 1, 3],
+      [-6.24, -2.41, -2.84, 1, 3],
+      [-6.78, -2.6, 1.87, 1, 3],
+      [-7.85, -6.11, 1.87, 4, 3],
+      [3.89, 3.79, -0.28, 2, 3],
+      [7.01, 4.68, -0.28, 2, 3],
+      [7.14, 6.67, -1.85, 5, 3],
+      [5.97, 8.28, -3.42, 2, 3],
+      [2.85, 7.39, -3.42, 2, 3],
+      [2.34, 6.73, 1.29, 1, 3],
+      [3.11, 4.07, 1.29, 1, 3],
+      [4.55, -7.16, 0.21, 1, 2],
+      [7.3, -7.74, 0.21, 1, 2],
+      [8.08, -6.52, -1.36, 3, 2],
+      [7.86, -5.08, -2.93, 1, 2],
+      [5.11, -4.5, -2.93, 1, 2],
+      [4.33, -5.72, 1.78, 3, 2],
+      [1.7, -2.55, -0.52, 3, 2],
+      [-2.55, 4.25, 0.35, 3, 2],
+      [4.25, 1.7, 0.0, 2, 2],
+      [-4.25, 6.8, 0.0, 2, 2],
+    ],
     walls: [],
-    banks: [[-7.6, 0.4, 1], [6.6, 1.8, 1], [-7.8, 8.6, 0.85], [8.7, -3.6, 0.85], [0, 0, 1.2]],
+    banks: [
+      [-7.6, 0.4, 1],
+      [6.6, 1.8, 1],
+      [-7.8, 8.6, 0.85],
+      [8.7, -3.6, 0.85],
+      [0, 0, 1.2],
+    ],
   },
   rink2: {
     name: 'Hockey Night',
@@ -202,9 +288,44 @@ export const MAPS = {
     start: 10,
     boards: true,
     zamboni: [0, -1.1, 1],
-    once: [[-6.8, -9.35, -0.0, 8, 3], [-3.82, -9.06, -1.57, 1, 3], [-3.82, -6.58, -1.57, 1, 3], [-6.21, -5.83, -1.57, 1, 3], [-6.21, -3.01, -1.57, 1, 3], [-6.62, -2.55, -3.14, 1, 3], [-9.36, -2.55, -3.14, 1, 3], [-9.78, -5.95, 1.57, 9, 3], [3.83, 2.91, 0.17, 2, 3], [7.28, 2.31, 0.17, 2, 3], [8.63, 4.66, -1.4, 7, 3], [8.29, 7.31, -2.97, 2, 3], [4.84, 7.92, -2.97, 2, 3], [3.91, 7.27, 1.75, 2, 3], [3.3, 3.82, 1.75, 2, 3], [-8.34, 5.7, -0.0, 2, 2], [-5.26, 5.7, -0.0, 2, 2], [-6.8, 7.9, -3.14, 5, 2], [-8.93, 6.8, 1.57, 3, 2], [6.8, -9.35, -0.0, 4, 2], [8.5, -7.65, -1.57, 4, 2], [8.1, -5.95, -3.14, 1, 2], [5.5, -5.95, -3.14, 1, 2], [5.1, -6.35, 1.57, 1, 2], [5.1, -8.95, 1.57, 1, 2], [-0.85, -3.4, 0.0, 2, 2], [3.4, 2.55, 0.0, 2, 2], [-4.25, 2.55, 0.17, 2, 2], [0.85, 7.65, 0.0, 3, 2]],
+    once: [
+      [-6.8, -9.35, -0.0, 8, 3],
+      [-3.82, -9.06, -1.57, 1, 3],
+      [-3.82, -6.58, -1.57, 1, 3],
+      [-6.21, -5.83, -1.57, 1, 3],
+      [-6.21, -3.01, -1.57, 1, 3],
+      [-6.62, -2.55, -3.14, 1, 3],
+      [-9.36, -2.55, -3.14, 1, 3],
+      [-9.78, -5.95, 1.57, 9, 3],
+      [3.83, 2.91, 0.17, 2, 3],
+      [7.28, 2.31, 0.17, 2, 3],
+      [8.63, 4.66, -1.4, 7, 3],
+      [8.29, 7.31, -2.97, 2, 3],
+      [4.84, 7.92, -2.97, 2, 3],
+      [3.91, 7.27, 1.75, 2, 3],
+      [3.3, 3.82, 1.75, 2, 3],
+      [-8.34, 5.7, -0.0, 2, 2],
+      [-5.26, 5.7, -0.0, 2, 2],
+      [-6.8, 7.9, -3.14, 5, 2],
+      [-8.93, 6.8, 1.57, 3, 2],
+      [6.8, -9.35, -0.0, 4, 2],
+      [8.5, -7.65, -1.57, 4, 2],
+      [8.1, -5.95, -3.14, 1, 2],
+      [5.5, -5.95, -3.14, 1, 2],
+      [5.1, -6.35, 1.57, 1, 2],
+      [5.1, -8.95, 1.57, 1, 2],
+      [-0.85, -3.4, 0.0, 2, 2],
+      [3.4, 2.55, 0.0, 2, 2],
+      [-4.25, 2.55, 0.17, 2, 2],
+      [0.85, 7.65, 0.0, 3, 2],
+    ],
     walls: [],
-    banks: [[8.4, 0.2, 0.9], [-9, 1.8, 0.9], [-2.6, 11, 0.8], [3.4, -11, 0.8]],
+    banks: [
+      [8.4, 0.2, 0.9],
+      [-9, 1.8, 0.9],
+      [-2.6, 11, 0.8],
+      [3.4, -11, 0.8],
+    ],
   },
   ship2: {
     name: 'Shipwreck',
@@ -214,10 +335,36 @@ export const MAPS = {
     shape: 'ship2',
     swap: 1,
     start: 10,
-    cannons: [[-1.6, 6.2], [4.4, -6.6]],
-    once: [[-6.0, -5.9, -0.61, 5, 4, 1], [-1.5, -2.75, -0.61, 5, 4, 1], [3.15, 2.68, 0.31, 2, 3], [6.27, 1.66, 0.31, 2, 3], [7.3, 2.57, -1.26, 3, 3], [5.45, 7.47, -2.83, 4, 3], [3.94, 7.35, 1.88, 1, 3], [2.83, 3.94, 1.88, 3, 3], [-6.56, 4.75, -0.21, 2, 3], [-2.93, 5.52, -0.21, 2, 3], [-3.37, 8.91, -3.35, 2, 3], [-7.0, 8.13, -3.35, 3, 3], [-7.8, 6.23, 1.36, 4, 3], [2.55, -2.55, -0.52, 2, 2], [-3.4, 2.55, -0.17, 2, 2], [1.7, 5.95, 0.0, 2, 2], [6.8, -2.55, 1.57, 2, 2]],
+    cannons: [
+      [-1.6, 6.2],
+      [4.4, -6.6],
+    ],
+    once: [
+      [-6.0, -5.9, -0.61, 5, 4, 1],
+      [-1.5, -2.75, -0.61, 5, 4, 1],
+      [3.15, 2.68, 0.31, 2, 3],
+      [6.27, 1.66, 0.31, 2, 3],
+      [7.3, 2.57, -1.26, 3, 3],
+      [5.45, 7.47, -2.83, 4, 3],
+      [3.94, 7.35, 1.88, 1, 3],
+      [2.83, 3.94, 1.88, 3, 3],
+      [-6.56, 4.75, -0.21, 2, 3],
+      [-2.93, 5.52, -0.21, 2, 3],
+      [-3.37, 8.91, -3.35, 2, 3],
+      [-7.0, 8.13, -3.35, 3, 3],
+      [-7.8, 6.23, 1.36, 4, 3],
+      [2.55, -2.55, -0.52, 2, 2],
+      [-3.4, 2.55, -0.17, 2, 2],
+      [1.7, 5.95, 0.0, 2, 2],
+      [6.8, -2.55, 1.57, 2, 2],
+    ],
     walls: [],
-    banks: [[8.2, 0.6, 0.9], [-9.4, 0.8, 0.9], [3.6, 10.6, 0.85], [-4.4, -10.6, 0.85]],
+    banks: [
+      [8.2, 0.6, 0.9],
+      [-9.4, 0.8, 0.9],
+      [3.6, 10.6, 0.85],
+      [-4.4, -10.6, 0.85],
+    ],
   },
 };
 // The Flipper Games' own places, grown the first time somebody asks for them.
@@ -240,7 +387,13 @@ export const rim = (s, x, z) => (MAPS[s.map].reach ? reach(x, z) : s.R * round1(
 export function makeBrawl(o = {}) {
   const seek = o.mode === 'seek';
   if (o.mode === 'games' || seek)
-    o = { ...o, mode: 'games', map: LANDS.includes(o.map) || TRIALS.includes(o.map) ? o.map : 'valley', players: 12, ...(seek ? { pairs: false, uv: false } : {}) };
+    o = {
+      ...o,
+      mode: 'games',
+      map: LANDS.includes(o.map) || TRIALS.includes(o.map) ? o.map : 'valley',
+      players: 12,
+      ...(seek ? { pairs: false, uv: false } : {}),
+    };
   if (o.mode === 'games') useLand(o.map);
   const s = {
     mode: o.mode || 'freeze',
@@ -538,17 +691,17 @@ export function assist(s, p, ax, az, cone = 0.14, k = 0.5, v = TUNE.full.v) {
   }
   return best;
 }
-// A tap without aiming goes at the nearest rival in front, right where they are now: fine up close, easy to sidestep further off.
+// A throw without aiming goes at the nearest rival in front, and allows for a little over half of their walking: easy to sidestep further off.
 export function autoAim(s, p) {
   const q = nearest(
     s,
     p,
     q => foe(p, q) && seen(p, q) && (p.gun ? alive(q) : active(q)) && Math.abs(wrap(Math.atan2(q.x - p.x, q.z - p.z) - p.yaw)) < 1.3,
-    9,
+    p.gun ? 9 : 11,
   );
   const w = wolfAt(s, p.x + Math.sin(p.yaw) * 2.2, p.z + Math.cos(p.yaw) * 2.2, 3);
   if (w && (!q || hyp(w.x - p.x, w.z - p.z) < hyp(q.x - p.x, q.z - p.z))) return [w.x - p.x, w.z - p.z];
-  return q ? [q.x - p.x, q.z - p.z] : [Math.sin(p.yaw) * 6, Math.cos(p.yaw) * 6];
+  return q ? (p.gun ? [q.x - p.x, q.z - p.z] : lead(p, q, power(p.chg, s.mode === 'games').v, 0.6)) : [Math.sin(p.yaw) * 6, Math.cos(p.yaw) * 6];
 }
 // Y: how high the line is at its far end, if it climbs or drops on the way.
 export function sight(s, x, z, X, Z, y = 0.8, Y = y) {
@@ -668,7 +821,7 @@ export function power(t, wild) {
   }
   const W = TUNE.win;
   if (t >= W[0] && t <= W[1]) return { ...TUNE.perfect, c: 1, perfect: true };
-  const c = clamp(t / TUNE.charge, 0, 1),
+  const c = clamp((t - TUNE.tap) / (TUNE.charge - TUNE.tap), 0, 1),
     m = k => TUNE.quick[k] + (TUNE.full[k] - TUNE.quick[k]) * c;
   return { v: m('v'), r: m('r'), chill: m('chill'), c };
 }
@@ -676,27 +829,82 @@ const BALL = 1.25; // the Flipper Games soften every hit, but a snowball you hav
 export const EYE = 1.25; // how high up a penguin shoots from
 // How far up or down somebody is aiming, or null when they play from above (or are a bot) and it is worked out for them.
 const looked = p => (Number.isFinite(p.pit) ? clamp(p.pit, -1, 1) : null);
-function toss(s, p, a, w, k = 1) {
-  // flat and fast, so walls really do stop it
-  const g = 6,
-    y0 = 0.98 + p.y;
-  let T = w.r / w.v,
-    y1 = 0.5;
-  if (s.mode === 'games') {
-    // somebody up on a roof, or down below one: throw up or down to meet them
-    const q = nearest(s, p, q => foe(p, q) && active(q) && Math.abs(wrap(Math.atan2(q.x - p.x, q.z - p.z) - a)) < 0.14, w.r + 1);
-    if (q && (q.y > 1.6 || p.y > 1.6)) {
-      T = Math.max(0.12, hyp(q.x - p.x, q.z - p.z) / w.v);
-      y1 = q.y + 0.75;
-    }
-  }
-  const up = looked(p);
+// The way a snowball goes: up and over, like anything thrown. Aimed at a rival it comes down on them; at nobody, it lands as far off as
+// the throw was hard. toss() throws it and flight() draws it, so the line on the ice is always the truth.
+export function arc(s, p, a, w) {
+  const y0 = 0.98 + p.y,
+    up = looked(p);
+  let D = w.r,
+    y1 = 0.15,
+    g = G;
   if (up !== null) {
     // aimed by eye: through the mark in the middle of the screen, at whatever it is resting on
-    const D = clamp(p.aimD || 9, 2, w.r);
-    T = D / w.v;
+    D = clamp(p.aimD || 9, 2, w.r);
     y1 = EYE + p.y + Math.tan(up) * D;
+  } else {
+    let near = w.r + 0.6;
+    for (const q of s.P) {
+      if (!foe(p, q) || !alive(q) || !seen(p, q)) continue;
+      const [x, z] = lead(p, q, w.v),
+        d = hyp(x, z);
+      if (d < near && Math.abs(wrap(Math.atan2(x, z) - a)) < 0.1 + 0.4 / Math.max(1, d)) {
+        near = d;
+        D = Math.max(0.8, d);
+        y1 = q.y + 0.75;
+      }
+    }
   }
+  const T = Math.max(0.05, (D - 0.45) / w.v);
+  // under a roof it is thrown flatter, or it would end up on the ceiling
+  if (s.mode === 'games' && p.y < 1.2 && inside(landOf(s.map), p.x, p.z) >= 0) g = clamp((8 * (1.85 - Math.max(y0, y1))) / (T * T), 2, G);
+  return { vx: Math.sin(a) * w.v, vz: Math.cos(a) * w.v, vy: (y1 - y0) / T + (g * T) / 2, g, y0 };
+}
+// Where a throw would go, as spots in the air, up to whatever stops it: { L: [[x, y, z], ...], hit: a wall is in the way }.
+export function flight(s, p, a, w) {
+  const f = arc(s, p, a, w),
+    M = s.mode === 'games' && landOf(s.map),
+    dt = 1 / 30,
+    L = [];
+  let x = p.x + Math.sin(a) * 0.45,
+    z = p.z + Math.cos(a) * 0.45,
+    y = f.y0,
+    vy = f.vy;
+  for (let n = 0; n < 70; n++) {
+    L.push([x, y, z]);
+    const X = x + f.vx * dt,
+      Z = z + f.vz * dt;
+    vy -= f.g * dt;
+    const Y = y + vy * dt,
+      h = M && ray(s, M, x, y, z, X, Y, Z, 0.09);
+    if (h) {
+      L.push([x + (X - x) * h.t, y + (Y - y) * h.t, z + (Z - z) * h.t]);
+      return { L, hit: h.n[1] < 0.5 };
+    }
+    if (Y <= 0.05) {
+      const u = (y - 0.05) / (y - Y);
+      L.push([x + (X - x) * u, 0.05, z + (Z - z) * u]);
+      return { L, hit: false };
+    }
+    for (const q of [0.5, 1]) {
+      const cx = x + (X - x) * q,
+        cz = z + (Z - z) * q,
+        cy = y + (Y - y) * q;
+      if (
+        s.C.some(c => c.h && cy <= c.h * BRICK && hyp(c.x - cx, c.z - cz) < 0.58) ||
+        s.T.some(([tx, tz, r, , top]) => cy < (top ?? 3.4) && hyp(tx - cx, tz - cz) < r + 0.15)
+      ) {
+        L.push([cx, cy, cz]);
+        return { L, hit: true };
+      }
+    }
+    x = X;
+    y = Y;
+    z = Z;
+  }
+  return { L, hit: false };
+}
+function toss(s, p, a, w, k = 1) {
+  const { vx, vz, vy, g, y0 } = arc(s, p, a, w);
   launch(s, {
     id: nid(s),
     by: p.i,
@@ -707,14 +915,14 @@ function toss(s, p, a, w, k = 1) {
     x: p.x + Math.sin(a) * 0.45,
     z: p.z + Math.cos(a) * 0.45,
     y: y0,
-    vx: Math.sin(a) * w.v,
-    vz: Math.cos(a) * w.v,
-    vy: (y1 - y0) / T + (g * T) / 2,
+    vx,
+    vz,
+    vy,
     g,
     r: 0.2 + w.c * 0.05,
     t: 0,
     chill: w.chill * k * (p.amb > 0 ? AMBUSH : 1) * (s.mode === 'games' ? BALL : 1),
-    eye: up !== null ? 1 : 0,
+    eye: looked(p) !== null ? 1 : 0,
   });
 }
 export function fire(s, p, ax, az) {
@@ -742,7 +950,9 @@ export function fire(s, p, ax, az) {
     s.events.push({ k: 'empty', i: p.i });
     return false;
   }
-  const w = p.hot ? { v: TUNE.perfect.v + p.hot * 2.4, r: 14, chill: TUNE.perfect.chill + p.hot * 6, c: 1, perfect: true, lv: p.hot } : power(p.chg, s.mode === 'games');
+  const w = p.hot
+    ? { v: TUNE.perfect.v + p.hot * 2.4, r: TUNE.perfect.r, chill: TUNE.perfect.chill + p.hot * 6, c: 1, perfect: true, lv: p.hot }
+    : power(p.chg, s.mode === 'games');
   p.chg = 0;
   p.hot = 0;
   p.cool = rapid ? (giant ? 0.34 : 0.13) : TUNE.throwCool;
@@ -788,21 +998,21 @@ export function fire(s, p, ax, az) {
 }
 // Weapon strength in the Flipper Games, against the numbers below: [snow, ultra violence]. Measured with tools/tests/balance.mjs.
 const EVEN = {
-    // One full load, all of it landing, has to be enough for a rival who was not hurt yet: tools/tests/flipfix.mjs checks every one.
-    shotgun: [1.4, 1.2],
-    mackerel: [2.2, 2.3],
-    katana: [1.6, 2.15],
-    flame: [3.1, 3.9],
-    saw: [1, 0.72],
-    minigun: [1.4, 2],
-    rifle: [1.5, 1],
-    smg: [1.35, 1.1],
-    sniper: [1.1, 0.95],
-    crossbow: [1.2, 1.65],
-    harpoon: [2.4, 3.5],
-    rocket: [2, 2.9],
-    grenade: [1.6, 2.4],
-  };
+  // One full load, all of it landing, has to be enough for a rival who was not hurt yet: tools/tests/flipfix.mjs checks every one.
+  shotgun: [1.4, 1.2],
+  mackerel: [2.2, 2.3],
+  katana: [1.6, 2.15],
+  flame: [3.1, 3.9],
+  saw: [1, 0.72],
+  minigun: [1.4, 2],
+  rifle: [1.5, 1],
+  smg: [1.35, 1.1],
+  sniper: [1.1, 0.95],
+  crossbow: [1.2, 1.65],
+  harpoon: [2.4, 3.5],
+  rocket: [2, 2.9],
+  grenade: [1.6, 2.4],
+};
 export const even = (s, k) => (s.mode === 'games' && EVEN[k] ? EVEN[k][+!!s.uv] : 1);
 // ---- magazines -----------------------------------------------------------------------------------------
 // gunN is everything left for a weapon, what is in the magazine included. mags: how much of it is ready to fire, by weapon.
@@ -860,7 +1070,8 @@ function shoot(s, p, ax, az, ux, uz) {
     p.vz -= uz * W.kick;
   }
   if (k === 'shotgun') {
-    for (let n = 0; n < 8; n++) bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
+    for (let n = 0; n < 8; n++)
+      bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
   } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, 6 * A * even(s, k), 0.35, stray());
   else if (W.dmg && !W.melee) bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, W.dmg * A * even(s, k), k === 'sniper' ? 5 : 0.5, stray());
   else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 62 * A * even(s, k), 4);
@@ -1050,7 +1261,17 @@ function bullet(s, p, a, range, dmg, kick, tilt = 0) {
   const far = d / range;
   if (far > 0.6 && !W?.scope) dmg *= 1 - (far - 0.6) * 1.1; // tired by the end of its reach
   if (hd) dmg *= W?.head || 1.25;
-  say(s, { k: 'shot', x: r2(x0), z: r2(z0), X: r2(x0 + ux * d), Z: r2(z0 + uz * d), hit: hit ? hit.i : -1, wall: !!w, i: p.i, ...(pit !== null ? { Y: r2(at(d)) } : {}) });
+  say(s, {
+    k: 'shot',
+    x: r2(x0),
+    z: r2(z0),
+    X: r2(x0 + ux * d),
+    Z: r2(z0 + uz * d),
+    hit: hit ? hit.i : -1,
+    wall: !!w,
+    i: p.i,
+    ...(pit !== null ? { Y: r2(at(d)) } : {}),
+  });
   if (beast) whack(s, beast.id, dmg, ux * 0.3, uz * 0.3);
   if (hit) hurt(s, hit, dmg, p, 'shot', ux * kick, uz * kick, 0, hd);
 }
@@ -1164,7 +1385,9 @@ export function hurt(s, p, n, by, how, kx = 0, kz = 0, up = 0, hd = false) {
 // weapon can finish somebody.
 const KIND = 0.75;
 const hard = (s, p, by) =>
-  s.mode !== 'games' ? 1 : (p.vest ? 0.65 : 1) * (by?.bot && p.bot ? KIND : 1) * (s.clock > LEN.games - 24 ? 0.225 : s.shown ? (s.uv ? 0.42 : 0.56) : s.uv ? 0.205 : 0.29);
+  s.mode !== 'games'
+    ? 1
+    : (p.vest ? 0.65 : 1) * (by?.bot && p.bot ? KIND : 1) * (s.clock > LEN.games - 24 ? 0.225 : s.shown ? (s.uv ? 0.42 : 0.56) : s.uv ? 0.205 : 0.29);
 // A puffer vest takes about a third of every hit, until it has had enough and splits.
 function padded(s, p, n) {
   if (!p.vest || s.mode !== 'games') return;
@@ -1231,7 +1454,18 @@ export function kill(s, p, by, how, kx = 0, kz = 0) {
     return ice1(s, p.i, b, 1);
   }
   const out = s.mode === 'games' || (s.mode === 'freeze' && s.clock < TUNE.sink),
-    m = ['K', p.i, by ? by.i : -1, how, r2(kx), r2(kz), r2(p.x), r2(p.z), again || p.again > 0 ? 2 : out ? 1 : 0, how === 'shot' || how === 'blast' || how === 'slice' ? p.byW : null];
+    m = [
+      'K',
+      p.i,
+      by ? by.i : -1,
+      how,
+      r2(kx),
+      r2(kz),
+      r2(p.x),
+      r2(p.z),
+      again || p.again > 0 ? 2 : out ? 1 : 0,
+      how === 'shot' || how === 'blast' || how === 'slice' ? p.byW : null,
+    ];
   tell(s, m);
   die(s, ...m.slice(1));
 }
@@ -1434,7 +1668,9 @@ const goesOff = (s, b, by, R = 2.7) => blast(s, b.x, b.z, by, R, b.k, b.k === 'c
 function blast(s, x, z, by, R = 2.7, k = 'cannon', a = 1, y = 0.3) {
   const M = s.mode === 'games' && landOf(s.map);
   s.events.push({ k: 'boom', x, z, R });
-  if (by?.mine) for (const w of beasts(s)) if (hyp(w.x - x, w.z - z) < R + 0.4 && (!M || bare(s, M, x, y, z, { x: w.x, z: w.z }))) whack(s, w.id, 60, (w.x - x) / R, (w.z - z) / R);
+  if (by?.mine)
+    for (const w of beasts(s))
+      if (hyp(w.x - x, w.z - z) < R + 0.4 && (!M || bare(s, M, x, y, z, { x: w.x, z: w.z }))) whack(s, w.id, 60, (w.x - x) / R, (w.z - z) / R);
   for (const q of s.P) {
     if (!alive(q) || !q.mine) continue;
     const mate = q.team === by.team,
@@ -1520,7 +1756,8 @@ export function dash(s, p, mx, mz) {
 }
 // Up. Over a snow wall, or onto a flat roof if there is one to grab: that part is in move().
 export function hop(s, p) {
-  if (!active(p) || p.trip || p.hopC > 0 || p.stun > 0 || p.flat > 0 || p.dug || p.nest >= 0 || p.look > 0 || p.sledT > 0 || s.wait > 0 || s.over) return false;
+  if (!active(p) || p.trip || p.hopC > 0 || p.stun > 0 || p.flat > 0 || p.dug || p.nest >= 0 || p.look > 0 || p.sledT > 0 || s.wait > 0 || s.over)
+    return false;
   const fl = s.mode === 'games' ? floorAt(landOf(s.map), p.x, p.z, p.y) : 0;
   if (p.y > fl + 0.02 || p.vy > 0) return false;
   p.y = fl + 0.03;
@@ -1689,6 +1926,7 @@ export function step(s, I = {}) {
         if (was < TUNE.win[0] && p.chg >= TUNE.win[0]) s.events.push({ k: 'ready', i: p.i });
       } else if (!m.fire) p.chg = 0;
     } else p.chg = 0;
+    if (m.quick) p.chg = 0; // the left thumb never winds up
     if (m.fire) fire(s, p, m.fire[0], m.fire[1]);
     p.aim = m.aim || null;
     if (p.trip) tick1(s, p, dt);
@@ -2023,7 +2261,8 @@ function move(s, p, m, dt) {
     p.vx = p.dx * v;
     p.vz = p.dz * v;
   } else {
-    p.runT = hyp(m.mx, m.mz) > 0.92 && s.mode === 'games' && !p.dug && !p.ads && !(p.firing > 0) && !(p.chg > 0) && !(p.sledT > 0) ? (p.runT || 0) + dt : 0;
+    p.runT =
+      hyp(m.mx, m.mz) > 0.92 && s.mode === 'games' && !p.dug && !p.ads && !(p.firing > 0) && !(p.chg > 0) && !(p.sledT > 0) ? (p.runT || 0) + dt : 0;
     const l = Math.min(1, hyp(m.mx, m.mz)),
       a = Math.atan2(m.mx, m.mz),
       wild = p.burn > 0,
@@ -2032,7 +2271,7 @@ function move(s, p, m, dt) {
         TUNE.speed *
         (icy ? 1.3 : 1) *
         (1 - (0.2 * p.chill) / 100) *
-        (p.chg > 0 ? TUNE.hold : 1) *
+        (p.chg > TUNE.tap ? TUNE.hold : 1) *
         (has(p, 'speed') ? 1.45 : p.boots ? 1.14 : 1) *
         (p.catchT > 0 ? 0.12 : 1) *
         (1 - Math.min(0.3, p.fish * 0.035)) *
@@ -2436,7 +2675,8 @@ function balls(s, dt) {
           p.lastBy = b.by;
         } else {
           const sh = p.safe > 0 || has(p, 'shield');
-          if (!sh) knock(p, ux * (big ? 8 : b.perfect ? 4.5 : 1.6), uz * (big ? 8 : b.perfect ? 4.5 : 1.6), big ? 3.6 : 0, big ? 0.6 : 0);
+          const hard = big ? 8 : b.perfect ? 4.5 : 1.3 + 2 * clamp((b.chill - TUNE.quick.chill) / (TUNE.full.chill - TUNE.quick.chill), 0, 1); // the harder the throw, the harder the shove
+          if (!sh) knock(p, ux * hard, uz * hard, big ? 3.6 : 0, big ? 0.6 : 0);
           const head = b.k === 'snow' && b.chill >= 30 && !!by && (b.eye ? b.y > p.y + 0.98 : Math.abs((p.x - b.x) * uz - (p.z - b.z) * ux) < 0.09);
           chill(s, p, by, b.chill * (head ? TUNE.head : 1), b.perfect, ux, uz, head);
         }
@@ -2854,7 +3094,12 @@ function think(s, p, dt) {
     mate = s.mode === 'freeze' && nearest(s, p, q => q.team === p.team && q.frozen && alive(q)),
     wild = s.mode === 'games',
     foes = s.P.filter(
-      q => foe(p, q) && alive(q) && !(b.truce > s.t && b.truceI === q.i) && (!wild || (seen(p, q) && (b.stungT > s.t && b.stung === q.i ? true : hyp(q.x - p.x, q.z - p.z) < Math.max(13, Math.min(20, (W?.range || 0) * 0.7))))),
+      q =>
+        foe(p, q) &&
+        alive(q) &&
+        !(b.truce > s.t && b.truceI === q.i) &&
+        (!wild ||
+          (seen(p, q) && (b.stungT > s.t && b.stung === q.i ? true : hyp(q.x - p.x, q.z - p.z) < Math.max(13, Math.min(20, (W?.range || 0) * 0.7))))),
     ),
     hot = foes.filter(q => !q.frozen);
   let beast = null;
@@ -3054,12 +3299,24 @@ function think(s, p, dt) {
         b.shot = wait * (0.5 + r());
       }
     } else if (b.shot <= 0 && p.ammo >= 1 && p.cool <= 0 && clear && d < 10.5) {
-      b.goal = r() < [0.05, 0.18, 0.5][lv] ? 0.58 : d < 4.5 && r() < 0.6 ? 0.12 + r() * 0.2 : 0.74 + r() * 0.3;
+      b.goal = r() < [0.05, 0.18, 0.5][lv] ? 0.68 : d < 6 && r() < 0.55 ? 0.03 : d < 9 && r() < 0.5 ? 0.3 + r() * 0.3 : 0.84 + r() * 0.3;
       o.charge = true;
     }
     return o;
   }
-  const max = !W ? 8.5 : p.gun === 'shotgun' ? 5 : p.gun === 'flame' ? 3.7 : W.melee ? W.melee + 0.1 : W.range ? (b.stungT > s.t && T?.i === b.stung ? W.range * 0.92 : clamp(W.range * 0.62, 8, 19)) : 10;
+  const max = !W
+    ? 8.5
+    : p.gun === 'shotgun'
+      ? 5
+      : p.gun === 'flame'
+        ? 3.7
+        : W.melee
+          ? W.melee + 0.1
+          : W.range
+            ? b.stungT > s.t && T?.i === b.stung
+              ? W.range * 0.92
+              : clamp(W.range * 0.62, 8, 19)
+            : 10;
   if (b.shot <= 0 && p.cool <= 0 && d < max && clear) {
     const a = Math.atan2(x, z) + (r() + r() - 1) * slop * (W?.auto ? 1.6 : 1.2),
       D = d * (1 + (r() - 0.5) * slop);
