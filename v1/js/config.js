@@ -2,7 +2,7 @@
 // Everything you are likely to want to change lives here.
 // Add a map: copy an entry in MAPS.
 // ---------------------------------------------------------------------------
-export const KOS = 15; // knockouts that win Deathmatch: the menu, the banner and the rule all read this
+export const KOS = 25; // knockouts that win Deathmatch: the menu, the banner and the rule all read this
 export const COLORS = [
   '#e8413c',
   '#2f7df0',

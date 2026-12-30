@@ -105,14 +105,15 @@ ok('SB-01 walking into the edge never throws you', Object.values(edge).every(v =
 const goal = await see(() => {
   play1('dm', 'bay');
   still();
-  brawl.s.score[0] = 14;
+  const to = +/First to (\d+)/.exec(document.body.textContent)[1]; // what the menu says
+  brawl.s.score[0] = to - 1;
   run(0.5);
   const a = brawl.s.over;
-  brawl.s.score[0] = 15;
+  brawl.s.score[0] = to;
   run(0.5);
-  return [a, brawl.s.over];
+  return [a, brawl.s.over, to];
 });
-ok('SB-05 Deathmatch ends at 15', !goal[0] && goal[1] > 0, goal.join());
+ok('SB-05 Deathmatch ends on the number in the menu', !goal[0] && goal[1] > 0 && goal[2] === 25, 'first to ' + goal[2]);
 // 4
 const back = await see(() => {
   let worst = 0,
