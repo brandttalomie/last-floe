@@ -1,0 +1,19 @@
+{
+  "name": "snowlab",
+  "version": "1.0.0",
+  "description": "Isolated Testburg S0 snow experiment",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node check.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "isosurface": "1.0.0",
+    "jolt-physics": "1.1.2",
+    "three": "0.180.0"
+  },
+  "private": true
+}
