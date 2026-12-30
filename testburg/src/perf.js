@@ -20,3 +20,22 @@ export const perf = {
     return { fps: 1000 / avg, low: 1000 / (w.reduce((x, y) => x + y, 0) / w.length), ms: avg, worst: s[0], cpu: c.reduce((x, y) => x + y, 0) / c.length, late: a.filter(x => x > 20).length / a.length, n: a.length };
   },
 };
+// What each part costs, from rounds taken one after another. k is what was switched off, or null for a round with everything on.
+// A phone gets slower as it warms up, so each round is held against the full rounds on either side of it, not just the first one.
+export function costs(rounds) {
+  const full = rounds.map((r, i) => (r.k === null ? i : -1)).filter(i => i >= 0),
+    at = i => {
+      const a = full.filter(j => j <= i).pop() ?? full[0],
+        b = full.find(j => j >= i) ?? a;
+      return a === b ? rounds[a].ms : rounds[a].ms + ((rounds[b].ms - rounds[a].ms) * (i - a)) / (b - a);
+    };
+  // how far a full round strays from the ones beside it: anything smaller than this means nothing
+  let noise = 0.03;
+  for (let n = 1; n < full.length - 1; n++) {
+    const [a, i, b] = full.slice(n - 1, n + 2),
+      mid = rounds[a].ms + ((rounds[b].ms - rounds[a].ms) * (i - a)) / (b - a);
+    noise = Math.max(noise, Math.abs(rounds[i].ms - mid) / mid);
+  }
+  noise *= 1.5; // a part has to clear the wobble by a margin before it is blamed
+  return { noise, saved: rounds.map((r, i) => ({ k: r.k, share: 1 - r.ms / at(i) })).filter(r => r.k !== null).sort((a, b) => b.share - a.share) };
+}

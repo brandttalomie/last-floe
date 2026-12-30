@@ -1,5 +1,12 @@
 # Versions
 
+## 7 (29 December 2026)
+- Town has a new button, Find what is slow: about a minute and a half on a phone. It switches off one group of upgrades at a time, then the parts of the groups that cost the most, and says what each one saves
+- Phones draw at 1.5 times sharpness instead of 1.75, a quarter fewer pixels. Asked for by Brandt after version 6's result
+- Switching off a snow, ice, haze, light or water part now skips its work. Until now most of them were worked out and multiplied by nothing, so earlier rounds with parts off, and Before, read slower than they should have
+- Phone, version 6, 704 x 1327 pixels, calm town: everything on 45 fps, slowest 34. Without the new parts 45, slowest 34. Before 60, slowest 46. Rough 44, slowest 19. **Below the limit of 45 for the slowest moments**
+- Do not compare that with version 3's 60: it was measured at 603 x 1137, with a quarter fewer pixels
+
 ## 6 (29 December 2026)
 - The nine family weapons from version 5 are gone, along with their four special reactions. Weapons testing is the one family set, as Brandt decided
 - From review 1: the player steps through the mackerel dash and turns to come home (TB-08), the waterfall takes the color of the sky and its stray ice is gone (TB-09), holding fires every weapon (TB-12), Reset puts lamps, crates and attacks right (TB-13), taps go through the gaps between buttons (TB-14), the bazooka's sight is attached (TB-15), hits squash less so the splash stays on the body (TB-16), arrows aim and space fires (TB-17), and the camera can no longer slip into the cabin through a window (TB-04)

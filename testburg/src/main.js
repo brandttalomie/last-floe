@@ -5,7 +5,7 @@ import { setTime, aimTime, S, now, dome, uSt } from './sky.js';
 import { Gait } from './gait.js';
 import { SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
 import { sky, setWeather, weatherTick } from './weather.js';
-import { perf } from './perf.js';
+import { perf, costs } from './perf.js';
 import { takeHit, hitTick, hitPose, tier } from './hits.js';
 import { HATS, FACES, SCARVES, GEAR, SHOES, EMOTES } from './game/config.js';
 import FEATURES from '../features.json';
@@ -1840,7 +1840,7 @@ const shapes = [];
 let last = 0,
   acc = 0,
   frames = 0,
-  PR = min(devicePixelRatio || 1, phone ? 1.75 : 2),
+  PR = min(devicePixelRatio || 1, phone ? 1.5 : 2), // 1.5 is what version 3 was measured at; 1.75 was a third more to draw
   pr = PR,
   slowT = 0;
 function size() {
@@ -1941,13 +1941,14 @@ function tick(dt) {
 let testing = false;
 function frame(ms) {
   requestAnimationFrame(frame);
-  const real = min(0.1, (ms - last) / 1000 || 0.016);
+  const took = min(1000, ms - last || 16),
+    real = min(0.1, took / 1000);
   last = ms;
   hold = max(0, hold - real);
   const dt = min(real, 0.05) * (slowmo ? 0.2 : 1) * (hold > 0 ? 0.04 : 1);
   const c0 = performance.now();
   draw(dt, real);
-  perf.frame(real * 1000, performance.now() - c0);
+  perf.frame(took, performance.now() - c0);
   acc += real;
   if (++frames && acc > 0.5) {
     fps = frames / acc;
@@ -2276,10 +2277,118 @@ press('bTest', async () => {
   size();
   testing = false;
   const text = out.map(o => o.join(': ').replace(/: (\d+ draws)/, ' ($1') + ')').join('\n') + `\n${full} pixels, Testburg v${version.split('.')[0]}${pr0 < PR ? '. This phone had been running at lower sharpness before the test' : ''}`;
+  report('Testburg speed test', text);
+});
+function report(title, text) {
   $('resT').textContent = text;
   $('copy').hidden = false;
-  $('copy').onclick = () => navigator.clipboard?.writeText('Testburg speed test\n' + text).then(() => ($('copy').textContent = 'Copied'), () => ($('copy').textContent = 'Press and hold the text to copy'));
-});
+  $('copy').textContent = 'Copy result';
+  $('copy').onclick = () => navigator.clipboard?.writeText(title + '\n' + text).then(() => ($('copy').textContent = 'Copied'), () => ($('copy').textContent = 'Press and hold the text to copy'));
+}
+// ---- find what is slow: one group switched off at a time, then the parts of the groups that cost the most ---------------------
+// It draws sharper than usual on purpose. A phone never shows more than 60 pictures a second, so unless it is kept busy every
+// round would read 60 and nothing would seem to cost anything.
+async function hunt(sec = 2.4) {
+  if (testing) return;
+  pane();
+  testing = true;
+  const keep = { ...F },
+    was = after,
+    pr0 = pr,
+    ease0 = cloths.ease,
+    wx = sky.kind,
+    top = min(devicePixelRatio || 1, 3),
+    name = Object.fromEntries(FEATURES.features.map(f => [f.key, f.name]));
+  let hidden = false,
+    step = 0;
+  const away = () => (hidden ||= document.hidden);
+  document.addEventListener('visibilitychange', away);
+  $('res').hidden = false;
+  $('copy').hidden = true;
+  const tell = s => ($('resT').textContent = `${s}\nPlease leave the phone alone. This takes about a minute and a half.`),
+    round = async (k, off, what) => {
+      Object.assign(F, keep);
+      for (const o of off) F[o] = false;
+      apply();
+      tell(`Round ${++step}: ${what}`);
+      await rest(sec / 3);
+      perf.clear();
+      await rest(sec);
+      for (let i = 0; i < 8 && (perf.read()?.n ?? 0) < 15; i++) await rest(sec / 2); // a slow phone needs longer for a fair number of pictures
+      const q = perf.read();
+      if (!q) throw new Error('slow');
+      return { k, ms: q.ms };
+    },
+    // everything on, then two or three with something off, then everything on again, and so on
+    run = async L => {
+      const out = [await round(null, [], 'everything on')];
+      for (let i = 0; i < L.length; i++) {
+        out.push(await round(L[i].k, L[i].off, 'without ' + L[i].n));
+        if (i % 3 === 2 || i === L.length - 1) out.push(await round(null, [], 'everything on'));
+      }
+      return out;
+    },
+    pc = (c, q) => (q.share < c.noise ? 'too little to measure' : Math.round(q.share * 100) + '%');
+  let text = '';
+  try {
+    cloths.ease = 1;
+    setWeather('clear');
+    // held at 30 whatever it is asked to draw?
+    after = false;
+    pr = 1;
+    size();
+    const easy = await round(null, [], 'the least it can draw');
+    after = true;
+    pr = PR;
+    size();
+    let busy = await round(null, [], 'everything on');
+    while (busy.ms < 23 && pr < top) {
+      pr = min(top, pr + 0.5);
+      size();
+      busy = await round(null, [], 'sharper, to keep the phone busy');
+    }
+    const live = g => FEATURES.features.filter(f => f.group === g && f.key !== 'gore' && keep[f.key]).map(f => f.key),
+      G = FEATURES.groups.map(g => ({ k: g, n: g.toLowerCase(), off: live(g) })).filter(g => g.off.length),
+      a = await run(G),
+      A = costs(a),
+      worst = A.saved.filter(q => q.share > max(0.04, A.noise)).slice(0, 2),
+      parts = [];
+    for (const q of worst) {
+      const keys = G.find(g => g.k === q.k).off;
+      if (keys.length > 1) parts.push([q.k, costs(await run(keys.map(k => ({ k, n: name[k].toLowerCase(), off: [k] }))))]);
+    }
+    const base = a.filter(r => r.k === null).map(r => r.ms);
+    text = [
+      `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)} pixels, sharper than normal so the cost shows. Everything on: ${(base.reduce((x, y) => x + y, 0) / base.length).toFixed(1)} ms a picture`,
+      'Time saved by switching off:',
+      ...A.saved.map(q => `${q.k}: ${pc(A, q)}`),
+      ...parts.flatMap(([g, c]) => ['', `Inside ${g}:`, ...c.saved.map(q => `${name[q.k]}: ${pc(c, q)}`)]),
+      '',
+      `Testburg v${version.split('.')[0]}. Calm town, everything else left on. Under ${Math.ceil(max(A.noise, ...parts.map(p => p[1].noise)) * 100)}% is noise`,
+      ...(easy.ms > 30 ? ['This phone was held near 30 fps even when it had little to draw. Turn off Low Power Mode and run it again'] : []),
+      ...(busy.ms < 17.5 ? ['This phone kept up with everything, so the differences above may be hidden'] : []),
+      ...(base.at(-1) > base[0] * 1.15 ? ['It slowed down as it warmed up. A cool phone gives a cleaner answer'] : []),
+      ...(hidden ? ['The page was covered or left during the test, so do not trust these numbers'] : []),
+    ].join('\n');
+  } catch (e) {
+    if (e.message !== 'slow') throw e;
+    text = 'This device draws too slowly to compare anything';
+  } finally {
+    document.removeEventListener('visibilitychange', away);
+    Object.assign(F, keep);
+    after = was;
+    apply();
+    setWeather(wx);
+    reset();
+    pr = pr0;
+    cloths.ease = ease0;
+    size();
+    testing = false;
+  }
+  report('Testburg: what costs the most', text);
+  return text;
+}
+press('bHunt', () => hunt());
 press('resX', () => ($('res').hidden = true));
 const slower = v => {
   audio.slow = slowmo = v;
@@ -2373,4 +2482,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

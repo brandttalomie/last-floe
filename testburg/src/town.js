@@ -64,7 +64,7 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
       .replace('#include <common>', '#include <common>\nvarying float vSh; varying vec3 vWp; uniform sampler2D uTr, uBl; uniform vec4 uGk, uGw; float gRock, gIce, gPond; vec2 gSl;')
       .replace(
         '#include <map_fragment>',
-        `vec2 q = vWp.xz; vec4 a1 = texture2D(uWarp, q * .058), a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = texture2D(uWarp, q * .9);
+        `vec2 q = vWp.xz; vec4 a1 = vec4(.5); if (uF1.z > 0.) a1 = texture2D(uWarp, q * .058); vec4 a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = texture2D(uWarp, q * .9);
         gSl = ((a1.xy - .5) * 1.5 + (a2.yx - .5) * .6 + (a3.xy - .5) * .22 * smoothstep(16., 3., length(vViewPosition))) * uF1.z;
         diffuseColor.rgb *= 1. + (a1.b - .47) * .3 * uF1.z;
         // packed snow along the street, bare ice by the water, rock where it is steep: blended by height, so one shows through the other
@@ -75,17 +75,17 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .73, .85) * (.86 + .3 * a3.b), lane * .62 * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30, .62, .78), vec3(.62, .86, .94), smoothstep(.4, .62, a2.b)), gIce * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .33, .40) * (.6 + a3.b), gRock * uGk.x);
-        { float ck = smoothstep(.016, .0, abs(texture2D(uWarp, q * .16 + .3).b - .5)) + .7 * smoothstep(.012, .0, abs(texture2D(uWarp, q.yx * .31).b - .46)), sc = smoothstep(.62, .75, texture2D(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7)).b);
+        if (uGw.x > 0.) { float ck = smoothstep(.016, .0, abs(texture2D(uWarp, q * .16 + .3).b - .5)) + .7 * smoothstep(.012, .0, abs(texture2D(uWarp, q.yx * .31).b - .46)), sc = smoothstep(.62, .75, texture2D(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7)).b);
           vec3 ic = mix(vec3(.55, .84, .95), vec3(.16, .46, .68), smoothstep(1., .25, pd)); ic = mix(ic, vec3(.93, .98, 1.), min(1., ck * .65 + sc * .3)); diffuseColor.rgb = mix(diffuseColor.rgb, ic, pond); diffuseColor.rgb *= 1. + rim * .1; }
         gSl *= 1. - .6 * max(lane, gIce) * uGk.x; gSl *= 1. - .9 * pond;
         vec2 u = vec2(q.x, -q.y) / ${SPAN.toFixed(1)} + .5, e = vec2(1. / 1024., 0.); float inside = step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
         // trails: a dent in the snow with a rim pushed up round it
-        inside *= 1. - .92 * pond; float t0 = texture2D(uTr, u).a, tx = texture2D(uTr, u + e * 1.5).a - texture2D(uTr, u - e * 1.5).a, ty = texture2D(uTr, u + e.yx * 1.5).a - texture2D(uTr, u - e.yx * 1.5).a;
-        gSl += vec2(-tx, ty) * 2.6 * uGk.y * inside * (1. - gRock); diffuseColor.rgb *= 1. - vec3(.32, .2, .1) * t0 * uGk.y * inside;
-        vec4 b = texture2D(uBl, u) * step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.) * uGk.z; gPond = pond; float wet = smoothstep(.25, .6, b.a); vec3 bc = b.rgb / max(b.a, .001);
+        if (uGk.y > 0.) { inside *= 1. - .92 * pond; float t0 = texture2D(uTr, u).a, tx = texture2D(uTr, u + e * 1.5).a - texture2D(uTr, u - e * 1.5).a, ty = texture2D(uTr, u + e.yx * 1.5).a - texture2D(uTr, u - e.yx * 1.5).a;
+        gSl += vec2(-tx, ty) * 2.6 * uGk.y * inside * (1. - gRock); diffuseColor.rgb *= 1. - vec3(.32, .2, .1) * t0 * uGk.y * inside; }
+        vec4 b = vec4(0.); if (uGk.z > 0.) b = texture2D(uBl, u) * step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.) * uGk.z; gPond = pond; float wet = smoothstep(.25, .6, b.a); vec3 bc = b.rgb / max(b.a, .001);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * mix(vec3(1.), bc, .75) , bc, wet * .9), min(1., b.a * 1.5));
         // light bent by the waves, dancing on the bottom: the darker of two moving nets, so it never looks like a pattern sliding by
-        if (vWp.y < ${SEA.toFixed(2)}) { vec2 cq = q * .23; vec2 cb = (texture2D(uWarp, q * .07 + uF3.z * .012).rg - .5) * .5;
+        if (uGk.w > 0. && vWp.y < ${SEA.toFixed(2)}) { vec2 cq = q * .23; vec2 cb = (texture2D(uWarp, q * .07 + uF3.z * .012).rg - .5) * .5;
           float c1 = abs(texture2D(uWarp, cq + cb + uF3.z * vec2(.016, .011)).b - .47), c2 = abs(texture2D(uWarp, cq * 1.23 - cb - uF3.z * vec2(.013, .017)).b - .47);
           diffuseColor.rgb += vec3(.55, .95, .9) * smoothstep(.055, .0, max(c1, c2)) * uGk.w * smoothstep(${(SEA - 3.2).toFixed(2)}, ${(SEA - 0.1).toFixed(2)}, vWp.y) * 1.5; }`,
       )
@@ -98,7 +98,7 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         '#include <opaque_fragment>',
         `{ vec2 cell = floor(vWp.xz * 46.); float hh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); vec3 vd = normalize(vViewPosition); vec2 cf = fract(vWp.xz * 46.) - .5;
         float fr = pow(1. - max(0., dot(normalize(normal), vd)), 3.); outgoingLight = mix(outgoingLight, mix(uHc, uHw, .35) * 1.05, gPond * fr * .75);
-        outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
+        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
         #include <opaque_fragment>`,
       );
   };
@@ -150,7 +150,7 @@ export let water;
         void main(){ if(d<-.02)discard; float t=uF3.z; vec3 v=w-cameraPosition; vec3 vd=normalize(v);
         // flow: two copies carried along by the current, half a beat apart, each fading out before it jumps back
         float p1=fract(t*.22),p2=fract(t*.22+.5),mx=abs(1.-2.*p1); vec2 q=w.xz*.16;
-        vec4 n1=wn(q-f*p1*.32),n2=wn(q+.41-f*p2*.32),still=wn(q+t*vec2(.012,.017)),fn=mix(n1,n2,mx);
+        vec4 still=wn(q+t*vec2(.012,.017)),fn=still; if(uWk.y>0.)fn=mix(wn(q-f*p1*.32),wn(q+.41-f*p2*.32),mx);
         vec4 n=mix(still,fn,uWk.y); vec2 fine=wn(w.xz*.43-mix(vec2(t*.02),f*mix(p1,p2,mx)*.5,uWk.y)).rg-.5;
         vec3 nn=normalize(vec3((n.r-.5)*.5+fine.x*.28,1.,(n.g-.5)*.5+fine.y*.28));
         float fr=.03+.75*pow(1.-max(dot(-vd,nn),0.),4.); vec3 r=reflect(vd,nn); r.y=abs(r.y);
