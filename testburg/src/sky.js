@@ -106,6 +106,11 @@ import { bump } from './look.js';
         n=normalize(n+vec3(texture2D(uWarp,w.xz*.031).rg-.5,0.).xzy*1.3);
         float s=smoothstep(-.05,.12,dot(n,normalize(vec3(sd.x,.28,sd.z))));
         vec3 c=mix(dark,lit,s);c=mix(c,rock*(.7+.5*s),smoothstep(.56,.6,1.-n.y+(t2-.5)*.6)*smoothstep(-2.,8.,w.y)*.8);
+        if (uF3.w > .5) {
+          float slope = smoothstep(.02,.65,dot(n,normalize(vec3(sd.x,.28,sd.z))));
+          vec3 grad = mix(dark,lit,.16+.72*slope);
+          c = mix(c, grad, .35); c *= .90 + .12*t;
+        }
         // alpenglow: only what still sees the sunken sun, so only high up, and only faces turned to it
         float h=smoothstep(3.,9.,w.y+(t-.5)*7.),f=smoothstep(-.25,.45,dot(n,normalize(vec3(sd.x,.05,sd.z))));
         c=mix(c,mix(vec3(1.,.23,.27),vec3(1.,.42,.33),f),k.x*k.w*h*(.35+.65*f)*.95);
