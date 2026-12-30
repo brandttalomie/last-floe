@@ -13,7 +13,7 @@
    "name": "Walk around",
    "group": "Movement",
    "status": "testing",
-   "since": 7,
+   "since": 8,
    "look": "Push the round pad to explore. The camera follows you. On a computer, use W A S D."
   },
   {

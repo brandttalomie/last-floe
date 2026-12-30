@@ -1,8 +1,16 @@
 # Versions
 
-## 7 (29 December 2026)
+## 8 (29 December 2026)
 - Walk around: a pad on the phone, W A S D on a computer. The camera comes along, trees step aside for it, and footprints follow you. Asked for by Brandt
 - Fixed: version 6 made the button rows ignore touches between buttons, which could stop them swiping on an iPhone and left Style, View and later weapons out of reach. The small menu now wraps, so every button shows without swiping
+- A new check presses every control at two phone sizes
+
+## 7 (29 December 2026)
+- Town has a new button, Find what is slow: about a minute and a half on a phone. It switches off one group of upgrades at a time, then the parts of the groups that cost the most, and says what each one saves
+- Phones draw at 1.5 times sharpness instead of 1.75, a quarter fewer pixels. Asked for by Brandt after version 6's result
+- Switching off a snow, ice, haze, light or water part now skips its work. Until now most of them were worked out and multiplied by nothing, so earlier rounds with parts off, and Before, read slower than they should have
+- Phone, version 6, 704 x 1327 pixels, calm town: everything on 45 fps, slowest 34. Without the new parts 45, slowest 34. Before 60, slowest 46. Rough 44, slowest 19. **Below the limit of 45 for the slowest moments**
+- Do not compare that with version 3's 60: it was measured at 603 x 1137, with a quarter fewer pixels
 
 ## 6 (29 December 2026)
 - The nine family weapons from version 5 are gone, along with their four special reactions. Weapons testing is the one family set, as Brandt decided

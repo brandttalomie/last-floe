@@ -9,7 +9,7 @@ Play it: https://claude.ai/artifact/JK8PSBuXTypC451GzkwfDf
 1. **Testing.** Built here, behind its own switch, with a line in `features.json` saying what to look for. It shows up at the top of Upgrades, marked New.
 2. **Checked.** `npm run check` has no FAIL, and the pictures in `test/out` have been looked at.
 3. **Reviewed.** A chat that did not build it reviews the version. No P0 or P1 faults may be open. Each fault it measures becomes a line in `test/check.mjs`.
-4. **Phone.** Brandt runs Town, Speed test on a real phone. The slowest moments stay at 45 fps or better in the calm rounds. The result goes in `CHANGELOG.md`.
+4. **Phone.** Brandt runs Town, Speed test on a real phone. The slowest moments stay at 45 fps or better in the calm rounds. The result goes in `CHANGELOG.md`. If it falls short, Town, Find what is slow says which parts to look at.
 5. **Approved.** Only when Brandt says so. Change `status` to `approved` and add the date and `by`. Nobody else may do this for him.
 6. **In the game.** Moved into `v1`, one part per change, with v1's own tests. Then `status` becomes `live`.
 
@@ -41,6 +41,8 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: eight worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`
+
+A part drawn in a shader must be skipped when its switch is off (`if (uF2.y > 0.)`), not multiplied by nothing: the speed tests depend on it.
 
 ## Known faults
 

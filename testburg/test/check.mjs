@@ -40,6 +40,14 @@ try {
   const p = await open(browser, url),
     E = (f, a) => p.evaluate(f, a);
   say(!p.errors.length, 'loads without errors', p.errors.join(' | '));
+  // ---- finding what is slow: made-up rounds from a phone that slows down as it warms up
+  const hunt = await E(() => {
+    const cost = { sky: 0.2, snow: 0.1, birds: 0 },
+      R = [null, 'sky', 'snow', 'birds', null, 'birds', 'snow', 'sky', null].map((k, i) => ({ k, ms: 20 * (1 + i * 0.04) * (1 - (k ? cost[k] : 0)) })),
+      c = testburg.costs(R);
+    return { n: c.noise, off: Math.max(...c.saved.map(q => Math.abs(q.share - cost[q.k]))), first: c.saved[0].k };
+  });
+  say(hunt.off < 0.01 && hunt.first === 'sky' && hunt.n < 0.05, 'a phone warming up does not fool Find what is slow', `off by ${(hunt.off * 100).toFixed(1)}%`);
   // ---- walking and daily life
   const life = await E(() => {
     const T = testburg,
@@ -421,6 +429,32 @@ try {
   say(cost.tris <= limit.calmTriangles, 'triangles', `${cost.tris}, limit ${limit.calmTriangles}`);
   say(cost.dressed <= limit.dressedDraws && cost.dressedTris <= limit.dressedTriangles, 'everybody in random outfits', `${cost.dressed} draws, limit ${limit.dressedDraws}; ${cost.dressedTris} triangles, limit ${limit.dressedTriangles}`);
   say(cost.rough <= limit.roughDraws, 'draws in the thick of it', `${cost.rough}, limit ${limit.roughDraws}`);
+  // a switched-off part has to be skipped, or every speed test says that it was free
+  const skip = await E(keys => {
+    const T = testburg,
+      gl = document.getElementById('view').getContext('webgl2'),
+      px = new Uint8Array(4),
+      time = () => {
+        const a = [];
+        for (let i = 0; i < 7; i++) {
+          const t = performance.now();
+          T.step(1 / 60, 1);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          a.push(performance.now() - t);
+        }
+        return a.sort((x, y) => x - y)[3];
+      };
+    T.reset();
+    time();
+    const all = time();
+    keys.forEach(k => T.set(k, false));
+    time();
+    const none = time();
+    keys.forEach(k => T.set(k, true));
+    time();
+    return 1 - none / ((all + time()) / 2);
+  }, features.filter(f => f.key !== 'gore' && !f.off).map(f => f.key));
+  say(skip > 0.1, 'switching everything off really saves drawing', `${Math.round(skip * 100)}% here, at least 10% wanted`);
   say(null, 'code time on this computer (not a limit)', `${cost.after.toFixed(2)} ms a tick, Before ${cost.before.toFixed(2)}`);
   await p.close();
   // ---- pictures: the same moments every time, compared with the last ones somebody looked at and kept
@@ -488,6 +522,7 @@ try {
       press('#bTown', () => !$('#town').hidden);
       for (const h of ['day', 'alpen', 'night', 'dusk']) press(`#hours button[value=${h}]`, () => lit(`#hours button[value=${h}]`));
       for (const w of ['snow', 'blizzard', 'clear']) press(`#wx button[value=${w}]`, () => T.sky.kind === w);
+      if (!$('#bHunt')) bad.push('no Find what is slow');
       for (const b of ['#bSlow', '#bSlow', '#bSnd', '#bSnd']) { const was = lit(b); press(b, () => lit(b) !== was); }
       press('#bToss', () => T.birds.some(b => b.rag));
       press('#bReset', () => !T.birds.some(b => b.rag));
