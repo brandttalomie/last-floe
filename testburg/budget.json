@@ -1,0 +1,14 @@
+{
+  "why": "Limits the checks hold Testburg to. Raise one only on purpose, in its own change, and say why in CHANGELOG.md.",
+  "calmDraws": 235,
+  "calmTriangles": 600000,
+  "roughDraws": 250,
+  "pageKB": 1500,
+  "clothInsidePercent": 0.1,
+  "clothInsideCm": 4,
+  "giveUpsPerMinute": 15,
+  "pictureChange": 5,
+  "dressedDraws": 290,
+  "dressedTriangles": 900000,
+  "controlsPercent": 22
+}

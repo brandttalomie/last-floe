@@ -1,0 +1,497 @@
+// Every promise Testburg makes, tested. Run with `npm run check`. One line for each; any "FAIL" stops a change from going in.
+import fs from 'fs';
+import path from 'path';
+import { root, serve, launch, open } from './browser.mjs';
+const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
+  { features, groups } = read('features.json'),
+  limit = read('budget.json'),
+  keep = process.argv.includes('--keep-pictures'),
+  out = path.join(root, 'test/out'),
+  refs = path.join(root, 'test/pictures');
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(out, { recursive: true });
+let failed = 0;
+const lines = [];
+const say = (ok, name, detail = '') => {
+  if (!ok) failed++;
+  const s = `${ok === null ? 'LOOK' : ok ? 'ok  ' : 'FAIL'}  ${name}${detail === '' ? '' : ': ' + detail}`;
+  if (ok === null) failed--;
+  lines.push(s);
+  console.log(s);
+};
+// ---- the list of parts
+{
+  const STATUS = ['testing', 'trial', 'approved', 'live'],
+    bad = features.filter(f => !STATUS.includes(f.status) || !groups.includes(f.group) || !f.since || (f.status === 'testing' && !f.look) || (['approved', 'live'].includes(f.status) && !(f.approved && f.by)));
+  say(!bad.length, 'every part has a state, a group, and a name beside each approval', bad.map(f => f.key).join());
+  const keys = features.map(f => f.key),
+    src = fs.readdirSync(path.join(root, 'src')).map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n'),
+    used = new Set([...src.matchAll(/\b(?:(?:on|n)\('(\w+)'\)|F\.(gore)\b)/g)].map(m => m[1] || m[2]));
+  say(new Set(keys).size === keys.length, 'no part is listed twice');
+  const orphan = [...keys.filter(k => !used.has(k)), ...[...used].filter(k => !keys.includes(k))];
+  say(!orphan.length, 'every switch does something, and everything new has a switch', orphan.join());
+}
+const kb = Math.round(fs.statSync(path.join(root, 'site/testburg.js')).size / 1024);
+say(kb <= limit.pageKB, 'size of the code', `${kb} KB, limit ${limit.pageKB}`);
+const server = await serve(),
+  url = 'http://localhost:' + server.address().port + '/',
+  browser = await launch();
+try {
+  const p = await open(browser, url),
+    E = (f, a) => p.evaluate(f, a);
+  say(!p.errors.length, 'loads without errors', p.errors.join(' | '));
+  // ---- walking and daily life
+  const life = await E(() => {
+    const T = testburg,
+      S = T.birds.map(() => ({})),
+      acts = new Set();
+    let slip = 0, planted = 0, near = 0, inside = 0;
+    for (let i = 0; i < 60 * 120; i++) {
+      T.tick(1 / 60);
+      for (const b of T.birds) {
+        const s = S[b.i];
+        if (b.plan) acts.add(b.plan.k);
+        if (b.st !== 'stand') { S[b.i] = {}; continue; }
+        if (b.k.lie < 0.1 && !(b.k.leap > 0) && b.drop === undefined && !(b.slip > 0) && !b.hitR && !(b.k.dk > 0.01) && !(b.k.moodT > 0) && s.k === b.k)
+          b.gait.feet.forEach((f, j) => {
+            const w = s[j];
+            if (!f.a && w && !w.a) (planted++, (slip = Math.max(slip, Math.hypot(f.x - w.x, f.z - w.z))));
+            s[j] = { x: f.x, z: f.z, a: !!f.a };
+          });
+        else S[b.i] = { k: b.k };
+        if (T.solids.some(q => { if (q.off) return false; const o = { x: b.x, y: 0.4, z: b.z, ox: b.x, oy: 0.4, oz: b.z }; q.out(o, 0.1); return o.x !== b.x || o.z !== b.z; })) inside++;
+        for (const o of T.birds) if (o.i > b.i && o.st === 'stand' && Math.hypot(o.x - b.x, o.z - b.z) < 0.5) near++;
+      }
+    }
+    return { slip, planted, near, inside, lost: T.birds.reduce((a, b) => a + (b.lost || 0), 0), acts: [...acts] };
+  });
+  say(life.slip === 0 && life.planted > 10000, 'planted feet never slide', `${life.planted} moments looked at`);
+  say(life.inside === 0, 'nobody walks into anything', life.inside);
+  say(life.near < 60, 'nobody stands inside anybody', `${life.near} moments`);
+  say(life.lost / 2 <= limit.giveUpsPerMinute, 'walkers find their way', `gave up ${life.lost / 2} times a minute, limit ${limit.giveUpsPerMinute}`);
+  say(life.acts.length >= 6, 'penguins do different things', life.acts.join(', '));
+  // ---- ice against snow
+  const slide = await E(() => {
+    const T = testburg,
+      go = pond => {
+        let s = 0;
+        for (let n = 0; n < 4; n++) {
+          T.set('pond', pond);
+          T.reset();
+          T.birds.forEach(b => (b.think = 99));
+          const b = T.birds[0];
+          b.x = b.k.x = -1.9;
+          b.z = b.k.z = 2.95;
+          T.tick(1 / 60);
+          T.toss(b);
+          const x = b.x;
+          for (let j = 0; j < 160; j++) T.tick(1 / 60), (b.wake = false), (b.hp = 100);
+          s += b.rag.x - x;
+        }
+        return s / 4;
+      },
+      r = [go(true), go(false)];
+    T.set('pond', true);
+    T.reset();
+    return r;
+  });
+  say(slide[0] > slide[1] * 1.4, 'ice is more slippery than snow', slide.map(v => v.toFixed(1) + ' m').join(' against '));
+  // ---- clothes
+  const cloth = await E(() => {
+    const T = testburg,
+      { girth, front } = T;
+    let n = 0, bad = 0, worst = 0;
+    T.weather('clear');
+    T.reset();
+    T.set('outfits', false);
+    T.plain();
+    const G = ['shotgun', 'rifle', 'mackerel', 'sniper', 'bazooka'];
+    for (let i = 0; i < 40; i++) {
+      const b = T.birds[[0, 4, 1, 3, 5][i % 5]],
+        q = b.k.p.g.position;
+      T.shoot(G[i % 5], q.x, 0.8, q.z);
+      if (i % 4 === 1) document.getElementById('bToss').click();
+      for (let j = 0; j < 100; j++) {
+        T.tick(1 / 60);
+        if (j % 14) continue;
+        for (const b of T.birds) {
+          if (!b.shape || b.k.hidden) continue;
+          for (const c of [b.cape, ...(b.act.ends || [])]) {
+            if (!c?.m.visible) continue;
+            for (const P of c.P) {
+              if (P.held) continue;
+              const m = b.shape.i,
+                x = m[0] * P.x + m[4] * P.y + m[8] * P.z + m[12],
+                y = m[1] * P.x + m[5] * P.y + m[9] * P.z + m[13],
+                z = m[2] * P.x + m[6] * P.y + m[10] * P.z + m[14];
+              if (y < 0.03 || y > 1) continue;
+              const d = girth(y) - Math.hypot(x, z - (front(y) - girth(y)));
+              n++;
+              if (d > 0.004) (bad++, (worst = Math.max(worst, d)));
+            }
+          }
+        }
+      }
+      if (i % 12 === 11) T.reset();
+    }
+    // how high the wind lifts the hem of a cape in a blizzard, light against heavy
+    const lift = heavy => {
+      T.set('heavy', heavy);
+      T.reset();
+      T.birds.forEach(b => (b.think = 999));
+      T.weather('blizzard');
+      let sum = 0;
+      for (let j = 0; j < 900; j++) {
+        T.tick(1 / 60);
+        const b = T.birds[0];
+        if (j > 300) for (const p of b.cape.P) if (p.j === 9) sum += p.y;
+      }
+      T.weather('clear');
+      return (100 * sum) / (599 * 13);
+    };
+    const f = [lift(true), lift(false)];
+    T.set('heavy', true);
+    T.reset();
+    return { n, bad, worst, f };
+  });
+  say((100 * cloth.bad) / cloth.n <= limit.clothInsidePercent && cloth.worst * 100 <= limit.clothInsideCm, 'capes and scarves stay outside the body', `${((100 * cloth.bad) / cloth.n).toFixed(2)}% of ${cloth.n} points inside, worst ${(cloth.worst * 100).toFixed(1)} cm`);
+  say(cloth.f[0] < cloth.f[1], 'heavier clothes hang lower in the wind', 'hem at ' + cloth.f.map(v => v.toFixed(1)).join(' cm against ') + ' cm');
+  // ---- being hit
+  const hits = await E(() => {
+    const T = testburg,
+      calmly = () => (T.reset(), T.birds.forEach(b => (b.think = 99)), T.tick(1 / 60)),
+      out = { kinds: {}, twice: 0, move: {} };
+    const b = T.birds[1],
+      Q = new T.T.Quaternion(),
+      Q0 = new T.T.Quaternion();
+    for (const [n, s] of [['tap', 0.2], ['hit', 0.55], ['big', 0.95]]) {
+      let sum = 0;
+      for (const [z, h] of [['head', 0.95], ['belly', 0.55], ['low', 0.15]]) {
+        const set = new Set();
+        let was = '';
+        for (let i = 0; i < 14; i++) {
+          calmly();
+          b.hitWas = was;
+          T.takeHit(b, { x: Math.sin(i), z: Math.cos(i) }, h, s);
+          const w = b.hitR.w;
+          if (w === was) out.twice++;
+          b.hitWas = was = w;
+          set.add(w);
+          let top = 0;
+          b.k.p.tilt.getWorldQuaternion(Q0);
+          for (let j = 0; j < 40; j++) {
+            T.tick(1 / 60);
+            b.k.p.tilt.getWorldQuaternion(Q);
+            top = Math.max(top, Q.angleTo(Q0) + Math.hypot(b.x - b.home[0], b.z - b.home[1]) + Math.abs(1 - b.k.p.tilt.scale.y));
+          }
+          b.hitWas = w;
+          sum += top / 42;
+        }
+        out.kinds[n + ' ' + z] = set.size;
+      }
+      out.move[n] = sum;
+    }
+    calmly();
+    return out;
+  });
+  const few = Object.entries(hits.kinds).filter(k => k[1] < 3);
+  say(!few.length && !hits.twice, 'at least three reactions for each place and strength, never the same twice running', few.join(' ') || Object.values(hits.kinds).reduce((a, b) => a + b, 0) + ' in all');
+  say(hits.move.hit > hits.move.tap * 1.3 && hits.move.big > hits.move.hit * 1.3, 'harder hits move them more', Object.entries(hits.move).map(([k, v]) => k + ' ' + v.toFixed(2)).join(', '));
+  // ---- what the first independent review found (61 out of 100), so it can never quietly come back
+  const review = await E(() => {
+    const T = testburg,
+      B = T.birds,
+      mid = b => (b.k.p.tilt.updateWorldMatrix(true, false), new T.T.Vector3(0, 0.7, 0).applyMatrix4(b.k.p.tilt.matrixWorld));
+    let chest = 0, jumps = 0, up = 0, deep = 0;
+    T.set('outfits', false);
+    T.plain();
+    for (let i = 0; i < 24; i++) {
+      T.reset();
+      B.forEach(b => (b.think = 99));
+      for (let j = 0; j < 20; j++) T.tick(1 / 60);
+      const b = B[[0, 1, 4, 3, 5][i % 5]],
+        g = b.k.p.g.position;
+      T.shoot('sniper', g.x, g.y + 0.85, g.z);
+      for (let j = 0; j < 12; j++) T.tick(1 / 60);
+      if (b.hp < 100 || b.st !== 'stand') chest++;
+    }
+    T.reset();
+    const last = [];
+    for (let r = 0; r < 40; r++) {
+      document.getElementById('bToss').click();
+      let worst = 0;
+      for (let j = 0; j < 300; j++) {
+        const st = B.map(b => b.st);
+        T.tick(1 / 60);
+        B.forEach((b, i) => {
+          const v = mid(b),
+            free = b.k.hidden || b.drop !== undefined || b.k.moodT > 0 || b.k.dk > 0.01; // some emotes leap on purpose
+          if (last[i] && !free && !last[i].free && v.distanceTo(last[i].v) > 0.35) jumps++;
+          last[i] = { v, free };
+          if (st[i] === 'up' && b.st === 'stand') up++;
+        });
+        if (j > 150) for (const a of B) for (const b of B) if (a.i < b.i && !a.k.hidden && !b.k.hidden) worst = Math.max(worst, 0.62 - mid(a).distanceTo(mid(b)));
+      }
+      if (worst > 0.25) deep++;
+    }
+    T.reset();
+    T.set('outfits', true);
+    return { chest, jumps, up, deep };
+  });
+  say(review.chest === 24, 'chest shots hurt, scarf or no scarf', `${review.chest} of 24`);
+  say(review.up > 60 && review.jumps === 0, 'getting up never jumps', `${review.jumps} jumps in ${review.up} recoveries`);
+  say(review.deep <= 4, 'bodies do not lie inside each other', `${review.deep} of 40 tosses, limit 4`);
+  const tidy = await E(() => {
+    const T = testburg,
+      out = { bad: [] };
+    // the camera, all the way round at every distance, against the cabin walls
+    T.reset();
+    const o = { ...T.orbit };
+    let inside = 0;
+    for (const d of [2.4, 5, 8, 12, 17])
+      for (let i = 0; i < 24; i++) {
+        Object.assign(T.orbit, { d, az: (i / 24) * 2 * Math.PI, el: 0.12 });
+        T.step(1 / 60, 40);
+        const c = T.cam.position;
+        if (T.cabin(c.x, c.y, c.z)) inside++;
+      }
+    Object.assign(T.orbit, o);
+    if (inside) out.bad.push('camera inside the cabin ' + inside);
+    // reset in the middle of an attack, with a window broken and the crates down
+    T.reset();
+    const n = T.solids.length,
+      glow = T.halos[0].material.opacity;
+    for (const p of T.props) if (['glass', 'crate'].includes(p.kind) && p.m.position.y < 1.6) T.smash(p, { x: 0, y: 0, z: 1 });
+    for (let j = 0; j < 90; j++) T.tick(1 / 60);
+    const g = T.birds[1].k.p.g.position;
+    T.shoot('mackerel', g.x, 0.9, g.z);
+    for (let j = 0; j < 12; j++) T.tick(1 / 60);
+    T.reset();
+    for (let j = 0; j < 60; j++) T.tick(1 / 60);
+    if (T.solids.length !== n) out.bad.push('collision boxes left behind');
+    if (Math.abs(T.halos[0].material.opacity - glow) > 0.01) out.bad.push('lamp still dim');
+    if (T.birds.some(b => b.hp < 100 || b.rag)) out.bad.push('attack carried on');
+    if (T.me.x !== T.me.x0) out.bad.push('player not back');
+    return out;
+  });
+  say(!tidy.bad.length, 'the camera stays out of the cabin, and Reset puts everything back', tidy.bad.join(', '));
+  // ---- the whole wardrobe and every emote
+  const wear = await E(() => {
+    const T = testburg,
+      bad = [];
+    let n = 0, m = 0;
+    const b = T.birds[1],
+      fine = () => [...b.k.p.g.position.toArray(), ...b.k.p.tilt.quaternion.toArray(), ...b.k.p.head.quaternion.toArray()].every(Number.isFinite);
+    T.reset();
+    T.birds.forEach(b => (b.think = 1e9));
+    T.set('outfits', false); // nobody changes clothes by themselves meanwhile
+    T.plain();
+    const before = T.cloths.length;
+    for (const [k, L] of Object.entries(T.WARDROBE))
+      for (const [id] of L) {
+        if (id === 'none') continue;
+        try {
+          T.dress(b, { f: 0, p: 'solid', [k]: id });
+          T.step(1 / 60, 4);
+          if (!fine()) throw 0;
+          n++;
+        } catch (e) { bad.push(k + ' ' + id); }
+      }
+    T.plain();
+    if (T.cloths.length !== before) bad.push('cloth left behind');
+    T.EMOTES.forEach((e, i) => {
+      try {
+        T.emote(1, i);
+        let j = 0;
+        do T.tick(1 / 60), j++; while (j < 720 && (b.k.moodT > 0 || j < 5));
+        T.step(1 / 60, 30);
+        if (!fine() || j >= 720) throw 0;
+        if (Math.hypot(b.x - b.home[0], b.z - b.home[1]) > 0.3) bad.push('emote ' + e[0] + ' wandered off');
+        b.plan = null;
+        b.think = 1e9;
+        m++;
+      } catch { bad.push('emote ' + e[0]); }
+    });
+    T.set('outfits', true);
+    T.reset();
+    return { bad, n, m };
+  });
+  say(!wear.bad.length, `every outfit piece (${wear.n}) and emote (${wear.m}) works`, wear.bad.slice(0, 8).join(', '));
+  // ---- each switch alone, then everything at once, hard
+  const odd = await E(keys => {
+    const T = testburg,
+      bad = [],
+      look1 = why => {
+        for (const b of T.birds) for (const v of [b.x, b.z, b.k.p.g.position.y, b.k.p.head.quaternion.x, b.gait.feet[0].x, b.gait.roll]) if (!Number.isFinite(v)) return bad.push(why);
+        for (const c of T.cloths) for (const v of c.m.geometry.attributes.position.array) if (!Number.isFinite(v)) return bad.push(why);
+      };
+    for (const k of keys) {
+      const was = T.F[k];
+      T.set(k, !was);
+      T.step(1 / 60, 12);
+      look1(k);
+      T.set(k, was);
+      T.step(1 / 60, 3);
+    }
+    T.set('outfits', true);
+    const G = Object.keys(T.W);
+    for (let i = 0; i < 90; i++) {
+      const b = T.birds[i % T.birds.length];
+      T.shoot(G[(i * 5) % G.length], b.x, 0.9, b.z);
+      if (i % 17 === 0) document.getElementById('bToss').click();
+      if (i % 23 === 0) T.weather(['snow', 'blizzard', 'clear'][(i / 23) % 3 | 0]);
+      if (i % 31 === 0) T.fade(['day', 'night', 'alpen'][(i / 31) | 0]);
+      for (let j = 0; j < 40; j++) T.tick(1 / 60);
+      look1('stress ' + i);
+      if (T.birds.some(b => b.st === 'stand' && (Math.abs(b.x) > 11 || Math.abs(b.z) > 8))) bad.push('out of town ' + i);
+    }
+    T.weather('clear');
+    T.hour('dusk');
+    return bad;
+  }, features.map(f => f.key));
+  say(!odd.length, `all ${features.length} switches, then a minute of everything at once`, odd.slice(0, 5).join(', '));
+  say(!p.errors.length, 'no errors on the way', p.errors.slice(0, 3).join(' | '));
+  // ---- cost
+  const cost = await E(() => {
+    const T = testburg;
+    seed(7);
+    T.reset();
+    T.set('outfits', false);
+    T.plain();
+    T.step(1 / 60, 60);
+    const a = T.info(),
+      ms = () => { const t = performance.now(); for (let i = 0; i < 300; i++) T.tick(1 / 60); return (performance.now() - t) / 300; };
+    const after = ms();
+    T.after(false);
+    const before = ms();
+    T.after(true);
+    T.reset();
+    T.weather('blizzard');
+    let r = 0;
+    for (let i = 0; i < 8; i++) {
+      T.shoot(['minigun', 'bazooka'][i % 2], T.birds[i % 6].x, 0.7, T.birds[i % 6].z);
+      T.step(1 / 60, 25);
+      r = Math.max(r, T.info().calls);
+    }
+    T.weather('clear');
+    T.reset();
+    T.birds.forEach(b => T.restyle(b));
+    T.step(1 / 60, 60);
+    const d = T.info();
+    T.set('outfits', true);
+    return { dressed: d.calls, dressedTris: d.triangles, calls: a.calls, tris: a.triangles, rough: r, after, before };
+  });
+  say(cost.calls <= limit.calmDraws, 'draws in a calm town', `${cost.calls}, limit ${limit.calmDraws}`);
+  say(cost.tris <= limit.calmTriangles, 'triangles', `${cost.tris}, limit ${limit.calmTriangles}`);
+  say(cost.dressed <= limit.dressedDraws && cost.dressedTris <= limit.dressedTriangles, 'everybody in random outfits', `${cost.dressed} draws, limit ${limit.dressedDraws}; ${cost.dressedTris} triangles, limit ${limit.dressedTriangles}`);
+  say(cost.rough <= limit.roughDraws, 'draws in the thick of it', `${cost.rough}, limit ${limit.roughDraws}`);
+  say(null, 'code time on this computer (not a limit)', `${cost.after.toFixed(2)} ms a tick, Before ${cost.before.toFixed(2)}`);
+  await p.close();
+  // ---- pictures: the same moments every time, compared with the last ones somebody looked at and kept
+  const q = await open(browser, url),
+    shots = {
+      dusk: [['T.step(1/60,30)']],
+      walk: [['T.step(1/60,200)']],
+      night: [["T.reset();T.hour('night');T.step(1/60,120)"]],
+      blizzard: [["T.hour('day');T.weather('blizzard');T.step(1/60,420)"]],
+      clothes: [["T.weather('clear');T.hour('day');T.step(1/60,400);T.reset();T.birds.forEach(b=>(b.think=99));T.look=[0,2.4,2.8];T.step(1/60,40)"]],
+      outfits: [["T.reset();T.look=null;T.birds.forEach(b=>{b.think=99;T.restyle(b)});T.step(1/60,70)"]],
+      reel: [["T.reset();T.set('outfits',false);T.plain();T.birds.forEach(b=>(b.think=99));T.look=[2,.2,3.2];T.step(1/60,5);T.takeHit(T.birds[2],{x:0,z:-1},1,.9,'reel');T.step(1/60,16)"]],
+      boom: [["T.look=null;T.reset();T.step(1/60,5);T.shoot('bazooka',1.4,.4,-.1);T.step(1/60,34)"]],
+    };
+  if (keep) fs.mkdirSync(refs, { recursive: true });
+  for (const [n, [[code]]] of Object.entries(shots)) {
+    const jpg = await q.evaluate(c => { const T = testburg; seed(99); return eval(c); }, code),
+      ref = path.join(refs, n + '.jpg');
+    fs.writeFileSync(path.join(out, n + '.jpg'), Buffer.from(jpg.split(',')[1], 'base64'));
+    if (keep) { fs.copyFileSync(path.join(out, n + '.jpg'), ref); continue; }
+    if (!fs.existsSync(ref)) { say(null, `picture ${n}`, 'no kept picture yet'); continue; }
+    const d = await q.evaluate(async ([a, b]) => {
+      const px = async s => { const i = new Image(); i.src = s; await i.decode(); const c = document.createElement('canvas'); c.width = 225; c.height = 160; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 225, 160); return x.getImageData(0, 0, 225, 160).data; };
+      const [x, y] = [await px(a), await px(b)];
+      let s = 0;
+      for (let i = 0; i < x.length; i++) s += Math.abs(x[i] - y[i]);
+      return s / (x.length * 0.75);
+    }, [jpg, 'data:image/jpeg;base64,' + fs.readFileSync(ref).toString('base64')]);
+    say(d <= limit.pictureChange ? true : null, `picture ${n}`, `${d.toFixed(1)} of 255 different${d > limit.pictureChange ? '. Look at test/out, then run npm run pictures if it is meant to' : ''}`);
+  }
+  if (keep) say(true, 'pictures kept', 'look at them before you commit');
+  await q.close();
+  // ---- phones, with real taps and the clock running
+  for (const [width, height] of [[390, 760], [320, 568], [760, 390]]) {
+    const m = await open(browser, url, { width, height, still: false });
+    await m.waitForTimeout(600);
+    await m.mouse.click(width / 2, height / 2);
+    await m.click('#bTown');
+    await m.click('#wx button[value=snow]');
+    await m.click('#close2');
+    await m.click('#bStyle');
+    await m.click('#bDress');
+    await m.click('#walk button[value=emote]');
+    await m.click('#tellN');
+    await m.click('#tellX');
+    await m.click('#guns button[value=rifle]');
+    await m.click('#bRange');
+    await m.click('#rUse');
+    await m.waitForTimeout(500);
+    await m.click('#rBack');
+    await m.click('#bUp');
+    await m.click('#sw-lives');
+    await m.click('#sw-lives');
+    await m.click('#close');
+    await m.waitForTimeout(300);
+    const cover = await m.evaluate(() => {
+      const g = new Uint8Array(innerWidth * innerHeight),
+        row = document.getElementById('guns').getBoundingClientRect();
+      for (const e of document.querySelectorAll('.hud button,h1,#fps')) {
+        if (!e.checkVisibility()) continue;
+        const r = e.getBoundingClientRect(),
+          [a, b] = e.closest('#guns') ? [Math.max(r.left, row.left), Math.min(r.right, row.right)] : [r.left, r.right];
+        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) g[y * innerWidth + x] = 1;
+      }
+      return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
+    });
+    await m.click('#bUp');
+    // hold to fire, and the keyboard
+    if (width === 390) {
+      await m.click('#close');
+      await m.click('#guns button[value=shotgun]');
+      // however slowly this computer draws: a shot must come while the finger is still down, and another from the space bar
+      const shots = () => m.evaluate(() => testburg.me.lastT ?? -9),
+        later = n => m.waitForFunction(n => (testburg.me.lastT ?? -9) > n, n, { timeout: 30000, polling: 100 }).then(() => true, () => false);
+      const n0 = await shots();
+      await m.mouse.move(150, 330);
+      await m.mouse.down();
+      const held = await later(n0);
+      await m.mouse.up();
+      const t0 = await m.evaluate(() => testburg.time());
+      await m.waitForFunction(t => testburg.time() > t + 1, t0, { timeout: 60000, polling: 100 });
+      const n1 = await shots();
+      await m.focus('#view');
+      await m.keyboard.press('ArrowLeft');
+      await m.keyboard.press(' ');
+      const typed = await later(n1);
+      say(held, 'holding fires every weapon');
+      say(typed, 'arrows aim and space fires');
+      await m.click('#bUp');
+    }
+    const v = await m.evaluate(() => {
+      const small = [...document.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 43).map(b => b.id || b.textContent),
+        wide = document.documentElement.scrollWidth > innerWidth;
+      return [...small, ...(wide ? ['too wide'] : []), ...(document.querySelectorAll('.try label').length ? [] : ['no Testing now list'])];
+    });
+    await m.click('#close');
+    for (let i = 0; i < 3; i++) await m.click('#bView');
+    if (cover > limit.controlsPercent) v.push('too much covered');
+    say(!v.length && !m.errors.length, `phone ${width} x ${height}`, [`controls cover ${cover.toFixed(0)}%`, ...v, ...m.errors].join(', '));
+    await m.close();
+  }
+} catch (e) {
+  say(false, 'the checks themselves', e.message.slice(0, 600));
+} finally {
+  await browser.close();
+  server.close();
+}
+fs.writeFileSync(path.join(out, 'result.txt'), lines.join('\n') + '\n');
+console.log(failed ? `\n${failed} failed` : '\nAll good');
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,42 @@
+// Builds site/ from src/ and the real game files in ../v1/js, so Testburg always shows today's penguins and guns.
+import esbuild from 'esbuild';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+const here = path.dirname(fileURLToPath(import.meta.url)),
+  game = path.join(here, '../v1/js'),
+  src = path.join(here, 'src');
+const shared = {
+  name: 'game-files',
+  setup(b) {
+    // src asks for ./game/penguin.js: that is the game's own file
+    b.onResolve({ filter: /^\.\/game\// }, a => ({ path: path.join(game, a.path.slice(7)) }));
+    // the game's files ask for ./look.js and ./world.js: here they get Testburg's
+    b.onResolve({ filter: /^\.\/(look|world)\.js$/ }, a => (a.importer.startsWith(game) ? { path: path.join(src, a.path) } : undefined));
+    b.onLoad({ filter: /assets\.js$/ }, async a => {
+      const s = await fs.promises.readFile(a.path, 'utf8'),
+        t = s.replace(/small = typeof matchMedia[^;]*;/, 'small = true;');
+      if (t === s) throw new Error('v1/js/assets.js changed: Testburg could not pick the small pictures');
+      return { contents: t, loader: 'js' };
+    });
+  },
+};
+const r = await esbuild.build({
+  absWorkingDir: here,
+  entryPoints: ['src/main.js'],
+  bundle: true,
+  format: 'esm',
+  target: ['safari16', 'chrome100'],
+  minifyWhitespace: true,
+  minifySyntax: true,
+  legalComments: 'eof',
+  nodePaths: [path.join(here, 'node_modules')],
+  plugins: [shared],
+  metafile: true,
+  outfile: 'site/testburg.js',
+});
+for (const f of ['font/archivo.woff2', 'font/bagel.woff2', 'tex/ice_c2_s.webp', 'tex/ice_d_s.webp', 'tex/ice_n_s.webp', 'tex/skin_c.webp', 'tex/skin_n_s.webp']) {
+  fs.mkdirSync(path.dirname(path.join(here, 'site', f)), { recursive: true });
+  fs.copyFileSync(path.join(here, '../v1', f), path.join(here, 'site', f));
+}
+console.log(`Built site/testburg.js, ${Math.round(Object.values(r.metafile.outputs)[0].bytes / 1024)} KB`);

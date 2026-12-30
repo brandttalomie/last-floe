@@ -1,0 +1,18 @@
+{
+  "name": "testburg",
+  "version": "6.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Where Pen Island's graphics and animation are tried out before the game gets them",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs && node test/check.mjs",
+    "pictures": "node test/check.mjs --keep-pictures",
+    "play": "node test/serve.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.63.0",
+    "three": "0.180.0"
+  }
+}
