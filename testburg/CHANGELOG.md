@@ -7,7 +7,8 @@ Asked for by Brandt: everything that is newest and best in one Testburg, on `mai
 - One set of rules and real weight work together: a hit does harm by what a thing is made of, and Jolt throws it by what it weighs. What a blast throws takes a third of the harm. Beach balls have a line of their own in `materials.js`. The snowmen of the range melt, crack and burst by the same rules
 - What broke, folds or comes back is in `src/props.js` with the rest of the things
 - Fixed: a bandana, pushed out by the body, no longer springs off it again. It twitched now and then in every version since 8
-- Checks: `review4` leaves out what `rules` already measures. In `rules`, a red cross on a snowman is right (he is a target since 16), and the wall is tried with `clear` off, because with it on you are see-through there and `review4` counts what is left of you. The run takes longer with all of them together, so GitHub gives it 80 minutes instead of 45. No limit was raised
+- Checks: `review4` leaves out what `rules` already measures. In `rules`, a red cross on a snowman is right (he is a target since 16), and the wall is tried with `clear` off, because with it on you are see-through there and `review4` counts what is left of you. The look switch is compared with the clock stopped: a snowball thrown in between counted as something left behind.
+- A penguin that nudges you beside a wall can no longer push you a few centimetres into it. The run takes longer with all of them together, so GitHub gives it 80 minutes instead of 45. No limit was raised
 - Not in here: SnowLab (`snowlab-testburg-look`), which is kept apart on purpose while it is an experiment
 - **Not measured on a phone yet.** The last measurement was of 18: 29 fps at the slowest in a blizzard, 26 with a fight in it, and 45 is wanted. On a computer this draws about as fast as 19
 

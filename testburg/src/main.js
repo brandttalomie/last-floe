@@ -1654,6 +1654,22 @@ function press2(s, q, r, F, dt, vx, vz) {
     nz = z - q.z;
   if (vx * nx + vz * nz > 0.2 * hypot(nx, nz)) heavy.lean(s, nx, nz, F, dt);
 }
+// is this place inside something? `move` also takes it out
+function inside(q, r, move) {
+  let hit = false;
+  for (const s of solids) {
+    if (s.off || s.light) continue;
+    P0.x = P0.ox = q.x;
+    P0.z = P0.oz = q.z;
+    P0.y = P0.oy = 0.4;
+    s.out(P0, r);
+    if (P0.x === q.x && P0.z === q.z) continue;
+    hit = true;
+    if (move) (q.x = P0.x), (q.z = P0.z);
+  }
+  return hit;
+}
+const P0 = {};
 function walkTick(dt) {
   const K = walk.keys,
     kx = (K.d ? 1 : 0) - (K.a ? 1 : 0),
@@ -1707,6 +1723,8 @@ function walkTick(dt) {
   const far = hypot(q.x, q.z);
   if (far > 13) (q.x *= 13 / far), (q.z *= 13 / far);
   q.x = min(q.x, shoreX(q.z) - 0.45);
+  // somebody in your way may have moved you into a wall: out of it again, and with no room at all you stay where you were
+  if (inside(q, 0.31, true) && inside(q, 0.21) && !inside({ x: me.x, y: 0.4, z: me.z }, 0.21)) (q.x = me.x), (q.z = me.z);
   me.x = me.x0 = q.x;
   me.z = me.z0 = q.z;
   if (!first && l > 0.08 && !queue && !snow.on && snow.swing > 0.25 && !aimed()) me.yaw += turn(me.yaw, atan2(walk.vx, walk.vz)) * min(1, dt * 10);

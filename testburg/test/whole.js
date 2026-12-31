@@ -218,16 +218,16 @@ export const LOOK = async () => {
     T.scene.traverse(o => o.isMesh && !o.isInk && o.visible && L.push(o.geometry.id));
     return L.sort().join();
   };
-  T.birds.forEach(b => (b.think = 99));
+  // time stands still for this: a penguin that throws a snowball in between is not something the switch left behind
   const a = shapes();
   T.set('whole', false);
-  T.step(1 / 60, 1); // both sets have been drawn once by now
+  T.step(0, 1); // both sets have been drawn once by now
   const b = shapes(),
     mem = T.R.info.memory.geometries;
-  for (let i = 0; i < 6; i++) T.set('whole', i % 2 === 0), T.step(1 / 60, 1);
+  for (let i = 0; i < 6; i++) T.set('whole', i % 2 === 0), T.step(0, 1);
   const c = shapes();
   T.set('whole', true);
-  T.step(1 / 60, 1);
+  T.step(0, 1);
   out.back = a === shapes() && b === c && a !== b;
   out.grew = T.R.info.memory.geometries - mem;
   // the walls of the cabin meet: looking at it from the street, nothing gets through but at the windows
