@@ -1,5 +1,29 @@
 # Versions
 
+## 23 (31 December 2026)
+Asked for by Brandt: an independent review of 21 (66 out of 100, not passed), what makes it look less than it could, and his speed test of 21: calm 45, slowest 37; fights 42, slowest 20. Built on 21. 22 (`testburg-v1`, with Snow Park) is not in here.
+
+Speed. How often each dot of the picture is painted was counted, not guessed:
+- **Puffs that were gone were still drawn.** A puff at the end of its life was made invisible but kept its size, so up to 1,400 invisible squares were worked out in every picture, since version 2. In a calm town that was two thirds of all painting: 5.4 layers, now 1.9
+- Brandt's idea, more triangles to paint less: every puff is cut out along its own ragged outline with eight triangles, where it was a square that was 69% empty. In the worst of a blast 8.8 layers are now 4.1
+- What a shot meets is found through boxes within boxes (`src/cast.js`): 1,500 shots gave the same answers, nine times as quickly. One shotgun blast used to take up to 36 ms of thinking
+- Cloth was over half of all thinking. It looks a penguin's outline up instead of working it out, and asks for the ground once a step. All thinking together is about half of what it was
+- Soft shadows take 5 looks instead of 17 wherever there is no edge near, and none on the side away from the sun
+- The speed test has a new line, With nothing thinned out. `clear` (17) puts something in every shader that may slow a phone even while it does nothing. Switched off, it is now really taken out, so the test can tell
+
+Picture:
+- White specks over everything: `clear` let one dot in 250 fall out of every surface, all the time (TB-91). Gone
+- The finished picture (switch `finish`): real darks, fire and lamps that glow, wind ripples and the shadows of clouds on the snow, clouds with soft edges, light in the feathers, a dark patch where somebody stands (`src/feet.js`), snow at your feet that stays sharp
+- Blasts you can see through (switch `punch`): a flash, a ring of snow, a little smoke (TB-83)
+- See past your own head (switch `frame`): upright the camera stands higher and further back (TB-84), your weapon is held out where you can see it (TB-74), and the camera glides in when something is behind you (TB-90). The bazooka's end is round (TB-92)
+- Buttons while playing are dark glass (part of TB-89)
+
+Hits and walking:
+- Over the shoulder your body and gun stay on the cross while you strafe or back up. They swung away by up to 180 degrees (TB-81)
+- A hit shoves a penguin, it no longer puts it somewhere else: 1.1 m in one picture from a shotgun, now under 0.1 m (TB-82)
+
+Still open: fights that are too short (TB-86), rivals that hardly beat each other in snowball fights (TB-87), no moment for winning (TB-88). **Not measured on a phone yet.**
+
 ## 21 (31 December 2026)
 Asked for by Brandt: loose snow on the roof, a slide to dodge with, and fights against the other penguins.
 - The snow on the cabin is a layer of its own. A snowball leaves a dent. A few hard ones or one good shot and a slab lets go, slides down in blocks, drops off the edge and lands in a heap. It buries whoever stands there. A blast clears a side. It snows back on, faster in snowfall

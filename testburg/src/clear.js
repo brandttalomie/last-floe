@@ -22,16 +22,17 @@ float seen(vec3 v, vec3 p, float scenery, bool whole) { // from the camera, z fo
   if (uCm.z > 0.) k = min(k, smoothstep(uCm.y, uCm.z, uCm.x > .5 ? length(p) : v.z));
   return k;
 }
-void thin(vec3 v, vec3 p, float scenery, bool whole) { if (uCl.z + uCm.z > 0. && seen(v, p, scenery, whole) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) + .004) discard; }
+// what is whole stays whole: without the .996 one dot in 250 fell out of everything, and the snow behind showed as white specks
+void thin(vec3 v, vec3 p, float scenery, bool whole) { if (uCl.z + uCm.z <= 0.) return; float k = seen(v, p, scenery, whole); if (k < .996 && k < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) + .004) discard; }
 `;
-C.color_pars_fragment += '\n#if defined(STANDARD) && !defined(GROUND)\n' + DECL + '#endif';
+C.color_pars_fragment += '\n#if defined(STANDARD) && !defined(GROUND) && !defined(KEEP)\n' + DECL + '#endif';
 // a crate, a tree or a penguin goes as one thing, by where it stands. Only what is too large for that opens up in part
 // Only the first half of a shader is told that it draws many at a time, so that half passes it on: vWho.w is 1 for one whole thing
-const WHOLE = '#if defined(STANDARD) && !defined(GROUND) && !defined(LARGE)';
+const WHOLE = '#if defined(STANDARD) && !defined(GROUND) && !defined(LARGE) && !defined(KEEP)';
 C.normal_pars_vertex += `\n${WHOLE}\n varying vec4 vWho;\n#endif`;
 C.beginnormal_vertex += `\n${WHOLE}\n { vec4 wO = vec4(0., 0., 0., 1.); vWho.w = 0.;\n#ifdef SCENERY\n vWho.w = 1.;\n#endif\n#ifdef USE_INSTANCING\n wO = instanceMatrix * wO; vWho.w = 1.;\n#endif\n vWho.xyz = (modelViewMatrix * wO).xyz + (viewMatrix * vec4(0., .45, 0., 0.)).xyz; }\n#endif`;
 C.normal_pars_fragment += `\n${WHOLE}\n varying vec4 vWho;\n#endif`;
-C.color_fragment = `#if defined(STANDARD) && !defined(GROUND)
+C.color_fragment = `#if defined(STANDARD) && !defined(GROUND) && !defined(KEEP)
 {
   vec3 cv = vec3(-vViewPosition.xy, vViewPosition.z), cw = cv; bool whole = false;
 #ifndef LARGE
@@ -66,6 +67,20 @@ function left(cam, x, y, z) {
   const r = Math.hypot(((v.x / -v.z - cx) * w) / m.w, (v.y / -v.z - cy) * w),
     wide = m.x ? 2.6 : 0.74; // the fire is as wide as it is tall, so it goes sooner
   return reach > 0 ? max(step(reach - 0.25, reach + 0.1, -v.z), step(wide * 0.86, wide, r)) : 1;
+}
+// Leaving out dots can stop a phone from skipping what is hidden behind something, whether or not any are left out. So with the switch off
+// it is taken out of every shader, and the speed test can say what it really costs
+let kept = false;
+export function keep(scene, v) {
+  if (v === kept) return;
+  kept = v;
+  const seenM = new Set();
+  scene.traverse(o => o.material && [o.material].flat().forEach(m => m.isMeshStandardMaterial && seenM.add(m)));
+  for (const m of seenM) {
+    if (v) m.defines = { ...m.defines, KEEP: '' };
+    else if (m.defines) delete m.defines.KEEP;
+    m.needsUpdate = true;
+  }
 }
 export function none() {
   fire.k.value = falls.k.value = 1;

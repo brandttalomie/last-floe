@@ -21,7 +21,8 @@ export const BLAST = async () => {
   T.R.setPixelRatio(sharp);
   T.R.render = () => {}; // from here on it is counted, not drawn
   let P;
-  T.scene.traverse(o => o.isPoints && o.geometry.attributes.k && (P = o));
+  T.scene.traverse(o => o.geometry?.attributes.o0 && (P = o)); // the puffs: cut out along their edge since 23
+  T.set('punch', false); // this part is about the old, full blast and what `lean` makes of it
   const G = P.geometry.attributes;
   const one = (lean, x, z) => {
     T.set('lean', lean);
@@ -44,7 +45,7 @@ export const BLAST = async () => {
         const kd = G.q.getX(i),
           ag = G.q.getZ(i);
         if (!(G.k.getY(i) > 0.12) || kd < 0.5 || kd > 2.5) continue;
-        V.fromBufferAttribute(G.position, i).applyMatrix4(T.cam.matrixWorldInverse);
+        V.fromBufferAttribute(G.at, i).applyMatrix4(T.cam.matrixWorldInverse);
         const d = -V.z;
         if (d < 1) continue;
         V.applyMatrix4(T.cam.projectionMatrix);
@@ -79,6 +80,7 @@ export const BLAST = async () => {
   settle(lens);
   T.R.render = render;
   T.set('lean', was);
+  T.set('punch', true);
   T.reset();
   return { size: s.b / s.a, layers: s.lb, old: s.la, far: s.far, fresh };
 };

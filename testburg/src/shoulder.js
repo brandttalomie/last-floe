@@ -31,15 +31,17 @@ export function zoomFirst(gun, tall, dt) {
 }
 // How much slower a finger turns the view, so a far target is as easy to hold as a near one
 export const slow = tall => min(1, tan((cam.fov * PI) / 360) / half(MM.rest, tall));
-export function behind(n, yaw, gun, tall, asp, blocked, dt, roomy) {
+export function behind(n, yaw, gun, tall, asp, blocked, dt, roomy, high) {
   const a = A.a,
     h = glide(half(A.want ? long(gun) : MM.rest, tall), dt),
     w = h * asp,
-    b = 4.1 + (1.75 - 4.1) * a,
+    up = high ? (tall ? 1 : 0.45) * (1 - a) : 0, // a phone held upright is narrow: there is no room beside you, so the camera looks over your head
+    rest = 4.1 + 0.55 * up,
+    b = rest + (1.75 - rest) * a,
     // at rest you stand left of the middle. Aiming, a sliver of shoulder stays at the edge, whatever the shape of the screen
-    r = min(1.15, w * b * 0.44 * (1 - a) + (0.36 + w * b * 0.6) * a) * A.swing;
+    r = min(1.15, w * b * (0.44 + 0.07 * up) * (1 - a) + (0.36 + w * b * 0.6) * a) * A.swing;
   F.set(-sin(yaw) * cos(A.pitch), sin(A.pitch), -cos(yaw) * cos(A.pitch));
-  pivot.set(n.x, n.y + 0.5 - 0.17 * a, n.z);
+  pivot.set(n.x, n.y + 0.5 - 0.17 * a + 0.42 * up, n.z);
   Q.copy(pivot).addScaledVector(F, -b);
   Q.x += cos(yaw) * r;
   Q.z -= sin(yaw) * r;
@@ -47,7 +49,8 @@ export function behind(n, yaw, gun, tall, asp, blocked, dt, roomy) {
   const d = Q.clone().sub(pivot),
     D = d.length(),
     room = min(1, max(0.5, blocked(pivot, d.normalize(), D) - 0.25) / D);
-  A.b = room < A.b ? room : A.b + (room - A.b) * 0.12;
+  // in quickly, but not in one picture: a post going by behind you made the whole view jump
+  A.b = room < A.b ? (dt && high ? max(room, A.b + (room - A.b) * (1 - exp(-20 * dt))) : room) : A.b + (room - A.b) * 0.12;
   cam.position.copy(pivot).addScaledVector(d, D * A.b);
   const near = roomy ? 1 - max(0, min(1, (b * A.b - 0.55) / (min(3.2, b * 0.92) - 0.55))) : 0;
   if (near) {

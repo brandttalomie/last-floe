@@ -119,7 +119,7 @@ label small{display:block;font-weight:500;font-size:13.5px;line-height:1.35;marg
 <div id="style" class="panel" hidden>
 <h3>Everybody</h3><div class="acts"><button id="bDress">New outfits</button><button id="bPlain">Usual outfits</button><button id="bDance">Dance together</button><button id="bMix">Mix of emotes</button></div>
 <h3>Show me every one</h3><div id="walk"></div><p>One penguin goes through the whole list from the game, with the name on screen.</p></div>
-<div id="test" class="panel" hidden><h3>Speed</h3><div class="acts one"><button id="bTest">Speed test<small>45 seconds. The one to send before a version is approved</small></button><button id="bQuick">Quick test<small>15 seconds. The town as it is now, and the first seconds after loading</small></button><button id="bHunt">Find what is slow<small>A minute and a half. Switches parts off in turn, to see which cost the most</small></button></div>
+<div id="test" class="panel" hidden><h3>Speed</h3><div class="acts one"><button id="bTest">Speed test<small>55 seconds. The one to send before a version is approved</small></button><button id="bQuick">Quick test<small>15 seconds. The town as it is now, and the first seconds after loading</small></button><button id="bHunt">Find what is slow<small>A minute and a half. Switches parts off in turn, to see which cost the most</small></button></div>
 <h3>Past speed tests</h3><div id="past"></div>
 <h3>What you think</h3><div class="acts one"><button id="bNote2">Report a problem<small>Notes the weather, weapon, view and speed for you</small></button><button id="bSaid">Copy my verdicts<small>Everything you marked Good or Needs work, ready to paste in the chat</small></button></div></div></section>
 <div id="tell" role="status" hidden><span id="tellT"></span><button id="tellB">Back</button><button id="tellH" aria-pressed="false">Hold</button><button id="tellN">Next</button><button id="tellX">Done</button></div>
@@ -142,6 +142,12 @@ label small{display:block;font-weight:500;font-size:13.5px;line-height:1.35;marg
 <div id="rPick" role="group" aria-label="Pick a snow weapon"></div>
 <div id="rAct"><button id="rUse">Use it</button><button id="rSlow" aria-pressed="false">Slow</button><button id="rWalk" aria-pressed="false">Waddle</button><button id="rCam">View: Side</button><button id="rTag" aria-pressed="true">Labels</button><button id="rTake">Use in town</button></div></section>
 <div id="res" hidden><b id="resV" hidden></b><textarea id="note" aria-label="What went wrong" placeholder="What went wrong, or could be better?" hidden></textarea><span id="resT" role="status"></span><button id="copy">Copy result</button><button id="resX">Close</button></div>
+<style>
+/* playing: the buttons step back. Dark glass with a light rim, so the brightest thing in the picture is the snow, and Fire the only loud one */
+.play #bot :is(#bAim,#bFast,#bSlide,#bSide,#guns button),.play #top :is(#bTools,#bLane){background:rgba(10,30,52,.5);color:#fff;border-color:transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}
+.play #bot :is(#bAim[aria-pressed=true],#bFast.dn,#bSlide:active,#guns button[aria-pressed=true]){background:var(--sun);color:var(--ink);box-shadow:none}
+@media(min-width:351px){.play #bot #guns button{min-height:44px;font-size:14px;padding:0 12px}}.play #bot #stick{background:rgba(10,30,52,.26);border-color:rgba(255,255,255,.5)}.play #bot #stick i{background:rgba(244,249,253,.88);border-color:rgba(10,30,52,.5)}
+</style>
 <div id="load">Testburg<i><span id="bar"></span></i></div>
 <script type="module" src="testburg.js"></script>
 </body>

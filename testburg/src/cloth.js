@@ -3,7 +3,31 @@
 import * as T from 'three';
 import { hAt } from './world.js';
 import { U } from './look.js';
-import { girth, front } from './game/penguin.js';
+import { girth as girth0, front as front0 } from './game/penguin.js';
+// a penguin's outline is asked for thousands of times a picture, so it is worked out once and looked up
+const TALL = 1.42,
+  LOOK = 512,
+  look = f => Float32Array.from({ length: LOOK + 2 }, (_, i) => f((i / LOOK) * TALL)),
+  GIRTH = look(girth0),
+  FRONT = look(front0),
+  from = (T1, y) => {
+    const u = Math.max(0, Math.min(LOOK, (y / TALL) * LOOK)),
+      i = u | 0;
+    return T1[i] + (T1[i + 1] - T1[i]) * (u - i);
+  };
+// out of a ball
+function out(p, bx, by, bz, r) {
+  const dx = p.x - bx,
+    dy = p.y - by,
+    dz = p.z - bz,
+    d = dx * dx + dy * dy + dz * dz;
+  if (d > r * r) return;
+  const q = Math.sqrt(d) || 1e-3,
+    k = (r - q) / q;
+  p.x += dx * k;
+  p.y += dy * k;
+  p.z += dz * k;
+}
 const STEP = 1 / 60,
   A = new T.Vector3();
 export const cloths = [];
@@ -57,6 +81,7 @@ export class Cloth {
         if (i < nx && j < ny) this.S.push(far(id(i, j), id(i + 1, j + 1)), far(id(i + 1, j), id(i, j + 1)));
       }
     // a leash from each point to the nearest place it is held, so nothing stretches like rubber however hard it is yanked
+    this.S = this.S.map(([a, b, l]) => ({ p: this.P[a], q: this.P[b], l })).filter(s => !(s.p.held && s.q.held));
     const H = this.P.map((p, i) => (p.held ? i : -1)).filter(i => i >= 0);
     this.P.forEach((p, i) => {
       if (p.held) return;
@@ -108,8 +133,8 @@ export class Cloth {
         z = i[2] * p.x + i[6] * p.y + i[10] * p.z + i[14];
       if (y > -0.12 && y < 1.12) {
         const h = Math.max(0.03, y),
-          r0 = girth(h),
-          c = front(h) - r0,
+          r0 = from(GIRTH, h),
+          c = from(FRONT, h) - r0,
           dz = z - c,
           d = Math.hypot(x, dz) || 1e-3,
           t = h / 1.42,
@@ -134,20 +159,10 @@ export class Cloth {
           p.z = nz;
         }
       }
-      const out = (bx, by, bz, r) => {
-        const dx = p.x - bx,
-          dy = p.y - by,
-          dz = p.z - bz,
-          d = dx * dx + dy * dy + dz * dz;
-        if (d > r * r) return;
-        const q = Math.sqrt(d) || 1e-3,
-          k = (r - q) / q;
-        p.x += dx * k;
-        p.y += dy * k;
-        p.z += dz * k;
-      };
-      if (!this.collar || p.j > 1) out(b.hx, b.hy, b.hz, b.hr);
-      for (let n = 0; n < b.fl.length; n += 3) out(b.fl[n], b.fl[n + 1], b.fl[n + 2], 0.075 + this.gap);
+      if (!this.collar || p.j > 1) out(p, b.hx, b.hy, b.hz, b.hr);
+      const F = b.fl,
+        r1 = 0.075 + this.gap;
+      for (let n = 0; n < F.length; n += 3) out(p, F[n], F[n + 1], F[n + 2], r1);
     }
   }
   tick(dt, t) {
@@ -186,17 +201,20 @@ export class Cloth {
       p.ox = x;
       p.oy = y;
       p.oz = z;
+      p.g = hAt(p.x, p.z) + 0.03; // the ground under it: it does not get far in one step, so once is enough
     }
+    const S = this.S,
+      many = S.length;
     for (let n = 0; n < (this.turns * cloths.ease + 0.5) | 0; n++) {
-      for (const [a, b, l] of this.S) {
-        const p = this.P[a],
-          q = this.P[b];
-        if (p.held && q.held) continue;
-        const dx = q.x - p.x,
+      for (let i = 0; i < many; i++) {
+        const s = S[i],
+          p = s.p,
+          q = s.q,
+          dx = q.x - p.x,
           dy = q.y - p.y,
           dz = q.z - p.z,
-          d = Math.hypot(dx, dy, dz) || 1e-4,
-          k = (d - l) / d / (p.held || q.held ? 1 : 2);
+          d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-4,
+          k = (d - s.l) / d / (p.held || q.held ? 1 : 2);
         if (!p.held) {
           p.x += dx * k;
           p.y += dy * k;
@@ -214,16 +232,15 @@ export class Cloth {
           dx = p.x - h.x,
           dy = p.y - h.y,
           dz = p.z - h.z,
-          d = Math.hypot(dx, dy, dz);
+          d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d > p.max) {
           const k = p.max / d;
           p.x = h.x + dx * k;
           p.y = h.y + dy * k;
           p.z = h.z + dz * k;
         }
-        const g = hAt(p.x, p.z) + 0.03;
-        if (p.y < g) {
-          p.y = g;
+        if (p.y < p.g) {
+          p.y = p.g;
           p.ox += (p.x - p.ox) * 0.5;
           p.oz += (p.z - p.oz) * 0.5;
         }

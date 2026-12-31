@@ -15,8 +15,8 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
-  QUICK = ['lens', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+  QUICK = ['lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
   took = [];
@@ -953,6 +953,80 @@ try {
   say(L.every(o => o.only) && v.old, 'only one weapon at a time, and the old way with the switch off');
   });
   // ---- one set of rules, one look, and the faults of review 4
+  await part('review5', async () => {
+  // ---- what the fifth review found (version 21, 66 out of 100), measured on 21 first: 180 degrees, 1.1 m, squares, 1 in 250
+  const q = await open(browser, url, { width: 390, height: 844, sharp: 0.35 }),
+    r = await q.evaluate(async () => {
+      const T = testburg, PI = Math.PI, o = {}, off = a => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      T.reset();
+      T.go(false);
+      // the gun and the cross, whichever way the pad is pushed
+      T.shoot('shotgun', 1, 0.7, -1);
+      for (let i = 0; i < 60; i++) T.tick(1 / 60);
+      o.gun = 0;
+      for (const [x, y] of [[1, 0], [-1, 0], [0, -1], [0.7, -0.7], [0, 1]]) {
+        Object.assign(T.me, { x: 0, z: 1 });
+        Object.assign(T.walk, { x, y });
+        for (let i = 0; i < 70; i++) T.tick(1 / 60), i > 30 && (o.gun = Math.max(o.gun, off(T.me.yaw - T.orbit.az - PI)));
+      }
+      Object.assign(T.walk, { x: 0, y: 0 });
+      // a hit pushes, it does not put somebody somewhere else
+      o.jump = {};
+      for (const g of ['shotgun', 'sniper', 'rifle']) {
+        let top = 0, hurt = 0;
+        for (let n = 0; n < 12; n++) {
+          T.reset();
+          for (let i = 0; i < 8; i++) T.tick(1 / 60);
+          const b = T.birds[1], at = () => [b.k.p.g.position.x, b.k.p.g.position.z];
+          Object.assign(b, { hp: 9e3, plan: null });
+          Object.assign(T.me, { x: b.x + ((n % 4) - 1.5) * 0.5, z: b.z + 2.6 });
+          T.shoot(g, b.x, 0.7, b.z);
+          let was = at();
+          for (let i = 0; i < 40; i++) {
+            T.tick(1 / 60);
+            const a = at();
+            if (!b.rag && b.st === 'stand') top = Math.max(top, Math.hypot(a[0] - was[0], a[1] - was[1]));
+            was = a;
+          }
+          hurt += b.hp < 9e3;
+        }
+        o.jump[g] = [top, hurt];
+      }
+      // what is gone is not drawn: ask the graphics card whether the puffs touched a single dot
+      const gl = T.R.getContext(), puffs = T.scene.children.find(m => m.geometry?.attributes.o0), seen = async () => {
+        const k = gl.createQuery();
+        puffs.onBeforeRender = () => gl.beginQuery(gl.ANY_SAMPLES_PASSED, k);
+        puffs.onAfterRender = () => gl.endQuery(gl.ANY_SAMPLES_PASSED);
+        T.R.setRenderTarget(null);
+        T.R.render(T.scene, T.cam);
+        puffs.onBeforeRender = puffs.onAfterRender = () => {};
+        while (!gl.getQueryParameter(k, gl.QUERY_RESULT_AVAILABLE)) await new Promise(f => setTimeout(f, 5));
+        return !!gl.getQueryParameter(k, gl.QUERY_RESULT);
+      };
+      T.reset();
+      T.go(false);
+      T.boom(1, 0.3, -1);
+      T.step(1 / 60, 6);
+      o.lit = await seen();
+      T.clearAir();
+      o.dark = await seen();
+      // the quick way of finding what a line meets, against the slow one
+      const V = T.T.Vector3, R = Math.random, L = Array.from({ length: 500 }, () => [new V(R() * 20 - 10, R() * 3 + 0.2, R() * 20 - 10), new V(R() * 2 - 1, R() * 0.8 - 0.5, R() * 2 - 1).normalize()]), A = L.map(l => T.cast(...l, 60)), Q = [];
+      T.scene.traverse(m => m.isMesh && Object.hasOwn(m, 'raycast') && m.raycast.name && m.raycast !== T.T.Mesh.prototype.raycast && m.raycast.length === 2 && Q.push([m, m.raycast]));
+      Q.forEach(([m]) => (m.raycast = T.T.Mesh.prototype.raycast));
+      const B = L.map(l => T.cast(...l, 60));
+      Q.forEach(([m, f]) => (m.raycast = f));
+      o.wrong = A.filter((a, i) => a.mat !== B[i].mat || Math.abs(a.d - B[i].d) > 1e-3 || a.n.distanceTo(B[i].n) > 1e-3).length;
+      o.quick = Q.length;
+      return o;
+    });
+  say(!q.errors.length, 'no errors on the way', q.errors.join(' | '));
+  await q.close();
+  say(r.gun < 0.17, 'your gun stays on the cross whichever way you walk', `at most ${Math.round((r.gun * 180) / Math.PI)} degrees off, 10 allowed`); // TB-81
+  for (const [g, [m, n]] of Object.entries(r.jump)) say(m < 0.15 && n > 6, `a ${g} shoves, it does not teleport`, `at most ${m.toFixed(2)} m in one picture, ${n} of 12 hit`); // TB-82
+  say(r.lit && !r.dark, 'a puff that is gone is not drawn');
+  say(r.quick > 10 && !r.wrong, 'the quick way finds what the slow way finds', `${r.wrong} of 500 differ`);
+  });
   await part('rules', async () => {
     const small = await open(browser, url, { width: 390, height: 844, sharp: 0.2 }), // nobody looks at these pictures
       r = await small.evaluate(RULES),

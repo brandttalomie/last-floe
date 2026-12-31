@@ -43,16 +43,22 @@ export const dome = new T.Mesh(
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    uniforms: { ...S, uWarp: U.uWarp, uSt, uGale },
+    uniforms: { ...S, uWarp: U.uWarp, uSt, uGale, uFin: U.uFin },
     vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:
-      'varying vec3 p;uniform sampler2D uWarp;uniform float uSt,uGale;' +
+      'varying vec3 p;uniform sampler2D uWarp;uniform float uSt,uGale,uFin;' +
       SKYF +
       `void main(){vec3 d=normalize(p),c=skyCol(d);
-      float disc=smoothstep(.9978,.9984,dot(d,sd))*(1.-k.x)*(1.-uSt);
+      float s1=max(dot(d,sd),0.),disc=smoothstep(.9978,.9984,dot(d,sd))*(1.-k.x)*(1.-uSt);
       // painted clouds with flat bottoms, edges bent by the same warped noise as the snow
       if(d.y>.03){vec2 q=d.xz/(d.y+.22);float n=texture2D(uWarp,q*.13+k.z*.0012).b*.72+texture2D(uWarp,q*.41+k.z*.002).b*.34,a=smoothstep(.625,.655,n)*smoothstep(.03,.14,d.y)*(1.-.75*k.y);
-        vec3 cl=mix(mix(hor,vec3(1.),.55),mix(belt,sunC,.6),.45);cl=mix(cl*.8,cl,smoothstep(.65,.74,n));c=mix(c,cl,a*.85);disc*=1.-a;}
+        vec3 cl=mix(mix(hor,vec3(1.),.55),mix(belt,sunC,.6),.45);cl=mix(cl*.8,cl,smoothstep(.65,.74,n));
+        // finished: long thin banks instead of one slab, lit along the edge turned to the sun, and gone to nothing at the other
+        if(uFin>0.){vec2 w=vec2(q.x*.55,q.y*1.5);float m1=texture2D(uWarp,w*.11+k.z*.0011).b,m2=texture2D(uWarp,w*.31+m1*.25+k.z*.002).b,m3=texture2D(uWarp,w*.9+m2*.2).b,f=m1*.55+m2*.32+m3*.13;
+          float up=texture2D(uWarp,w*.31+m1*.25+k.z*.002+normalize(sd.xz+.001)*.02).b,a2=smoothstep(.47,.7,f)*smoothstep(.03,.2,d.y)*(1.-.7*k.y);
+          vec3 c2=mix(mix(mid,hor,.55),mix(hor,vec3(1.),.45),smoothstep(.45,.7,f+(m2-up)*1.6));c2=mix(c2,sunC,.25*smoothstep(.0,.12,m2-up)+.35*pow(s1,8.));
+          cl=mix(cl,c2,uFin);a=mix(a,a2*.82,uFin);}
+        c=mix(c,cl,a*.85);disc*=1.-a;}
       c=mix(c,sunC*1.1,disc);
       vec2 g=vec2(atan(d.z,d.x)*60.,d.y*70.),h=floor(g);float r=fract(sin(dot(h,vec2(12.99,78.23)))*43758.5);
       c+=vec3(.9,.95,1.)*step(.985,r)*smoothstep(.16,.02,length(fract(g)-.5))*k.y*smoothstep(.05,.3,d.y)*(.6+.4*sin(k.z*2.+r*90.));

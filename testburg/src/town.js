@@ -73,12 +73,20 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         `vec2 q = vWp.xz; vec4 a1 = vec4(.5); if (uF1.z > 0.) a1 = texture2D(uWarp, q * .058); vec4 a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = texture2D(uWarp, q * .9);
         gSl = ((a1.xy - .5) * 1.5 + (a2.yx - .5) * .6 + (a3.xy - .5) * .22 * smoothstep(16., 3., length(vViewPosition) - uLn.x)) * uF1.z;
         diffuseColor.rgb *= 1. + (a1.b - .47) * .3 * uF1.z;
+        // finished: ripples the wind has drawn across the snow, long and low, in patches, with blue in the hollows. They fade out before they
+        // could shimmer. This is what the empty part of the picture is made of, so it has to be worth looking at
+        float rip = 0.;
+        if (uFin > 0.) { float far = smoothstep(17., 4., length(vViewPosition) - uLn.x * .9); vec2 rq = vec2(q.x * .28 + q.y * .1, q.y * 1.15 - q.x * .32) + (a1.xy - .5) * .5;
+          vec4 r1 = texture2D(uWarp, rq * .5), r2 = texture2D(uWarp, rq * 1.3 + .3); rip = uFin * smoothstep(.3, .5, a2.b * .5 + a1.b * .5);
+          gSl += (vec2(.12, -.95) * ((r1.g - .5) * 2.4 + (r2.g - .5) * 1.1) * (.35 + .65 * far) + (r1.xy - .5) * .2) * rip;
+          diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.70, .80, .95), vec3(1.05), smoothstep(.36, .56, r1.b * .6 + r2.b * .4)), rip * (.4 + .6 * far));
+          diffuseColor.rgb *= mix(vec3(1.), vec3(.86, .91, .985), uFin * .8 * smoothstep(.56, .34, a1.b)); }
         // packed snow along the street, bare ice by the water, rock where it is steep: blended by height, so one shows through the other
         float lane = smoothstep(1.9, .9, abs(q.y - 1.2 - sin(q.x * .4) * .5) + (a2.b - .5) * 1.6) * smoothstep(9., 5., abs(q.x));
         gIce = smoothstep(-1.5, -.7, vSh + (a2.b - .5) * 2.2) * smoothstep(.9, .2, vSh); gRock = smoothstep(.2, .55, vSh + (a2.b - .5) * .9);
         // the pond: an oval with a wandering edge, deep blue in the middle, white scratches and trapped cracks
         float pd = length((q - vec2(.2, 2.95)) / vec2(2.5, 1.2)) + (a2.b - .47) * .42, pond = smoothstep(1.02, .94, pd) * uGw.x, rim = smoothstep(1.16, 1.0, pd) * (1. - pond) * uGw.x; lane *= 1. - pond;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .73, .85) * (.86 + .3 * a3.b), lane * .62 * uGk.x);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .73, .85) * (.86 + .3 * a3.b), lane * .62 * uGk.x); gSl *= 1. - .5 * rip * lane;
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30, .62, .78), vec3(.62, .86, .94), smoothstep(.4, .62, a2.b)), gIce * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .33, .40) * (.6 + a3.b), gRock * uGk.x);
         // its cracks and scratches are looked up on the pond only. How fine they are is worked out before the branch, or its edge would shimmer
@@ -106,7 +114,7 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         '#include <opaque_fragment>',
         `{ vec2 cell = floor(vWp.xz * 46.); float hh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); vec3 vd = normalize(vViewPosition); vec2 cf = fract(vWp.xz * 46.) - .5;
         float fr = pow(1. - max(0., dot(normalize(normal), vd)), 3.); outgoingLight = mix(outgoingLight, mix(uHc, uHw, .35) * 1.05, gPond * fr * .75);
-        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z - uLn.x) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
+        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * step(mix(.975, .988, uFin), fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(mix(.34, .2, uFin), .06, length(cf)) * smoothstep(17., 5., vViewPosition.z - uLn.x) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
         #include <opaque_fragment>`,
       );
   };
