@@ -1,11 +1,26 @@
-# SnowLab S0 — Operation SNOWFIELD (#9)
-Isolated experiment rooted at Testburg V10 commit 7e52b28. No shared engine, camera, 85mm lens, V11 candidate, production site or deployment edits. Reuses original penguin art and gait read-only through the bundler; only the lab owns its camera, controls and terrain.
+# SnowLab
 
-## Reproduce
-`npm ci && npm test && npm run build` then open dist/SnowLab.html in a WebGL2/WebAssembly-capable browser. Single-file offline build, ~5.17 MB, not the production asset budget. Tap Walk/Scoop/Pack/Roll, then the snow. Build a wall automates collecting and packing, Reset restores the original field. 
+Snow you can dig, carry, pile and roll a ball through (Operation SNOWFIELD, #9), kept apart from Testburg while it is an experiment. Published by the `Snow-test-` repo, which builds one fixed commit of this folder.
 
-## Decision
-Jolt wasm-compat 1.1.2, Three 0.180 and isosurface 1.0.0 are pinned. Real Jolt heightfield updates and rigid-body collision/rolling passed. Godot Voxel Tools is not embedded into Three.js; actual JavaScript Surface Nets was exercised on a scalar field. Its warm full-field meshing took ~14–15 ms in Node, with ~64–68 ms cold calls; sloping cells showed visual folds when projected. The playable implementation therefore uses a continuous 64×64 height mesh with smooth vertex normals and one editable source for render and collider. This is 2.5D, not volumetric voxels: no caves/overhangs, not actual granular simulation. Footprints carve and redistribute snow, scoop/deposit conserve volume, and the snowball compresses its contact trail. Characters are kinematic; barrel and snowball are rigid-body Jolt.
+## Commands
 
-## Test evidence
-Node check: volume conservation <1e-4 m³; Jolt sphere resting Y 0.4904 → 0.9915 m after raising flat terrain 0.2→0.7 m; impulse displacement 1.80 m in 1 s. Surface Nets produced 9,182 valid triangles. Browser Chromium SwiftShader controlled 80-second simulated cycle: 7,938 render triangles, 125/125 mesh/collider revision, sampled collider mismatch max 0.000693 m, source 0.015 m, wall peak sampled at center 0.710 m. CPU last rebuild 4.9 ms; collider + sample validation 0.2 ms. No physical mobile FPS measured. No regression claim. Independent read-only audit identified default sphere mass and saturation carry issue; fixed both, plus collider parity check. Exterior terrain uneditable, scenery deliberately minimal; wall is a continuous mound not a clean vertical face. Build sequence is long and walls need smoother shaping and proximity/contact animation. Next: dirty-chunk meshing, separate effect budgets, actual device profiling, real volumetric chunk experiment for later fort geometry, and integration only after coordination and acceptance.
+    npm ci && npm test     # the snow and the physics, without a picture
+    npm run build          # dist/SnowLab.html, one file that works offline
+    npm run look           # builds, then plays it in Chrome at four screen sizes. Run npm ci in the folder above first. Look at out/ after
+
+## S1: Testburg's look (30 December 2026)
+
+Asked for by Brandt. Nothing in Testburg, `v1` or the live game was changed.
+
+- The look is not a copy. `build.mjs` takes light, sky, weather, snow shader, 85 mm lens, film color, trees, faces, scarves and walk from `../src`, and puts SnowLab's ground in place of the town's. When Testburg's look changes, building again is enough. If a piece it needs has moved, the build stops and says which
+- `field.mjs` is the ground: the plot you can dig, joined without a step to drifts all round. `surface.mjs` draws it, twice as fine as the physics and through the same points. Dug and piled snow is rougher and denser, hollows are shaded, and Testburg's footprints lie on top
+- Look, top right: Before and Now, ink outlines, four times of day, clear, snow and blizzard
+- Drag to look around, pinch or Closer to go nearer, tap to act
+- **The snow itself changed in one way:** snow too steep to stand slides down (`settle` in `snow.mjs`). Without it, walking over the same place left spikes, which the new light showed plainly. No snow is lost by it. The wall is therefore lower and rounder than in S0
+- **Not measured on a phone yet**
+
+## How it works
+
+Jolt (wasm-compat 1.1.2) moves the ball and the barrel over a height field that is updated as you dig. Three 0.180. The ground is a 64 x 64 height map: no caves or overhangs. Penguins walk on it but are not physics bodies, so they pass through the ball and the barrel. Surface Nets (isosurface 1.0.0) is only tried out in the test; it is not what you see.
+
+Next: a snow map with finer steps, penguins that bump into things, measuring on a real phone.

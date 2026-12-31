@@ -4,7 +4,8 @@
   "description": "Isolated Testburg S0 snow experiment",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node check.mjs"
+    "test": "node check.mjs",
+    "look": "node build.mjs && node look.mjs"
   },
   "keywords": [],
   "author": "",

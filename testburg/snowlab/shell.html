@@ -1,4 +1,65 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><title>SnowLab | Pen Island</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SnowLab</title>
+<meta name="claude:search" content="SnowLab is a small 3D snowfield for testing Pen Island's snow. Tap to walk a penguin, scoop snow, pack it into a wall or roll a snowball, and the ground changes shape. It uses Testburg's look: an 85 mm lens, muted film color, real light, four times of day and blizzards, with a before and after switch. Snow physics sandbox.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;overscroll-behavior:none;background:#9dc5dd;font-family:system-ui, sans-serif;color:#122e45;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}#view{position:absolute;inset:0}header{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none}h1{font-size:25px;line-height:1;margin:0;font-weight:850;letter-spacing:-1px}.sub{font-size:11px;letter-spacing:1.5px;font-weight:700;text-transform:uppercase;margin-bottom:6px}.panel{background:#edf7fbed;border:1px solid #fff8;box-shadow:0 8px 30px #23435724;border-radius:18px;backdrop-filter:blur(12px);padding:13px 15px}#status{font-size:12px;font-weight:700;margin-top:8px}#diag{font-size:11px;text-align:right;line-height:1.45}#bottom{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(620px,calc(100% - 24px));padding:12px;border-radius:20px;background:#eaf5fbed;box-shadow:0 8px 50px #23435744;backdrop-filter:blur(12px)}.toolrow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}button{font:inherit;font-weight:750;color:#264054;border:0;padding:13px 4px;background:#fff;border-radius:12px;min-height:46px;cursor:pointer}button.active{background:#245e84;color:white}button:active{transform:scale(.97)}#message{font-size:13px;margin:2px 4px 9px;min-height:19px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px}.row button{font-size:12px;min-height:39px;padding:9px 13px}.progress{flex:1}.meter{height:8px;background:#b6ccda;border-radius:99px;overflow:hidden;margin-top:4px}#fill{height:100%;width:0;background:#ef974d;border-radius:99px}.progress span{font-size:11px;font-weight:750}#loading{position:absolute;inset:0;display:grid;place-items:center;background:#eaf5fb;z-index:4;text-align:center}#loading[hidden]{display:none}#rotation{position:absolute;right:14px;bottom:193px;background:#eaf5fbed;padding:8px;border-radius:12px;display:flex;gap:6px}#rotation button{min-height:38px;width:39px;padding:0}#labels{position:absolute;inset:0;pointer-events:none}.tag{position:absolute;background:#f5fbf3dd;border-radius:10px;padding:5px 8px;font-size:11px;font-weight:800;transform:translate(-50%,-50%);white-space:nowrap;box-shadow:0 2px 6px #23435725}@media(max-width:500px){header{left:9px;right:9px}.panel{padding:10px}h1{font-size:22px}#diag{font-size:10px}#bottom{padding:9px}.toolrow{gap:5px}button{font-size:12px}#rotation{bottom:178px}.tag{font-size:10px}}
-</style></head><body><canvas id="view"></canvas><header><div class="panel"><div class="sub">Pen Island / S0</div><h1>SnowLab</h1><div id="status">Starting Jolt…</div></div><div class="panel" id="diag">Loading</div></header><div id="labels"><div class="tag" id="sourceTag">Snow bank</div><div class="tag" id="wallTag">Build area</div></div><div id="rotation"><button id="left" aria-label="Rotate left">↶</button><button id="right" aria-label="Rotate right">↷</button></div><div id="bottom"><div id="message">Tap the snow to walk.</div><div class="toolrow"><button data-mode="walk" class="active">Walk</button><button data-mode="scoop">Scoop</button><button data-mode="deposit">Pack snow</button><button data-mode="push">Roll ball</button></div><div class="row"><div class="progress"><span id="carry">Carrying 0 L</span><div class="meter"><div id="fill"></div></div></div><button id="demo">Build a wall</button><button id="reset">Reset</button></div></div><div id="loading"><div><h1>SnowLab</h1><p>Preparing the snowfield and physics…</p></div></div><!--APP--></body></html>
+@font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2")}
+@font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:light;--ink:#0d2c49;--snow:#f4f9fd;--red:#d8321e;--sun:#ffc51f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#8fb2dd;overscroll-behavior:none}
+body{font:600 15px/1.3 Archivo,Arial,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;padding:0 12px;border-radius:12px;background:var(--snow);touch-action:manipulation;white-space:nowrap}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+[hidden]{display:none!important}
+#top,#bot{position:fixed;left:0;right:0;padding:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));pointer-events:none}
+#top button,#bot button,#look{pointer-events:auto}
+#top{top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center}
+h1{font:400 28px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px var(--ink);paint-order:stroke fill}
+#fps{color:#fff;font-size:13px;background:rgba(13,44,73,.72);border-radius:8px;padding:4px 8px;font-variant-numeric:tabular-nums}
+#bLook{margin-left:auto;background:var(--red);color:#fff}
+#look{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 52px);width:min(330px,calc(100% - 24px));background:rgba(244,249,253,.94);border-radius:16px;padding:12px;display:grid;gap:10px;max-height:calc(100% - 240px);overflow:auto}
+#look div{display:flex;flex-wrap:wrap;gap:6px}
+#look button{background:#d9e6f1;flex:1 1 auto}
+#look button[aria-pressed=true]{background:var(--ink)}
+#diag{margin:0;font-size:13px;font-weight:500}
+#bot{bottom:max(10px,env(safe-area-inset-bottom));display:grid;gap:8px;justify-items:center}
+#bot>div{width:min(560px,100%);display:flex;gap:8px}
+#bot .turn{justify-content:flex-end}
+.turn button{flex:none;min-width:44px;font-size:18px;padding:0 10px}.turn #close{font-size:15px}
+.turn #message{margin:auto auto auto 0;color:#fff;background:rgba(13,44,73,.78);border-radius:10px;padding:7px 11px;font-size:14px}
+.tools button{flex:1;min-height:50px}
+.tools button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+.load{flex:1;align-self:center;color:#fff;font-size:13px;background:rgba(13,44,73,.72);border-radius:10px;padding:6px 10px}
+.meter{height:6px;background:rgba(255,255,255,.3);border-radius:9px;overflow:hidden;margin-top:4px}
+#fill{height:100%;width:0;background:var(--sun)}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#8fb2dd;color:#fff;font:400 26px Bagel,sans-serif;text-align:center;padding:24px}
+@media(max-width:420px){.tools{gap:6px!important}.tools button{padding:0 6px;font-size:14px}}
+@media(max-width:350px){.tools{gap:4px!important}.tools button{flex:1 1 auto;padding:0 4px;font-size:13px}.turn #message{font-size:13px}}
+@media(max-height:480px) and (min-width:640px){#bot{display:flex;flex-wrap:wrap;gap:6px}#bot>div{width:auto;flex:1 1 auto}#bot>.turn{flex-basis:100%}.tools button{min-height:44px}#look{max-height:calc(100% - 70px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="A snowfield with three penguins"></canvas>
+<div id="top"><h1>SnowLab</h1><span id="fps">0 fps</span><button id="bLook" aria-expanded="false" aria-controls="look">Look</button></div>
+<div id="look" hidden>
+<div><button data-look="after:false">Before</button><button data-look="after:true">Now</button><button data-look="ink:flip">Ink outlines</button></div>
+<div><button data-look="hour:day">Day</button><button data-look="hour:dusk">Dusk</button><button data-look="hour:alpen">Alpenglow</button><button data-look="hour:night">Night</button></div>
+<div><button data-look="weather:clear">Clear</button><button data-look="weather:snow">Snow</button><button data-look="weather:blizzard">Blizzard</button></div>
+<p id="diag"></p>
+</div>
+<div id="bot">
+<div class="turn"><span id="message"></span><button id="close">Closer</button><button id="left" aria-label="Turn left">↶</button><button id="right" aria-label="Turn right">↷</button></div>
+<div class="tools"><button data-mode="walk">Walk</button><button data-mode="scoop">Scoop</button><button data-mode="deposit">Pack snow</button><button data-mode="push">Roll ball</button></div>
+<div><div class="load"><span id="carry">Carrying 0 L</span><div class="meter"><div id="fill"></div></div></div><button id="demo">Build a wall</button><button id="reset">Reset</button></div>
+</div>
+<div id="loading">Getting the snow ready…</div>
+<!--APP-->
+</body>
+</html>
