@@ -1,0 +1,17 @@
+
+{
+  "pass": true,
+  "low wall": "1.20 m in 7 s",
+  "low tower": "1.20 m in 6 s",
+  "tall wall": "2.40 m in 17 s",
+  "tall tower": "2.40 m in 14 s",
+  "giant wall": "3.80 m in 33 s",
+  "giant tower": "3.80 m in 31 s",
+  "one load by hand": "2.60 m",
+  "forts": "93, 92, 89, 86, 88, 86, 90, 89 s",
+  "tall wall on the ice": "15 s",
+  "giantWalls": 7.8,
+  "climbed": "30 of 30",
+  "bodies": "in a wall 2.23%, in each other 1.71% of the time",
+  "deepestInSnow": 0.65
+}

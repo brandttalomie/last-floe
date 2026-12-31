@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SnowLab</title>
+<meta name="claude:search" content="SnowLab is a small 3D snowfield for testing Pen Island's snow. Walk a penguin, dig, stack snow, and draw walls and towers up to three times a penguin's height that the crew builds out of the snow around them. It uses Testburg's look: an 85 mm lens, muted film color, real light, four times of day and blizzards, with a before and after switch. Snow physics sandbox.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2")}
+@font-face{font-family:Archivo;src:url(font/archivo.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:light;--ink:#0d2c49;--snow:#f4f9fd;--red:#d8321e;--sun:#ffc51f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#8fb2dd;overscroll-behavior:none}
+body{font:600 15px/1.3 Archivo,Arial,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;padding:0 12px;border-radius:12px;background:var(--snow);touch-action:manipulation;white-space:nowrap}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+[hidden]{display:none!important}
+#top,#bot{position:fixed;left:0;right:0;padding:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));pointer-events:none}
+#top button,#bot button,#look{pointer-events:auto}
+#top{top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center}
+h1{font:400 28px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px var(--ink);paint-order:stroke fill}
+#fps{color:#fff;font-size:13px;background:rgba(13,44,73,.72);border-radius:8px;padding:4px 8px;font-variant-numeric:tabular-nums}
+#bLook{margin-left:auto;background:var(--red);color:#fff}
+#look{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 52px);width:min(330px,calc(100% - 24px));background:rgba(244,249,253,.94);border-radius:16px;padding:12px;display:grid;gap:10px;max-height:calc(100% - 240px);overflow:auto}
+#look div{display:flex;flex-wrap:wrap;gap:6px}
+#look button{background:#d9e6f1;flex:1 1 auto}
+#look button[aria-pressed=true]{background:var(--ink)}
+#diag{margin:0;font-size:13px;font-weight:500}
+#bot{bottom:max(10px,env(safe-area-inset-bottom));display:grid;gap:8px;justify-items:center}
+#bot>div{width:min(560px,100%);display:flex;gap:8px}
+#bot .turn{justify-content:flex-end}
+.turn button{flex:none;min-width:44px;font-size:18px;padding:0 10px}.turn #close{font-size:15px}
+.turn #message{margin:auto auto auto 0;color:#fff;background:rgba(13,44,73,.78);border-radius:10px;padding:7px 11px;font-size:14px}
+#high{justify-content:flex-start}#high button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+.tools button{flex:1 1 auto;min-height:50px;padding:0 8px}
+.tools button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+.load{flex:1;align-self:center;display:flex;gap:8px;white-space:nowrap;color:#fff;font-size:13px;background:rgba(13,44,73,.72);border-radius:10px;padding:6px 10px}
+.meter{height:6px;background:rgba(255,255,255,.3);border-radius:9px;overflow:hidden;margin-top:4px}
+#fill,#stock{height:100%;width:0;background:var(--sun)}#stock{background:#bfe3f7}#stock.low{background:#ff6a4d}.load>div{flex:1}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#8fb2dd;color:#fff;font:400 26px Bagel,sans-serif;text-align:center;padding:24px}
+@media(max-width:420px){.tools{gap:6px!important}.tools button{padding:0 6px;font-size:14px}}
+@media(max-width:350px){.load{font-size:11px;padding:6px 7px;gap:5px}.tools{gap:3px!important}.tools button{flex:1 1 44px;min-width:44px;padding:0 2px;font-size:12.5px;letter-spacing:-.2px}.turn #message{font-size:13px}}
+@media(max-height:480px) and (min-width:640px){#bot{display:flex;flex-wrap:wrap;gap:6px}#bot>div{width:auto;flex:1 1 auto}#bot>.turn{flex-basis:100%}.tools button{min-height:44px}#look{max-height:calc(100% - 70px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.inside h1{visibility:hidden;width:58px}.inside #fps{display:none}
+</style>
+</head>
+<body>
+<script>if(parent!==self)document.body.className='inside'</script>
+<canvas id="view" aria-label="A snowfield with three penguins"></canvas>
+<div id="top"><h1>SnowLab</h1><span id="fps">0 fps</span><button id="bLook" aria-expanded="false" aria-controls="look">Look</button></div>
+<div id="look" hidden>
+<div><button data-look="after:false">Before</button><button data-look="after:true">Now</button><button data-look="ink:flip">Ink outlines</button></div>
+<div><button data-look="hour:day">Day</button><button data-look="hour:dusk">Dusk</button><button data-look="hour:alpen">Alpenglow</button><button data-look="hour:night">Night</button></div>
+<div><button data-look="weather:clear">Clear</button><button data-look="weather:snow">Snow</button><button data-look="weather:blizzard">Blizzard</button></div>
+<p id="diag"></p>
+</div>
+<div id="bot">
+<div id="high" hidden><button data-high="low">Low</button><button data-high="tall" aria-pressed="true">Tall</button><button data-high="giant">Giant</button><button data-high="smash">Knock down</button></div>
+<div class="turn"><span id="message"></span><button id="close">Zoom</button><button id="left" aria-label="Turn left">↶</button><button id="right" aria-label="Turn right">↷</button></div>
+<div class="tools"><button data-mode="walk">Walk</button><button data-mode="scoop">Scoop</button><button data-mode="pack">Pack</button><button data-mode="wall">Wall</button><button data-mode="tower">Tower</button><button data-mode="push">Ball</button></div>
+<div><div class="load"><div><span id="carry">You 0%</span><div class="meter"><div id="fill"></div></div></div><div><span id="field">Field 100%</span><div class="meter"><div id="stock"></div></div></div></div><button id="demo">Build a fort</button><button id="reset">Reset</button></div>
+</div>
+<div id="loading">Getting the snow ready…</div>
+<!--APP-->
+</body>
+</html>

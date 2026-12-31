@@ -98,6 +98,18 @@ const C = T.ShaderChunk;
   );
   C.lights_fragment_begin = C.lights_fragment_begin.replace(L, L.replace('receiveShadow )', 'receiveShadow && dot( geometryNormal, directLight.direction ) > 0. )'));
 }
+// Snow, wool, wood and feathers do not mirror anything. three.js worked out what they would mirror all the same: the sun's gloss, and two
+// looks into the picture of the sky, for every dot. Rough things skip it. Ice, metal, wet snow and glass go on as before
+{
+  const spec = 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );',
+    dull = 'material.roughness > .62 && max(material.specularColor.r, max(material.specularColor.g, material.specularColor.b)) < .1',
+    one = 'iblIrradiance += getIBLIrradiance( geometryNormal );',
+    two = 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );';
+  for (const [k, a] of [['lights_physical_pars_fragment', spec], ['lights_fragment_maps', one], ['lights_fragment_maps', two]]) {
+    if (!C[k].includes(a)) throw new Error('look.js: three.js works gloss out in another way now');
+    C[k] = C[k].replace(a, `if (!(${dull})) { ${a} }`);
+  }
+}
 export const DECL = 'uniform vec3 uLkK, uLkS, uLkL, uHc, uHw, uSd; uniform vec4 uF1, uF2, uF3, uFlash, uFire, uHz; uniform sampler2D uWarp; uniform vec4 uLn; uniform float uOne, uFin;\n';
 for (const n of ['physical', 'standard', 'basic', 'points', 'sprite']) Object.assign(T.ShaderLib[n].uniforms, U);
 // ---- haze instead of flat fog. It is thicker low down, and glows towards the sun --------------------------------------
