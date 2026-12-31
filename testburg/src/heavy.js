@@ -6,7 +6,9 @@ import * as T from 'three';
 import { hAt, shoreX, onIce, SEA, puff } from './world.js';
 import { solids, moving } from './solids.js';
 import { carry } from './fx.js';
-import { mats, prop, all, rb, up, V, add } from './town.js';
+import { mats, all, rb, up, add } from './town.js';
+import { prop } from './props.js';
+import { V } from './util.js';
 import { paint } from './game/brawl-kit.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 const { sin, cos, min, max, hypot, PI, exp, abs } = Math;
@@ -47,7 +49,7 @@ export function build(props) {
     B = ballG(),
     put = (kind, x, z, y = hAt(x, z), a = 0) => {
       const g = { ball: B, boxS: S, boxL: L }[kind],
-        p = prop(kind, { ball: 'beach ball', boxS: 'snow box', boxL: 'big snow box' }[kind], kind === 'ball' ? 'ball' : 'snow', g, x, z, { hp: { ball: 1, boxS: 4, boxL: 5 }[kind], y, a, m: kind === 'ball' ? mats.indoor : mats.snow, line: false, r: kind === 'boxL' ? 0.55 : 0.35 });
+        p = prop(kind, { ball: 'beach ball', boxS: 'snow box', boxL: 'big snow box' }[kind], kind === 'ball' ? 'ball' : 'snow', g, x, z, { hp: { ball: 1, boxS: 4, boxL: 5 }[kind], y, a, kg: KIND[kind].kg, tough: { ball: 8, boxS: 70, boxL: 150 }[kind], m: kind === 'ball' ? mats.indoor : mats.snow, line: false, r: kind === 'boxL' ? 0.55 : 0.35 });
       p.extra = true;
       take(p);
     };

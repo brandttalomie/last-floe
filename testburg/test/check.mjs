@@ -4,6 +4,7 @@ import path from 'path';
 import { root, serve, launch, open } from './browser.mjs';
 import { BLAST } from './blasts.js';
 import { TOOLS } from './tools.js';
+import { RULES, SIGHT, LOOK } from './whole.js';
 const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
   { features, groups } = read('features.json'),
   limit = read('budget.json'),
@@ -13,8 +14,8 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'grips', 'power', 'play', 'range', 'jolt', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
-  QUICK = ['lens', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+  QUICK = ['lens', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
   took = [];
@@ -811,6 +812,46 @@ try {
   say(['shotgun', 'sniper'].every(w => L.find(o => o.w === w).moved > 0.08), 'the pump and the bolt are worked after a shot');
   say(L.every(o => o.only) && v.old, 'only one weapon at a time, and the old way with the switch off');
   });
+  // ---- one set of rules, one look, and the faults of review 4
+  await part('rules', async () => {
+    const small = await open(browser, url, { width: 390, height: 844, sharp: 0.2 }), // nobody looks at these pictures
+      r = await small.evaluate(RULES),
+      c = r.crate;
+    say(c.bazooka === 1 && c.sniper <= c.shotgun && c.sniper <= c.rifle && c.rifle < c.snowball && c.harpoon <= 3 && c.snowball <= 9, 'every weapon can break a crate, and the strong ones do it sooner', Object.entries(c).map(q => q.join(' ')).join(', ') + ' taps');
+    say(r.glass === 1 && r.ice < 9, 'a snowball breaks a window, and the flamer melts ice', `${r.glass} and ${r.ice} taps`);
+    say(r.light, 'light things jump more than heavy ones');
+    say(r.board, 'a harpoon counts on a target'); // TB-71
+    say(!r.bad.length, 'every weapon in every view, and the camera stays in one piece', r.bad.join(', ')); // TB-60
+    const s = await small.evaluate(SIGHT);
+    await small.close();
+    say(s.jump <= 1.22, 'no lens ever snaps', `at most ${s.jump.toFixed(2)} times from one frame to the next`); // TB-63
+    say(s.red > 40 && s.wrong / s.red < 0.02, 'a red cross means the shot gets there', `${s.wrong} wrong of ${s.red}`); // TB-64
+    say(s.wide === 0, 'the cross is never red beside somebody', `${s.wide} of ${s.red} more than 25 dots off`); // TB-65
+    say(s.spots === 60 && s.back === 0, 'with your back to a wall you can still see', `your own penguin fills over a third in ${s.back} of ${s.spots} places`); // TB-62
+    say(s.view === 'shoulder' && s.button, 'Before and After keep the view, and the Aim button tells the truth', s.view); // TB-68, 70
+    const l = await E(LOOK);
+    say(l.bright < 0.1, 'daylight does not burn out', `${(l.bright * 100).toFixed(1)}% is close to white, under 10% wanted`); // TB-36
+    say(l.back && l.grew <= 0, 'the look goes off and on and leaves nothing behind', `${l.grew} shapes more`);
+    say(l.gaps === 0, 'no gaps in the front of the cabin', l.gaps); // TB-49
+    // two thumbs: real touches, one on the pad and one on a button
+    const q = await open(browser, url, { width: 390, height: 844, touch: true, sharp: 0.5, play: true }),
+      cdp = await q.context().newCDPSession(q),
+      mid = id => q.evaluate(i => { const r = document.querySelector(i).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, id),
+      touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points }),
+      pad = { ...(await mid('#stick')), id: 1 };
+    let worked = 0;
+    const state = () => q.evaluate(() => [testburg.aiming.want, testburg.aiming.side, [...document.querySelectorAll('#guns button')].findIndex(b => b.getAttribute('aria-pressed') === 'true')].join());
+    for (const b of ['#bAim', '#bSide', '#guns button:nth-child(3)', '#bAim', '#bSide', '#guns button:nth-child(2)']) {
+      const was = await state(), p2 = { ...(await mid(b)), id: 2 }, on1 = { ...pad, y: pad.y - 30 };
+      await touch('touchStart', [pad]);
+      await touch('touchMove', [on1]);
+      await touch('touchStart', [on1, p2]); // the second finger, for which a browser sends no click
+      await touch('touchEnd', []);
+      if ((await state()) !== was) worked++;
+    }
+    say(worked === 6, 'Aim, Swap and the weapons work while the other thumb walks', `${worked} of 6`); // TB-61
+    await q.close();
+  });
   await part('power', async () => {
   // ---- a tap is quick, a hold is stronger, on every weapon
   const v = await E(() => {
@@ -1515,7 +1556,8 @@ try {
       }
       for (const g of [...document.querySelectorAll('#guns button')].map(b => b.value)) press(`#guns button[value=${g}]`, () => lit(`#guns button[value=${g}]`));
       press('#ba button[value=before]', () => lit('#ba button[value=before]'));
-      press('#ba button[value=after]', () => lit('#ba button[value=after]'));
+      press('#ba button[value=after]', () => lit('#ba button[value=after]') && T.mode() === 'shoulder'); // back where you were (TB-70)
+      for (const v of ['First', 'Follow', 'Town']) press('#bView', () => $('#bView').textContent.includes(v)); // Weapons testing steps aside over the shoulder
       press('#bRange', () => !$('#range').hidden);
       for (let i = 0; i < T.range.WEAPONS.length; i++) press(`#rPick button[value="${i}"]`, () => T.range.S.i === i);
       for (const b of ['#rUse', '#rSlow', '#rSlow', '#rWalk', '#rWalk', '#rCam', '#rTag', '#rTag']) press(b);

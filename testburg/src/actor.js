@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Cloth } from './cloth.js';
 import { PLAIN } from './bodies.js';
 import { scene } from './world.js';
-const { sin, cos, min, max, abs, random, PI, hypot } = Math,
+const { sin, cos, min, max, abs, random, PI } = Math,
   V = (x, y, z) => new T.Vector3(x, y, z),
   A = V(0, 0, 0),
   B = V(0, 0, 0),

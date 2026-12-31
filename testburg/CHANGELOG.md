@@ -1,5 +1,27 @@
 # Versions
 
+## 19 (31 December 2026)
+Brandt's speed test of 18: calm 60, slowest 50. Blizzard 49, slowest 29. Fights in a blizzard 46, slowest 26, with every weapon the same. The aim is 45 at the slowest, so 18 falls short. This version only makes the same picture cheaper.
+- The flakes were not to blame: they cover a third of the screen between them and cost next to nothing. A storm paid for the whole clear town and then for things it hides. Sun shafts and mist sheets fade out with the storm and are then not drawn, and shadows, faint in a storm, are renewed every third picture instead of every second
+- The pond's cracks and scratches were looked up all over the ground. Now only on the pond
+- The ground and the sky are drawn after what stands in front of them
+- Herring, planks, casings, sparks and the like were sent to be drawn when there were none: 40 herring alone were 57,000 triangles, twice over with shadows
+- The laser glasses stopped the picture for a moment the first time somebody wore them (taken from 17, word for word)
+- Icicles, grass and the room inside the cabin throw no shadow. Trees, small stones and the chimney have fewer triangles
+- Find what is slow keeps the weather the town is in, so that it can be asked about a blizzard
+- On the computer it was tried on, a blizzard takes 7% less time to draw, and a calm town has 413,000 triangles where 18 had 515,000. **What that is on a phone is not known yet**
+
+## 18 (31 December 2026)
+Asked for by Brandt: clean code, one art style and one way of working over the whole map, ready to be planned into Pen Island. Built on 15 and numbered 18, because 16 (the snowman range) is on `testburg-range` and 17 (the camera, the cabin and storms) on `testburg-picture-fixes`. **Neither is in here.** 17 mends some of the same faults in its own way: TB-36, 49, 60, 62, 63, 69 and 70. When they are joined keep one answer for each: its `clear.js` for what stands before the camera, `craft.js` here for the cabin
+- One rulebook for hits (`src/materials.js`). What a thing is made of decides how it takes a blow, how it sounds, what flies off and what mark is left. A weapon only says how hard it hits and in which way. Before, every bullet did the same to a crate, so the sniper needed four shots where the minigun needed a moment, and snowballs and harpoons could never break anything
+- Light things jump, heavy ones barely stir. The flamer melts ice and snow and blackens wood. Blasts break what is close and knock about what is at the edge. Knocked trees, crates and roofs drop their snow
+- One look (`src/craft.js`, with the five habits everything follows). The cabin has walls that meet, a framed door and windows, a stone chimney, icicles and a roof that carries its snow. Trees have boughs that hang. The snowman has arms and a scarf. Posts have caps, campfire stones are stones, and small stones and dry grass lie all over the map. The hills across the sea fade into the air instead of ending in a pattern. Daylight no longer burns out
+- From review 4: the Mackerel turned first person black (TB-60); Aim, Swap and the weapons did nothing while walking (TB-61); your own back filled the picture near a wall (TB-62); the picture snapped when changing weapon (TB-63); the cross was red when the shot was blocked, and now says Blocked (TB-64); it named penguins beside it (TB-65); two fingers and the wheel zoom in first person, and the sniper goes further (TB-67); the Aim button, the cross in Weapons testing, and Before and After (TB-68, 69, 70); harpoons count on targets (TB-71); taps on penguins close to the camera (TB-72); the cabin (TB-49); bright days (TB-36). Crates and the snowman now keep the shoulder camera out, penguins do not yet (TB-66)
+- `main.js` is 460 lines shorter: things that break, cloth lines, speed tests and colors have their own files, and code nothing used is gone
+- Changed in the checks: Every control works used to expect After to leave you in Town. Now it expects the view you came from, and goes back to Town by itself. New part: `rules`, with one line for each fault above that can be measured
+- Two switches: One set of rules for hits, One look for the whole town. Each turns back to version 15
+- **Not measured on a phone yet**. It draws about 100,000 more triangles than 15
+
 ## 17 (30 December 2026)
 Asked for by Brandt: the Jolt physics engine in Testburg, for the common things people push and throw at.
 - Crates, barrels, beach balls and two sizes of snow box have weight now. The same push sends a beach ball 6 meters, a small snow box 4 and a half, and a barrel a few centimeters

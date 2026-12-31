@@ -1,6 +1,6 @@
 // Six penguins you can tell apart as black outlines: each has its own height and girth, and its own way of standing and walking.
 // Everything here goes on top of the pose the game gives, so emotes, hits and tumbles still work on all of them.
-const { sin, max, min } = Math;
+const { max, min } = Math;
 export const PLAIN = { h: 1, w: 1, hs: 1, lean: 0, chin: 0, arms: 0, back: 0, roll: 1, pace: 1, lift: 1, bob: 1, toe: 0 };
 // h tall, w wide, hs size of the head. lean forwards, chin up (-) or down (+), arms held out, back flippers swept behind.
 // roll how far it rocks, pace how long a step takes, lift how high the feet come, bob how much it bounces, toe out (+) or in (-)

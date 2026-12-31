@@ -40,7 +40,7 @@ export function load(gun, s, steady) {
   if (gun === 'rifle') Object.assign(o, { n: w.best ? 6 : Math.round(m(3, 5)), spread: m(0.022, 0.006), dmg: m(20, 34) * b, gap: 0.07, kick: m(0.38, 0.5) });
   if (gun === 'sniper') Object.assign(o, { spread: steady ? 0 : m(0.02, 0), dmg: m(110, 220) * b, push: m(5, 8) * b, kick: m(1.2, 1.7), through: w.best });
   if (gun === 'bazooka') Object.assign(o, { v: m(17, 27) * b, r: m(16, 40) * b, R: m(2.5, 3.5) * b, kick: m(1.2, 1.6) });
-  if (gun === 'harpoon') Object.assign(o, { v: m(24, 36) * b, r: m(18, 42) * b, push: m(5.5, 8) * b, through: w.best, kick: m(0.8, 1.2) });
+  if (gun === 'harpoon') Object.assign(o, { v: m(24, 36) * b, r: m(18, 42) * b, dmg: m(100, 190) * b, push: m(5.5, 8) * b, through: w.best, kick: m(0.8, 1.2) });
   if (gun === 'mackerel') Object.assign(o, { push: m(4.4, 7) * b, dmg: m(28, 60) * b, up: m(1.9, 3) * b });
   if (gun === 'minigun') Object.assign(o, { gap: m(0.12, 0.042), dmg: m(7, 11), spread: m(0.05, 0.035) });
   if (gun === 'flame') Object.assign(o, { far: m(4.6, 8.4), dmg: m(9, 17) });

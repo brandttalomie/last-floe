@@ -37,11 +37,15 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 
 ## Where things are
 
-- `src/main.js` weapons, hits, deaths, daily life, camera, buttons, speed test
+- `src/main.js` weapons, hits, deaths, daily life, camera, buttons
 - `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing. `src/bodies.js` how each is built and carries itself
 - `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces. `src/sway.js` clothes that swing
 - `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
 - `src/trial.js` experimental weapons, not decided on yet: how to add one is at the top of the file. They work on the snowman and, with Use in town, on everybody
+- `src/materials.js` the rulebook for hits: what each material stands, and from what. A new weapon needs only `dmg` and a kind of blow; a new thing to break needs only a material and a weight
+- `src/craft.js` the one look. Its five habits are at the top: read them before adding anything to a map
+- `src/props.js` everything that can be hit and broken. `src/linen.js` the flag and the washing. `src/palette.js` the colors of what flies about. `src/util.js` three helpers. `src/speed.js` the speed tests
+- `src/grips.js` how each weapon is held. `src/throws.js` tap and hold, arcs and strength
 - `src/note.js` reports, verdicts, and what is remembered between visits. A report ends in `#s=...`: put that after the link of `npm run play` to open the same town
 - `src/pace.js` how sharp the picture is, so that it keeps moving
 - `src/shoulder.js` the camera behind the shoulder, Aim, and where the focus goes
@@ -62,5 +66,5 @@ A part drawn in a shader must be skipped when its switch is off (`if (uF2.y > 0.
 - From review 1, still open: there is no goal to play for (TB-06), which is fine while this is a test bench.
 - Two checks fail now and then, in version 10 as well, so run them again before blaming a change: the Snow Squeezebox misses the penguin in town (before version 11), and a penguin getting up right beside you can push you 30 cm in one picture (1 of 40 two-minute walks).
 - The kept pictures in `test/pictures` still show the look before version 11. Keep new ones once Brandt has chosen.
-- The cabin cannot be entered. Stacking, carrying and damage in stages are not built.
+- The cabin cannot be entered. Pushing, stacking, carrying and damage in stages are not built: those are the next stages of the impacts plan, which can take its weights from `src/props.js`.
 - Sounds are stand-ins made in code.
