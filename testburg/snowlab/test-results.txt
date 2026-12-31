@@ -1,18 +1,14 @@
 
 {
   "pass": true,
-  "steepest": 1.1851431727409363,
-  "volumeDriftM3": 0,
-  "wallTriangles": 9046,
-  "rawMeshingMs": [
-    42.9,
-    31.8,
-    39.5,
-    9.1,
-    10,
-    10.7
-  ],
-  "sphereBeforeY": 0.4904344379901886,
-  "sphereAfterY": 0.9915054440498352,
-  "rollingX": 1.803687572479248
+  "low wall": "1.20 m in 5 s",
+  "low tower": "1.20 m in 4 s",
+  "tall wall": "2.40 m in 12 s",
+  "tall tower": "2.40 m in 9 s",
+  "giant wall": "3.80 m in 25 s",
+  "giant tower": "3.80 m in 19 s",
+  "one load by hand": "2.60 m",
+  "forts": "75, 78, 74, 68, 74, 73, 70, 75 s",
+  "bodies": "in a wall 0.07%, in each other 2.04% of the time",
+  "deepestInSnow": 0.69
 }

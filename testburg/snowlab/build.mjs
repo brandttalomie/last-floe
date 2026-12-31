@@ -25,7 +25,7 @@ function town(s) {
   const part = (a, b) => s.slice(...cut(s, a, b, 'town.js')),
     ground = part('// ---- ground', '// ---- sea').replace(/const o = new T\.Mesh\(g, m\);\s*o\.receiveShadow = true;\s*scene\.add\(o\);\s*\}\s*$/, 'groundM = m;\n}\n');
   if (!ground.includes('groundM = m')) throw new Error('town.js has changed: SnowLab could not take the ground');
-  return [s.slice(0, s.indexOf('// ---- ground')), 'export let groundM;', ground, part('// ---- trees', 'for (const [x, z, k] of ['), part('const barrelG =', '\n};') + '\n};', 'export { PINE, barrelG, all, rb, up, ob, add, paint };'].join('\n');
+  return [s.slice(0, s.indexOf('// ---- ground')), 'export let groundM;', ground, part('// ---- trees', 'for (const [x, z, k] of ['), part('const barrelG =', '\n};') + '\n};', part('export const air =', '// ---- things to shoot'), 'export { PINE, barrelG, all, rb, up, ob, add, paint };'].join('\n');
 }
 const plugin = {
   name: 'testburg-look',

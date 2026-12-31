@@ -10,5 +10,5 @@ export function ground(x, z) {
     d = Math.hypot(Math.max(0, Math.abs(x) - E), Math.max(0, Math.abs(z) - E));
   if (d <= 0) return y;
   const out = sm(0, 9, d);
-  return y + (0.23 - y) * sm(0, 4, d) + out * (bump(x / 34, z / 34) - 0.42) * 3.4 + sm(4, 24, d) * 1.6;
+  return y + (0.25 - y) * sm(0, 4, d) + out * ((bump(x / 34, z / 34) - 0.42) * 2.6 + (bump(x / 9, z / 9 + 0.3) - 0.47) * 0.5) + sm(4, 24, d) * 0.5;
 }

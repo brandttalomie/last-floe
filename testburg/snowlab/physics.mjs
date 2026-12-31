@@ -15,7 +15,7 @@ export async function makePhysics(n,span,heights){
  }
  const hs=new J.HeightFieldShapeSettings();
  hs.mOffset.Set(-span/2,0,-span/2);hs.mScale.Set(span/(n-1),1,span/(n-1));hs.mSampleCount=n;hs.mBlockSize=2;hs.mBitsPerSample=8;
- hs.mMinHeightValue=-.55;hs.mMaxHeightValue=2.6;hs.mHeightSamples.resize(n*n);
+ hs.mMinHeightValue=-.8;hs.mMaxHeightValue=5.6;hs.mHeightSamples.resize(n*n);
  const heap=()=>new Float32Array(J.HEAPF32.buffer,J.getPointer(hs.mHeightSamples.data()),n*n);heap().set(heights);
  const result=hs.Create();if(result.HasError())throw Error('heightfield creation failed');
  const terrain=body(result.Get(),0,0,0,false);J.destroy(result);J.destroy(hs);
@@ -28,7 +28,7 @@ export async function makePhysics(n,span,heights){
    for(const o of objects)bi.ActivateBody(o.GetID());revision++;
  }
  function sphere(r,x,y,z){const sh=new J.SphereShape(r,null);sh.SetDensity(40);const b=body(sh,x,y,z,true,.55);objects.push(b);return b;}
- function barrel(x,y,z){const sh=new J.CylinderShape(.35,.30,.035,null);const b=body(sh,x,y,z,true,.7);objects.push(b);return b;}
+ function barrel(x,y,z){const sh=new J.CylinderShape(.35,.30,.035,null);sh.SetDensity(55);const b=body(sh,x,y,z,true,.7);objects.push(b);return b;}
  function impulse(b,x,y,z){const v=new J.Vec3(x,y,z);bi.AddImpulse(b.GetID(),v);J.destroy(v);}
  function reset(b,x,y,z){const p=new J.RVec3(x,y,z),v=new J.Vec3(0,0,0);bi.SetPositionAndRotation(b.GetID(),p,q,J.EActivation_Activate);bi.SetLinearVelocity(b.GetID(),v);bi.SetAngularVelocity(b.GetID(),v);J.destroy(p);J.destroy(v);}
  function read(b){const p=b.GetPosition(),rot=b.GetRotation();return {p:[p.GetX(),p.GetY(),p.GetZ()],q:[rot.GetX(),rot.GetY(),rot.GetZ(),rot.GetW()]};}
