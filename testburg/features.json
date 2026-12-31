@@ -8,6 +8,9 @@
   "Weapons"
  ],
  "features": [
+    { "key": "throws", "name": "Snowballs that arc", "group": "Weapons", "status": "testing", "since": 14, "look": "Pick Snowball. Tap Throw for a quick one, hold for a long, hard one: the dots show the way, the ring where it lands. Switch it off to throw the way the game does now." },
+    { "key": "quick", "name": "Quick throw for the left thumb", "group": "Weapons", "status": "testing", "since": 14, "look": "Walk, then hop your left thumb up to Quick: it throws at once and you keep walking. While you hold Throw, Quick calls it off." },
+    { "key": "ahead", "name": "Aim help for snowballs", "group": "Weapons", "status": "testing", "since": 14, "look": "Point the cross near somebody walking. The throw meets them where they are going, but only if you were close." },
     { "key": "shoulder", "name": "Over the shoulder, and Aim", "group": "Movement", "status": "testing", "since": 13, "look": "Push the pad and the camera drops behind your shoulder. Aim puts on the 85 mm lens, or 200 for the sniper. Spread two fingers to zoom further. The number is how far away it is." },
     { "key": "far", "name": "Far targets", "group": "Weapons", "status": "testing", "since": 13, "look": "Six red and white targets, 15 to 43 meters out. Aim to bring them close." },
     { "key": "lens", "name": "85 mm lens", "group": "Light and air", "status": "testing", "since": 12, "look": "The mountains come up close behind the town, and the far ones go soft. Switch it off and on to watch the camera step back." },

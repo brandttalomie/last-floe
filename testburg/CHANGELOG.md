@@ -1,5 +1,18 @@
 # Versions
 
+## 14 (30 December 2026)
+Asked for by Brandt: the new snowball throwing goes into Testburg to be tried out. This is the game's own snowball with the game's own numbers, so it sits first in the row of weapons.
+- Pick Snowball and the camera goes over the shoulder. Tap Throw, big and round by the right thumb: gone at once. Hold it: further, faster and colder the longer you hold, best while the button turns white and orange. Drag meanwhile to turn, let go to throw
+- They fly in an arc and get there: dots show the way while you hold, a ring shows where it lands. A quick one reaches 14 meters, a hard one 24, a perfect one 28
+- Quick, above the pad for the left thumb, throws on the press, and you keep walking while your thumb hops up. While Throw is held it calls that throw off, and you keep the snowball
+- Three snowballs, a new one about every second. The dots under Throw count them
+- A hit says how cold it was, 25 to 68. At a hundred somebody is frozen and falls over. A perfect throw knocks them down
+- Aim help: the throw meets somebody walking where they are going, if the cross was close
+- With a snowball in hand the Weapons testing button steps aside, and on the smallest phones Swap and Report do too, to keep the picture clear
+- Three switches: Snowballs that arc (off throws the way the game does now, flat and slower), Quick throw, Aim help
+- The numbers are those of the Flipper Games, the game with this camera
+- **Not measured on a phone yet**
+
 ## 13 (30 December 2026)
 Asked for by Brandt: Pen Island's shooter will be played from behind the shoulder, so the lens has to work for that, and far things have to be easier to see. He also asked for the lens to go into Testburg's main version.
 - Over the shoulder: push the pad and the camera drops behind one shoulder, as a 35 mm lens would see it. Swap changes shoulder. The camera comes closer when a wall is behind it

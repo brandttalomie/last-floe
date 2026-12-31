@@ -4,6 +4,7 @@ import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, cle
 import { setTime, aimTime, S, now, dome, uSt } from './sky.js';
 import { Gait } from './gait.js';
 import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip, away as aimAway } from './shoulder.js';
+import * as throws from './throws.js';
 import { route, SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
 import { sky, setWeather, weatherTick } from './weather.js';
 import { perf, costs } from './perf.js';
@@ -251,8 +252,9 @@ scene.add(viewGun);
 // two small mends to the game's own models: the sniper is held clear of the belly, and the bazooka's sight gets a bracket
 const brick = (c, w, h, d, x, y, z, r = 0.02) => paint(new RoundedBoxGeometry(w, h, d, 3, r).translate(x, y, z), c);
 HOLD.sniper = [HOLD.sniper[0], HOLD.sniper[1], HOLD.sniper[2] + 0.2];
-const MODEL = { ...GUNS, bazooka: join([GUNS.bazooka.clone(), brick('#30373d', 0.13, 0.05, 0.1, -0.12, 0.1, 0.18)]) };
-for (const w of ['shotgun', 'rifle', 'minigun', 'sniper', 'bazooka', 'flame', 'harpoon', 'mackerel']) {
+HOLD.snowball = [-0.62, 0.6, 0.4];
+const MODEL = { ...GUNS, snowball: paint(new T.IcosahedronGeometry(0.13, 2), '#f4f9fe'), bazooka: join([GUNS.bazooka.clone(), brick('#30373d', 0.13, 0.05, 0.1, -0.12, 0.1, 0.18)]) };
+for (const w of ['snowball', 'shotgun', 'rifle', 'minigun', 'sniper', 'bazooka', 'flame', 'harpoon', 'mackerel']) {
   const o = (guns[w] = stand(MODEL[w], KM.steel, { cast: true }));
   o.scale.setScalar(1.22);
   kickG.add(o);
@@ -291,6 +293,7 @@ const oldFlash = new T.Mesh(new T.CircleGeometry(0.4, 7), new T.MeshBasicMateria
 scene.add(oldFlash);
 // ---- weapons ---------------------------------------------------------------------------------------------------------------
 const W = {
+  snowball: { name: 'Snowball', n: 1, gap: 0, kick: 0 },
   shotgun: { hit: 0.16, name: 'Shotgun', n: 1, gap: 0, dmg: 17, pel: 9, spread: 0.075, kick: 1.25, jolt: 0.42, push: 2.1, fl: 0.09, size: 1.5, shell: 1 },
   rifle: { hit: 0.42, name: 'Rifle', n: 6, gap: 0.095, dmg: 24, pel: 1, spread: 0.014, kick: 0.42, jolt: 0.07, push: 2.2, fl: 0.05, size: 0.85 },
   minigun: { hit: 0.2, name: 'Minigun', n: 30, gap: 0.05, dmg: 9, pel: 1, spread: 0.045, kick: 0.3, jolt: 0.06, push: 1.3, fl: 0.045, size: 1 },
@@ -816,14 +819,129 @@ function struck(b, d, hit, s, from) {
   // it remembers who did that
   if (on('snowy') && on('lives') && !b.plan?.go && !(b.fright > 0) && random() < (from === me ? 0.6 : 0.5)) b.plan = { k: 'throw', mate: from, path: [], x: b.x, z: b.z, secs: 1.5, late: 0.5 + random() * 0.6 };
 }
+// ---- your own snowballs ----------------------------------------------------------------------------------------------------------
+const snow = { s: 0, on: false, ammo: throws.CARRY, load: 0, cool: 0, swing: 9, up: 0, at: null, n: 0 },
+  rules = () => (on('throws') ? throws.NEW : throws.WAS),
+  centre = () => target(null),
+  coast = { x: 0, y: 0, now: 0, t: -9, until: -9 };
+// How cold a hit makes somebody. A hundred is frozen in the game; here they fall over and start again
+function chilled(b, d, hit, w) {
+  const n = round(w.cold * (hit.h > 0.8 && w.k > 0.4 ? 1.25 : 1));
+  b.cold = (b.cold || 0) + n;
+  if (b.cold >= 100 || (w.best && b.st === 'stand' && !b.rag)) push2({ bird: b, ...hit }, d, 1 + 0.4 * w.k);
+  else struck(b, d, hit, 0.3 + 0.55 * w.k, me);
+  say(b.cold >= 100 ? 'Frozen!' : `${n} cold`, hit.p.x, hit.p.y + 0.7, hit.p.z, b.cold >= 100 ? '#9fe8ff' : w.best ? '#ffd83d' : '#ffffff');
+  if (b.cold >= 100) b.cold = 0;
+}
+const palm = () => {
+  if (first) return cam.position.clone().addScaledVector(C.set(1, 0, 0).applyQuaternion(cam.quaternion), 0.2).addScaledVector(UP, -0.12).addScaledVector(cam.getWorldDirection(new T.Vector3()), 0.4);
+  return throws.beside(me, me.yaw, 0.45, -0.4, 1.15 + hAt(me.x, me.z));
+};
+// Whoever the throw is meant for: the spot to throw at so that it meets them on the way they are walking
+function meet(p, w) {
+  if (!on('ahead')) return null;
+  const a = throws.heading(me, p);
+  let best = null,
+    off = 0.14;
+  for (const b of birds) {
+    if (b.k.hidden || b.rag || b.st !== 'stand') continue;
+    const g = b.k.p.g.position,
+      d = hypot(g.x - me.x, g.z - me.z),
+      e = abs(turn(a, atan2(g.x - me.x, g.z - me.z)));
+    if (d > w.r + 1 || e > min(off, 0.05 + 0.5 / d)) continue;
+    off = e;
+    const s = d / w.v;
+    best = { b, d, p: V(g.x + (b.vx || 0) * s, g.y + max(0.45, min(1.1, p.y - g.y)), g.z + (b.vz || 0) * s) };
+  }
+  return best;
+}
+function throwAt(p, s) {
+  if (snow.cool > 0 || range.on || me.dash) return false;
+  if (snow.ammo < 1) return snd.wood(), false;
+  const N = rules(),
+    w = throws.power(s, N),
+    to = meet(p, w)?.p || p;
+  if (mode !== 'first') me.yaw = throws.heading(me, to);
+  const from = palm(),
+    m = new T.Mesh(ballG, ballM);
+  m.castShadow = true;
+  m.position.copy(from);
+  m.scale.setScalar(1 + 0.35 * w.k);
+  scene.add(m);
+  shots.push({ kind: 'snow', m, p: from, t: 0, g: N.g, w, vel: throws.arc(from, to, w, N) });
+  Object.assign(snow, { ammo: snow.ammo - 1, load: 0, cool: N.cool, swing: 0, n: snow.n + 1, last: w });
+  me.lastT = t;
+  snd.chirp(0.5 + 0.5 * w.k);
+  if (w.best) say('Perfect!', me.x, 2, me.z, '#ffd83d');
+  if (navigator.vibrate && !rehearsal && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate(w.best ? 30 : 8 + 14 * w.k);
+  did(`threw a snowball, held ${s.toFixed(2)} s`);
+  $('hint').classList.add('off');
+  return true;
+}
+const wind = at => ((snow.on = true), (snow.s = 0), (snow.at = at || null));
+function unwind(go) {
+  const s = snow.s,
+    at = snow.at;
+  if (!snow.on) return;
+  snow.on = false;
+  snow.s = 0;
+  throws.hide();
+  if (go) throwAt(at || centre(), s);
+}
+let looked = 0;
+function snowHand(dt) {
+  snow.cool = max(0, snow.cool - dt);
+  snow.swing += dt;
+  coast.now += dt;
+  if (snow.ammo < throws.CARRY && (snow.load += dt) >= throws.RELOAD) (snow.load = 0), snow.ammo++;
+  if (snow.on && (gun !== 'snowball' || range.on)) unwind(false);
+  if (snow.on && snow.cool <= 0 && snow.ammo > 0) snow.s += dt;
+  const N = rules(),
+    w = throws.power(snow.s, N);
+  snow.up += ((snow.on ? 0.35 + 0.65 * w.k : 0) - snow.up) * min(1, dt * 16);
+  const tag = gun === 'snowball' ? '●'.repeat(snow.ammo) + '○'.repeat(throws.CARRY - snow.ammo) : '';
+  if ($('throwN').textContent !== tag) $('throwN').textContent = tag;
+  $('bThrow').style.setProperty('--u', snow.on ? min(1, snow.s / N.win[0]) : 0);
+  $('bThrow').classList.toggle('gold', snow.on && !!w.best);
+  if (gun !== 'snowball') return throws.hide();
+  if (snow.on && snow.s > N.tap && on('throws')) {
+    if (looked++ % 2 === 0 || !throws.shown()) {
+      const p = snow.at || centre(),
+        to = meet(p, w)?.p || p;
+      if (mode !== 'first') me.yaw += turn(me.yaw, throws.heading(me, to)) * min(1, dt * 24);
+      const from = palm();
+      throws.show(throws.path(from, throws.arc(from, to, w, N), N.g, (o, d, l) => { const h = cast(o, d, l + 0.05); return h.mat === 'sky' ? null : h; }), w);
+    }
+  } else throws.hide();
+}
+function push2(h, d, s) {
+  const b = h.bird;
+  if (b) {
+    if (s < 0.95 || !on('rag') || b.rag || b.st !== 'stand') return struck(b, d, h, min(s, 1), me);
+    b.last = { d: d.clone(), h: h.h, side: h.side || 0, w: W.shotgun };
+    feathers(h.p.x, h.p.y, h.p.z, 8);
+    limp(b, d, 1.6 + s * 2, 0.8 + s, h.h, h.side || 0);
+    b.wake = true;
+    alarm(h.p, b, 0.8);
+    jolt(0.12 * s);
+  } else if (h.prop) {
+    const p = h.prop;
+    p.wob = 1;
+    p.wd = [d.x, d.z];
+    p.hp -= s * 45;
+    if (p.hp <= 0 && !p.dead && on('smash')) smash(p, d);
+  } else if (h.mat === 'ground' && on('trails')) trails.add(h.p.x, h.p.z, 0.12 + s * 0.12, 0, [1, 1, 1], 0.5);
+}
 function snowTick(q, dt) {
   q.t += dt;
-  q.vel.y -= 9 * dt;
+  q.vel.y -= (q.g ?? 9) * dt;
+  if (q.w && random() < 0.35 + 0.65 * q.w.k) puff(q.p.x + r2() * 0.05, q.p.y + r2() * 0.05, q.p.z + r2() * 0.05, 0, 0.2, 0, 0.09 + 0.09 * q.w.k, 0.3 + 0.35 * q.w.k, ICY[2], 0.3, 0.8); // the harder, the longer its trail
   const v = q.vel.length(),
     d = C.copy(q.vel).divideScalar(v).clone(),
     hit = cast(q.p, d, v * dt + 0.1),
     you = q.at === me && hypot(q.p.x - me.x, q.p.y - 0.9, q.p.z - me.z) < 0.5;
   q.p.addScaledVector(q.vel, dt);
+  if (q.w) q.p.y += (q.g * dt * dt) / 2; // the same curve at any frame rate, and the one the dots show
   q.m.position.copy(q.p);
   q.m.rotation.x += dt * 9;
   if (!you && (hit.mat === 'sky' || (hit.bird && hit.bird === q.own))) return q.t < 4 || (scene.remove(q.m), false);
@@ -834,7 +952,8 @@ function snowTick(q, dt) {
   for (let i = 0; i < 16; i++) puff(p.x, p.y, p.z, r2() * 2.2 - d.x, 0.6 + random() * 2.4, r2() * 2.2 - d.z, 0.08 + random() * 0.14, 0.6, pick(ICY));
   for (let i = 0; i < 4; i++) lumps.add(p.x, p.y, p.z, r2() * 1.6 - d.x, 1 + random() * 1.5, r2() * 1.6 - d.z, 0.25 + random() * 0.2, 3, ICY[0]);
   if (you) return me.k.bonk(4), jolt(0.12), say('Splat!', me.x, 1.9, me.z, '#9fe8ff'), false;
-  if (b) struck(b, d, hit, hit.h > 0.72 ? 0.44 : 0.32, q.own || me);
+  if (b && q.w) chilled(b, d, hit, q.w);
+  else if (b) struck(b, d, hit, hit.h > 0.72 ? 0.44 : 0.32, q.own || me);
   else if (hit.prop) {
     hit.prop.wob = 1;
     hit.prop.wd = [d.x, d.z];
@@ -1528,8 +1647,9 @@ function walkTick(dt) {
   const K = walk.keys,
     kx = (K.d ? 1 : 0) - (K.a ? 1 : 0),
     ky = (K.w ? 1 : 0) - (K.s ? 1 : 0);
-  let x = walk.x || kx,
-    y = walk.y || ky,
+  const gone = thumb === null && coast.now < coast.until; // the left thumb is on its way to the Quick button
+  let x = walk.x || kx || (gone ? coast.x : 0),
+    y = walk.y || ky || (gone ? coast.y : 0),
     l = hypot(x, y);
   if (!on('walk') || range.on || me.dash) x = y = l = 0;
   if (l > 1) (x /= l), (y /= l), (l = 1);
@@ -1545,13 +1665,13 @@ function walkTick(dt) {
   const a = first ? eye.yaw + PI : orbit.az, // the camera looks towards (-sin a, -cos a)
     fx = -sin(a),
     fz = -cos(a),
-    top = 2.7 * (sky.storm > 0.5 ? 0.8 : 1) * (aimed() ? 0.55 : 1),
+    top = 2.7 * (sky.storm > 0.5 ? 0.8 : 1) * (aimed() ? 0.55 : 1) * (snow.on && snow.s > rules().tap ? rules().slow : 1),
     ice = onIce(me.x, me.z),
     k = min(1, dt * (ice ? 1.6 : 9));
   walk.vx += ((fx * y - fz * x) * top - walk.vx) * k;
   walk.vz += ((fz * y + fx * x) * top - walk.vz) * k;
   if (me.dash) return void (walk.vx = walk.vz = 0);
-  if (mode === 'shoulder' && !queue && (aiming.want || l <= 0.08)) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 12);
+  if (mode === 'shoulder' && !queue && !snow.on && snow.swing > 0.25 && (aiming.want || l <= 0.08)) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 12);
   const v = hypot(walk.vx, walk.vz);
   if (v < 0.02) return;
   const q = { x: me.x + walk.vx * dt, y: 0.4, z: me.z + walk.vz * dt };
@@ -1577,7 +1697,7 @@ function walkTick(dt) {
   q.x = min(q.x, shoreX(q.z) - 0.45);
   me.x = me.x0 = q.x;
   me.z = me.z0 = q.z;
-  if (!first && l > 0.08 && !queue && !aimed()) me.yaw += turn(me.yaw, atan2(walk.vx, walk.vz)) * min(1, dt * 10);
+  if (!first && l > 0.08 && !queue && !snow.on && snow.swing > 0.25 && !aimed()) me.yaw += turn(me.yaw, atan2(walk.vx, walk.vz)) * min(1, dt * 10);
   // it swings round behind you by itself, unless you are looking about
   if (!first && !ptr && l > 0.08 && !aimed()) orbit.az += turn(orbit.az, me.yaw + PI) * min(1, dt * 0.9) * (0.35 * abs(x) + max(0, y));
 }
@@ -1609,6 +1729,18 @@ function place(dt) {
   p.g.position.x -= sin(me.yaw) * me.rec * 0.12;
   p.g.position.z -= cos(me.yaw) * me.rec * 0.12;
   if (gun === 'bazooka') p.fl[1].rotation.set(-2, 0, 0.3), p.fl[0].rotation.set(-1.7, 0.4, 0.2);
+  if (gun === 'snowball') {
+    // up and back while it winds up, then over the top. An empty flipper until there is snow in it again
+    const u = snow.up,
+      f = snow.swing < 0.3 ? sin(min(1, snow.swing / 0.09) * PI * 0.5) * (1 - max(0, snow.swing - 0.12) / 0.18) : 0;
+    p.fl[0].rotation.set(-0.5 + u * 1.15 - f * 1.3, 0, -0.35 - u * 0.45);
+    p.fl[1].rotation.set(-0.3 - u * 0.9 + f * 0.6, 0, 0.35 + u * 0.3);
+    p.tilt.rotation.x += f * 0.32 - u * 0.2;
+    p.tilt.rotation.y += f * 0.35 - u * 0.4;
+    hand.position.set(-0.64 - u * 0.12, 0.6 + u * 0.12, 0.4 - u * 0.62); // low, so that it never hides who you are throwing at
+    guns.snowball.visible = snow.ammo > 0 && snow.swing > 0.2;
+    guns.snowball.scale.setScalar(1 + 0.15 * u);
+  }
   if (on('follow')) {
     // pump or bolt after the shot, and a lean into long bursts
     const u = t - (me.lastT ?? -9),
@@ -1663,10 +1795,22 @@ function setView(m) {
   first = m === 'first';
   $('cross').hidden = $('bAim').hidden = !(m === 'shoulder' || (first && on('shoulder')));
   $('bSide').hidden = m !== 'shoulder';
+  unwind(false);
+  hud1();
   document.body.classList.toggle('over', m === 'shoulder');
   $('bView').textContent = { town: 'View: Town', shoulder: 'View: Shoulder', first: 'View: First person', follow: 'View: Follow' }[m];
   $('bWho').hidden = m !== 'follow';
   $('bWho').textContent = birds[who].soul.name;
+}
+// Snowballs have two buttons of their own: Throw for the right thumb, Quick for the left
+let shownHow = false;
+function hud1() {
+  const s = gun === 'snowball' && (mode === 'shoulder' || (first && on('shoulder')));
+  document.body.classList.toggle('snow', s);
+  $('hint').textContent = s ? 'Tap Throw for a quick one. Hold it for long and hard.' : 'Push the pad to walk. Tap to shoot, drag to look around.';
+  $('bThrow').hidden = !s;
+  if (s && !shownHow) (shownHow = true), $('hint').classList.remove('off');
+  $('bFast').hidden = !s || !on('quick');
 }
 // Aiming, the shot goes where the cross is, wherever the finger is
 function aimed() {
@@ -1743,6 +1887,7 @@ function look(dt) {
     o.position.z += (me.pump || 0) * 0.05;
     o.rotation.set(me.rec * 0.26 + (me.pump || 0) * 0.08, PI + me.rec * (me.twist || 0) * 0.05, me.rec * (me.twist || 0) * 0.1, 'YXZ');
     if (gun === 'mackerel') o.rotation.x = 0.8;
+    if (gun === 'snowball') o.position.set(w + 0.08, -0.3 + snow.up * 0.2, -0.62 + snow.up * 0.12), (o.visible = snow.ammo > 0 && snow.swing > 0.2);
   } else {
     const tall = innerWidth < innerHeight,
       soft = on('camera') && !calm,
@@ -2061,6 +2206,9 @@ function reset() {
   }
   if (scene.environment) skySet(skyT); // lamps that went out with a window
   events.length = 0;
+  Object.assign(snow, { on: false, s: 0, ammo: throws.CARRY, load: 0, cool: 0, swing: 9, up: 0 });
+  throws.hide();
+  birds.forEach(b => (b.cold = 0));
   Object.assign(me, { dash: 0, hitDone: false, px: undefined, x: START.x, z: START.z, x0: START.x, z0: START.z, yaw: PI });
   if (walk.roam && (mode === 'town' || mode === 'shoulder')) setView('town');
   walk.vx = walk.vz = 0;
@@ -2114,6 +2262,7 @@ function tick(dt) {
     }
   }
   if (me.dash) dashTick(dt);
+  snowHand(dt);
   walkTick(dt);
   if (first && !queue && !me.dash) me.yaw = eye.yaw;
   place(dt);
@@ -2252,7 +2401,8 @@ const view = $('view');
 let ptr = null,
   two = null;
 function target(x, y) {
-  if (aimed()) (x = innerWidth / 2), (y = innerHeight / 2 - lifted);
+  const mid = x === null || aimed();
+  if (mid) (x = innerWidth / 2), (y = innerHeight / 2 - lifted);
   C.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(cam);
   const d = C.clone().sub(cam.position).normalize(),
     o = cam.position.clone().addScaledVector(d, lens.skip); // from where the view would start without the long lens
@@ -2263,7 +2413,7 @@ function target(x, y) {
     if (ahead > 0.2) o.addScaledVector(d, max(0, (D - 0.6) / max(0.35, hypot(d.x, d.z))) * (D < 14 ? 1 : 0));
   }
   const h = cast(o, d, 90),
-    near = aimed() && fair(h, o, d);
+    near = mid && fair(h, o, d);
   if (near) return near.p;
   if (h.bird && !h.bird.rag) h.p.addScaledVector(d, 0.2);
   return h.p;
@@ -2276,6 +2426,7 @@ function fire1(x, y, held) {
     $('hint').classList.add('off');
     return range.fire(p);
   }
+  if (gun === 'snowball') return void (held ? wind(aimed() ? null : target(x, y)) : throwAt(target(x, y), 0));
   if (me.dash || (queue && !queue.held)) return;
   aim.copy(target(x, y));
   if (gun === 'sniper' || gun === 'shotgun' || gun === 'bazooka' || gun === 'harpoon' || gun === 'mackerel') {
@@ -2300,7 +2451,7 @@ view.addEventListener('pointerdown', e => {
   if (ptr && !two && e.pointerType === 'touch' && !first) {
     // a second finger: pinch to come closer
     clearTimeout(ptr.timer);
-    if (ptr.auto) (queue = null), (ptr.auto = false);
+    if (ptr.auto) (queue = null), (ptr.auto = false), unwind(false);
     ptr.far = true;
     two = { id: e.pointerId, x: e.clientX, y: e.clientY, d0: hypot(e.clientX - ptr.x, e.clientY - ptr.y) || 1, z0: orbit.d, m0: aiming.zoom };
     return;
@@ -2333,20 +2484,23 @@ view.addEventListener('pointermove', e => {
     dy = e.clientY - ptr.y;
   ptr.x = e.clientX;
   ptr.y = e.clientY;
-  if (ptr.auto && !aimed()) return void aim.copy(target(ptr.x, ptr.y));
+  if (ptr.auto && !aimed()) return void (snow.on ? (snow.at = target(ptr.x, ptr.y)) : aim.copy(target(ptr.x, ptr.y)));
   if (hypot(ptr.x - ptr.x0, ptr.y - ptr.y0) > 9) ptr.far = true;
   if (!ptr.far && !ptr.auto) return;
   if (range.on) return range.drag(dx, dy);
+  swing(dx, dy);
+});
+function swing(dx, dy) {
   const k = first || mode === 'shoulder' ? (aiming.a > 0 ? slowTurn(innerWidth < innerHeight) : 1) : 1;
   if (first) (eye.yaw += dx * 0.0042 * k), (eye.pitch = max(-0.7, min(0.6, eye.pitch + dy * 0.0036 * k)));
   else if (mode === 'shoulder') (orbit.az -= dx * 0.0062 * k), (aiming.pitch = max(-0.6, min(0.5, aiming.pitch - dy * 0.0046 * k)));
   else (orbit.az -= dx * 0.006), (orbit.el = max(0.04, min(1.15, orbit.el + dy * 0.004)));
-});
+}
 const lift = e => {
   if (two && (e.pointerId === two.id || e.pointerId === ptr?.id)) return void ((two = ptr = null), 0);
   if (!ptr || e.pointerId !== ptr.id) return;
   clearTimeout(ptr.timer);
-  if (ptr.auto) queue = null;
+  if (ptr.auto) (queue = null), gun === 'snowball' && unwind(e.type === 'pointerup');
   else if (range.on) !ptr.far && e.type === 'pointerup' && range.go();
   else if (!ptr.far && e.type === 'pointerup') fire1(e.clientX, e.clientY, false);
   ptr = null;
@@ -2366,13 +2520,16 @@ const arm = k => {
   gun = k;
   if (!testing && !rehearsal) remember({ gun: k });
   queue = null;
+  unwind(false);
   for (const g in guns) guns[g].visible = g === gun;
+  hud1();
   $('guns').querySelectorAll('button').forEach(q => q.setAttribute('aria-pressed', String(q.value === k)));
 };
 $('guns').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
   arm(b.value);
+  if (gun === 'snowball' && mode === 'town' && on('shoulder') && on('walk')) setView('shoulder'); // where the two buttons are
   b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' });
 };
 arm(W[keep1.gun] ? keep1.gun : 'shotgun');
@@ -2521,6 +2678,59 @@ press('tellH', () => {
 press('tellX', showEnd);
 press('bView', () => setView({ town: on('shoulder') ? 'shoulder' : 'first', shoulder: 'first', first: 'follow', follow: 'town' }[mode]));
 press('bAim', () => setAim(!aiming.want));
+{
+  // Throw: hold for as hard as you like, drag meanwhile to turn, let go to throw
+  const b = $('bThrow'),
+    q = $('bFast');
+  let id = null,
+    x = 0,
+    y = 0,
+    left = null;
+  b.addEventListener('pointerdown', e => {
+    if (id !== null) return;
+    wake();
+    e.preventDefault();
+    id = e.pointerId;
+    x = e.clientX;
+    y = e.clientY;
+    try {
+      b.setPointerCapture(id);
+    } catch {}
+    b.classList.add('dn');
+    wind();
+  });
+  b.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    swing(e.clientX - x, e.clientY - y);
+    x = e.clientX;
+    y = e.clientY;
+  });
+  const off = e => {
+    if (e.pointerId !== id) return;
+    id = null;
+    b.classList.remove('dn');
+    unwind(e.type === 'pointerup');
+  };
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, off);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  // from a keyboard or a screen reader, which only click
+  b.addEventListener('click', e => e.detail === 0 && (wake(), throwAt(centre(), 0)));
+  // Quick: gone on the press. While Throw is winding up it calls that one off instead, and no snowball is lost
+  q.addEventListener('pointerdown', e => {
+    if (left !== null) return;
+    wake();
+    e.preventDefault();
+    left = e.pointerId;
+    q.classList.add('dn');
+    if (coast.now - coast.t < 0.45) coast.until = coast.now + 0.4;
+    if (snow.on && snow.s > rules().tap) unwind(false);
+    else throwAt(centre(), 0);
+  });
+  const up = e => e.pointerId === left && ((left = null), q.classList.remove('dn'));
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, up);
+  q.addEventListener('contextmenu', e => e.preventDefault());
+  q.addEventListener('click', e => e.detail === 0 && (wake(), throwAt(centre(), 0)));
+}
 press('bSide', flip);
 press('bWho', () => (show && showEnd(), (who = (who + 1) % birds.length), setView('follow')));
 $('wx').onclick = e => {
@@ -2938,6 +3148,7 @@ pad.addEventListener('pointermove', e => e.pointerId === thumb && push1(e));
 const letGo = e => {
   if (e && e.pointerId !== thumb) return;
   thumb = null;
+  if (document.body.classList.contains('snow') && on('quick') && hypot(walk.x, walk.y) > 0.6) Object.assign(coast, { x: walk.x, y: walk.y, t: coast.now, until: coast.now + 0.16 });
   walk.x = walk.y = 0;
   pad.firstElementChild.style.transform = '';
 };
@@ -3021,24 +3232,7 @@ async function start() {
     show: v => (me.k.show(v), (hand.visible = v)),
     cast,
     // s: 0.3 a snowball, 1 and over sends somebody tumbling. Nobody bleeds: this is the friendly side
-    landed(h, d, s) {
-      const b = h.bird;
-      if (b) {
-        if (s < 0.95 || !on('rag') || b.rag || b.st !== 'stand') return struck(b, d, h, min(s, 1), me);
-        b.last = { d: d.clone(), h: h.h, side: h.side || 0, w: W.shotgun };
-        feathers(h.p.x, h.p.y, h.p.z, 8);
-        limp(b, d, 1.6 + s * 2, 0.8 + s, h.h, h.side || 0);
-        b.wake = true;
-        alarm(h.p, b, 0.8);
-        jolt(0.12 * s);
-      } else if (h.prop) {
-        const p = h.prop;
-        p.wob = 1;
-        p.wd = [d.x, d.z];
-        p.hp -= s * 45;
-        if (p.hp <= 0 && !p.dead && on('smash')) smash(p, d);
-      } else if (h.mat === 'ground' && on('trails')) trails.add(h.p.x, h.p.z, 0.12 + s * 0.12, 0, [1, 1, 1], 0.5);
-    },
+    landed: push2,
     changed(v) {
       // your own penguin steps out while the range is open
       pane();
@@ -3062,4 +3256,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

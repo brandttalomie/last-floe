@@ -40,6 +40,10 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 #bot #bAim{position:absolute;right:max(12px,env(safe-area-inset-right));top:20px;width:76px;height:76px;padding:0;border-radius:50%;border:3px solid var(--ink)}#bot #bAim[aria-pressed=true]{background:var(--sun);color:var(--ink)}#bot #bSide{position:absolute;right:calc(max(12px,env(safe-area-inset-right)) + 84px);top:52px;padding:0 11px;font-size:14px}
 @media(max-width:350px){#bot #bAim{width:66px;height:66px;font-size:14px}#bot #bSide{right:82px;top:42px}}
 @media(max-width:350px){.over #bRange{display:none}}
+#bot #bThrow{position:absolute;right:max(12px,env(safe-area-inset-right));top:10px;width:90px;height:90px;padding:0;border-radius:50%;background:radial-gradient(circle closest-side,var(--sun) 84%,transparent 85%),conic-gradient(var(--ink) calc(var(--u,0)*360deg),rgba(244,249,253,.75) 0);font:400 21px/1 Bagel,sans-serif;touch-action:none;display:grid;place-content:center;gap:5px}#bot #bThrow span{font:700 12px/1 Archivo,sans-serif;letter-spacing:3px;text-indent:3px}#bot #bThrow.gold{background:radial-gradient(circle closest-side,#fff 84%,transparent 85%),#ff8a1f}#bot #bThrow.dn{transform:scale(.96)}
+#bot #bFast{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 20px);top:-66px;width:60px;height:60px;padding:0;border-radius:50%;border:3px solid var(--ink);font-size:14px;touch-action:none}#bot #bFast.dn{background:var(--sun)}
+.snow #bot #bAim{top:-56px;width:58px;height:58px;right:calc(max(12px,env(safe-area-inset-right)) + 16px)}.snow #bRange{display:none}.snow #bot #bSide{right:calc(max(12px,env(safe-area-inset-right)) + 98px);top:56px}
+@media(max-width:350px){#bot #bThrow{width:80px;height:80px;font-size:18px}.snow #bot #bAim{top:-46px;width:50px;height:50px}#bot #bFast{top:-56px;width:50px;height:50px}.snow #bot #bSide,.snow #bNote{display:none}}
 #bMenu{background:var(--red);color:#fff}
 #hint{justify-self:center;color:#fff;background:rgba(13,44,73,.78);border-radius:10px;padding:8px 12px;font-size:14px;transition:opacity .3s;text-align:center;pointer-events:none}#hint.off{opacity:0}
 @media(min-width:900px){#tools,#guns{justify-content:center}}
@@ -64,7 +68,7 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 <svg id="rLines" aria-hidden="true" style="display:none"><path id="rPath"/><circle id="rDot0" r="6"/><circle id="rDot1" r="6"/><circle id="rDot2" r="6"/></svg><div id="rTags" hidden></div>
 <footer class="hud" id="bot">
   <div id="stick" role="img" aria-label="Walking pad. Push it the way you want to go. On a keyboard, use W A S D."><i></i></div>
-  <button id="bSide" hidden aria-label="Look over the other shoulder">Swap</button><button id="bAim" aria-pressed="false" hidden>Aim</button>
+  <button id="bSide" hidden aria-label="Look over the other shoulder">Swap</button><button id="bAim" aria-pressed="false" hidden>Aim</button><button id="bThrow" hidden aria-label="Throw. Tap for a quick snowball, hold for a long, hard one">Throw<span id="throwN" aria-hidden="true"></span></button><button id="bFast" hidden aria-label="Quick throw. While Throw is held, it calls the throw off">Quick</button>
   <span id="hint">Push the pad to walk. Tap to shoot, drag to look around.</span>
   <div id="tools"><button id="bMenu" aria-expanded="false" aria-controls="menu">Menu</button><button id="bRange">Weapons testing</button><button id="bView">View: Town</button><button id="bWho" hidden>Scarlet</button></div>
   <div id="out" hidden><b id="outT"></b><button id="outB">Back to testing</button><button id="outX">Done</button></div>
