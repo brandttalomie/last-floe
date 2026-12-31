@@ -20,8 +20,9 @@ export const mats = {
   indoor: std(),
   rock: snowy(std({ roughness: 0.9 })),
   ice: icy(std({ roughness: 0.12, color: '#ffffff' })),
-  tree: snowy(std({ side: T.DoubleSide }), '.6'),
+  tree: snowy(std({ side: T.DoubleSide }), '(.6 - .32 * uOne)'),
   snow: new T.MeshStandardMaterial({ color: '#f4f9fd', roughness: 0.95 }),
+  pack: std({ roughness: 0.95 }), // snow that somebody or the wind has pressed: heaps, roofs, snowmen
   glass: new T.MeshStandardMaterial({ color: '#ffe2a0', roughness: 0.1, transparent: true, opacity: 0.85, emissive: '#ffb648', emissiveIntensity: 0.5 }),
 };
 const add = (g, m, x = 0, y = 0, z = 0, ry = 0, line = true) => {
@@ -265,7 +266,8 @@ export const falls = { m: null, u: { value: 1 } };
   add(lump(0.8, 0.8, 0.9, 0.7, '#9fdff2', '#dff6fd'), mats.ice, 11.3, -0.55, 6.6, 1.2);
 }
 // ---- cabin -----------------------------------------------------------------------------------------------------------------
-export const lamps = [];
+export const lamps = [],
+  CABIN = {}; // where it stands and how big it is, for craft.js
 {
   const L = [],
     W = 2.3,
@@ -283,17 +285,18 @@ export const lamps = [];
     }
   }
   for (const s of [-1, 1]) L.push(paint(new T.CylinderGeometry(0.02, D + 0.1, 1.25, 4, 1).rotateY(PI / 4).scale(0.1, 1, 1.38).translate(s * W * 0.97, 2.75, 0), '#6d4124'));
-  add(all(L), mats.wood, X, 0, Z);
-  const R = [];
+  const was = [add(all(L), mats.wood, X, 0, Z)],
+    R = [];
   for (const s of [-1, 1]) R.push(paint(new RoundedBoxGeometry(W * 2 + 0.9, 0.17, 2.55, 2, 0.05).rotateX(s * 0.62).translate(0, 2.78, s * 1.02), '#a8402c'));
   R.push(rb('#6b7683', 0.55, 1.3, 0.55, 1.35, 3.3, -0.55, 0.07));
-  add(all(R), mats.plain, X, 0, Z);
-  add(all([rb('#c24b2f', 1.0, 1.68, 0.12, -0.96, 0.86, D - 0.02, 0.04), ob('#ffc53a', 0.05, -0.62, 0.85, D + 0.07)]), mats.wood, X, 0, Z);
-  add(rb('#3b2a22', W * 2 - 0.2, 0.1, D * 2 - 0.2, 0, 0.06, 0), mats.indoor, X, 0, Z, 0, false);
+  was.push(add(all(R), mats.plain, X, 0, Z));
+  was.push(add(all([rb('#c24b2f', 1.0, 1.68, 0.12, -0.96, 0.86, D - 0.02, 0.04), ob('#ffc53a', 0.05, -0.62, 0.85, D + 0.07)]), mats.wood, X, 0, Z));
+  was.push(add(rb('#3b2a22', W * 2 - 0.2, 0.1, D * 2 - 0.2, 0, 0.06, 0), mats.indoor, X, 0, Z, 0, false));
   box(X, Z, W + 0.14, D + 0.14, -1, 2.2);
   box(X, Z, W + 0.3, 1, 2, 3.1);
   lamps.push([X + 1.2, 1.35, Z + D + 0.1, 2.6], [X - 0.1, 2.0, Z + D + 0.35, 1.7]);
-  add(all([up('#30373d', 0.03, 0.4, 0, 2.15, D + 0.3), ob('#ffd98a', 0.11, 0, 1.95, D + 0.35), up('#30373d', 0.15, 0.08, 0, 2.05, D + 0.35, 0.06)]), mats.indoor, X - 0.1, 0, Z);
+  was.push(add(all([up('#30373d', 0.03, 0.4, 0, 2.15, D + 0.3), ob('#ffd98a', 0.11, 0, 1.95, D + 0.35), up('#30373d', 0.15, 0.08, 0, 2.05, D + 0.35, 0.06)]), mats.indoor, X - 0.1, 0, Z));
+  Object.assign(CABIN, { X, Z, W, D, old: was });
 }
 // ---- trees that lean with the wind ----------------------------------------------------------------------------------------
 function pine(s0) {
@@ -339,6 +342,7 @@ mats.tree.onBeforeCompile = s => {
   );
 };
 const PINE = [pine(1), pine(4)];
+export let wood2; // the wood behind the town, one draw
 export const trees = [];
 export const tree = (x, z, k, i = 0, solid = true) => {
   const o = add(PINE[i % 2], mats.tree, x, hAt(x, z) - 0.05, z, i * 2.1, false);
@@ -369,10 +373,10 @@ for (const [x, z, k] of [
     if (x - shoreX(z) > -3.5 || (z > 9 && abs(x) < 9) || (z < -7 && x > -8.5 - abs(z) * 0.12)) continue;
     L.push([x, z]);
   }
-  const o = new T.InstancedMesh(PINE[0], snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '.6'), L.length),
+  const o = new T.InstancedMesh(PINE[0], snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '(.6 - .32 * uOne)'), L.length),
     m = new T.Matrix4();
   L.forEach(([x, z], i) => o.setMatrixAt(i, m.compose(V(x, hAt(x, z) - 0.1, z), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), i), V(1, 1, 1).multiplyScalar(1.1 + (i % 7) * 0.13))));
-  scene.add(o);
+  scene.add((wood2 = o));
 }
 // ---- fire -----------------------------------------------------------------------------------------------------------------
 export const FIRE = [1.5, -2.6];
@@ -388,7 +392,7 @@ export const fire = { now: null, was: null };
     const a = (i / 5) * 6.283;
     L.push(paint(new T.CylinderGeometry(0.055, 0.07, 0.75, 8).rotateZ(0.8).rotateY(a).translate(cos(a) * 0.14, 0.2, -sin(a) * 0.14), '#5d3d24'));
   }
-  add(all(L), mats.indoor, x, 0, z);
+  FIRE.old = add(all(L), mats.indoor, x, 0, z);
   drum(x, z, 0.55, -1, 0.3);
   const u = { ...U, uSeed: { value: 0 } };
   const m = new T.ShaderMaterial({

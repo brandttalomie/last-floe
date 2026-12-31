@@ -1,5 +1,16 @@
 # Versions
 
+## 16 (30 December 2026)
+Asked for by Brandt: clean code, one art style and one way of working over the whole map, ready to be planned into Pen Island.
+- One rulebook for hits (`src/materials.js`). What a thing is made of decides how it takes a blow, how it sounds, what flies off and what mark is left. A weapon only says how hard it hits and in which way. Before, every bullet did the same to a crate, so the sniper needed four shots where the minigun needed a moment, and snowballs and harpoons could never break anything
+- Light things jump, heavy ones barely stir. The flamer melts ice and snow and blackens wood. Blasts break what is close and knock about what is at the edge. Knocked trees, crates and roofs drop their snow
+- One look (`src/craft.js`, with the five habits everything follows). The cabin has walls that meet, a framed door and windows, a stone chimney, icicles and a roof that carries its snow. Trees have boughs that hang. The snowman has arms and a scarf. Posts have caps, campfire stones are stones, and small stones and dry grass lie all over the map. The hills across the sea fade into the air instead of ending in a pattern. Daylight no longer burns out
+- From review 4: the Mackerel turned first person black (TB-60); Aim, Swap and the weapons did nothing while walking (TB-61); your own back filled the picture near a wall (TB-62); the picture snapped when changing weapon (TB-63); the cross was red when the shot was blocked, and now says Blocked (TB-64); it named penguins beside it (TB-65); two fingers and the wheel zoom in first person, and the sniper goes further (TB-67); the Aim button, the cross in Weapons testing, and Before and After (TB-68, 69, 70); harpoons count on targets (TB-71); taps on penguins close to the camera (TB-72); the cabin (TB-49); bright days (TB-36). Crates and the snowman now keep the shoulder camera out, penguins do not yet (TB-66)
+- `main.js` is 460 lines shorter: things that break, cloth lines, speed tests and colors have their own files, and code nothing used is gone
+- Changed in the checks: Every control works used to expect After to leave you in Town. Now it expects the view you came from, and goes back to Town by itself. New part: `rules`, with one line for each fault above that can be measured
+- Two switches: One set of rules for hits, One look for the whole town. Each turns back to version 15
+- **Not measured on a phone yet**. It draws about 100,000 more triangles than 15
+
 ## 15 (30 December 2026)
 Asked for by Brandt: the tap and hold of the snowball on every weapon, weapons held the way they should be, and the testing tools out of the way so that it can mostly be played.
 - Every weapon has the two buttons. Tap Fire, or press Quick with the left thumb, for a quick shot. Hold for a stronger one, best while the button turns white and orange. Quick calls off a shot that is winding up

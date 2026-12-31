@@ -9,7 +9,9 @@ import { paint } from './game/brawl-kit.js';
 import { shards, lumps, chunks, fish, spark, hole, unhole } from './fx.js';
 import { snd } from './sound.js';
 import { V, r2, pick } from './util.js';
-import { ICY, HOT } from './palette.js';
+import { ICY, HOT, SMOKE } from './palette.js';
+import { STUFF, share, stir } from './materials.js';
+import { either, firs, plant, SNOWMAN, WOOD, PAINT } from './craft.js';
 const { sin, PI, max, min, hypot, atan2, random, round } = Math;
 // what main.js has and this needs: the switches, the words that pop up, the player, the blast, and the clock
 let on, say, me, boom, clock;
@@ -17,10 +19,10 @@ export const wire = o => ({ on, say, me, boom, clock } = o);
 const A = V(0, 0, 0);
 // ---- things to shoot -------------------------------------------------------------------------------------------------------
 export const props = [];
-const chunkOf = { wood: ['#a8703f', '#875433', '#c08a52'], metal: ['#8f9aa3', '#5d6870'], ice: ['#a5e6fa', '#dff6fd'], snow: ['#f4f9fd', '#dcebf7'], glass: ['#ffe9b8', '#ffffff'], barrel: ['#3d8fc0', '#875433'] };
+const chunkOf = { wood: ['#a8703f', '#875433', '#c08a52'], metal: ['#8f9aa3', '#5d6870'], ice: ['#a5e6fa', '#dff6fd'], snow: ['#f4f9fd', '#dcebf7'], tree: ['#34714f', '#1b4a35', '#eef6fb'], glass: ['#ffe9b8', '#ffffff'], barrel: ['#3d8fc0', '#875433'] };
 function prop(kind, name, mat, g, x, z, o = {}) {
   const m = add(g, o.m || mats[mat] || mats.wood, x, (o.y ?? hAt(x, z)) + 0, z, o.a || 0, o.line !== false),
-    p = { kind, name, mat, m, hp: o.hp || 3, max: o.hp || 3, x, z, y: m.position.y, a: o.a || 0, h: o.h || 1, r: o.r || 0.4, chips: chunkOf[o.c || mat], body: o.body, v: null, wob: 0, dead: false };
+    p = { kind, name, mat, m, hp: o.hp || 3, max: o.hp || 3, x, z, y: m.position.y, a: o.a || 0, h: o.h || 1, r: o.r || 0.4, tough: o.tough || STUFF[mat].tough, stir: stir(o.kg || 20), melt: 0, chips: chunkOf[o.c || mat], body: o.body, v: null, wob: 0, dead: false };
   if (p.body) p.body.owner = p;
   m.prop = p;
   props.push(p);
@@ -68,39 +70,50 @@ export function furnish() {
     [4.0, -3.5, 0.1, 0.9],
     [-6.2, 0.6, 0.5],
   ])
-    prop('crate', 'crate', 'wood', crateG, x, z, { hp: 4, a, y: y ? y + 0.01 : 0, body: y ? box(x, z, 0.44, 0.44, y, y + 0.9, a) : B(x, z, 0.9, 0.44, a), r: 0.6, h: 0.9 });
-  prop('fish', 'fish barrel', 'wood', barrelG('#3d8fc0', '#30373d'), 3.1, -1.2, { hp: 3, c: 'barrel', body: drum(3.1, -1.2, 0.36, -1, 0.95), r: 0.5 });
-  prop('fish', 'fish barrel', 'wood', barrelG('#a9683a', '#30373d'), -5.6, -1.9, { hp: 3, c: 'barrel', body: drum(-5.6, -1.9, 0.36, -1, 0.95), r: 0.5 });
+    prop('crate', 'crate', 'wood', crateG, x, z, { hp: 4, kg: 20, a, y: y ? y + 0.01 : 0, body: y ? box(x, z, 0.44, 0.44, y, y + 0.9, a) : B(x, z, 0.9, 0.44, a), r: 0.6, h: 0.9 });
+  prop('fish', 'fish barrel', 'wood', barrelG('#3d8fc0', '#30373d'), 3.1, -1.2, { hp: 3, kg: 35, tough: 130, c: 'barrel', body: drum(3.1, -1.2, 0.36, -1, 0.95), r: 0.5 });
+  prop('fish', 'fish barrel', 'wood', barrelG('#a9683a', '#30373d'), -5.6, -1.9, { hp: 3, kg: 35, tough: 130, c: 'barrel', body: drum(-5.6, -1.9, 0.36, -1, 0.95), r: 0.5 });
   const tank = all([up('#d8321e', 0.24, 0.62, 0, 0.4, 0, 0.24, 18), ob('#d8321e', 0.24, 0, 0.71, 0, 1, 0.5, 1), ob('#d8321e', 0.24, 0, 0.09, 0, 1, 0.4, 1), up('#ffc53a', 0.07, 0.14, 0, 0.88), paint(new T.TorusGeometry(0.13, 0.025, 6, 18).rotateX(PI / 2).translate(0, 0.96, 0), '#30373d'), up('#f7f3e6', 0.245, 0.12, 0, 0.42, 0, 0.245, 18)]);
-  prop('tank', 'gas tank', 'metal', tank, 5.6, -2.0, { hp: 2, body: drum(5.6, -2, 0.25, -1, 0.95), r: 0.45 });
-  prop('tank', 'gas tank', 'metal', tank, -6.9, -2.6, { hp: 2, body: drum(-6.9, -2.6, 0.25, -1, 0.95), r: 0.45 });
+  prop('tank', 'gas tank', 'metal', tank, 5.6, -2.0, { hp: 2, kg: 15, body: drum(5.6, -2, 0.25, -1, 0.95), r: 0.45 });
+  prop('tank', 'gas tank', 'metal', tank, -6.9, -2.6, { hp: 2, kg: 15, body: drum(-6.9, -2.6, 0.25, -1, 0.95), r: 0.45 });
   const sx = -4.9,
     sz = 2.4;
-  prop('snowman', 'snowman', 'snow', ballG(0.46, 0.38), sx, sz, { hp: 3, m: mats.snow, body: drum(sx, sz, 0.42, -1, 0.8), r: 0.5 });
-  prop('snowman', 'snowman', 'snow', ballG(0.33, 0), sx, sz, { hp: 2, m: mats.snow, y: 0.98, r: 0.4 });
-  prop('snowhead', 'snowman', 'snow', all([ballG(0.24, 0), paint(new T.ConeGeometry(0.045, 0.26, 8).rotateX(PI / 2).translate(0, 0, 0.32), '#ff8a2f'), ...[-1, 1].map(s => ob('#16202b', 0.032, s * 0.085, 0.07, 0.205)), up('#22303c', 0.25, 0.04, 0, 0.19), up('#22303c', 0.16, 0.26, 0, 0.33), up('#d8321e', 0.165, 0.06, 0, 0.23)]), sx, sz, { hp: 1, y: 1.5, r: 0.3, m: mats.indoor });
-  prop('ice', 'ice block', 'ice', all([paint(new RoundedBoxGeometry(0.9, 1.3, 0.7, 3, 0.1).translate(0, 0.64, 0), '#b9ebfa')]), 6.4, 1.6, { hp: 4, a: 0.4, body: box(6.4, 1.6, 0.45, 0.35, -1, 1.3, 0.4), r: 0.7 });
+  prop('snowman', 'snowman', 'snow', ballG(0.46, 0.38), sx, sz, { hp: 3, kg: 45, tough: 130, m: mats.snow, body: drum(sx, sz, 0.42, -1, 0.8), r: 0.5 });
+  prop('snowman', 'snowman', 'snow', ballG(0.33, 0), sx, sz, { hp: 2, kg: 20, tough: 80, m: mats.snow, y: 0.98, r: 0.4 });
+  prop('snowhead', 'snowman', 'snow', all([ballG(0.24, 0), paint(new T.ConeGeometry(0.045, 0.26, 8).rotateX(PI / 2).translate(0, 0, 0.32), '#ff8a2f'), ...[-1, 1].map(s => ob('#16202b', 0.032, s * 0.085, 0.07, 0.205)), up('#22303c', 0.25, 0.04, 0, 0.19), up('#22303c', 0.16, 0.26, 0, 0.33), up('#d8321e', 0.165, 0.06, 0, 0.23)]), sx, sz, { hp: 1, kg: 6, tough: 35, y: 1.5, r: 0.3, m: mats.indoor });
+  prop('ice', 'ice block', 'ice', all([paint(new RoundedBoxGeometry(0.9, 1.3, 0.7, 3, 0.1).translate(0, 0.64, 0), '#b9ebfa')]), 6.4, 1.6, { hp: 4, kg: 90, a: 0.4, body: box(6.4, 1.6, 0.45, 0.35, -1, 1.3, 0.4), r: 0.7 });
   // two window panes in the cabin wall
   for (const x of [-2.42, -1.38]) prop('glass', 'window', 'glass', paint(new T.BoxGeometry(0.92, 0.84, 0.05), '#ffffff'), x, -2.99, { hp: 1, y: 1.3, r: 0.5, line: false });
   // targets far out, for the long lens: four behind the town and two behind you
   for (const [x, z] of [[3.6, -14.5], [2, -21], [4.6, -27.5], [1.2, -38], [-2.6, 19.8], [1.8, 25.9]]) {
     const disc = (c, r, d) => paint(new T.CylinderGeometry(r, r, 0.05, 28).rotateX(PI / 2).translate(0, 1.45, d), c);
-    prop('board', 'target', 'wood', all([up('#6d4124', 0.06, 1.5, 0, 0.6, -0.06, 0.05), disc('#f4efe2', 0.62, 0), disc('#c23a22', 0.5, 0.02), disc('#f4efe2', 0.34, 0.04), disc('#c23a22', 0.17, 0.06)]), x, z, { hp: 1, a: atan2(0.7 - x, 3 - z), r: 0.6, h: 2, m: mats.indoor, line: false });
+    const b = prop('board', 'target', 'wood', all([up('#6d4124', 0.06, 1.5, 0, 0.6, -0.06, 0.05), disc('#f4efe2', 0.62, 0), disc('#c23a22', 0.5, 0.02), disc('#f4efe2', 0.34, 0.04), disc('#c23a22', 0.17, 0.06)]), x, z, { hp: 1, kg: 12, tough: 15, a: atan2(0.7 - x, 3 - z), r: 0.6, h: 2, m: mats.indoor, line: false });
+    // painted boards on a post with a foot, like everything else that stands in town
+    either(b.m, all([up(WOOD.dark, 0.07, 1.6, 0, 0.6, -0.08, 0.055), rb(WOOD.light, 0.9, 0.09, 0.05, 0, 1.75, -0.05), rb(WOOD.light, 0.9, 0.09, 0.05, 0, 1.15, -0.05), disc('#efe7d4', 0.62, 0), disc(PAINT.red, 0.5, 0.02), disc('#efe7d4', 0.34, 0.04), disc(PAINT.red, 0.17, 0.06)]), mats.wood);
   }
   // the town sign, on two posts over the street
   for (const s of [-1, 1]) {
-    add(up('#6d4124', 0.09, 2.5, 0, 1.2, 0, 0.08), mats.wood, -0.6 + s * 1.5, 0, -1.9 - s * 0.1);
+    plant(add(up('#6d4124', 0.09, 2.5, 0, 1.2, 0, 0.08), mats.wood, -0.6 + s * 1.5, 0, -1.9 - s * 0.1), 2.55, 0.085);
     drum(-0.6 + s * 1.5, -1.9 - s * 0.1, 0.1, -1, 2.4);
   }
   const bd = new T.BoxGeometry(2.7, 0.66, 0.09),
-    sg = prop('sign', 'sign', 'wood', all([rb('#8f5b31', 2.84, 0.8, 0.07, 0, 0, -0.03, 0.03)]), -0.6, -1.9, { hp: 5, y: 2.05, a: 0.066, r: 1 });
+    sg = prop('sign', 'sign', 'wood', all([rb('#8f5b31', 2.84, 0.8, 0.07, 0, 0, -0.03, 0.03)]), -0.6, -1.9, { hp: 5, kg: 30, tough: 200, y: 2.05, a: 0.066, r: 1 });
   const face = new T.Mesh(bd, [0, 1, 2, 3, 4, 5].map(i => new T.MeshStandardMaterial(i === 4 ? { map: signT, roughness: 0.8 } : { color: '#d8b987', roughness: 0.8 })));
   sg.m.add(face);
   sg.home = sg.m.position.clone();
-  prop('tree', 'young tree', 'wood', PINE[1], 0.9, -5.6, { hp: 4, m: mats.tree, line: false, body: drum(0.9, -5.6, 0.2, -1, 1.6), r: 0.4 });
+  prop('tree', 'young tree', 'tree', PINE[1], 0.9, -5.6, { hp: 4, kg: 40, m: mats.tree, line: false, body: drum(0.9, -5.6, 0.2, -1, 1.6), r: 0.4 });
   props[props.length - 1].m.scale.setScalar(0.72);
+  for (const p of props) p.size = p.m.scale.x;
+  either(props.at(-1).m, firs(PINE[1]));
+  props.filter(p => p.name === 'snowman').forEach((p, i) => either(p.m, SNOWMAN[i], mats.pack));
 }
-export function surface(mat, p, n, d, owner) {
+// snow that was lying on something comes down when it is knocked
+export function dust(x, y, z, r, n = 7) {
+  if (on('rules') && on('cap')) for (let i = 0; i < n; i++) puff(x + r2() * r, y - random() * 0.15, z + r2() * r, r2() * 0.35, -0.2 - random() * 0.5, r2() * 0.35, 0.1 + random() * 0.16, 0.9 + random() * 0.4, pick(ICY), 2.4, 0.9);
+}
+// Where a blow lands: the sound, the bits and the mark. by is the kind of blow, as in materials.js
+export function surface(mat, p, n, d, owner, by = 'pierce') {
+  if (by === 'heat' && on('rules')) return singe(mat, p, n, owner);
   const T1 = on('tail'),
     back = [n.x * 2.2 - d.x, n.y * 2.2 + 0.6, n.z * 2.2 - d.z];
   if (mat === 'water') {
@@ -124,6 +137,14 @@ export function surface(mat, p, n, d, owner) {
     snd.ice();
     for (let i = 0; i < 4; i++) shards.add(p.x, p.y, p.z, back[0] + r2() * 2, 1 + random() * 2.6, back[2] + r2() * 2, 0.35 + random() * 0.5, 2, pick(['#a5e6fa', '#dff6fd']));
     hole(p, n, 0.42, '#f4fcff', 2, owner);
+  } else if (mat === 'tree' && on('rules')) {
+    snd.snow();
+    dust(p.x, p.y + 0.4, p.z, 0.5);
+    for (let i = 0; i < 4; i++) chunks.add(p.x, p.y, p.z, back[0] + r2() * 1.2, 0.6 + random() * 1.6, back[2] + r2() * 1.2, 0.12 + random() * 0.14, 2, pick(['#34714f', '#1b4a35']));
+  } else if (by === 'blunt' && on('rules')) {
+    // nothing goes in, so there is no hole: a knock, and the dust it raises
+    snd.wood();
+    for (let i = 0; i < 6; i++) puff(p.x, p.y, p.z, back[0] * 0.4 + r2(), random(), back[2] * 0.4 + r2(), 0.16, 0.45, WOODDUST, 0.5, 0.6);
   } else {
     snd.wood();
     for (let i = 0; i < 4; i++) chunks.add(p.x, p.y, p.z, back[0] + r2() * 1.6, 1 + random() * 2.4, back[2] + r2() * 1.6, 0.22 + random() * 0.25, 3, pick(['#c99a63', '#8f5b31', '#e0b985']));
@@ -132,16 +153,47 @@ export function surface(mat, p, n, d, owner) {
   }
 }
 // ---- things break ----------------------------------------------------------------------------------------------------------
-export function damage(p, n, d, at, nrm) {
+// Every blow to a thing comes through here. n is what it cost before there was a rulebook, in blows; w is the weapon: { force, by }
+export function damage(p, n, d, at, nrm, w) {
   if (p.dead) return;
-  if (at) surface(p.mat === 'barrel' ? 'wood' : p.mat, at, nrm, d, p);
+  const by = w?.by || 'pierce',
+    ruled = w && on('rules');
+  if (at) surface(p.mat, at, nrm, d, p, by);
+  const lost = ruled ? share(p.mat, p.tough, w) * p.max : n;
+  if (ruled && lost > 0.4 && by !== 'heat') dust(p.m.position.x, p.m.position.y + (p.kind === 'tree' ? 1.6 : p.h), p.m.position.z, p.r * 0.7);
   if (!on('smash')) return;
-  p.hp -= n;
-  p.wob = 1;
+  p.hp -= lost;
+  if (ruled && by === 'heat' && STUFF[p.mat].melts) p.melt = 1 - max(0, p.hp) / p.max;
+  p.wob = ruled ? min(1, max(p.wob, by === 'heat' ? 0 : 0.35 + lost)) : 1;
   p.wd = [d.x, d.z];
   if (p.kind === 'sign' && p.hp <= p.max * 0.6) p.loose = 1; // one chain gives way first
-  if (p.hp <= 0) smash(p, d);
+  if (p.hp <= 0) p.melt > 0.35 ? melted(p) : smash(p, d);
 }
+const WOODDUST = new T.Color('#c9b08e');
+// fire: wood blackens, ice and snow steam and run
+function singe(mat, p, n, owner) {
+  const melts = STUFF[mat]?.melts;
+  if (random() < 0.5) puff(p.x + r2() * 0.2, p.y + 0.1, p.z + r2() * 0.2, r2() * 0.3, 1.1 + random(), r2() * 0.3, melts ? 0.34 : 0.22, 1, melts ? SMOKE[0] : SMOKE[2], -0.5, 0.4);
+  if (random() < 0.22) hole(p, n, 0.3 + random() * 0.3, melts ? '#8fc4e4' : '#1d1512', 1, owner);
+}
+function melted(p) {
+  gone(p);
+  snd.snow();
+  const { x, y, z } = p.m.position;
+  for (let i = 0; i < 12; i++) puff(x + r2() * p.r, y + random() * p.h * 0.5, z + r2() * p.r, r2() * 0.5, 0.8 + random(), r2() * 0.5, 0.4, 1.4, SMOKE[0], -0.5, 0.5);
+  if (on('trails')) trails.add(x, z, p.r, 0, [1, 1, 1], 0.5);
+  drop(p);
+}
+const gone = p => {
+  p.dead = true;
+  p.m.visible = false;
+  if (p.body) p.body.off = true;
+  unhole(p);
+};
+// whatever stood on it comes down
+const drop = p => {
+  for (const q of props) if (!q.dead && q !== p && !['glass', 'sign'].includes(q.kind) && q.m.position.y > p.m.position.y + 0.2 && hypot(q.x - p.x, q.z - p.z) < 0.75) q.fall = 0;
+};
 export function smash(p, d, big = 1) {
   if (p.dead) return;
   if (p.kind === 'board') say(`${round(hypot(p.x - me.x, p.z - me.z))} m!`, p.x, p.y + 1.9, p.z, '#ffd83d');
@@ -152,25 +204,21 @@ export function smash(p, d, big = 1) {
     unhole(p);
     return;
   }
-  p.dead = true;
-  p.m.visible = false;
-  if (p.body) p.body.off = true;
-  unhole(p);
+  gone(p);
   const { x, z } = p.m.position,
     y = p.m.position.y + (['window', 'sign'].includes(p.name) || p.kind.startsWith('snowh') ? 0 : 0.4);
   const L = p.mat === 'ice' || p.mat === 'glass' ? shards : p.mat === 'snow' ? lumps : chunks;
   p.mat === 'glass' ? snd.glass() : p.mat === 'snow' ? snd.snow() : p.mat === 'ice' ? (snd.ice(), snd.smash()) : snd.smash();
   const n = p.mat === 'glass' ? 18 : p.kind === 'ice' ? 22 : 13;
   for (let i = 0; i < n; i++) L.add(x + r2() * p.r * 0.7, y + r2() * 0.35, z + r2() * p.r * 0.6, d.x * (2 + random() * 3) * big + r2() * 2.4, 1.6 + random() * 3.6 * big, d.z * (2 + random() * 3) * big + r2() * 2.4, 0.7 + random() * 1.3, 14 + random() * 8, pick(p.chips));
-  for (let i = 0; i < 8; i++) puff(x + r2() * 0.4, y, z + r2() * 0.4, r2() * 1.5, random() * 1.6, r2() * 1.5, 0.35, 0.6, p.mat === 'wood' ? new T.Color('#c9b08e') : ICY[0], 0, 0.5);
+  for (let i = 0; i < 8; i++) puff(x + r2() * 0.4, y, z + r2() * 0.4, r2() * 1.5, random() * 1.6, r2() * 1.5, 0.35, 0.6, p.mat === 'wood' ? WOODDUST : ICY[0], 0, 0.5);
   if (p.kind === 'fish') {
     for (let i = 0; i < 12; i++) fish.add(x, 0.8, z, r2() * 3 + d.x * 2, 4 + random() * 4, r2() * 3 + d.z * 2, 1, 26);
     say('Herring!', x, 1.7, z, '#ffd83d');
   }
   if (p.kind === 'snowhead') say('Headshot!', x, 2, z, '#ffd83d');
   if (p.kind === 'glass') halos[0].material.opacity *= 0.5;
-  // whatever stood on it comes down
-  for (const q of props) if (!q.dead && q !== p && !['glass', 'sign'].includes(q.kind) && q.m.position.y > p.m.position.y + 0.2 && hypot(q.x - p.x, q.z - p.z) < 0.75) q.fall = 0;
+  drop(p);
 }
 export function propTick(dt) {
   const t = clock();
@@ -212,7 +260,8 @@ export function propTick(dt) {
       }
     }
     p.wob *= Math.exp(-6 * dt);
-    const q = p.wob * sin(t * 38) * 0.09,
+    if (p.melt || p.m.scale.x !== p.size) p.m.scale.set(1 - 0.4 * p.melt, p.mat === 'ice' ? 1 - 0.6 * p.melt : 1, 1 - 0.4 * p.melt).multiplyScalar(p.size);
+    const q = p.wob * sin(t * 38) * 0.09 * (on('rules') ? p.stir : 1),
       lean = 1 - p.hp / p.max;
     if (p.kind === 'sign') {
       const L = p.loose ? 0.42 + 0.05 * sin(t * 2.1) + q * 2 : q + 0.02 * sin(t * 1.4) * U.uF3.value.y;

@@ -3,7 +3,7 @@ import { U, uPx, woven, ink } from './look.js';
 import { scene, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
 import { setTime, aimTime, S, now, dome, uSt } from './sky.js';
 import { Gait } from './gait.js';
-import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip, away as aimAway } from './shoulder.js';
+import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip } from './shoulder.js';
 import * as throws from './throws.js';
 import * as grips from './grips.js';
 import { route, SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
@@ -16,7 +16,9 @@ import FEATURES from '../features.json';
 import { store, steps, did, faults, onFault, said, judge, pack, unpack } from './note.js';
 import { version } from '../package.json';
 import { uG, uW, falls, fire, FIRE, halos, air, uAir, aimAir, trees, mats } from './town.js';
-import { props, furnish, paintSign, surface, damage, smash, propTick, wire as wireProps } from './props.js';
+import { props, furnish, paintSign, surface, damage, smash, propTick, dust, wire as wireProps } from './props.js';
+import { madeOf, hard } from './materials.js';
+import { wear } from './craft.js';
 import { flag, oldFlag, wash1 } from './linen.js';
 import { V, r2, pick } from './util.js';
 import { SMOKE, HOT, RED, ICY, PARTY, DOWN } from './palette.js';
@@ -305,8 +307,8 @@ const W = {
   sniper: { hit: 1, name: 'Sniper', n: 1, gap: 0, dmg: 220, pel: 1, spread: 0, kick: 1.6, jolt: 0.36, push: 8, fl: 0.1, size: 1.35, slowTail: 1 },
   bazooka: { name: 'Bazooka', n: 1, gap: 0, kick: 1.4, jolt: 0.3, fl: 0.1, size: 1.6 },
   flame: { name: 'Flamer', n: 26, gap: 0.05, kick: 0.12, jolt: 0.015 },
-  harpoon: { name: 'Harpoon', n: 1, gap: 0, kick: 0.9, jolt: 0.12 },
-  mackerel: { name: 'Mackerel', n: 1, gap: 0 },
+  harpoon: { name: 'Harpoon', n: 1, gap: 0, dmg: 130, kick: 0.9, jolt: 0.12 },
+  mackerel: { name: 'Mackerel', n: 1, gap: 0, kick: 0 },
 };
 let gun = 'shotgun',
   queue = null,
@@ -329,8 +331,9 @@ function cast(o, d, far = 60) {
   ray.set(o, d);
   ray.far = far;
   const L = ray.intersectObjects(solidsM, false).find(h => h.object.visible && !(h.object.prop && h.object.prop.dead));
-  if (L) best = { d: L.distance, p: L.point.clone(), n: L.face ? L.face.normal.clone().transformDirection(L.object.matrixWorld) : UP.clone(), prop: L.object.prop, mat: L.object.prop?.mat || (L.object.material === mats.ice ? 'ice' : L.object.material === mats.rock ? 'rock' : 'wood') };
+  if (L) best = { d: L.distance, p: L.point.clone(), n: L.face ? L.face.normal.clone().transformDirection(L.object.matrixWorld) : UP.clone(), prop: L.object.prop, mat: '' };
   if (best.n.dot(d) > 0) best.n.negate();
+  if (L) best.mat = best.prop?.mat || (on('rules') ? madeOf(L.object.material, best.n.y, on('cap')) : { ice: 'ice', rock: 'rock' }[madeOf(L.object.material)] || 'wood');
   for (const b of birds) {
     if (b.st === 'gone') continue;
     const S1 = b.rag
@@ -447,7 +450,7 @@ function land(hit, d, w) {
   const { p, n, mat } = hit;
   if (mat === 'sky') return;
   if (hit.bird) return hurt(hit.bird, w.dmg, d, hit, w);
-  if (hit.prop) return damage(hit.prop, 1, d, p, n);
+  if (hit.prop) return damage(hit.prop, 1, d, p, n, { force: w.dmg, by: 'pierce' });
   surface(mat, p, n, d);
 }
 // ---- somebody is hit -------------------------------------------------------------------------------------------------------
@@ -458,7 +461,7 @@ function bleed(p, d, n, f = 1) {
   if (F.gore && on('mess')) {
     // what flies on lands on whatever stands behind
     const h = cast(p.clone().addScaledVector(d, 0.7), d, 2.6);
-    if (h.prop || h.mat === 'wood' || h.mat === 'rock') hole(h.p, h.n, 0.4 + random() * 0.4, '#a80f18', 3, h.prop);
+    if (h.prop || hard(h.mat)) hole(h.p, h.n, 0.4 + random() * 0.4, '#a80f18', 3, h.prop);
   }
 }
 const drip = (x, z, v, c, i) => {
@@ -642,7 +645,10 @@ function boom(x, y, z, R1 = 3.2, own) {
   for (const p of props) {
     const D = hypot(p.m.position.x - x, p.m.position.z - z);
     if (p.dead || p.v || D > R1 * 1.15) continue;
-    if (on('smash')) smash(p, V((p.m.position.x - x) / (D || 1), 0.4, (p.m.position.z - z) / (D || 1)), 1.4);
+    const out = V((p.m.position.x - x) / (D || 1), 0.4, (p.m.position.z - z) / (D || 1));
+    // close by it goes to pieces. At the edge it is only knocked about
+    if (on('rules') && D > R1 * 0.55) damage(p, 1, out, null, null, { force: 330 * (1 - D / (R1 * 1.3)), by: 'blast' });
+    else if (on('smash')) smash(p, out, 1.4);
   }
 }
 // ---- flame, harpoon, rocket, fish ------------------------------------------------------------------------------------------
@@ -849,6 +855,7 @@ function push2(h, d, s) {
     jolt(0.12 * s);
   } else if (h.prop) {
     const p = h.prop;
+    if (on('rules')) return damage(p, 1, d, null, null, { force: s * 70, by: 'blunt' });
     p.wob = 1;
     p.wd = [d.x, d.z];
     p.hp -= s * 45;
@@ -881,7 +888,10 @@ function snowTick(q, dt) {
     hit.prop.wob = 1;
     hit.prop.wd = [d.x, d.z];
     if (hit.prop.mat !== 'glass') hole(hit.p, hit.n, 0.3, '#f4f9fd', 3, hit.prop);
-  } else if (hit.mat === 'wood' || hit.mat === 'rock') hole(hit.p, hit.n, 0.3, '#f4f9fd', 3);
+    // yours do harm by how cold they are. The ones penguins throw at each other do not, or the town would wear away by itself
+    if (q.w && on('rules')) damage(hit.prop, 1, d, null, null, { force: q.w.cold, by: 'blunt' });
+  } else if (hit.mat === 'tree') dust(hit.p.x, hit.p.y + 0.4, hit.p.z, 0.5);
+  else if (hard(hit.mat)) hole(hit.p, hit.n, 0.3, '#f4f9fd', 3);
   else if (hit.mat === 'ground' && on('trails')) trails.add(p.x, p.z, 0.14, 0, [1, 1, 1], 0.5);
   if (hypot(p.x - FIRE[0], p.z - FIRE[1]) < 0.7) for (let i = 0; i < 14; i++) puff(FIRE[0] + r2() * 0.3, 0.5, FIRE[1] + r2() * 0.3, r2() * 0.5, 1.5 + random(), r2() * 0.5, 0.4, 1.3, SMOKE[0], -0.5, 0.6);
   return false;
@@ -898,7 +908,10 @@ function spray(mz, d, w) {
   const hit = cast(V(me.x, 0.9 + hAt(me.x, me.z), me.z), d, far - 0.4);
   if (hit.mat === 'ground' && on('trails')) trails.add(hit.p.x + r2() * 0.3, hit.p.z + r2() * 0.3, 0.4, 0, [1, 1, 1], 0.3);
   if (hit.mat === 'ground' && on('mess') && random() < 0.5) blood.add(hit.p.x + r2() * 0.4, hit.p.z + r2() * 0.4, 0.3, random() * 6, [0.02, 0.022, 0.026], 0.35, random() * 9);
-  if (hit.prop && random() < 0.16) damage(hit.prop, 1, d);
+  if (on('rules')) {
+    if (hit.prop) damage(hit.prop, 1, d, hit.p, hit.n, { force: w.dmg || 14, by: 'heat' });
+    else if (hard(hit.mat)) surface(hit.mat, hit.p, hit.n, d, null, 'heat');
+  } else if (hit.prop && random() < 0.16) damage(hit.prop, 1, d);
   for (const b of birds) {
     if (b.rag || b.st !== 'stand') continue;
     const x = b.k.p.g.position.x - me.x,
@@ -957,7 +970,7 @@ function dashTick(dt) {
       G.wake = G.hp > 0 && on('rag');
       say(pick(['Slapped!', 'Fresh catch!', 'Thwack!']), x, 1.9, z, '#9fe8ff');
       if (!G.wake) bleed(at, side, 10);
-    } else damage(G, 3, side, V(x, G.m.position.y + 0.5, z), V(-ux, 0, -uz));
+    } else damage(G, 3, side, V(x, G.m.position.y + 0.5, z), V(-ux, 0, -uz), { force: (me.load?.dmg || 34) * 2.4, by: 'blunt' });
   }
   if (me.dash > 1.6) {
     me.dash = 0;
@@ -972,7 +985,7 @@ function shotTick(dt) {
     if (q.kind === 'snow') return snowTick(q, dt);
     if (q.stuck !== undefined) {
       q.stuck += dt;
-      if (q.stuck > 9) {
+      if (q.stuck > 9 || q.in?.dead) {
         scene.remove(q.m);
         return false;
       }
@@ -1013,9 +1026,15 @@ function shotTick(dt) {
         q.b = b;
       } else if (hit.mat !== 'sky' && !hit.bird) {
         q.stuck = 0;
-        snd.wood();
         jolt(0.15);
-        if (hit.prop) hit.prop.wob = 1;
+        if (on('rules')) {
+          q.in = hit.prop;
+          if (hit.prop) damage(hit.prop, 1, q.d, hit.p, hit.n, { force: q.w?.dmg || W.harpoon.dmg, by: 'pierce' });
+          else if (hit.mat !== 'ground') surface(hit.mat, hit.p, hit.n, q.d);
+        } else {
+          snd.wood();
+          if (hit.prop) hit.prop.wob = 1;
+        }
         q.p.copy(hit.p).addScaledVector(q.d, 0.1);
         if (hit.mat === 'ground') surface('ground', hit.p, hit.n, q.d);
         if (q.b?.rag) say('Pinned!', q.p.x, q.p.y + 0.9, q.p.z, '#ffd83d');
@@ -1760,7 +1779,7 @@ function setView(m) {
   if (m === 'town' && walk.roam && !first) Object.assign(orbit, { d: 10.4, el: 0.17, az: -0.3 }), (walk.roam = false);
   if (m === 'follow') walk.roam = false;
   if (m === 'shoulder') walk.roam = true;
-  if (m === 'town' || m === 'follow') aimAway();
+  if (m === 'town' || m === 'follow') setAim(false);
   if (first && m === 'shoulder') orbit.az = eye.yaw - PI;
   if (m === 'first') eye.yaw = mode === 'shoulder' ? orbit.az + PI : me.yaw;
   mode = m;
@@ -1769,6 +1788,8 @@ function setView(m) {
   $('bSide').hidden = m !== 'shoulder';
   unwind(false);
   hud1();
+  eye.k = 0;
+  aiming.u = null;
   document.body.classList.toggle('over', m === 'shoulder');
   $('bView').textContent = { town: 'View: Town', shoulder: 'View: Shoulder', first: 'View: First person', follow: 'View: Follow' }[m];
   $('bWho').hidden = m !== 'follow';
@@ -1805,7 +1826,8 @@ function fair(h, o = cam.position, d = cam.getWorldDirection(new T.Vector3())) {
       z = ((g.x - o.x) * d.x + (g.z - o.z) * d.z) / (d.x * d.x + d.z * d.z || 1),
       side = hypot(o.x + d.x * z - g.x, o.z + d.z * z - g.z),
       up = o.y + d.y * z - g.y;
-    if (z > 0.3 && z < h.d && side < 0.43 && up > 0 && up < 1.75 && (!best || z < best.z)) best = { bird: b, z, p: V(g.x, g.y + max(0.35, min(1.15, up)), g.z) };
+    // a finger's breadth is 20 dots on the screen, however long the lens is
+    if (z > 0.3 && z < h.d && side < min(0.43, 0.33 + 40 * z * Math.tan((cam.fov * PI) / 360) / innerHeight) && up > 0 && up < 1.75 && (!best || z < best.z)) best = { bird: b, z, p: V(g.x, g.y + max(0.35, min(1.15, up)), g.z) };
   }
   return best;
 }
@@ -1848,11 +1870,12 @@ function look(dt) {
   viewGun.visible = first && !me.dash && cut.k > 0.8;
   me.k.p.g.visible = !range.out && !viewGun.visible;
   aimEase(dt, calm);
+  const glide = calm ? 0 : dt;
   if (viewGun.visible || first) {
     cam.fov = innerWidth < innerHeight ? 74 : 62;
     cam.position.set(me.x, 1.22 + hAt(me.x, me.z), me.z);
     eye.k += (0 - eye.k) * min(1, dt * 6);
-    if (aiming.a) zoomFirst(gun, innerWidth < innerHeight);
+    zoomFirst(gun, innerWidth < innerHeight, glide);
     cam.rotation.set(eye.pitch + eye.k + r2() * j * 0.12, eye.yaw + PI + r2() * j * 0.12, r2() * j * 0.1, 'YXZ');
     const tall = innerWidth < innerHeight,
       o = held[gun],
@@ -1899,8 +1922,10 @@ function look(dt) {
       behind(n, n.az, gun, tall, cam.aspect, (o, d, far) => {
         ray.set(o, d);
         ray.far = far + 0.3;
-        return ray.intersectObjects(walls, false)[0]?.distance ?? 99;
-      });
+        return ray.intersectObjects([...walls, ...props.filter(p => !p.dead && p.r >= 0.4 && p.body).map(p => p.m)], false)[0]?.distance ?? 99;
+      }, glide);
+      // with your back to something the camera has nowhere to go. Then you step out of its way, instead of filling the picture
+      me.k.p.g.visible &&= hypot(cam.position.x - me.x, cam.position.z - me.z) > 1.05 + 0.5 * aiming.a || cam.position.y > hAt(me.x, me.z) + 1.9;
     } else {
       cam.position.copy(B).addScaledVector(A, min(n.d, n.wall));
       cam.position.y = max(hAt(cam.position.x, cam.position.z) + 0.4, cam.position.y - (f ? 0 : 0.25));
@@ -1969,17 +1994,32 @@ function look(dt) {
   crossTick();
 }
 // what the cross is on, and how far away it is
-let told = '';
+let told = '',
+  stop = false,
+  looks = 0;
+// Something between you and what the cross is on: the camera sees round it, the shot does not
+function blockedShot(p, bird) {
+  if (throws.LOB[gun] || gun === 'snowball' || gun === 'mackerel') return false; // these go over, or walk there
+  const o = first ? cam.position : A.set(me.x, 1.02 + hAt(me.x, me.z), me.z).clone(),
+    d = p.clone().sub(o),
+    far = d.length(),
+    h = cast(o, d.divideScalar(far), far);
+  return h.d < far - 0.6 && (!bird || h.bird !== bird);
+}
 function crossTick() {
-  if ($('cross').hidden) return;
+  if (range.on !== $('cross').classList.contains('off')) $('cross').classList.toggle('off', range.on);
+  if ($('cross').hidden || range.on) return;
   $('cross').style.transform = `translateY(${-round(lifted)}px)`;
   const h = aiming.hit,
     f1 = aimed() && h && fair(h),
     who1 = f1 ? f1.bird.soul.name : h?.bird ? h.bird.soul.name : h?.prop?.kind === 'board' ? 'Target' : '',
     m = f1 ? round(hypot(f1.p.x - me.x, f1.p.z - me.z)) : h && h.mat !== 'sky' ? round(hypot(h.p.x - me.x, h.p.z - me.z)) : 0,
     s = m > 3 || who1 ? `${who1} ${m} m`.trim() : '';
-  if (s !== told) $('crossT').textContent = told = s;
-  $('cross').classList.toggle('on', !!who1);
+  if (looks++ % 3 === 0) stop = !!h && h.mat !== 'sky' && (!!who1 || !!h.prop) && blockedShot(f1 ? f1.p : h.p, f1?.bird || h.bird);
+  const s1 = stop ? 'Blocked' : s;
+  if (s1 !== told) $('crossT').textContent = told = s1;
+  $('cross').classList.toggle('on', !!who1 && !stop);
+  $('cross').classList.toggle('stop', stop);
   $('cross').classList.toggle('in', aiming.want);
 }
 function setAim(v) {
@@ -2005,18 +2045,21 @@ function apply() {
   Object.assign(U.uF2.value, { x: n('haze'), y: n('wear'), z: n('weave'), w: n('ice') });
   U.uF3.value.x = n('sparkle');
   POND.on = uG.w.value.x = n('pond');
+  wear(on('whole'));
+  U.uOne.value = n('whole');
   for (const b of birds) if (b.form && (b.form.h !== 1 || b.form.w !== 1) !== on('bodies')) shape(b, on('bodies'));
   if (on('lives') !== wasLive) {
     wasLive = on('lives');
     for (const b of birds) if (b.st === 'stand') wash(b, ...b.home);
   }
   develops(n('film'), n('real'), !after || on('ink')); // Before always has its outlines
+  expose();
   uShape.value = n('shapes');
   uLean.value.x = n('lean');
   uFit.value = n('costume');
   $('stick').hidden = !on('walk');
   for (const p of props) if (p.kind === 'board') p.m.visible = !p.dead && on('far');
-  if (!on('shoulder') && (mode === 'shoulder' || aiming.want)) aimAway(), setView(first ? 'first' : 'town');
+  if (!on('shoulder') && (mode === 'shoulder' || aiming.want)) setAim(false), setView(first ? 'first' : 'town');
   $('cross').hidden = $('bAim').hidden = !(mode === 'shoulder' || (first && on('shoulder')));
   cloths.heavy = n('heavy');
   for (const b of birds) if (b.act.ends && on('costume')) b.act.ends.forEach(c => c.reset());
@@ -2062,12 +2105,15 @@ function setHour(id, at) {
   $('hours').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.value === id)));
 }
 let base = { i: 1, haze: 0.0045, env: 1 };
+// snow in the middle of the day is bright enough to burn out, so the lens closes a little then
+const expose = () => (U.uLn.value.z = on('real') ? 0.84 * (on('whole') ? now.expo : 1) : 1);
 function skySet(u) {
   const e = u * u * (3 - 2 * u);
   setTime(e, sun);
   sun.position.copy(sun.dir).multiplyScalar(30).add(sun.target.position);
   aimAir(S.sd.value);
   uAir.value = now.shaft;
+  expose();
   if (u >= 0.5 || !scene.environment) scene.environment = env(hour);
   base = { i: now.i, haze: now.haze, env: (hour === 'night' ? 1 + 0.3 * e : 1) * (1 - 0.3 * sin(PI * u)) };
   mats.glass.emissiveIntensity = 0.3 + now.lamp * 0.9;
@@ -2093,7 +2139,7 @@ function skyTick(dt) {
 }
 function reset() {
   for (const p of props) {
-    Object.assign(p, { dead: false, hp: p.max, v: null, fall: undefined, wob: 0, loose: 0 });
+    Object.assign(p, { dead: false, hp: p.max, v: null, fall: undefined, wob: 0, loose: 0, melt: 0 });
     p.m.visible = p.kind !== 'board' || on('far');
     p.m.position.set(p.x, p.y, p.z);
     p.m.rotation.set(0, p.a, 0);
@@ -2102,6 +2148,8 @@ function reset() {
   }
   if (scene.environment) skySet(skyT); // lamps that went out with a window
   events.length = 0;
+  setAim(false);
+  eye.k = 0;
   me.up = me.pitch = 0;
   me.shotAt = -9;
   me.load = null;
@@ -2155,7 +2203,7 @@ function tick(dt) {
     while (queue && queue.t <= 0) {
       if (!first || queue.fresh) queue.fresh = false;
       shoot();
-      if ((first || mode === 'shoulder') && on('kick')) eye.k += W[gun].kick * 0.035;
+      if ((first || mode === 'shoulder') && on('kick')) eye.k += (W[gun].kick || 0) * 0.035;
       queue.t += (W[gun].gap && me.load?.gap) || W[gun].gap || (gun === 'mackerel' ? 1.8 : 0.75);
       if (!W[gun].gap) me.lastT = t;
       if (--queue.n <= 0 && !queue.held) queue = null;
@@ -2304,14 +2352,16 @@ function target(x, y) {
   if (mid) (x = innerWidth / 2), (y = innerHeight / 2 - lifted);
   C.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(cam);
   const d = C.clone().sub(cam.position).normalize(),
-    o = cam.position.clone().addScaledVector(d, lens.skip); // from where the view would start without the long lens
+    o = cam.position.clone().addScaledVector(d, lens.skip), // from where the view would start without the long lens
+    from = o.clone();
   if (!first && mode !== 'follow') {
     // start just beyond your own penguin, so a tap near it does not land behind it
     const D = hypot(me.x - o.x, me.z - o.z),
       ahead = ((me.x - o.x) * d.x + (me.z - o.z) * d.z) / (D || 1);
     if (ahead > 0.2) o.addScaledVector(d, max(0, (D - 0.6) / max(0.35, hypot(d.x, d.z))) * (D < 14 ? 1 : 0));
   }
-  const h = cast(o, d, 90),
+  const close = o.distanceTo(from) > 0.1 && cast(from, d, o.distanceTo(from) + 0.3),
+    h = close?.bird ? close : cast(o, d, 90),
     near = mid && fair(h, o, d);
   if (near) return near.p;
   if (h.bird && !h.bird.rag) h.p.addScaledVector(d, 0.2);
@@ -2349,7 +2399,7 @@ view.addEventListener('pointerdown', e => {
   wake();
   if (document.body.classList.contains('bare')) return bare(false);
   if (e.button === 2) return setAim(true); // the right button of a mouse, held
-  if (ptr && !two && e.pointerType === 'touch' && !first) {
+  if (ptr && !two && e.pointerType === 'touch') {
     // a second finger: pinch to come closer
     clearTimeout(ptr.timer);
     if (ptr.auto) (queue = null), (ptr.auto = false), unwind(false);
@@ -2371,7 +2421,8 @@ view.addEventListener('pointermove', e => {
     q.x = e.clientX;
     q.y = e.clientY;
     const by = hypot(two.x - ptr.x, two.y - ptr.y) / two.d0;
-    if (mode === 'shoulder') {
+    if (mode === 'shoulder' || first) {
+      if (!on('shoulder')) return;
       // spreading the fingers raises the long lens, and zooms it further
       if (aiming.want ? by < 0.7 : by > 1.25) setAim(!aiming.want), Object.assign(two, { d0: two.d0 * by, m0: 1 });
       else if (aiming.want) aiming.zoom = max(1, min(2.4, (two.m0 || 1) * by));
@@ -2408,7 +2459,7 @@ const lift = e => {
 };
 view.addEventListener('pointerup', lift);
 view.addEventListener('pointercancel', lift);
-view.addEventListener('wheel', e => (e.preventDefault(), mode === 'shoulder' ? wheel(e.deltaY) : (orbit.d = max(2.4, min(17, orbit.d * (1 + e.deltaY * 0.001))))), { passive: false });
+view.addEventListener('wheel', e => (e.preventDefault(), mode === 'shoulder' || first ? wheel(e.deltaY) : (orbit.d = max(2.4, min(17, orbit.d * (1 + e.deltaY * 0.001))))), { passive: false });
 const press = (id, f) => ($(id).onclick = () => (wake(), did($(id).firstChild.textContent.trim()), f()));
 // how it was set up last time, so a reload does not start all over
 const keep1 = store.get('set', {}),
@@ -2436,11 +2487,16 @@ $('guns').onclick = e => {
 arm(W[keep1.gun] ? keep1.gun : 'shotgun');
 for (const g in guns) guns[g].visible = g === gun;
 $('hours').onclick = e => e.target.value && (remember({ hour: e.target.value }), setHour(e.target.value));
+let wasIn = null;
 $('ba').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
+  const was = mode;
   after = b.value === 'after';
   apply();
+  // Before has no shoulder view. After goes back to where you were
+  if (!after && mode !== was) wasIn = was;
+  else if (after && wasIn) setView(wasIn), (wasIn = null);
 };
 $('list').innerHTML = LIST.filter(g => g[1].length)
   .map(([g, L]) => {
@@ -2629,6 +2685,23 @@ press('bAim', () => setAim(!aiming.want));
   q.addEventListener('click', e => e.detail === 0 && (wake(), fireAt(centre(), 0)));
 }
 press('bSide', flip);
+// A browser sends a click for the first finger only. These have to work while the other thumb is walking
+{
+  let down = null,
+    made = -1e9;
+  for (const id of ['bAim', 'bSide', 'bView', 'guns']) {
+    const e1 = $(id);
+    e1.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch' && !e.isPrimary) down = { id: e.pointerId, x: e.clientX, y: e.clientY, b: e.target.closest('button') };
+    });
+    e1.addEventListener('pointerup', e => {
+      if (down?.id === e.pointerId && hypot(e.clientX - down.x, e.clientY - down.y) < 14) (made = performance.now()), down.b?.click();
+      if (down?.id === e.pointerId) down = null;
+    });
+    // and should a browser send one after all, it counts once
+    e1.addEventListener('click', e => e.isTrusted && performance.now() - made < 400 && (e.preventDefault(), e.stopImmediatePropagation()), true);
+  }
+}
 press('bWho', () => (show && showEnd(), (who = (who + 1) % birds.length), setView('follow')));
 $('wx').onclick = e => {
   if (!e.target.value) return;

@@ -5,30 +5,35 @@ import { U } from './look.js';
 import { lens } from './lens.js';
 import { V } from './util.js';
 const { sin, cos, tan, atan, exp, log, max, min, abs, PI } = Math;
-export const MM = { rest: 35, aim: 85, scope: 200 };
-export const aiming = { want: false, a: 0, zoom: 1, side: 1, swing: 1, pitch: -0.07, dist: 12, focus: 12, hit: null, b: 4 };
+export const MM = { rest: 35, aim: 85, scope: 200, most: 320 };
+export const aiming = { want: false, a: 0, zoom: 1, side: 1, swing: 1, pitch: -0.07, dist: 12, focus: 12, hit: null, b: 4, u: null };
 const half = (mm, tall) => (tall ? 18 : 12) / mm; // tan of half the height a lens takes in, on a full frame camera
 const A = aiming,
   pivot = V(0, 0, 0),
   F = V(0, 0, 0),
   Q = V(0, 0, 0);
-export const long = gun => min(MM.scope, (gun === 'sniper' ? MM.scope : MM.aim) * A.zoom);
+export const long = gun => (gun === 'sniper' ? min(MM.most, MM.scope * A.zoom) : min(MM.scope, MM.aim * A.zoom)); // even the sniper can go further
 export function ease(dt, calm) {
   const e = calm ? 1 : 1 - exp(-11 * dt);
   A.a += ((A.want ? 1 : 0) - A.a) * e;
   if (abs(A.a - (A.want ? 1 : 0)) < 0.002) A.a = A.want ? 1 : 0;
   A.swing += (A.side - A.swing) * (calm ? 1 : 1 - exp(-8 * dt));
 }
-// tan of half the view, part of the way from one lens to another. Even steps of zoom look even when they multiply
-const between = (from, to) => exp(log(from) + (log(to) - log(from)) * A.a);
-export function zoomFirst(gun, tall) {
-  cam.fov = (atan(between(tan((cam.fov * PI) / 360), half(long(gun), tall))) * 360) / PI;
+// One lens that glides, whatever changed: Aim, another gun, two fingers. u is the log of tan of half the view, because even steps
+// of zoom look even when they multiply. It never changes the size of the picture by more than a fifth from one frame to the next
+const glide = (to, dt) => {
+  const d = log(to) - (A.u ?? log(to));
+  A.u = dt && A.u !== null ? A.u + max(-10.5 * dt, min(10.5 * dt, d * (1 - exp(-11 * dt)))) : log(to);
+  return exp(A.u);
+};
+export function zoomFirst(gun, tall, dt) {
+  cam.fov = (atan(glide(A.want ? half(long(gun), tall) : tan((cam.fov * PI) / 360), dt)) * 360) / PI;
 }
 // How much slower a finger turns the view, so a far target is as easy to hold as a near one
 export const slow = tall => min(1, tan((cam.fov * PI) / 360) / half(MM.rest, tall));
-export function behind(n, yaw, gun, tall, asp, blocked) {
+export function behind(n, yaw, gun, tall, asp, blocked, dt) {
   const a = A.a,
-    h = between(half(MM.rest, tall), half(long(gun), tall)),
+    h = glide(half(A.want ? long(gun) : MM.rest, tall), dt),
     w = h * asp,
     b = 4.1 + (1.75 - 4.1) * a,
     // at rest you stand left of the middle. Aiming, a sliver of shoulder stays at the edge, whatever the shape of the screen
@@ -44,6 +49,7 @@ export function behind(n, yaw, gun, tall, asp, blocked) {
     room = min(1, max(0.5, blocked(pivot, d.normalize(), D) - 0.25) / D);
   A.b = room < A.b ? room : A.b + (room - A.b) * 0.12;
   cam.position.copy(pivot).addScaledVector(d, D * A.b);
+  cam.position.y += 0.5 * (1 - A.b); // and up, to look over you
   cam.position.y = max(cam.position.y, hAt(cam.position.x, cam.position.z) + 0.3);
   cam.fov = (atan(h) * 360) / PI;
   cam.lookAt(Q.copy(cam.position).add(F));
@@ -67,7 +73,3 @@ export function sight(cast, dt, calm, soft, front) {
   U.uHz.value.x *= 1 - 0.15 - 0.5 * a; // long lenses are used to look through haze, and a target you cannot see is not a target
 }
 export const flip = () => (A.side = -A.side);
-export function away() {
-  A.want = false;
-  A.zoom = 1;
-}

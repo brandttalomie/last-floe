@@ -16,6 +16,7 @@ export const U = {
   uHw: { value: v(1, 0.8, 0.6) }, // haze towards it
   uHz: { value: v(0.012, 0.06, 26, 120) }, // haze: how thick, how fast it thins out higher up. Old fog: near, far
   uSd: { value: v(0, 1, 0) },
+  uOne: { value: 1 }, // one look for the whole town
   uLn: { value: v(0, 0, 1, 0) }, // src/lens.js: how far the camera stepped back, real surfaces, exposure, where trees thin out
 };
 // ---- one repeating picture of warped noise: rg is its slope, b its height, a a second finer noise --------------------
@@ -78,7 +79,7 @@ export const bump = (x, z) => {
   return (q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - w) + (q(0, 1) * (1 - u) + q(1, 1) * u) * w;
 };
 const C = T.ShaderChunk;
-export const DECL = 'uniform vec3 uLkK, uLkS, uLkL, uHc, uHw, uSd; uniform vec4 uF1, uF2, uF3, uFlash, uFire, uHz; uniform sampler2D uWarp; uniform vec4 uLn;\n';
+export const DECL = 'uniform vec3 uLkK, uLkS, uLkL, uHc, uHw, uSd; uniform vec4 uF1, uF2, uF3, uFlash, uFire, uHz; uniform sampler2D uWarp; uniform vec4 uLn; uniform float uOne;\n';
 for (const n of ['physical', 'standard', 'basic', 'points', 'sprite']) Object.assign(T.ShaderLib[n].uniforms, U);
 // ---- haze instead of flat fog. It is thicker low down, and glows towards the sun --------------------------------------
 C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFV;\n#endif';

@@ -5,6 +5,8 @@ import { scene, hAt } from './world.js';
 import { Cloth } from './cloth.js';
 import { drum } from './solids.js';
 import { V } from './util.js';
+import { plant, either } from './craft.js';
+import { all, up, ob, mats } from './town.js';
 const { sin, PI } = Math;
 // ---- the flag ---------------------------------------------------------------------------------------------------------------
 const POLE = [-7.3, 1.4];
@@ -14,6 +16,7 @@ const flagC = '#d8321e';
   m.position.set(POLE[0], hAt(...POLE) - 0.1, POLE[1]);
   m.castShadow = true;
   ink(m);
+  either(m, all([up('#c9d2d9', 0.06, 4.4, 0, 2.2, 0, 0.045, 12), ob('#ffc53a', 0.075, 0, 4.43, 0)]), mats.metal);
   scene.add(m);
 }
 const FY = hAt(...POLE) + 4.2;
@@ -67,6 +70,7 @@ export const wash1 = [];
     m.position.set(x, hAt(x, z), z);
     m.castShadow = true;
     ink(m);
+    plant(m, 2.08, 0.062);
     scene.add(m);
     drum(x, z, 0.07, -1, 2);
   }
