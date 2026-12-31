@@ -1,4 +1,5 @@
 // Every promise Testburg makes, tested. Run with `npm run check`. One line for each; any "FAIL" stops a change from going in.
+import * as fights from './fight.mjs';
 import fs from 'fs';
 import path from 'path';
 import { root, serve, launch, open } from './browser.mjs';
@@ -13,7 +14,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'grips', 'power', 'play', 'range', 'jolt', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'grips', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
   QUICK = ['lens', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -914,14 +915,14 @@ try {
               if (!e.checkVisibility()) continue;
               const r = e.getBoundingClientRect(),
                 [a, b] = e.closest('#guns') ? [Math.max(r.left, row.left), Math.min(r.right, row.right)] : [r.left, r.right];
-              for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (!['stick', 'bAim', 'bThrow', 'bFast'].includes(e.id) || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1;
+              for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (!['stick', 'bAim', 'bThrow', 'bFast', 'bSlide'].includes(e.id) || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1;
             }
             return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
           };
         if (testburg.mode() !== 'shoulder') bad.push('starts in ' + testburg.mode());
-        const L = seen().filter(i => !['bTools', 'bLane', 'bAim', 'bThrow', 'bFast', 'bSide'].includes(i));
+        const L = seen().filter(i => !['bTools', 'bLane', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide', 'bSide'].includes(i));
         if (L.length) bad.push('still showing ' + L.join());
-        for (const i of ['bTools', 'bAim', 'bThrow', 'bFast']) if (!$(i).checkVisibility()) bad.push(i + ' is missing');
+        for (const i of ['bTools', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide']) if (!$(i).checkVisibility()) bad.push(i + ' is missing');
         const c = covers();
         $('bTools').click();
         for (const i of ['bMenu', 'bView', 'ba']) if (!$(i).checkVisibility()) bad.push('Tools does not show ' + i);
@@ -931,9 +932,19 @@ try {
         return { bad, c };
       });
     if (v.c > 18) v.bad.push('too much covered');
-    say(!v.bad.length && !m.errors.length, `playing, ${width} x ${height}`, [`controls cover ${v.c.toFixed(0)}%`, ...v.bad, ...m.errors].join(', '));
+    say(!v.bad.length && !m.errors.length, `playing, ${width} x ${height}`, [`controls cover ${v.c.toFixed(1)}%`, ...v.bad, ...m.errors].join(', '));
     await m.close();
   }
+  });
+  await part('roof', () => fights.roof(E, say));
+  await part('slide', () => fights.slide(E, say));
+  await part('fight', async () => {
+    await fights.fight(E, say);
+    for (const [width, height] of [[390, 760], [320, 568], [760, 390], [1280, 800]]) {
+      const m = await open(browser, url, { width, height, touch: width < 1000, sharp: 0.35, play: true });
+      await fights.buttons(m, say, `fighting, ${width} x ${height}`);
+      await m.close();
+    }
   });
   await part('range', async () => {
   // ---- heads sit on their bodies, and what is shot comes back by itself
@@ -1565,7 +1576,7 @@ try {
         if (!e.checkVisibility()) continue;
         const r = e.getBoundingClientRect(),
           [a, b] = e.closest('#guns') ? [Math.max(r.left, row.left), Math.min(r.right, row.right)] : [r.left, r.right];
-        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (!['stick', 'bAim', 'bThrow', 'bFast'].includes(e.id) || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1; // the pad is round
+        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (!['stick', 'bAim', 'bThrow', 'bFast', 'bSlide'].includes(e.id) || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1; // the pad is round
       }
       return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
     });

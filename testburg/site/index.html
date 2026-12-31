@@ -43,10 +43,18 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 #bot #bThrow{position:absolute;right:max(12px,env(safe-area-inset-right));top:10px;width:90px;height:90px;padding:0;border-radius:50%;background:radial-gradient(circle closest-side,var(--sun) 84%,transparent 85%),conic-gradient(var(--ink) calc(var(--u,0)*360deg),rgba(244,249,253,.75) 0);font:400 21px/1 Bagel,sans-serif;touch-action:none;display:grid;place-content:center;gap:5px}#bot #bThrow span{font:700 12px/1 Archivo,sans-serif;letter-spacing:3px;text-indent:3px}#bot #bThrow.gold{background:radial-gradient(circle closest-side,#fff 84%,transparent 85%),#ff8a1f}#bot #bThrow.dn{transform:scale(.96)}
 #bot #bFast{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 20px);top:-66px;width:60px;height:60px;padding:0;border-radius:50%;border:3px solid var(--ink);font-size:14px;touch-action:none}#bot #bFast.dn{background:var(--sun)}
 .snow #bot #bAim{top:-56px;width:58px;height:58px;right:calc(max(12px,env(safe-area-inset-right)) + 16px)}.snow #bRange{display:none}.snow #bot #bSide{right:calc(max(12px,env(safe-area-inset-right)) + 98px);top:56px}
-@media(max-width:350px){#bot #bThrow{width:80px;height:80px;font-size:18px}.snow #bot #bAim{top:-46px;width:50px;height:50px}#bot #bFast{top:-56px;width:50px;height:50px}.snow #bot #bSide,#bNote{display:none}body:not(.play) #bot #bThrow{width:72px;height:72px}body:not(.play) #bot :is(#bAim,#bFast){width:44px;height:44px;font-size:12px}#top #bTools,#top #ba button{padding:0 7px}}
+@media(max-width:350px){#bot #bThrow{width:70px;height:70px;font-size:16px}.snow #bot #bAim{top:-46px;width:47px;height:47px}#bot #bFast{top:-53px;width:47px;height:47px}.snow #bot #bSide,#bNote{display:none}body:not(.play) #bot #bThrow{width:72px;height:72px}body:not(.play) #bot :is(#bAim,#bFast){width:44px;height:44px;font-size:12px}#top #bTools,#top #ba button{padding:0 7px}}
 /* playing: everything for testing is folded into one small button */
-body:not(.play) #bLane{display:none}#bTools,#bLane{padding:0 12px;font-size:14px;background:rgba(244,249,253,.82)}#bTools[aria-expanded=true]{background:var(--ink);color:#fff}
-.play #top>:not(#bTools,#bLane),.play #tools{display:none}@media(max-width:899px){h1{display:none}}
+body:not(.play) :is(#bLane,#bFight),.fight #bLane,.sf #arms{display:none}#bTools,#bLane,#bFight{padding:0 12px;font-size:14px;background:rgba(244,249,253,.82)}#bTools[aria-expanded=true]{background:var(--ink);color:#fff}
+.play #top>:not(#bTools,#bLane,#bFight,#duel),.play #tools{display:none}@media(max-width:899px){h1{display:none}}
+#bot #bSlide{position:absolute;right:calc(max(12px,env(safe-area-inset-right)) + 98px);top:-10px;width:60px;height:60px;padding:0;border-radius:50%;border:3px solid var(--ink);font-size:14px;touch-action:none}#bot #bSlide:active{background:var(--sun)}
+@media(max-width:350px){#bot #bSlide{width:47px;height:47px;top:14px;right:84px}}
+body:not(.play) #bot #bSlide{display:none}
+.play #top #bFight{background:var(--red);color:#fff}
+#duel{margin-left:auto;width:112px;pointer-events:none;color:#fff;font:400 18px/1 Bagel,sans-serif;text-align:right;text-shadow:0 0 3px var(--ink),0 1px 3px var(--ink)}#duel i{display:block;height:12px;margin-top:5px;border-radius:6px;border:2px solid var(--ink);background:rgba(13,44,73,.6);overflow:hidden}#duelB{display:block;height:100%;background:#5fd36a}#duel.low #duelB{background:#ff5a3c}
+#cry{position:fixed;inset:14% 0 auto;text-align:center;pointer-events:none;color:#fff;font:400 clamp(30px,10vw,46px)/1.1 Bagel,sans-serif;-webkit-text-stroke:9px var(--ink);paint-order:stroke fill}
+#ouch{position:fixed;left:50%;top:50%;width:230px;height:230px;margin:-115px;pointer-events:none}#ouch::before{content:"";position:absolute;left:50%;top:0;margin-left:-26px;border:26px solid transparent;border-top:0;border-bottom:20px solid #ff5a3c}
+#pick{position:fixed;z-index:2;left:50%;top:max(66px,calc(env(safe-area-inset-top) + 60px));transform:translateX(-50%);width:min(300px,calc(100% - 24px));background:var(--snow);border-radius:14px;padding:12px;display:grid;gap:8px;text-align:center}#pickT{font:400 20px Bagel,sans-serif}#pick button{background:var(--sun)}#pick #fNo{background:#dbe8f3}.fight #pick{top:33%}
 #cross.gold i{--c:var(--sun)}
 #bMenu{background:var(--red);color:#fff}
 #hint{justify-self:center;color:#fff;background:rgba(13,44,73,.78);border-radius:10px;padding:8px 12px;font-size:14px;transition:opacity .3s;text-align:center;pointer-events:none}#hint.off{opacity:0}
@@ -59,13 +67,14 @@ body:not(.play) #bLane{display:none}#bTools,#bLane{padding:0 12px;font-size:14px
 #walk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#walk button{background:#dbe8f3;padding:0 6px}
 #res{position:fixed;z-index:2;left:50%;top:max(66px,calc(env(safe-area-inset-top) + 60px));transform:translateX(-50%);width:min(430px,calc(100% - 24px));background:var(--snow);border-radius:14px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px}
 #resT{width:100%;white-space:pre-line;line-height:1.5;-webkit-user-select:text;user-select:text;font-variant-numeric:tabular-nums}#res button{background:#dbe8f3}
-@media(max-width:350px) and (min-height:481px){#menu #tabs button{font-size:13px;padding:0 3px}#menu #close{padding:0 9px;font-size:14px}h1,#fps{display:none}#bot #stick{width:78px;height:78px}#stick i{inset:19px}#bot #tools{gap:5px;padding:0 3px}#bot #tools button{padding:0 5px;font-size:13px}#bMenu b{padding:0 4px;margin-left:2px;font-size:12px}#guns{padding:0 3px}#bot #guns button{min-height:44px;font-size:14px;padding:0 10px}#ba button{padding:0 9px;font-size:14px}}
+@media(max-width:350px) and (min-height:481px){#menu #tabs button{font-size:13px;padding:0 3px}#menu #close{padding:0 9px;font-size:14px}h1,#fps{display:none}#bot #stick{width:73px;height:73px}#stick i{inset:17px}#bot #tools{gap:5px;padding:0 3px}#bot #tools button{padding:0 5px;font-size:13px}#bMenu b{padding:0 4px;margin-left:2px;font-size:12px}#guns{padding:0 3px}#bot #guns button{min-height:44px;font-size:14px;padding:0 10px}#ba button{padding:0 9px;font-size:14px}}
 </style>
 <canvas id="view" tabindex="0" aria-label="Testburg, a small snow town. Tap something to shoot it, drag to look around. With a keyboard, arrows aim and space fires."></canvas><div id="aim" hidden></div>
 <div id="cross" aria-hidden="true" hidden><i></i><span id="crossT"></span></div>
-<div id="words" aria-hidden="true"></div>
+<div id="words" aria-hidden="true"></div><div id="ouch" hidden></div><div id="cry" role="status" hidden></div>
+<div id="pick" role="group" aria-labelledby="pickT" hidden><b id="pickT"></b><button id="fSnow">Snowball fight</button><button id="fArms">Weapons battle</button><button id="fNo">Not now</button></div>
 <header class="hud" id="top">
-  <button id="bTools" aria-expanded="false">Tools</button><button id="bLane">Range</button>
+  <button id="bTools" aria-expanded="false">Tools</button><button id="bLane">Range</button><button id="bFight">Fight</button><div id="duel" hidden><b id="duelN"></b><i><span id="duelB"></span></i></div>
   <h1>Testburg</h1><button id="fps" aria-label="Pictures a second. Press for a quick speed test">-- fps</button>
   <button id="bNote">Report</button>
   <div class="seg" id="ba" role="group" aria-label="Compare"><button value="before">Before</button><button value="after">After</button></div>
@@ -73,7 +82,7 @@ body:not(.play) #bLane{display:none}#bTools,#bLane{padding:0 12px;font-size:14px
 <svg id="rLines" aria-hidden="true" style="display:none"><path id="rPath"/><circle id="rDot0" r="6"/><circle id="rDot1" r="6"/><circle id="rDot2" r="6"/></svg><div id="rTags" hidden></div>
 <footer class="hud" id="bot">
   <div id="stick" role="img" aria-label="Walking pad. Push it the way you want to go. On a keyboard, use W A S D."><i></i></div>
-  <button id="bSide" hidden aria-label="Look over the other shoulder">Swap</button><button id="bAim" aria-pressed="false" hidden>Aim</button><button id="bThrow" hidden aria-label="Throw. Tap for a quick snowball, hold for a long, hard one">Throw<span id="throwN" aria-hidden="true"></span></button><button id="bFast" hidden aria-label="Quick throw. While Throw is held, it calls the throw off">Quick</button>
+  <button id="bSide" hidden aria-label="Look over the other shoulder">Swap</button><button id="bAim" aria-pressed="false" hidden>Aim</button><button id="bThrow" hidden aria-label="Throw. Tap for a quick snowball, hold for a long, hard one">Throw<span id="throwN" aria-hidden="true"></span></button><button id="bSlide" hidden aria-label="Slide the way you are walking. On a keyboard, Shift">Slide</button><button id="bFast" hidden aria-label="Quick throw. While Throw is held, it calls the throw off">Quick</button>
   <span id="hint">Push the pad to walk. Tap to shoot, drag to look around.</span>
   <div id="tools"><button id="bMenu" aria-expanded="false" aria-controls="menu">Menu</button><button id="bRange">Weapons testing</button><button id="bView">View: Town</button><button id="bWho" hidden>Scarlet</button></div>
   <div id="out" hidden><b id="outT"></b><button id="outB">Back to testing</button><button id="outX">Done</button></div>

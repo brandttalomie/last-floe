@@ -163,6 +163,17 @@ export function make(kick, torso) {
     kick.add(root);
   }
 }
+// one for a penguin of its own: the same shapes, in a pair of groups to pose with
+export function give(gun) {
+  const hand = new T.Group(),
+    kick = new T.Group(),
+    root = new T.Group(),
+    H = { root, eased: { yaw: 0, pitch: 0 } };
+  HELD[gun].geo.forEach((g, i) => (H[i ? 'move' : 'body'] = part(g, root)));
+  root.scale.setScalar(GRIP[gun].size);
+  hand.add(kick.add(root));
+  return { gun, hand, kick, H };
+}
 // ---- laying a flipper on a grip ------------------------------------------------------------------------------------------------
 const A = V(), B = V(), X = V(), Y = V(), Z = V(), M1 = new T.Matrix4(), Q0 = new T.Quaternion(), Q2 = new T.Quaternion(), DOWN = V();
 const REACH = 0.7; // the longest a flipper gets
@@ -193,7 +204,8 @@ export function lay(f, i, at, palm, k = 1, wide = 1.1) {
   else f.quaternion.copy(Q2);
   f.scale.y = mix(f.scale.y, s, k);
 }
-const eased = { yaw: 0, pitch: 0 };
+let eased = { yaw: 0, pitch: 0 };
+const mine = eased;
 const S = { p: [0, 0, 0], r: [0, 0, 0], turn: 0, lean: 0, head: [0, 0, 0] },
   blend = (a, b, k) => {
     for (const n of ['p', 'r', 'head']) for (let i = 0; i < 3; i++) S[n][i] = mix(a[n][i], b[n][i], k);
@@ -203,9 +215,10 @@ const S = { p: [0, 0, 0], r: [0, 0, 0], turn: 0, lean: 0, head: [0, 0, 0] },
 // m: { gun, up 0..1 carried or raised, wind 0..1 strength building, since seconds after the last shot, rec recoil, pitch, yaw, swing seconds into a swing, walk 0..1, t }
 export function pose(p, hand, kick, m) {
   const G = GRIP[m.gun],
-    H = HELD[m.gun],
+    H = m.H || HELD[m.gun],
     up = ease(min(1, max(0, m.up)));
   if (m.gun === 'snowball') return ball(p, hand, m);
+  eased = m.H?.eased || mine;
   blend(G.carry, G.ready, up);
   const bob = (1 - up) * m.walk;
   S.p[1] += sin(m.t * 9) * 0.018 * bob + sin(m.t * 1.7) * 0.006;

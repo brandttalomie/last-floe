@@ -8,6 +8,9 @@
   "Weapons"
  ],
  "features": [
+    { "key": "glide", "name": "Slide button", "group": "Movement", "status": "testing", "since": 18, "look": "Walk somewhere and press Slide. You go down on your belly, fast and low, so snowballs aimed at your chest go over you. Knock somebody over with it. Ice takes you further." },
+    { "key": "fight", "name": "Fight mode", "group": "Weapons", "status": "testing", "since": 18, "look": "Press Fight and choose snowballs or weapons. Everybody for themselves, the last one standing wins. See whether they are fair, and fun to beat." },
+    { "key": "roof", "name": "Snow on the roof", "group": "Snow and surfaces", "status": "testing", "since": 18, "look": "Shoot the snow on the cabin. A few snowballs or one hard shot and a slab lets go, slides off and lands in a heap. Whoever stands under it is buried. It snows back on." },
     { "key": "jolt", "name": "Things with weight", "group": "Movement", "status": "testing", "since": 17, "look": "Beach balls, snow boxes, crates and barrels are pushed by snowballs, shots, blasts and by walking into them. Light ones fly, heavy ones slide. Try the shelf at the range." },
     { "key": "lane", "name": "Snowman range", "group": "Weapons", "status": "testing", "since": 16, "look": "Press Range at the top. Nine snowmen up the hill, 6 to 30 meters out, three of them sliding. Heads and hats come off, bodies crumble and roll downhill." },
     { "key": "popup", "name": "Targets that come back", "group": "Weapons", "status": "testing", "since": 16, "look": "Snowmen, round targets and penguins are back after 4 seconds. Crates, barrels and windows after 20, when nobody is close." },
