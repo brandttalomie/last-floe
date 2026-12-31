@@ -43,7 +43,7 @@ export async function roof(E, say) {
     ok(c()[0] > full[0] * 0.85, 'it snows back on', `${bare} to ${c()[0]}, full is ${full[0]}`);
     T.set('roof', false);
     run(2);
-    ok(T.cast(new V(-3, 6, -3.5), new V(0, -1, 0)).mat !== 'snow', 'switched off it is gone');
+    ok(!T.cast(new V(-3, 6, -3.5), new V(0, -1, 0)).roof && !R.m.visible, 'switched off it makes way for the snow that stays put');
     T.set('roof', true);
     T.reset();
     run(2);

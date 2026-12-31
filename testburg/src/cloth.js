@@ -5,7 +5,6 @@ import { hAt } from './world.js';
 import { U } from './look.js';
 import { girth, front } from './game/penguin.js';
 const STEP = 1 / 60,
-  I4 = new T.Matrix4(),
   A = new T.Vector3();
 export const cloths = [];
 // a flipper is a paddle, wider than it is thick: a row of balls down each edge and the middle

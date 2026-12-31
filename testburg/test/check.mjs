@@ -5,6 +5,7 @@ import path from 'path';
 import { root, serve, launch, open } from './browser.mjs';
 import { BLAST } from './blasts.js';
 import { TOOLS } from './tools.js';
+import { RULES, SIGHT, LOOK } from './whole.js';
 const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
   { features, groups } = read('features.json'),
   limit = read('budget.json'),
@@ -14,8 +15,8 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'grips', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
-  QUICK = ['lens', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+  QUICK = ['lens', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
   took = [];
@@ -491,6 +492,145 @@ try {
   say(!second.alike, 'no two bodies are alike', second.alike);
   say(!second.still.length && !second.wild.length, `clothes swing when they walk and settle when they stop (${second.n} kinds)`, [...second.still.map(k => k + ' never moved'), ...second.wild.map(k => k + ' never settled')].join(', '));
   });
+  await part('review4', async () => {
+  // ---- what the fourth review found about the picture (66 out of 100). The shooting faults of that review are built, and checked, elsewhere
+  const q = await open(browser, url, { width: 390, height: 844, sharp: 0.35 }),
+    Q = (f, a) => q.evaluate(f, a);
+  await Q(() => {
+    const T = testburg, gl = T.R.getContext(), V = T.T.Vector3, hide = [];
+    T.scene.traverse(o => {
+      if (o.isDirectionalLight) o.castShadow = false; // a shadow is not something in the way
+      if (o.isSprite || o.isPoints || o.shaft || (o.material?.isShaderMaterial && o.material.transparent && o.renderOrder >= 4 && !o.material.uniforms.uSeed)) o.layers.set(9); // nor is light, or snow in the air
+      if (o.material?.defines && 'GROUND' in o.material.defines) window.ground = o;
+    });
+    for (const k of ['lives', 'outfits', 'sway']) T.set(k, false);
+    // the part of the picture that changes when something is taken out of it
+    const shot = () => { T.R.setRenderTarget(null); T.R.render(T.scene, T.cam); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return { w, h, a }; };
+    const diff = (p, q, [x0, y0, x1, y1] = [0, 0, 1, 1]) => { let n = 0, m = 0; for (let y = (p.h * y0) | 0; y < p.h * y1; y++) for (let x = (p.w * x0) | 0; x < p.w * x1; x++) { const i = (y * p.w + x) * 4; m++; if (Math.abs(p.a[i] - q.a[i]) + Math.abs(p.a[i + 1] - q.a[i + 1]) + Math.abs(p.a[i + 2] - q.a[i + 2]) > 30) n++; } return n / m; };
+    const from = near => { const n = T.cam.near; T.cam.near = near; T.cam.updateProjectionMatrix(); const s = shot(); T.cam.near = n; T.cam.updateProjectionMatrix(); return s; };
+    const without = (L, f) => { for (const b of L) Object.defineProperty(b.k.p.g, 'visible', { get: () => false, set() {}, configurable: true }); T.step(0); const r = f(); for (const b of L) delete b.k.p.g.visible, (b.k.p.g.visible = true); return r; };
+    const put = (x, z, az, aim) => { T.me.x = x; T.me.z = z; T.walk.vx = T.walk.vz = 0; T.walk.roam = true; T.orbit.az = az; T.me.yaw = az + Math.PI; T.aiming.pitch = -0.07; T.setAim(aim); T.step(1 / 60, 80); T.me.x = x; T.me.z = z; T.step(1 / 60); };
+    window.P4 = { shot, diff, from, without, put, V };
+  });
+  const wall = await Q(() => {
+    const T = testburg, { put, shot, diff, without, V } = P4, ray = new T.T.Raycaster(), L = [];
+    let sd = 5;
+    const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    T.reset();
+    T.view('shoulder');
+    T.birds.forEach((b, i) => { b.x = 40 + i; b.z = 40; b.think = 1e9; });
+    while (L.length < 60) {
+      const x = -9 + rnd() * 17, z = -7 + rnd() * 13;
+      if (T.blocked(x, z, 0.35)) continue;
+      let hit = null, best = 1.3;
+      for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283; ray.set(new V(x, T.ground(x, z) + 0.5, z), new V(Math.sin(a), 0, Math.cos(a))); ray.far = best; const h = ray.intersectObjects(T.walls(), false)[0]; if (h) (best = h.distance), (hit = a); }
+      if (hit !== null) L.push([x, z, hit]);
+    }
+    const out = [0, 0, 0];
+    for (const aim of [false, true]) for (const [x, z, a] of L) {
+      put(x, z, a, aim);
+      const all = shot(), none = without([T.me], shot);
+      if (diff(all, none) > 0.3) out[aim ? 1 : 0]++;
+      if (diff(all, none, [0.47, 0.57, 0.53, 0.67]) > 0.3) out[2]++;
+    }
+    T.setAim(false);
+    return out;
+  });
+  say(wall[0] + wall[1] === 0, 'with your back to a wall, you do not fill the picture', `over 30%: ${wall[0]} of 60 at rest, ${wall[1]} of 60 aiming; on the cross ${wall[2]} of 120. Version 13: 38, 22`);
+  // and out in the open you are all there: the same picture with the switch off
+  const solid = await Q(() => {
+    const T = testburg, { put, shot, diff, without } = P4;
+    let worst = 0;
+    T.reset();
+    T.view('shoulder');
+    T.birds.forEach((b, i) => { b.x = 40 + i; b.z = 40; b.think = 1e9; });
+    for (const aim of [false, true]) for (const [x, z, az] of [[0.7, 5.1, 0.1], [0.7, 5.1, -0.6], [-1, 4.6, 0.4], [2.2, 4.8, 0]]) {
+      put(x, z, az, aim);
+      // how much of the picture is you, with and without
+      const you = () => diff(shot(), without([T.me], shot));
+      T.step(0);
+      const a = you();
+      T.set('clear', false);
+      T.step(0);
+      const b = you();
+      T.set('clear', true);
+      worst = Math.max(worst, Math.abs(a - b) / b);
+    }
+    T.setAim(false);
+    return worst;
+  });
+  say(solid < 0.03, 'in the open you are not see-through', `${(solid * 100).toFixed(1)}% of you is missing`);
+  const sweep = await Q(() => {
+    const T = testburg, { put, shot, diff, from, V } = P4;
+    T.reset();
+    T.view('shoulder');
+    ground.visible = false;
+    let n = 0, over = 0;
+    for (const x of [-6, -4, -2, 0, 2, 4, 6]) for (const z of [-2, -0.5, 1, 2.5, 4, 5.5]) {
+      if (T.blocked(x, z, 0.35) || T.birds.some(b => Math.hypot(b.home[0] - x, b.home[1] - z) < 0.75)) continue;
+      for (let i = 0; i < 8; i++) {
+        put(x, z, (i * Math.PI) / 4, false);
+        const g = T.me.k.p.g.position, d = new V(g.x, g.y + 0.6, g.z).sub(T.cam.position).dot(T.cam.getWorldDirection(new V()));
+        n++;
+        if (d > 0.9 && diff(shot(), from(d - 0.62)) > 0.25) over++;
+      }
+    }
+    ground.visible = true;
+    return { n, over };
+  });
+  say(sweep.over === 0, 'nothing stands between the shoulder camera and you', `${sweep.over} of ${sweep.n} views with over a quarter covered. Version 13: 53`);
+  const round = await Q(() => {
+    const T = testburg, { shot, diff, from, without, V } = P4;
+    T.reset();
+    T.view('town');
+    ground.visible = false;
+    T.scene.traverse(o => o.material?.uniforms?.uSeed && o.layers.set(9)); // the fire is something to look at
+    let bad = 0;
+    for (let i = 0; i < 12; i++) for (const d of [6, 10.4, 15]) {
+      Object.assign(T.orbit, { az: (i * Math.PI) / 6, d, el: 0.17 });
+      T.step(1 / 30, 90);
+      const m = new V(1, 0.9, 0.1).sub(T.cam.position).dot(T.cam.getWorldDirection(new V()));
+      if (without([...T.birds, T.me], () => diff(shot(), from(m - 1.5), [0.3, 0.4, 0.7, 0.68])) > 0.15) bad++;
+    }
+    ground.visible = true;
+    return bad;
+  });
+  say(round === 0, 'the middle of the town is in view from every side', `${round} of 36 upright. Version 13: 20`);
+  // tossed out of town: under the snow, and up again at home. Where the body itself is, whatever it hangs from
+  const toss = await Q(() => {
+    const T = testburg, B = T.birds, v = new P4.V();
+    T.set('lives', true); T.reset();
+    const at = b => { b.k.p.g.updateMatrixWorld(true); v.setFromMatrixPosition(b.k.p.torso.matrixWorld); return [v.x, v.y, v.z]; };
+    let jumps = 0, gone = 0, n = 0;
+    for (let r = 0; r < 40; r++) {
+      document.getElementById('bToss').click(); n += 6;
+      for (let j = 0; j < 420; j++) {
+        const was = B.map(b => (b.k.hidden ? null : at(b)));
+        T.tick(1 / 60);
+        B.forEach((b, i) => { if (b.k.hidden) return void (was[i] && (gone++, was[i][1] > T.ground(was[i][0], was[i][2]) - 0.1 && jumps++)); const p = at(b); if (was[i] ? Math.hypot(p[0] - was[i][0], p[1] - was[i][1], p[2] - was[i][2]) > 1 : p[1] > T.ground(p[0], p[2]) + 0.3) jumps++; });
+      }
+    }
+    T.set('lives', false);
+    return { jumps, gone, n };
+  });
+  say(toss.jumps === 0 && toss.gone > 5, 'tossed penguins do not blink home', `${toss.jumps} jumps in ${toss.n} tosses, ${toss.gone} dug themselves home`);
+  // a wardrobe's worth of changes, twice: the second time there is nothing new to make
+  const kept = await Q(() => {
+    const T = testburg, M = T.R.info.memory, go = () => { for (const [s, L] of Object.entries(T.WARDROBE)) for (const w of L) T.dress(T.birds[2], { p: 'none', h: 'none', [s]: w[0] }), T.step(1 / 60, 2); };
+    T.reset(); go(); go(); const a = M.geometries; go(); return M.geometries - a;
+  });
+  say(kept <= 2, 'changing clothes leaves nothing behind in memory', `${kept} shapes after 83 changes. Version 13: 2 for every change`);
+  const labels = await Q(() => {
+    const T = testburg;
+    T.reset(); T.range.open(true); T.step(1 / 60, 3);
+    const top = Math.max(...['ba', 'bNote'].map(i => document.getElementById(i).getBoundingClientRect().bottom)), n = [...document.getElementById('rTags').children].filter(b => b.offsetWidth && b.getBoundingClientRect().top < top).length;
+    T.range.open(false);
+    return n;
+  });
+  say(!labels, 'the labels in Weapons testing keep clear of the top row', labels);
+  say(!q.errors.length, 'and no errors on the way', q.errors.join(' | '));
+  await q.close();
+  });
   await part('weapons', async () => {
   // ---- Weapons testing: every weapon used from start to finish on the snowman, then on somebody in town
   const arms = await E(() => {
@@ -811,6 +951,46 @@ try {
   say(['bazooka', 'harpoon'].every(w => L.find(o => o.w === w).empty && L.find(o => o.w === w).back), 'a rocket and a harpoon leave, and the next one is put in');
   say(['shotgun', 'sniper'].every(w => L.find(o => o.w === w).moved > 0.08), 'the pump and the bolt are worked after a shot');
   say(L.every(o => o.only) && v.old, 'only one weapon at a time, and the old way with the switch off');
+  });
+  // ---- one set of rules, one look, and the faults of review 4
+  await part('rules', async () => {
+    const small = await open(browser, url, { width: 390, height: 844, sharp: 0.2 }), // nobody looks at these pictures
+      r = await small.evaluate(RULES),
+      c = r.crate;
+    say(c.bazooka === 1 && c.sniper <= c.shotgun && c.sniper <= c.rifle && c.rifle < c.snowball && c.harpoon <= 3 && c.snowball <= 9, 'every weapon can break a crate, and the strong ones do it sooner', Object.entries(c).map(q => q.join(' ')).join(', ') + ' taps');
+    say(r.glass === 1 && r.ice < 9, 'a snowball breaks a window, and the flamer melts ice', `${r.glass} and ${r.ice} taps`);
+    say(r.light, 'light things jump more than heavy ones');
+    say(r.board, 'a harpoon counts on a target'); // TB-71
+    say(!r.bad.length, 'every weapon in every view, and the camera stays in one piece', r.bad.join(', ')); // TB-60
+    const s = await small.evaluate(SIGHT);
+    await small.close();
+    say(s.jump <= 1.22, 'no lens ever snaps', `at most ${s.jump.toFixed(2)} times from one frame to the next`); // TB-63
+    say(s.red > 40 && s.wrong / s.red < 0.02, 'a red cross means the shot gets there', `${s.wrong} wrong of ${s.red}`); // TB-64
+    say(s.wide === 0, 'the cross is never red beside somebody', `${s.wide} of ${s.red} more than 25 dots off`); // TB-65
+    say(s.spots === 60 && s.back === 0, 'with your back to a wall you can still see', `your own penguin fills over a third in ${s.back} of ${s.spots} places`); // TB-62
+    say(s.view === 'shoulder' && s.button, 'Before and After keep the view, and the Aim button tells the truth', s.view); // TB-68, 70
+    const l = await E(LOOK);
+    say(l.bright < 0.1, 'daylight does not burn out', `${(l.bright * 100).toFixed(1)}% is close to white, under 10% wanted`); // TB-36
+    say(l.back && l.grew <= 0, 'the look goes off and on and leaves nothing behind', `${l.grew} shapes more`);
+    say(l.gaps === 0, 'no gaps in the front of the cabin', l.gaps); // TB-49
+    // two thumbs: real touches, one on the pad and one on a button
+    const q = await open(browser, url, { width: 390, height: 844, touch: true, sharp: 0.5, play: true }),
+      cdp = await q.context().newCDPSession(q),
+      mid = id => q.evaluate(i => { const r = document.querySelector(i).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, id),
+      touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points }),
+      pad = { ...(await mid('#stick')), id: 1 };
+    let worked = 0;
+    const state = () => q.evaluate(() => [testburg.aiming.want, testburg.aiming.side, [...document.querySelectorAll('#guns button')].findIndex(b => b.getAttribute('aria-pressed') === 'true')].join());
+    for (const b of ['#bAim', '#bSide', '#guns button:nth-child(3)', '#bAim', '#bSide', '#guns button:nth-child(2)']) {
+      const was = await state(), p2 = { ...(await mid(b)), id: 2 }, on1 = { ...pad, y: pad.y - 30 };
+      await touch('touchStart', [pad]);
+      await touch('touchMove', [on1]);
+      await touch('touchStart', [on1, p2]); // the second finger, for which a browser sends no click
+      await touch('touchEnd', []);
+      if ((await state()) !== was) worked++;
+    }
+    say(worked === 6, 'Aim, Swap and the weapons work while the other thumb walks', `${worked} of 6`); // TB-61
+    await q.close();
   });
   await part('power', async () => {
   // ---- a tap is quick, a hold is stronger, on every weapon
@@ -1526,7 +1706,8 @@ try {
       }
       for (const g of [...document.querySelectorAll('#guns button')].map(b => b.value)) press(`#guns button[value=${g}]`, () => lit(`#guns button[value=${g}]`));
       press('#ba button[value=before]', () => lit('#ba button[value=before]'));
-      press('#ba button[value=after]', () => lit('#ba button[value=after]'));
+      press('#ba button[value=after]', () => lit('#ba button[value=after]') && T.mode() === 'shoulder'); // back where you were (TB-70)
+      for (const v of ['First', 'Follow', 'Town']) press('#bView', () => $('#bView').textContent.includes(v)); // Weapons testing steps aside over the shoulder
       press('#bRange', () => !$('#range').hidden);
       for (let i = 0; i < T.range.WEAPONS.length; i++) press(`#rPick button[value="${i}"]`, () => T.range.S.i === i);
       for (const b of ['#rUse', '#rSlow', '#rSlow', '#rWalk', '#rWalk', '#rCam', '#rTag', '#rTag']) press(b);

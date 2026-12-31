@@ -1,6 +1,6 @@
 # Versions
 
-## 18 (31 December 2026)
+## 21 (31 December 2026)
 Asked for by Brandt: loose snow on the roof, a slide to dodge with, and fights against the other penguins.
 - The snow on the cabin is a layer of its own. A snowball leaves a dent. A few hard ones or one good shot and a slab lets go, slides down in blocks, drops off the edge and lands in a heap. It buries whoever stands there. A blast clears a side. It snows back on, faster in snowfall
 - Slide, a button beside Throw (Shift on a keyboard): down on your belly the way you are walking, about 3 meters, twice that on ice. You are low, so what is thrown at your chest goes over you. It knocks over whoever is in the way. No throwing meanwhile; a throw you go on holding winds up again afterwards
@@ -10,8 +10,44 @@ Asked for by Brandt: loose snow on the roof, a slide to dodge with, and fights a
 - Penguins on their belly are low targets for you as well
 - On the smallest phones the round buttons and the pad are a little smaller, to make room
 - Three switches: Snow on the roof, Slide button, Fight mode. **Not measured on a phone yet**
+- The code is a fifth smaller, 1,186 KB instead of 1,520: names inside it are shortened when it is built. That made room for this, and it loads sooner. No limit was raised
+- Changed in the checks: The cross is never red beside somebody took "Snowman 6 m" for a penguin's name. It leaves snowmen out now, as it did targets, and measures whoever lies on their belly from head to tail
+- Built on 20. The snow that lies on its cabin roof makes way for this one, and comes back when the switch is off
 
-## 17 (30 December 2026)
+## 20 (31 December 2026)
+Asked for by Brandt: everything that is newest and best in one Testburg, on `main`. This joins `testburg-throws`, `-grips`, `-range`, `-jolt`, `-cohesion` and `-picture-fixes`.
+- Kept where two chats had mended the same thing: from 18 and 19 the cabin, trees, daylight, the gliding lens, the Aim fixes and all the speed work; from 17 (the picture) `clear.js`, the room the camera makes near a wall, storms in the long lens, digging home, and everything got ready at loading
+- The cabin of 18 has the lit windows and curtains of 17, and nothing shows between the planks of its door
+- One set of rules and real weight work together: a hit does harm by what a thing is made of, and Jolt throws it by what it weighs. What a blast throws takes a third of the harm. Beach balls have a line of their own in `materials.js`. The snowmen of the range melt, crack and burst by the same rules
+- What broke, folds or comes back is in `src/props.js` with the rest of the things
+- Fixed: a bandana, pushed out by the body, no longer springs off it again. It twitched now and then in every version since 8
+- Checks: `review4` leaves out what `rules` already measures. The run takes longer with all of them together, so GitHub gives it 80 minutes instead of 45. No limit was raised
+- Not in here: SnowLab (`snowlab-testburg-look`), which is kept apart on purpose while it is an experiment
+- **Not measured on a phone yet.** The last measurement was of 18: 29 fps at the slowest in a blizzard, 26 with a fight in it, and 45 is wanted. On a computer this draws about as fast as 19
+
+## 19 (31 December 2026)
+Brandt's speed test of 18: calm 60, slowest 50. Blizzard 49, slowest 29. Fights in a blizzard 46, slowest 26, with every weapon the same. The aim is 45 at the slowest, so 18 falls short. This version only makes the same picture cheaper.
+- The flakes were not to blame: they cover a third of the screen between them and cost next to nothing. A storm paid for the whole clear town and then for things it hides. Sun shafts and mist sheets fade out with the storm and are then not drawn, and shadows, faint in a storm, are renewed every third picture instead of every second
+- The pond's cracks and scratches were looked up all over the ground. Now only on the pond
+- The ground and the sky are drawn after what stands in front of them
+- Herring, planks, casings, sparks and the like were sent to be drawn when there were none: 40 herring alone were 57,000 triangles, twice over with shadows
+- The laser glasses stopped the picture for a moment the first time somebody wore them (taken from 17, word for word)
+- Icicles, grass and the room inside the cabin throw no shadow. Trees, small stones and the chimney have fewer triangles
+- Find what is slow keeps the weather the town is in, so that it can be asked about a blizzard
+- On the computer it was tried on, a blizzard takes 7% less time to draw, and a calm town has 413,000 triangles where 18 had 515,000. **What that is on a phone is not known yet**
+
+## 18 (31 December 2026)
+Asked for by Brandt: clean code, one art style and one way of working over the whole map, ready to be planned into Pen Island. Built on 15 and numbered 18, because 16 (the snowman range) is on `testburg-range` and 17 (the camera, the cabin and storms) on `testburg-picture-fixes`. **Neither is in here.** 17 mends some of the same faults in its own way: TB-36, 49, 60, 62, 63, 69 and 70. When they are joined keep one answer for each: its `clear.js` for what stands before the camera, `craft.js` here for the cabin
+- One rulebook for hits (`src/materials.js`). What a thing is made of decides how it takes a blow, how it sounds, what flies off and what mark is left. A weapon only says how hard it hits and in which way. Before, every bullet did the same to a crate, so the sniper needed four shots where the minigun needed a moment, and snowballs and harpoons could never break anything
+- Light things jump, heavy ones barely stir. The flamer melts ice and snow and blackens wood. Blasts break what is close and knock about what is at the edge. Knocked trees, crates and roofs drop their snow
+- One look (`src/craft.js`, with the five habits everything follows). The cabin has walls that meet, a framed door and windows, a stone chimney, icicles and a roof that carries its snow. Trees have boughs that hang. The snowman has arms and a scarf. Posts have caps, campfire stones are stones, and small stones and dry grass lie all over the map. The hills across the sea fade into the air instead of ending in a pattern. Daylight no longer burns out
+- From review 4: the Mackerel turned first person black (TB-60); Aim, Swap and the weapons did nothing while walking (TB-61); your own back filled the picture near a wall (TB-62); the picture snapped when changing weapon (TB-63); the cross was red when the shot was blocked, and now says Blocked (TB-64); it named penguins beside it (TB-65); two fingers and the wheel zoom in first person, and the sniper goes further (TB-67); the Aim button, the cross in Weapons testing, and Before and After (TB-68, 69, 70); harpoons count on targets (TB-71); taps on penguins close to the camera (TB-72); the cabin (TB-49); bright days (TB-36). Crates and the snowman now keep the shoulder camera out, penguins do not yet (TB-66)
+- `main.js` is 460 lines shorter: things that break, cloth lines, speed tests and colors have their own files, and code nothing used is gone
+- Changed in the checks: Every control works used to expect After to leave you in Town. Now it expects the view you came from, and goes back to Town by itself. New part: `rules`, with one line for each fault above that can be measured
+- Two switches: One set of rules for hits, One look for the whole town. Each turns back to version 15
+- **Not measured on a phone yet**. It draws about 100,000 more triangles than 15
+
+## 17, the physics (30 December 2026)
 Asked for by Brandt: the Jolt physics engine in Testburg, for the common things people push and throw at.
 - Crates, barrels, beach balls and two sizes of snow box have weight now. The same push sends a beach ball 6 meters, a small snow box 4 and a half, and a barrel a few centimeters
 - Snowballs, shots, harpoons, blasts and the mackerel push them where they hit. Penguins do too: walk into a ball or a small box to kick it, lean on a crate to shove it. Whoever tumbles into something knocks it
@@ -22,6 +58,21 @@ Asked for by Brandt: the Jolt physics engine in Testburg, for the common things 
 - Two penguins who meet in a narrow place no longer both give up: one stands still and lets the other through
 - One switch: Things with weight. Broken pieces and snow lumps are not in it yet
 - **Not measured on a phone yet**
+
+## 17, the picture (30 December 2026)
+The picture faults of review 4 (66 out of 100), asked for by Brandt. Its shooting and weapon faults are being built in another chat and are left alone: TB-61, 64, 65, 67, 68, 71, 72, and 74, which changes how guns are held. Built on 13 and numbered 17, because 14, 15 and 16 are on the branches `testburg-throws`, `testburg-grips` and `testburg-range`.
+- Nothing in the way (TB-62, TB-66, TB-53), behind the switch `clear`. Whatever stands between the camera and you thins out: penguins and things over the shoulder, only things in Town. With your back to a wall the camera goes up and out over your shoulder, and your own penguin thins out. All in `src/clear.js`
+- The finished cabin (TB-49), switch `cabin`: a plank door and two windows cut to size, in frames, with curtains, gables of logs, and no way to see in beside them. A shot-out window still opens onto the bare inside
+- A storm in every lens (TB-73), switch `gale`: the long lens has snow of its own, and mist and mountains take the color of the storm's sky
+- Home through the snow (TB-54), switch `home`: whoever lands out of town sinks into the snow and digs itself up at home
+- Fixed: the Mackerel turned first person black (TB-60). It has no kick, and the camera now treats that as none. Changing the view, or Reset, clears the camera's kick
+- Fixed: the picture jumped when the gun changed while aiming, or when letting go of a zoomed-in aim (TB-63). The lens glides, by a sixth at most from one picture to the next at any frame rate
+- Fixed: every change of clothes left two shapes in memory (TB-58): a new pair of feet each time. They are now made once
+- Fixed: Before and After go back to the shoulder view (TB-70). Weapons testing hides the town's cross, and its labels keep below the top row (TB-69)
+- Fixed: five outfits (laser glasses, string lights, cone of shame, space helmet, nothing at all), when somebody happened to put them on, stopped the picture for a moment the first time. So could soot, capes and one kind of shadow, by luck
+- Day gets a little less light on the film (TB-36)
+- Each of these has a line in `test/check.mjs`, part `review4`
+- **Not measured on a phone.** `clear` lets every surface leave out dots, which phones may find harder to draw even while it is off, so compare the speed test with version 13
 
 ## 16 (30 December 2026)
 Asked for by Brandt: heads that look cut off, a range of snowmen so that he does not have to shoot penguins, and targets that come back.

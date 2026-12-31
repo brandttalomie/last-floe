@@ -48,6 +48,14 @@ C.color_fragment =
     // needles: fine dark strokes running down each tier
     float ga = atan(vGP.z, vGP.x), g1 = texture2D(uWarp, vec2(ga * 2.2, vGP.y * .5)).b, g2 = texture2D(uWarp, vec2(ga * 6., vGP.y * .9 + .4)).b;
     gc *= .5 + .55 * g1 + .6 * (g2 - .25);
+#elif GRAIN == 5
+    // pressed snow: soft hollows, and a little blue in them
+    float g1 = texture2D(uWarp, vGP.xz * .7 + vGP.y * .5).b, g2 = texture2D(uWarp, vGP.xy * 2.3 + vGP.z).b;
+    gc *= mix(vec3(.86, .92, 1.), vec3(1.02), smoothstep(.3, .62, g1 * .7 + g2 * .3));
+#elif GRAIN == 6
+    // paint on metal: worn patches and fine scratches
+    float g1 = texture2D(uWarp, vGP.xy * .6 + vGP.z * .5).b, g2 = texture2D(uWarp, vec2(vGP.x + vGP.z, vGP.y * 6.) * .8).b;
+    gc *= .84 + .2 * g1 + .16 * (g2 - .3); gc = mix(gc, vec3(dot(gc, vec3(.33))) * .8, .55 * smoothstep(.62, .72, g1));
 #else
     float g1 = texture2D(uWarp, vGP.xz * .5 + vGP.y * .7).b, g2 = texture2D(uWarp, vGP.xy * 1.7 + vGP.z).b;
     gc *= .78 + .3 * g1 + .22 * (g2 - .3);
@@ -63,9 +71,15 @@ C.color_fragment =
   );
 export const grain = (m, n) => ((m.defines = { ...m.defines, GRAIN: n }), m);
 grain(mats.wood, 1);
+grain(mats.log, 1);
+grain(mats.roof, 4);
+grain(mats.log, 1);
+grain(mats.roof, 4);
 grain(mats.rock, 2);
 grain(mats.tree, 3);
 grain(mats.plain, 4);
+grain(mats.pack, 5);
+grain(mats.metal, 6);
 // ---- where the camera stands -----------------------------------------------------------------------------------------------
 // The game still works out the view it always had. This then steps back along the same line and narrows the view to match, so
 // whatever is being looked at keeps its size, a tap still means the same thing, and the mountains come up close behind it.

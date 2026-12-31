@@ -2,7 +2,7 @@
 // piece below breaks off, slides down in blocks, drops over the edge and lands in a heap. It snows back on.
 import * as T from 'three';
 import { scene, hAt, puff } from './world.js';
-import { mats } from './town.js';
+import { mats, CABIN } from './town.js';
 import { sky } from './weather.js';
 const { sin, cos, min, max, abs, hypot, random, exp } = Math,
   r2 = () => random() * 2 - 1,
@@ -139,7 +139,7 @@ let dirty = true,
 // land(x, y, z, size): a block has come down there
 export function tick(dt, on, land) {
   const yes = on('roof');
-  if (yes !== shown) (shown = yes), (m.visible = yes), yes || reset();
+  if (yes !== shown) (shown = yes), (m.visible = yes), CABIN.snow?.layers.set(yes ? 31 : 0), yes || reset(); // the still snow it stands in for is neither seen nor hit
   if (!yes || dt <= 0) return;
   // back it comes: slowly by itself, fast when it is really snowing
   still += dt;

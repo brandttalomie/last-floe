@@ -2,12 +2,13 @@
 // later they rise out of the snow again. The round targets fold back and swing up, and what breaks in the town is mended in the end.
 import * as T from 'three';
 import { scene, hAt, norm, puff } from './world.js';
-import { mats, prop, props, all, up, ob, rb, V } from './town.js';
+import { mats, all, up, ob, rb } from './town.js';
+import { prop } from './props.js';
+import { V, r2 } from './util.js';
 import { paint } from './game/brawl-kit.js';
 import { drum } from './solids.js';
 import { wall } from './heavy.js';
 const { sin, cos, min, max, hypot, PI, random } = Math,
-  r2 = () => random() * 2 - 1,
   ICE = new T.Color('#ffffff');
 export const LINE = { x: -1.5, z: 8.6 }; // where you stand. It looks up the hill
 export const BACK = 4, // seconds until a target is up again
@@ -54,9 +55,9 @@ export function build(town) {
       k = amp ? 0.08 : 0,
       o = { m: mats.indoor, a, line: false },
       parts = [
-        prop('snowman', 'snowman', 'snow', amp ? sled : base, x, z, { ...o, hp: 3, y, body: drum(x, z, 0.42, y - 1, y + 0.8), r: 0.5 }),
-        prop('snowman', 'snowman', 'snow', all(chestG(c)), x, z, { ...o, hp: 2, y: y + 0.98 + k, r: 0.4 }),
-        prop('snowhead', 'snowman', 'snow', head, x, z, { ...o, hp: 1, y: y + 1.5 + k, r: 0.3 }),
+        prop('snowman', 'snowman', 'snow', amp ? sled : base, x, z, { ...o, hp: 3, kg: 45, tough: 100, y, body: drum(x, z, 0.42, y - 1, y + 0.8), r: 0.5 }),
+        prop('snowman', 'snowman', 'snow', all(chestG(c)), x, z, { ...o, hp: 2, kg: 20, tough: 66, y: y + 0.98 + k, r: 0.4 }),
+        prop('snowhead', 'snowman', 'snow', head, x, z, { ...o, hp: 1, kg: 6, tough: 35, y: y + 1.5 + k, r: 0.3 }),
       ];
     men.push(man(parts, { x, z, amp, speed, lane: true }));
   }
@@ -194,7 +195,7 @@ export function tick(dt, t, on) {
     m.t = 0;
     m.up = 0;
     for (const p of m.parts) {
-      Object.assign(p, { dead: false, hp: p.max, fall: undefined, fell: false, wob: 0 });
+      Object.assign(p, { dead: false, hp: p.max, fall: undefined, fell: false, wob: 0, melt: 0 });
       p.x = m.parts[0].x;
       p.m.visible = true;
       p.m.position.set(p.x, p.y - 2.1, p.z);

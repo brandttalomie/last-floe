@@ -8,12 +8,31 @@
   "Weapons"
  ],
  "features": [
-    { "key": "glide", "name": "Slide button", "group": "Movement", "status": "testing", "since": 18, "look": "Walk somewhere and press Slide. You go down on your belly, fast and low, so snowballs aimed at your chest go over you. Knock somebody over with it. Ice takes you further." },
-    { "key": "fight", "name": "Fight mode", "group": "Weapons", "status": "testing", "since": 18, "look": "Press Fight and choose snowballs or weapons. Everybody for themselves, the last one standing wins. See whether they are fair, and fun to beat." },
-    { "key": "roof", "name": "Snow on the roof", "group": "Snow and surfaces", "status": "testing", "since": 18, "look": "Shoot the snow on the cabin. A few snowballs or one hard shot and a slab lets go, slides off and lands in a heap. Whoever stands under it is buried. It snows back on." },
+    { "key": "glide", "name": "Slide button", "group": "Movement", "status": "testing", "since": 21, "look": "Walk somewhere and press Slide. You go down on your belly, fast and low, so snowballs aimed at your chest go over you. Knock somebody over with it. Ice takes you further." },
+    { "key": "fight", "name": "Fight mode", "group": "Weapons", "status": "testing", "since": 21, "look": "Press Fight and choose snowballs or weapons. Everybody for themselves, the last one standing wins. See whether they are fair, and fun to beat." },
+    { "key": "roof", "name": "Snow on the roof", "group": "Snow and surfaces", "status": "testing", "since": 21, "look": "Shoot the snow on the cabin. A few snowballs or one hard shot and a slab lets go, slides off and lands in a heap. Whoever stands under it is buried. It snows back on." },
+    { "key": "clear", "name": "Nothing in the way", "group": "Movement", "status": "testing", "since": 17, "look": "Stand with your back to the cabin, or behind a crate. Whatever is between the camera and you thins out, and you no longer fill the picture." },
+    { "key": "gale", "name": "A storm in every lens", "group": "Light and air", "status": "testing", "since": 17, "look": "Blizzard, then Aim with the sniper. Snow blows through the picture, and the mountains fade into the same grey as the sky." },
+    { "key": "home", "name": "Home through the snow", "group": "Penguins", "status": "testing", "since": 17, "look": "Toss them. One that lands out of town sinks into the snow and digs itself up at home, instead of blinking there." },
     { "key": "jolt", "name": "Things with weight", "group": "Movement", "status": "testing", "since": 17, "look": "Beach balls, snow boxes, crates and barrels are pushed by snowballs, shots, blasts and by walking into them. Light ones fly, heavy ones slide. Try the shelf at the range." },
     { "key": "lane", "name": "Snowman range", "group": "Weapons", "status": "testing", "since": 16, "look": "Press Range at the top. Nine snowmen up the hill, 6 to 30 meters out, three of them sliding. Heads and hats come off, bodies crumble and roll downhill." },
     { "key": "popup", "name": "Targets that come back", "group": "Weapons", "status": "testing", "since": 16, "look": "Snowmen, round targets and penguins are back after 4 seconds. Crates, barrels and windows after 20, when nobody is close." },
+  {
+   "key": "whole",
+   "name": "One look for the whole town",
+   "group": "Snow and surfaces",
+   "status": "testing",
+   "since": 18,
+   "look": "Walk all the way round. The cabin, trees, snowman, posts, campfire and targets should look made by the same hands, with soft snow lying on top, and no part of the ground should be an empty sheet."
+  },
+  {
+   "key": "rules",
+   "name": "One set of rules for hits",
+   "group": "Weapons",
+   "status": "testing",
+   "since": 18,
+   "look": "Hit the same crate, barrel or snowman with different weapons. A sniper round should do more than a snowball, light things should jump more than heavy ones, ice and snow should melt in the flamer, and snowballs and harpoons should be able to break things too."
+  },
     { "key": "power", "name": "Tap or hold, for every weapon", "group": "Weapons", "status": "testing", "since": 15, "look": "Every weapon has Fire and Quick. Tap for a quick shot, hold for a stronger one that goes further. The minigun and the flamer build up while you hold." },
     { "key": "grips", "name": "Weapons held properly", "group": "Weapons", "status": "testing", "since": 15, "look": "Both flippers on the grips, a stance for each weapon, and each one worked its own way: pump, bolt, reload. Look from the side." },
     { "key": "throws", "name": "Snowballs that arc", "group": "Weapons", "status": "testing", "since": 14, "look": "Pick Snowball. Tap Throw for a quick one, hold for a long, hard one: the dots show the way, the ring where it lands. Switch it off to throw the way the game does now." },

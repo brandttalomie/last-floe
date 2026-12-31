@@ -30,7 +30,29 @@ const flakes = new T.Points(
 flakes.frustumCulled = false;
 flakes.renderOrder = 9;
 scene.add(flakes);
-export function weatherTick(dt, on, cam, px, few) {
+// Through a long lens that box is all to the sides, and one or two flakes cross. So the lens gets a small box of its own, far enough
+// out to be sharp, with as many flakes in the picture as the wide view has
+const g2 = new T.BufferGeometry(),
+  u2 = { ...U, off: u.off, c: { value: new T.Vector3() }, k: { value: 1 }, s: u.s, a: { value: 0 }, w: u.w };
+g2.setAttribute('position', new T.BufferAttribute(p.slice(0, 1500 * 3), 3));
+const near = new T.Points(
+  g2,
+  new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: u2,
+    vertexShader:
+      'uniform vec3 off,c;uniform float s,w,k;varying float f,st;void main(){st=clamp((w-1.2)*.45,0.,1.);vec3 b=vec3(18.,9.,18.)*k,q=position*k+off*(.75+.5*fract(position.x*7.3));q.x+=sin(off.y*.9+position.z*3.)*.2;q=mod(q-c+b*.5,b)+c-b*.5;vec4 m=viewMatrix*vec4(q,1.);float d=-m.z;vec3 e=abs(q-c)/(b*.5);f=smoothstep(1.2,2.4,d)*smoothstep(1.,.8,max(e.x,max(e.y,e.z)));gl_PointSize=clamp((.007+.016*fract(position.y*5.))*s/d*(1.+1.6*st),1.5,26.);gl_Position=projectionMatrix*m;}',
+    fragmentShader: flakes.material.fragmentShader,
+  }),
+);
+near.frustumCulled = false;
+near.renderOrder = 9;
+near.visible = false;
+scene.add(near);
+const ahead = new T.Vector3();
+// lens: the camera while it may have a long lens on
+export function weatherTick(dt, on, cam, px, few, lens) {
   const to = KINDS[on ? sky.kind : 'clear'],
     k = 1 - Math.exp(-dt * 0.7);
   for (const n in to) sky[n] += (to[n] - sky[n]) * k;
@@ -43,4 +65,13 @@ export function weatherTick(dt, on, cam, px, few) {
   u.a.value = Math.min(1, sky.snow * 2.2);
   flakes.visible = sky.snow > 0.01;
   g.setDrawRange(0, Math.round(N * Math.min(1, sky.snow * 1.05) * (few ? 0.4 : 1)));
+  const long = lens ? Math.min(1, Math.max(0, (34 - lens.fov) / 16)) : 0; // from 34 degrees down it starts, by 18 it is all there
+  near.visible = long > 0 && sky.snow > 0.01;
+  if (!near.visible) return;
+  const reach = Math.min(1, Math.max(0.16, Math.tan((lens.fov * Math.PI) / 360) * 1.6)); // the narrower the view, the smaller the box
+  u2.k.value = reach;
+  lens.getWorldDirection(ahead);
+  u2.c.value.copy(lens.position).addScaledVector(ahead, 2 + 9 * reach);
+  u2.a.value = u.a.value * long * 0.85;
+  g2.setDrawRange(0, Math.round(1500 * Math.min(1, sky.snow * 1.05) * (few ? 0.5 : 1)));
 }

@@ -55,7 +55,7 @@ body:not(.play) #bot #bSlide{display:none}
 #cry{position:fixed;inset:14% 0 auto;text-align:center;pointer-events:none;color:#fff;font:400 clamp(30px,10vw,46px)/1.1 Bagel,sans-serif;-webkit-text-stroke:9px var(--ink);paint-order:stroke fill}
 #ouch{position:fixed;left:50%;top:50%;width:230px;height:230px;margin:-115px;pointer-events:none}#ouch::before{content:"";position:absolute;left:50%;top:0;margin-left:-26px;border:26px solid transparent;border-top:0;border-bottom:20px solid #ff5a3c}
 #pick{position:fixed;z-index:2;left:50%;top:max(66px,calc(env(safe-area-inset-top) + 60px));transform:translateX(-50%);width:min(300px,calc(100% - 24px));background:var(--snow);border-radius:14px;padding:12px;display:grid;gap:8px;text-align:center}#pickT{font:400 20px Bagel,sans-serif}#pick button{background:var(--sun)}#pick #fNo{background:#dbe8f3}.fight #pick{top:33%}
-#cross.gold i{--c:var(--sun)}
+#cross.off{display:none}#cross.stop i{--c:#b9c8d6}#cross.gold i{--c:var(--sun)}
 #bMenu{background:var(--red);color:#fff}
 #hint{justify-self:center;color:#fff;background:rgba(13,44,73,.78);border-radius:10px;padding:8px 12px;font-size:14px;transition:opacity .3s;text-align:center;pointer-events:none}#hint.off{opacity:0}
 @media(min-width:900px){#tools,#guns{justify-content:center}}
