@@ -16,7 +16,7 @@ import { Sway } from '../src/sway.js';
 import { shapeOf } from '../src/cloth.js';
 import { Pace } from '../src/pace.js';
 import { bump } from '../src/look.js';
-import { snow } from './field.mjs';
+import { snow, walker } from './field.mjs';
 import { N, SPAN, LOAD } from './snow.mjs';
 import { Crew, HEIGHTS } from './crew.mjs';
 import { Surface, beyond, uSnow } from './surface.mjs';
@@ -124,7 +124,7 @@ const snowball = ballOf(0.38),
 const CRUMBS = 700,
   crumbG = lumpy(1, 0.6, 1.2, '#e6f0f9', '#ffffff', 0.7),
   crumbs = new T.InstancedMesh(crumbG, ballM, CRUMBS),
-  lumpsM = new T.InstancedMesh(lumpy(1, 0.3, 0.7, '#e6f0f9', '#ffffff', 1.2), ballM, 24),
+  lumpsM = new T.InstancedMesh(lumpy(1, 0.3, 0.45, '#e6f0f9', '#ffffff', 1.6), ballM, 40),
   lying = [],
   O = new T.Object3D();
 for (const m of [crumbs, lumpsM]) (m.castShadow = m.receiveShadow = true), (m.frustumCulled = false), (m.count = 0), scene.add(m);
@@ -210,7 +210,7 @@ function apply() {
   air.visible = !!n;
   air.position.z = -7; // behind the plot: a beam that cuts into a wall shows its edge
   uG.k.value.set(0, 1, 0, 0); // footprints only: no street, blood or sea here
-  uG.w.value.x = 0;
+  uG.w.value.x = 1; // Testburg's pond ice, where surface.mjs says there is ice
   uShape.value = uLean.value.x = n;
   sun.shadow.radius = n ? 4 : 2;
   choose(n, n, look.ink || !n);
@@ -256,6 +256,7 @@ const crew = new Crew(snow, START, tell),
 const hero = birds[0].k;
 // ---- what you can do -------------------------------------------------------------------------------------------------------------
 let P, ball, barrel;
+let bed = null;
 let rolling = null, // where the ball was sent
   shownT = 0;
 const was = [0, 0, 0];
@@ -269,7 +270,7 @@ function commit() {
   if (snow.revision === lastRev) return;
   const t = performance.now(),
     d = snow.dirty || [0, 0, N - 1, N - 1];
-  surface.update(d);
+  surface.touch(d);
   const x0 = d[0] * (SPAN / (N - 1)) - SPAN / 2 - 0.2,
     x1 = d[2] * (SPAN / (N - 1)) - SPAN / 2 + 0.2,
     z0 = d[1] * (SPAN / (N - 1)) - SPAN / 2 - 0.2,
@@ -309,29 +310,46 @@ function tell(k, v) {
     if (l > 0.05) rolling = { x: v.x, z: v.z, t: 0 };
     say('There it goes.');
   } else if (k === 'scooped') burst(v.x, v.z, true), scatter(v.x, v.z, 5, 0.75);
-  else if (k === 'landed') burst(v.x1, v.z1, false, v.y1), scatter(v.x1, v.z1, 3, v.kind === 'pack' ? 0.6 : 0.95, 0.05);
+  else if (k === 'pat') {
+    const m = birds.find(b => b.m.act === v)?.m;
+    if (m) for (let i = 0; i < 6; i++) puff(m.x + sin(m.yaw) * 0.5 + r2() * 0.15, m.y + 0.7 + r2() * 0.2, m.z + cos(m.yaw) * 0.5 + r2() * 0.15, r2() * 0.5, 0.2, r2() * 0.5, 0.06, 0.4, SNOW);
+  } else if (k === 'bump') {
+    const b = birds.find(q => q.m === v.m);
+    b.k.sv -= v.smash ? 5 : 3.4; // jelly
+    b.k.dizzy = v.smash ? 0 : 0.9;
+    for (let i = 0; i < (v.smash ? 46 : 12); i++) puff(v.x + r2() * 0.5, v.y + random() * (v.smash ? 2.2 : 1.6), v.z + r2() * 0.5, r2() * 1.6, random() * 1.4, r2() * 1.6, 0.07 + random() * 0.12, 0.7, SNOW);
+    if (v.smash) for (let i = 0; i < 9; i++) puff(v.x + r2() * 0.8, v.y + random() * 1.4, v.z + r2() * 0.8, r2() * 0.7, 0.4, r2() * 0.7, 0.9, 1.5, SNOW, -0.1, 0.3);
+    scatter(v.x, v.z, v.smash ? 26 : 5, v.smash ? 1.5 : 0.6, v.smash ? 0.12 : 0.06);
+    if (v.smash) b.act.shout(0.5), say('Down it comes. The snow can be used again.');
+  } else if (k === 'landed') splats.push({ x: v.x, y: v.y1, z: v.z, r: radius(v.volume), t: 0 }), splats.length > 14 && splats.shift(), burst(v.x1, v.z1, false, v.y1), scatter(v.x1, v.z1, 3, v.kind === 'pack' ? 0.6 : 0.95, 0.05);
   else if (k === 'built') (shown = v), (shownT = 0), crew.busy || finished(v);
 }
 // the camera stays on what has just been built, until you do something else
 let shown = null;
+const splats = [], // lumps that have just hit: they flatten and are gone into the wall
+  radius = v => 0.24 * (0.5 + Math.cbrt(v) * 0.95);
 function finished(v) {
   if (fort) shown = { x: 0, z: -1.9, w: 4, H: 3.2 };
   fort = false;
   (ghostBox.visible = ghostTube.visible = false), say(shown.H === 3.2 ? 'Fort finished.' : v.kind === 'tower' ? 'Tower finished.' : 'Wall finished.'), birds.forEach(b => b.act.shout(0.6)), busyButton();
 }
-const HINT = { walk: 'Tap to walk. Drag to look around.', scoop: 'Tap or drag to dig.', pack: 'Tap or drag to stack the snow you carry.', wall: 'Drag a line for a wall.', tower: 'Tap where the tower goes.', push: 'Tap where the ball should roll.' };
+const HINT = { walk: 'Tap to walk. Drag to look around.', scoop: 'Tap or drag to dig.', pack: 'Tap or drag to stack the snow you carry.', wall: 'Drag a line for a wall.', tower: 'Tap where the tower goes.', smash: 'Tap a wall or tower to knock it down.', push: 'Tap where the ball should roll.' };
 function setMode(v) {
   mode = v;
   if (v === 'walk') shown = null;
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
   $('high').hidden = v !== 'wall' && v !== 'tower';
-  say(HINT[v]);
+  say(HINT[tool()]);
 }
+// what a finger does now
+const tool = () => ((mode === 'wall' || mode === 'tower') && high === 'smash' ? 'smash' : mode),
+  percent = v => Math.max(1, Math.round(v * 100)) + '%';
 for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => setMode(b.dataset.mode);
 for (const b of document.querySelectorAll('[data-high]'))
   b.onclick = () => {
     high = b.dataset.high;
     for (const o of document.querySelectorAll('[data-high]')) o.setAttribute('aria-pressed', String(o === b));
+    say(HINT[tool()]);
   };
 const busyButton = () => ($('demo').textContent = crew.busy ? 'Stop' : 'Build a fort');
 function order(x, z, m = mode, more = false) {
@@ -341,7 +359,11 @@ function order(x, z, m = mode, more = false) {
   if (!more) marker.position.set(x, hAt(x, z) + 0.05, z);
 }
 function build(job) {
-  if (job) say(crew.jobs.length > 1 ? `${crew.jobs.length} things to build.` : 'Everybody helps. The snow comes from round about.');
+  if (job) {
+    const c = snow.cost(job.volume),
+      s = snow.supply();
+    say(c > s ? `Only enough snow for part of it.` : `Takes ${percent(c)} of the snow.`);
+  }
   else say('It already stands that high. Pick a taller one.');
   busyButton();
   return job;
@@ -364,7 +386,7 @@ function runDemo() {
 $('demo').onclick = runDemo;
 function reset() {
   shown = rolling = null;
-  Object.assign(orbit, { az: 0.42, el: 0.2, zoom: 1 });
+  Object.assign(orbit, { az: 0.42, el: 0.36, zoom: 1 });
   fort = false;
   crew.reset();
   snow.reset();
@@ -398,25 +420,248 @@ function roll(dt) {
   was[2] = p[2];
   if (hypot(vx, vz) > 20) return; // it has just been put somewhere
   // soft snow holds a ball: it does not creep off down a gentle slope by itself
-  const drag = hypot(vx, vz) < 0.9 ? 0 : 0.92;
+  const drag = snow.onIce(p[0], p[2]) && hypot(vx, vz) > 0.25 ? 0.985 : hypot(vx, vz) < 0.9 ? 0 : 0.92;
   let wx = vx * drag,
     wz = vz * drag;
+  // at rest it has sunk in a little, and stays exactly there until something really moves it
+  if (drag || rolling) bed = null;
+  else if (!bed || hypot(bed[0] - p[0], bed[1] - p[2]) > 0.12) bed = [p[0], p[2]];
+  else (wx = (bed[0] - p[0]) * 6), (wz = (bed[1] - p[2]) * 6);
   if (rolling) {
     const dx = rolling.x - p[0],
       dz = rolling.z - p[2],
       d = hypot(dx, dz) || 1e-6,
-      v = min(3.4, d * 2.2);
+      v = d < 0.3 ? d * 1.5 : min(3.4, 0.3 + d * 1.9);
     rolling.t += dt;
     rolling.slow = hypot(vx, vz) < 0.15 ? (rolling.slow || 0) + dt : 0;
     (wx = (dx / d) * v), (wz = (dz / d) * v);
-    if ((d < 0.12 && hypot(vx, vz) < 0.4) || rolling.t > 11 || rolling.slow > 2.5) rolling = null;
+    if ((d < 0.3 && (rolling.near = (rolling.near || 0) + dt) > 0.7) || rolling.t > 11 || rolling.slow > 2.5) rolling = null;
   }
   const rim = SPAN / 2 - 1.1;
   if (Math.abs(p[0]) > rim && wx * p[0] > 0) wx = -Math.sign(p[0]) * 0.6;
   if (Math.abs(p[2]) > rim && wz * p[2] > 0) wz = -Math.sign(p[2]) * 0.6;
-  const k = MASS * min(1, dt * 9),
-    cap = rolling ? 3.2 + 5 * min(1, rolling.slow || 0) : 1.6; // in a rut it leans harder. it can be held up by a wall, not driven up one
+  const k = MASS * (rolling ? min(1, dt * 34) : drag ? min(1, dt * 9) : 1), // lying still it is held for good, also on a bank
+    cap = rolling ? 4.5 + 6 * min(1, rolling.slow || 0) : 1.6; // in a rut it leans harder. it can be held up by a wall, not driven up one
   if (wx !== vx || wz !== vz) P.impulse(ball, clamp((wx - vx) * k, -cap, cap), 0, clamp((wz - vz) * k, -cap, cap));
+}
+// ---- how a penguin moves while it works: the game's own pose first, then what its job asks for ----------------------------------------
+const DOWN = new T.Vector3(0, -1, 0),
+  TG = new T.Vector3(),
+  TV = new T.Vector3(),
+  SH = new T.Vector3(),
+  TQ = new T.Quaternion(),
+  smooth = (a, b, x) => ((x = clamp((x - a) / (b - a), 0, 1)), x * x * (3 - 2 * x));
+// A flipper is one stiff paddle on a shoulder: turn it so that it points at a place in the world
+function reach(b, i, x, y, z, w) {
+  if (w <= 0.01) return;
+  const o = b.k.p.fl[i];
+  o.parent.updateWorldMatrix(true, false);
+  TV.set(x, y, z);
+  o.parent.worldToLocal(TV).sub(o.position).normalize();
+  o.quaternion.slerp(TQ.setFromUnitVectors(DOWN, TV), min(1, w));
+}
+// what stands beside a penguin that has nothing to do: which way, how far, how high, and whether it ends there
+function beside(m) {
+  let best = null;
+  for (let i = 0; i < 16; i++) {
+    const a = (i * PI) / 8;
+    for (let r = 0.3; r < 0.95; r += 0.1) {
+      const x = m.x + sin(a) * r,
+        z = m.z + cos(a) * r;
+      if (snow.pack[snow.at(x, z)] < 0.5 || snow.sample(x, z) < m.y + 0.5) continue;
+      if (!best || r < best.r) best = { a, r };
+      break;
+    }
+  }
+  if (!best) return null;
+  const { a, r } = best,
+    high = (s, t = r + 0.25) => snow.sample(m.x + sin(a) * t + cos(a) * s, m.z + cos(a) * t - sin(a) * s) - m.y;
+  best.h = max(high(0), high(0, r + 0.12));
+  best.end = high(0.85) < 0.4 ? 1 : high(-0.85) < 0.4 ? -1 : 0;
+  return best;
+}
+function pose(b, dt) {
+  const { k, m } = b,
+    a = m.act,
+    u = a ? min(1, a.t / a.long) : 0,
+    at = a ? a.at / a.long : 0,
+    p = k.p,
+    air = m.y > snow.sample(m.x, m.z) + 0.09 || a?.k === 'climb';
+  k.x = m.x;
+  k.z = m.z;
+  k.y = m.y;
+  const still = !m.vx && !m.vz;
+  // nothing to do beside a wall: keep it company
+  if (m.idle > 1.1 && (b.look0 = (b.look0 || 0) - dt) < 0) (b.look0 = 0.4), (b.wall = beside(m));
+  if (!(m.idle > 1.1)) b.wall = null;
+  const W = b.wall,
+    kind = W ? (W.h < 1.35 ? 'duck' : W.end && b.n !== 1 ? 'peek' : (b.n + Math.floor(clock / 14)) % 2 ? 'lean' : 'touch') : null;
+  b.cosy = (b.cosy || 0) + ((W ? 1 : 0) - (b.cosy || 0)) * min(1, dt * 4);
+  if (W) {
+    const side = sin(W.a - m.yaw) >= 0 ? 1 : -1,
+      to = kind === 'lean' ? W.a + PI : kind === 'touch' ? W.a - (side * PI) / 2 : W.a,
+      w = Math.atan2(sin(to - m.yaw), cos(to - m.yaw));
+    m.yaw += w * min(1, dt * 3.5);
+    b.kind = kind;
+  }
+  k.yaw = m.yaw;
+  if (b.n && still && !a && !W) b.act.look(A.set(hero.x, hero.y + 0.9, hero.z), 0.3), (k.look = [hero.x, hero.z]);
+  else k.look = null;
+  b.sp = hypot(m.vx, m.vz);
+  const go = m.belly ? 1 : 0.5;
+  walker.y = m.y;
+  if (k.lie < 0.12) b.gait.walk(dt, m.vx, m.vz, m.ice);
+  k.pose(clock, dt, m.vx * go, m.vz * go);
+  bearing(b, look.after && k.lie < 0.12 ? 1 : 0);
+  if (k.lie < 0.12) b.gait.body(clock);
+  const has = (b.n === 0 ? snow.carried : 0) + m.load,
+    c = b.cosy;
+  if (m.belly && !still) {
+    trails.add(m.x, m.z, 0.27, 0, [1, 1, 1], 0.16);
+    if (random() < dt * (m.ice ? 9 : 26)) puff(m.x - sin(m.yaw) * 0.3, m.y + 0.06, m.z - cos(m.yaw) * 0.3 + r2() * 0.2, r2(), 0.5 + random(), r2(), 0.08 + random() * 0.08, 0.45, SNOW);
+  }
+  // a big load pulls it back on its heels and makes it waddle
+  b.heavy = (b.heavy || 0) + ((has > 0.2 ? min(1, 0.55 + has * 0.5) : 0) - (b.heavy || 0)) * min(1, dt * 7);
+  p.tilt.rotation.x -= 0.13 * b.heavy;
+  if (!still) p.tilt.rotation.z += sin(clock * 11 + b.n) * 0.07 * b.heavy;
+  const fx = sin(m.yaw),
+    fz = cos(m.yaw);
+  let hx = 0.36,
+    hy = 0.6,
+    arms = has > 0.002 ? 1 : 0; // where the ball is held: how far in front, how high
+  if (a) {
+    if (a.k === 'scoop' || a.k === 'fetch') {
+      // down on bent legs, both flippers in, and up with it
+      const dip = smooth(0, at * 0.9, u) * (1 - smooth(at + 0.08, 0.95, u)),
+        lift = smooth(at, 0.9, u);
+      p.tilt.rotation.x += 0.78 * dip;
+      p.tilt.position.y -= 0.13 * dip;
+      hx = 0.62 - 0.26 * lift;
+      hy = -0.06 + 0.66 * lift;
+      arms = smooth(0, at * 0.7, u) * (has > 0.002 ? 1 : 1 - smooth(0.7, 1, u));
+    } else if (a.k === 'pack' || a.k === 'build') {
+      // up over the head and back, then everything goes into it
+      const wind = smooth(0, at * 0.75, u) * (1 - smooth(at * 0.8, at + 0.07, u)),
+        out = smooth(at * 0.8, at + 0.12, u),
+        rest = smooth(at + 0.22, 1, u);
+      p.tilt.rotation.x += -0.34 * wind + 0.46 * out * (1 - rest);
+      p.tilt.position.y -= 0.07 * wind;
+      hx = 0.36 - 0.26 * wind + (u > at ? 0.3 * out * (1 - rest) : 0);
+      hy = 0.6 + 0.68 * smooth(0, at * 0.75, u) * (1 - smooth(at + 0.05, 0.85, u));
+      arms = u < at || has > 0.002 ? 1 : 1 - rest;
+    } else if (a.k === 'bump') {
+      const f = smooth(0, at, u) * (1 - smooth(at, at + 0.25, u)),
+        back = smooth(at, at + 0.2, u) * (1 - smooth(at + 0.25, 1, u));
+      p.tilt.rotation.x += 0.4 * f - 0.42 * back;
+      for (const o of p.fl) o.rotation.x += 1.1 * f - 1.5 * back;
+    } else if (a.k === 'climb') {
+      const pull = smooth(0.15, 0.4, u) * (1 - smooth(0.7, 1, u));
+      p.tilt.position.y -= 0.12 * smooth(0, 0.14, u) * (1 - smooth(0.14, 0.3, u));
+      p.tilt.rotation.x += 0.62 * smooth(0.35, 0.6, u) * (1 - smooth(0.78, 1, u));
+      for (const i of [0, 1]) reach(b, i, a.x + (i ? 1 : -1) * fz * 0.24, a.y + 0.02, a.z - (i ? 1 : -1) * fx * 0.24, pull);
+    } else if (a.k === 'push') for (const i of [0, 1]) reach(b, i, m.x + fx * 0.7 + (i ? 1 : -1) * fz * 0.2, m.y + 0.55, m.z + fz * 0.7 - (i ? 1 : -1) * fx * 0.2, smooth(0, 0.35, u) * (1 - smooth(0.7, 1, u)));
+    else if (a.k === 'pat') {
+      const up = clamp(snow.sample(a.x, a.z) - m.y, 0.35, 0.95);
+      p.tilt.rotation.x += 0.16 * sin(PI * u);
+      for (const i of [0, 1]) reach(b, i, m.x + fx * 0.55 + (i ? 1 : -1) * fz * 0.17, m.y + up + 0.16 * max(0, sin(u * 13 + i * PI)), m.z + fz * 0.55 - (i ? 1 : -1) * fx * 0.17, sin(PI * u) * 1.6);
+    }
+  } else if (c > 0.02 && b.kind) {
+    const w = W || b.wall0;
+    if (W) b.wall0 = W;
+    if (b.kind === 'lean') p.tilt.rotation.x -= 0.2 * c;
+    else if (b.kind === 'peek') {
+      // round the corner, and back
+      const s = smooth(-0.2, 0.5, sin(clock * 0.9 + b.n)) * c;
+      p.tilt.rotation.z -= 0.34 * w.end * s;
+      p.head.rotation.z += 0.2 * w.end * s;
+      p.head.rotation.y += 0.35 * w.end * s;
+    } else if (b.kind === 'duck') {
+      // behind something low: down, and now and then a look over the top
+      const s = c * (1 - smooth(0.55, 0.8, sin(clock * 0.8 + b.n * 2)));
+      p.tilt.position.y -= 0.2 * s;
+      p.tilt.rotation.x += 0.3 * s;
+      p.head.rotation.x -= 0.25 * s;
+    }
+    // a flipper on the wall, right on its face
+    if (b.kind !== 'lean') {
+      const both = b.kind === 'duck' || b.kind === 'peek';
+      for (const i of [0, 1]) {
+        const s = i ? 1 : -1;
+        if (!both && s !== (sin(w.a - m.yaw) >= 0 ? 1 : -1)) continue;
+        const ox = m.x + (both ? s * fz * 0.2 : 0),
+          oz = m.z - (both ? s * fx * 0.2 : 0),
+          y = m.y + (b.kind === 'duck' ? min(0.75, w.h) : 0.78);
+        let r = 0.2;
+        while (r < 0.95 && snow.sample(ox + sin(w.a) * r, oz + cos(w.a) * r) < y) r += 0.03;
+        if (r > 0.9) continue;
+        // a flipper has one length: slide it up or down the face until its tip lies on the snow and not in it
+        const o = p.fl[i];
+        o.updateWorldMatrix(true, false);
+        SH.setFromMatrixPosition(o.matrixWorld);
+        for (const e of [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.48]) {
+          TG.set(ox + sin(w.a) * (r - 0.03), y + e, oz + cos(w.a) * (r - 0.03));
+          TV.copy(TG).sub(SH).setLength(0.5).add(SH);
+          if (snow.sample(TV.x, TV.z) < TV.y + 0.02) break;
+        }
+        b.palm ||= [new T.Vector3(), new T.Vector3()];
+        if (!b.palmOn) b.palm[i].copy(TG);
+        b.palm[i].lerp(TG, min(1, dt * 10));
+        reach(b, i, b.palm[i].x, b.palm[i].y, b.palm[i].z, c);
+      }
+    }
+  }
+  b.palmOn = c > 0.02 && !a;
+  b.gait.place(k.lie > 0.12 || air ? 1 : 0, true, 0);
+  walker.y = null;
+  // the ball in its flippers
+  const want = has > 0.002 ? 0.5 + Math.cbrt(has) * 0.95 : 0;
+  b.size += (want - b.size) * min(1, dt * (want > b.size ? 9 : 30));
+  const r = 0.24 * b.size;
+  b.hold.visible = b.size > 0.06;
+  b.hold.scale.setScalar(max(0.01, b.size));
+  b.hold.position.set(m.x + fx * (hx + r * 0.5), p.g.position.y + hy, m.z + fz * (hx + r * 0.5));
+  b.hold.rotation.set(b.n + b.sp * 0.02, m.yaw, 0);
+  b.arms = (b.arms || 0) + (arms - (b.arms || 0)) * min(1, dt * 16);
+  if (b.arms > 0.02 && k.lie < 0.3) {
+    const wide = max(0.15, r * 0.82);
+    for (const i of [0, 1]) reach(b, i, b.hold.position.x + (i ? 1 : -1) * fz * wide, b.hold.position.y - r * 0.3, b.hold.position.z - (i ? 1 : -1) * fx * wide, b.arms);
+  }
+  // no flipper goes into a wall or a bank: it is laid along it instead
+  if (!(a && (a.k === 'scoop' || a.k === 'fetch' || a.k === 'climb' || a.k === 'pat')))
+    for (const i of [0, 1]) {
+      const o = p.fl[i];
+      o.updateWorldMatrix(true, false);
+      TG.set(0, -0.5, 0);
+      o.localToWorld(TG);
+      const deep = snow.sample(TG.x, TG.z) - TG.y;
+      if (deep > 0.01) {
+        SH.setFromMatrixPosition(o.matrixWorld);
+        const long = SH.distanceTo(TG),
+          side = i ? 1 : -1;
+        let ok = false;
+        // closer to the body bit by bit, then up and out over the top
+        for (let q = 1; q <= 12 && !ok; q++) {
+          if (q <= 7) TV.set(TG.x + (m.x - TG.x) * q * 0.13, TG.y, TG.z + (m.z - TG.z) * q * 0.13);
+          else TV.set(SH.x + side * fz * 0.4, SH.y - 0.35 + (q - 7) * 0.17, SH.z - side * fx * 0.4);
+          TV.sub(SH).setLength(long).add(SH);
+          ok = snow.sample(TV.x, TV.z) < TV.y + 0.01;
+        }
+        TG.copy(TV);
+      }
+      b.off ||= [0, 0];
+      b.off[i] += ((deep > 0.01 ? 1 : 0) - b.off[i]) * min(1, dt * (deep > 0.01 ? 60 : 9));
+      if (deep > 0.01) b.away ||= [new T.Vector3(), new T.Vector3()], b.away[i].copy(TG).sub(A.set(m.x, m.y, m.z));
+      if (b.off[i] > 0.02 && b.away) reach(b, i, m.x + b.away[i].x, m.y + b.away[i].y, m.z + b.away[i].z, b.off[i]);
+    }
+  // clothes last, once everybody is where they are going to be
+  p.g.updateMatrixWorld(true);
+  b.act.tick(dt, clock, on);
+  p.g.updateMatrixWorld(true);
+  b.sway.carry(dt, clock, on());
+  p.g.updateMatrixWorld(true);
+  b.shape = shapeOf(k, b.shape);
+  b.sway.hang(dt, clock, b.shape, on());
+  for (const e of b.act.ends || []) (e.bodies = [b.shape]), e.tick(dt, clock);
 }
 function simulate(dt) {
   clock += dt;
@@ -425,55 +670,26 @@ function simulate(dt) {
   const o = crew.me.orders[0];
   marker.visible = !!(o || crew.me.path || crew.me.act) && !crew.busy && !drawing;
   if (o && o.k !== 'walk') marker.position.set(o.x, hAt(o.x, o.z) + 0.05, o.z);
-  for (const b of birds) {
-    const { k, m } = b;
-    k.x = m.x;
-    k.z = m.z;
-    k.y = m.y;
-    k.yaw = m.yaw;
-    const still = !m.vx && !m.vz;
-    if (b.n && still && !m.act) b.act.look(A.set(hero.x, hero.y + 0.9, hero.z), 0.3), (k.look = [hero.x, hero.z]);
-    else k.look = null;
-    b.sp = hypot(m.vx, m.vz);
-    b.gait.walk(dt, m.vx, m.vz, false);
-    k.pose(clock, dt, m.vx * 0.5, m.vz * 0.5);
-    bearing(b, look.after ? 1 : 0);
-    b.gait.body(clock);
-    b.gait.place(0, true, 0);
-    if (m.act) {
-      // down into the snow, or up and over
-      const u = min(1, m.act.t / m.act.long),
-        f = sin(PI * u),
-        up = m.act.k === 'pack' || m.act.k === 'build';
-      k.p.tilt.rotation.x += (up ? -0.22 * sin(PI * min(1, u * 1.6)) + 0.2 * f : 0.62 * f);
-      k.p.fl.forEach((l, i) => ((l.rotation.x -= (up ? 2.1 : 1) * f), (l.rotation.z += (i ? -0.25 : 0.25) * f)));
-    }
-    const has = (b.n === 0 ? snow.carried : 0) + m.load,
-      want = has > 0.002 ? min(1.55, 0.5 + Math.cbrt(has) * 0.95) : 0;
-    b.size += (want - b.size) * min(1, dt * 12);
-    b.hold.visible = b.size > 0.06;
-    b.hold.scale.setScalar(max(0.01, b.size));
-    b.hold.position.set(k.x + sin(k.yaw) * (0.36 + b.size * 0.13), k.y + 0.58, k.z + cos(k.yaw) * (0.36 + b.size * 0.13));
-    b.hold.rotation.y = k.yaw;
-    if (b.hold.visible) k.p.fl.forEach((l, i) => ((l.rotation.x -= 0.7), (l.rotation.z += i ? -0.12 : 0.12)));
-    // clothes last, once everybody is where they are going to be
-    k.p.g.updateMatrixWorld(true);
-    b.act.tick(dt, clock, on);
-    k.p.g.updateMatrixWorld(true);
-    b.sway.carry(dt, clock, on());
-    k.p.g.updateMatrixWorld(true);
-    b.shape = shapeOf(k, b.shape);
-    b.sway.hang(dt, clock, b.shape, on());
-    for (const c of b.act.ends || []) (c.bodies = [b.shape]), c.tick(dt, clock);
-  }
-  lumpsM.count = min(24, crew.air.length);
+  for (const b of birds) pose(b, dt);
+  for (let i = splats.length - 1; i >= 0; i--) if ((splats[i].t += dt) > 0.32) splats.splice(i, 1);
+  lumpsM.count = min(40, crew.air.length + splats.length);
   crew.air.slice(0, 24).forEach((q, i) => {
     O.position.set(q.x, q.y, q.z);
     O.rotation.set(q.t * 9, q.t * 7, 0);
-    O.scale.setScalar(0.62 * Math.cbrt(q.volume));
+    O.scale.setScalar(radius(q.volume));
     O.updateMatrix();
     lumpsM.setMatrixAt(i, O.matrix);
     if (random() < 0.35) puff(q.x, q.y, q.z, r2() * 0.3, 0.1, r2() * 0.3, 0.05, 0.4, SNOW);
+  });
+  splats.forEach((q, i) => {
+    // flat and wide in a blink, then sinking in while the wall grows to where it was
+    const u = q.t / 0.32,
+      f = 1 - (1 - min(1, u * 3)) ** 2;
+    O.position.set(q.x, q.y + q.r * (0.5 - 0.45 * u), q.z);
+    O.rotation.set(0, i * 2, 0);
+    O.scale.set(q.r * (1 + 0.55 * f) * (1 - 0.25 * u), q.r * (1 - 0.62 * f) * (1 - 0.4 * u), q.r * (1 + 0.55 * f) * (1 - 0.25 * u));
+    O.updateMatrix();
+    lumpsM.setMatrixAt(min(39, crew.air.length + i), O.matrix);
   });
   lumpsM.instanceMatrix.needsUpdate = true;
   roll(dt);
@@ -489,7 +705,7 @@ function simulate(dt) {
         dz = s.p[2] - q.z,
         d = hypot(dx, dz),
         w = r + 0.27;
-      if (b === ball && (rolling || (q === crew.me && (q.orders[0]?.k === 'push' || q.act?.k === 'push')))) {
+      if (b === ball && (rolling || crew.me.orders[0]?.k === 'push' || crew.me.act?.k === 'push')) {
         // getting behind it to push must not set it off, and nobody stands in its way
         if (d < w - 0.04 && d > 0.01 && q.act?.k !== 'push') (q.x -= (dx / d) * (w - d) * 0.3), (q.z -= (dz / d) * (w - d) * 0.3);
         continue;
@@ -514,12 +730,13 @@ function simulate(dt) {
       rollZ = p.z;
     }
   }
+  if (sky.snow > 0.05) snow.fall(dt, sky.snow); // it snows: what was dug fills up again
   // snow lifted by the wind
   if (random() < dt * 9) puff(-7 + random() * 12, 1 + random() * 3, r2() * 6, 0.5 + U.uF3.value.y * 1.1, -0.4, r2() * 0.3, 0.045, 5, WHITE, 0, 0.8);
   puffs(dt);
 }
 // ---- camera: Testburg's, low and close behind a long lens. It goes along with your penguin, and rises to look over a wall -------------
-const orbit = { az: 0.42, el: 0.2, zoom: 1 },
+const orbit = { az: 0.42, el: 0.36, zoom: 1 },
   eye = { ...orbit, x: 0, y: 1, z: 0, over: 0 };
 const tall = () => innerWidth < innerHeight;
 function camera(dt) {
@@ -624,6 +841,14 @@ function sketch(p) {
   ghostBox.position.set((a.x + p.x) / 2, 0.2, (a.z + p.z) / 2);
   ghostBox.rotation.y = -atan2(p.z - a.z, p.x - a.x);
   ghostBox.scale.set(l + 0.8, H, 0.5 + H * 0.12);
+  // what it will cost, while the finger is still down
+  if (l > 0.3 && performance.now() - (drawing.told || 0) > 90) {
+    const c = snow.cost(crew.planWall(a.x, a.z, p.x, p.z, H).volume),
+      s = snow.supply();
+    drawing.told = performance.now();
+    ghostM.color.set(c > s ? '#ff4a2e' : '#ffc51f');
+    say(c > s ? `Takes ${percent(c)}. Only ${percent(s)} left.` : `Takes ${percent(c)} of the snow. ${percent(s)} left.`);
+  }
 }
 function turn(dx, dy) {
   orbit.az -= dx * 0.006;
@@ -638,9 +863,9 @@ canvas.addEventListener('pointerdown', e => {
     moved = 99;
     if (drawing?.mode === 'wall') ghostBox.visible = false;
     drawing = null;
-  } else if (fingers.size === 1 && mode in DRAWS && e.button !== 2 && P) {
+  } else if (fingers.size === 1 && tool() in DRAWS && e.button !== 2 && P) {
     const p = pick(e.clientX, e.clientY);
-    if (p) drawing = { mode, a: p, b: p, last: p, n: 0 }, p.out && say('The flags mark the edge. It starts from there.');
+    if (p) drawing = { mode: tool(), a: p, b: p, last: p, n: 0 }, p.out && say('The flags mark the edge. It starts from there.');
     else say('Nothing but sky there.');
   }
 });
@@ -695,8 +920,8 @@ canvas.addEventListener('pointerup', e => {
   const p = pick(e.clientX, e.clientY);
   if (!p) return say('Nothing but sky there.');
   if (p.out && max(Math.abs(p.x), Math.abs(p.z)) > SPAN / 2 + 3) return say('That is outside the flags.');
-  order(p.x, p.z, mode, mode === 'pack' || mode === 'scoop');
-  if (mode === 'tower' && crew.busy) {
+  order(p.x, p.z, tool(), mode === 'pack' || mode === 'scoop');
+  if (tool() === 'tower' && crew.busy) {
     const H = HEIGHTS[high],
       R1 = 0.62 + H * 0.11;
     ghostTube.position.set(p.x, 0.2, p.z);
@@ -739,6 +964,7 @@ function render(dt) {
     U.uF1.value.w += (1 + sky.snow * 0.25 - U.uF1.value.w) * min(1, dt * 0.2);
   }
   if (clock - lastCommit > 0.05 && snow.revision !== lastRev) commit(), (lastCommit = clock);
+  surface.tick(dt);
   trails.draw(R);
   gather();
   R.shadowMap.autoUpdate = still++ % 2 === 0; // every other picture, as in Testburg
@@ -750,7 +976,11 @@ let t0 = performance.now(),
   count = 0,
   since = 0;
 function diagnostics() {
-  $('carry').textContent = 'Snow ' + Math.round((100 * snow.carried) / LOAD) + '%';
+  $('carry').textContent = 'You ' + Math.round((100 * snow.carried) / LOAD) + '%';
+  const left = snow.supply();
+  $('field').textContent = 'Field ' + Math.round(min(1, left) * 100) + '%';
+  $('stock').style.width = min(100, left * 100) + '%';
+  $('stock').className = left < 0.2 ? 'low' : '';
   $('fill').style.width = min(100, (100 * snow.carried) / LOAD) + '%';
   $('diag').textContent = `${R.info.render.triangles.toLocaleString()} triangles in ${R.info.render.calls} draws. Snow redrawn in ${meshMs.toFixed(1)} ms, physics in ${physicsMs.toFixed(1)} ms`;
 }
@@ -792,7 +1022,7 @@ async function start() {
   render(0); // every shader is made behind the loading screen
   $('loading').hidden = true;
   const metrics = () => ({ tris: R.info.render.triangles, draws: R.info.render.calls, snowTris: surface.triangles, meshMs, physicsMs, commits, maxErr, revision: lastRev, physicsRevision: colliderRev, carry: snow.carried, total: snow.total(), ball: P.read(ball), barrel: P.read(barrel) });
-  window.snowlab = { camera, snow, crew, pick, eye, HEIGHTS, high: h => (high = h), P, hero, land, surface, ball, barrel, R, cam, lens, orbit, look, birds, trees, trails, commit, order, reset, simulate, render, runDemo, diagnostics, apply, setMode, hour: id => setHour(id, true), weather: k => (setWeather((look.weather = k)), press()), metrics };
+  window.snowlab = { shownOff: () => (shown = null), camera, snow, crew, pick, eye, HEIGHTS, high: h => (high = h), P, hero, land, surface, ball, barrel, R, cam, lens, orbit, look, birds, trees, trails, commit, order, reset, simulate, render, runDemo, diagnostics, apply, setMode, hour: id => setHour(id, true), weather: k => (setWeather((look.weather = k)), press()), metrics };
   diagnostics();
   t0 = performance.now();
   requestAnimationFrame(frame);

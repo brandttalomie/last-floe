@@ -36,12 +36,12 @@ h1{font:400 28px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 #high{justify-content:flex-start}#high button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
 .tools button{flex:1 1 auto;min-height:50px;padding:0 8px}
 .tools button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
-.load{flex:1;align-self:center;color:#fff;font-size:13px;background:rgba(13,44,73,.72);border-radius:10px;padding:6px 10px}
+.load{flex:1;align-self:center;display:flex;gap:8px;white-space:nowrap;color:#fff;font-size:13px;background:rgba(13,44,73,.72);border-radius:10px;padding:6px 10px}
 .meter{height:6px;background:rgba(255,255,255,.3);border-radius:9px;overflow:hidden;margin-top:4px}
-#fill{height:100%;width:0;background:var(--sun)}
+#fill,#stock{height:100%;width:0;background:var(--sun)}#stock{background:#bfe3f7}#stock.low{background:#ff6a4d}.load>div{flex:1}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#8fb2dd;color:#fff;font:400 26px Bagel,sans-serif;text-align:center;padding:24px}
 @media(max-width:420px){.tools{gap:6px!important}.tools button{padding:0 6px;font-size:14px}}
-@media(max-width:350px){.tools{gap:3px!important}.tools button{flex:1 1 44px;min-width:44px;padding:0 2px;font-size:12.5px;letter-spacing:-.2px}.turn #message{font-size:13px}}
+@media(max-width:350px){.load{font-size:11px;padding:6px 7px;gap:5px}.tools{gap:3px!important}.tools button{flex:1 1 44px;min-width:44px;padding:0 2px;font-size:12.5px;letter-spacing:-.2px}.turn #message{font-size:13px}}
 @media(max-height:480px) and (min-width:640px){#bot{display:flex;flex-wrap:wrap;gap:6px}#bot>div{width:auto;flex:1 1 auto}#bot>.turn{flex-basis:100%}.tools button{min-height:44px}#look{max-height:calc(100% - 70px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -56,10 +56,10 @@ h1{font:400 28px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 <p id="diag"></p>
 </div>
 <div id="bot">
-<div id="high" hidden><button data-high="low">Low</button><button data-high="tall" aria-pressed="true">Tall</button><button data-high="giant">Giant</button></div>
+<div id="high" hidden><button data-high="low">Low</button><button data-high="tall" aria-pressed="true">Tall</button><button data-high="giant">Giant</button><button data-high="smash">Knock down</button></div>
 <div class="turn"><span id="message"></span><button id="close">Zoom</button><button id="left" aria-label="Turn left">↶</button><button id="right" aria-label="Turn right">↷</button></div>
 <div class="tools"><button data-mode="walk">Walk</button><button data-mode="scoop">Scoop</button><button data-mode="pack">Pack</button><button data-mode="wall">Wall</button><button data-mode="tower">Tower</button><button data-mode="push">Ball</button></div>
-<div><div class="load"><span id="carry">Snow 0%</span><div class="meter"><div id="fill"></div></div></div><button id="demo">Build a fort</button><button id="reset">Reset</button></div>
+<div><div class="load"><div><span id="carry">You 0%</span><div class="meter"><div id="fill"></div></div></div><div><span id="field">Field 100%</span><div class="meter"><div id="stock"></div></div></div></div><button id="demo">Build a fort</button><button id="reset">Reset</button></div>
 </div>
 <div id="loading">Getting the snow ready…</div>
 <!--APP-->

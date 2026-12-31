@@ -4,9 +4,11 @@ export const N = 192, // even, for the physics
   SPAN = 16,
   DX = SPAN / (N - 1),
   AREA = DX * DX,
-  FLOOR = -0.6, // hard old snow: no digging below it
+  FLOOR = -0.78, // where the snow is deep: solid ice under it, no digging below
+  ICE = 0.02, // how high the ice of the ponds lies
   TOP = 5.2,
   LOAD = 0.96, // cubic metres a penguin can carry
+  THIN = 0.2, // a layer thinner than this is not worth bending down for
   RIM = 6; // points along the edge that never move, so the drifts outside join on
 const { min, max, abs, floor, ceil, hypot, sin, cos } = Math,
   clamp = (x, a, b) => max(a, min(b, x));
@@ -28,17 +30,44 @@ export function drift(x, z) {
     r = 1 - abs(2 * noise(u * 0.42 + 9, v * 1.35) - 1);
   return 0.25 + 0.2 * (noise(x * 0.32 + 3, z * 0.32) - 0.5) + 0.1 * r * r * noise(x * 0.4, z * 0.4 + 7) + 0.025 * (noise(x * 2.1, z * 2.1) - 0.5);
 }
+// The frozen ponds. How far outside one a point is, in metres: below 0 is on the ice. No snow lies there and none can be dug
+export const PONDS = [[2.7, -1.5, 3.9, 3.0], [-4.5, 3.7, 2.7, 2.1]];
+export function shore(x, z) {
+  let d = 99;
+  for (const [a, b, r, s] of PONDS) d = min(d, (hypot((x - a) / r, (z - b) / s) - 1) * min(r, s));
+  return d + (noise(x * 0.7 + 5, z * 0.7) - 0.5) * 1.1 + (noise(x * 2.3, z * 2.3 + 4) - 0.5) * 0.25;
+}
+const ease = (a, b, x) => ((x = clamp((x - a) / (b - a), 0, 1)), x * x * (3 - 2 * x));
+// everywhere else the snow lies deep, in banks round the ponds
+function bank(x, z, d) {
+  const rim = 1 - ease(5.6, 7.6, max(abs(x), abs(z)));
+  return drift(x, z) + 0.06 + rim * (0.26 + 0.3 * noise(x * 0.45 + 11, z * 0.45) + 0.14 * ease(3.2, 1.2, d));
+}
 export class Snow {
   constructor() {
-    for (const n of ['h', 'base', 'pack']) this[n] = new Float32Array(N * N);
-    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) this.base[z * N + x] = drift(x * DX - SPAN / 2, z * DX - SPAN / 2);
+    for (const n of ['h', 'base', 'pack', 'low']) this[n] = new Float32Array(N * N);
+    for (let z = 0; z < N; z++)
+      for (let x = 0; x < N; x++) {
+        const X = x * DX - SPAN / 2,
+          Z = z * DX - SPAN / 2,
+          d = shore(X, Z),
+          k = z * N + x,
+          b = bank(X, Z, d);
+        this.base[k] = b + (ICE - b) * (1 - ease(0, 1.5, d));
+        this.low[k] = min(this.base[k], FLOOR + (ICE - FLOOR) * (1 - ease(0, 0.8, d))); // nothing can be dug below this
+      }
+    this.stock = 1;
+    this.revision = this.carried = this.hold = 0;
+    this.h.set(this.base);
+    this.stock = this.supply();
     this.revision = 0;
     this.reset();
   }
   reset() {
     this.h.set(this.base);
     this.pack.fill(0);
-    this.carried = this.hold = this.loose = 0; // in your penguin's flippers, on its way through the air or the crew's, and dust
+    this.carried = this.hold = this.loose = 0;
+    this.falling = []; // in your penguin's flippers, on its way through the air or the crew's, and dust
     this.dirty = [0, 0, N - 1, N - 1];
     this.revision++;
   }
@@ -57,7 +86,7 @@ export class Snow {
   }
   total() {
     let s = 0;
-    for (const v of this.h) s += v - FLOOR;
+    for (let k = 0; k < N * N; k++) s += this.h[k] - this.low[k];
     return s * AREA + this.carried + this.hold + this.loose;
   }
   box(x, z, r) {
@@ -82,12 +111,12 @@ export class Snow {
     let left = volume;
     for (let n = 0; n < 5 && left > 1e-7; n++) {
       let s = 0;
-      for (const [k, q] of L) if (sign > 0 ? this.h[k] < TOP : this.h[k] > FLOOR) s += q;
+      for (const [k, q] of L) if (sign > 0 ? this.h[k] < TOP : this.h[k] > this.low[k]) s += q;
       if (s < 1e-6) break;
       const per = left / (s * AREA);
       for (const [k, q] of L) {
         const was = this.h[k];
-        this.h[k] = clamp(was + sign * per * q, FLOOR, TOP);
+        this.h[k] = clamp(was + sign * per * q, this.low[k], TOP);
         left -= abs(this.h[k] - was) * AREA;
       }
     }
@@ -97,7 +126,7 @@ export class Snow {
   // too steep to stand: slides to its neighbours until it holds
   settle(x, z, r, n = 10) {
     const [i0, j0, i1, j1] = this.box(x, z, r),
-      { h, pack } = this;
+      { h, pack, low } = this;
     for (let k = 0; k < n; k++) {
       let moved = 0;
       for (let j = j0; j < j1; j++)
@@ -110,7 +139,8 @@ export class Snow {
               p = pack[up],
               over = abs(g) - (0.8 + 24 * p * p) * DX * (q > 1 ? 1.414 : 1);
             if (over > 1e-4) {
-              const m = (g > 0 ? over : -over) * 0.24;
+              const q = min(over * 0.24, h[up] - low[up]), // ice does not slide
+                m = g > 0 ? q : -q;
               h[a] -= m;
               h[b] += m;
               moved += abs(m);
@@ -131,10 +161,63 @@ export class Snow {
           const a = j * N + i;
           if (pack[a] > 0.4) continue;
           const over = h[a] - (h[a - 2] + h[a + 2] + h[a - 2 * N] + h[a + 2 * N]) / 4;
-          if (over < 0.035) continue;
+          if (over < 0.035 || h[a] - this.low[a] < over) continue;
           for (const b of [a - 1, a + 1, a - N, a + N]) if (pack[b] < 0.4 && h[b] < h[a]) (h[a] -= over * 0.09), (h[b] += over * 0.09);
         }
     this.touch([i0, j0, i1, j1]);
+  }
+  // snow lying about loose, as a part of what there was at the start: what can still be built with
+  supply() {
+    if (this.seen === this.revision && this.known) return this.known;
+    let s = 0;
+    const e = 14; // the last metre before the flags is out of reach
+    for (let j = e; j < N - e; j++) for (let k = j * N + e; k < j * N + N - e; k++) if (this.pack[k] < 0.4) s += max(0, this.h[k] - this.low[k] - THIN);
+    this.seen = this.revision;
+    return (this.known = (s * AREA + this.carried + this.hold) / this.stock);
+  }
+  cost = volume => volume / this.stock;
+  onIce(x, z) {
+    const k = this.at(x, z);
+    return this.low[k] > ICE - 0.06 && this.h[k] - this.low[k] < 0.05;
+  }
+  // a wall that has been knocked loose. It slides down over the next second, see tick()
+  smash(x, z, r = 0.8) {
+    const [i0, j0, i1, j1] = this.box(x, z, r);
+    let n = 0;
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const k = j * N + i;
+        if (this.pack[k] > 0.4 && hypot(i * DX - SPAN / 2 - x, j * DX - SPAN / 2 - z) < r * (0.85 + 0.3 * rnd(i >> 1, j >> 1))) (this.pack[k] = 0), n++;
+      }
+    if (n) this.falling.push({ x, z, r: r + 0.9, t: 0 });
+    return n;
+  }
+  falling = [];
+  tick(dt) {
+    for (const f of this.falling) {
+      f.t += dt;
+      f.r = min(3, f.r + dt * 1.2);
+      this.settle(f.x, f.z, f.r, 2);
+      if (f.t > 1.6) this.soften(f.x, f.z, f.r, 8);
+    }
+    if (this.falling.length) this.falling = this.falling.filter(f => f.t <= 1.6);
+  }
+  // It snows: dug places fill up again, a strip at a time, up to how they were. The wind keeps the ponds bare
+  fall(dt, k) {
+    this.due = (this.due || 0) + dt;
+    if (this.due < 0.12) return;
+    const rows = 12,
+      add = this.due * (N / rows) * 0.0075 * k,
+      j0 = (this.strip = ((this.strip ?? -rows) + rows) % N);
+    this.due = 0;
+    let any = false;
+    for (let j = max(RIM, j0); j < min(N - RIM, j0 + rows); j++)
+      for (let i = RIM; i < N - RIM; i++) {
+        const a = j * N + i,
+          room = this.base[a] - this.h[a];
+        if (room > 1e-3 && this.pack[a] < 0.4) (this.h[a] += min(add, room)), (this.fallen = (this.fallen || 0) + min(add, room) * AREA), (any = true);
+      }
+    if (any) this.touch([RIM, max(RIM, j0), N - RIM, min(N - 1 - RIM, j0 + rows)]);
   }
   // one bite of a flipper. packed: walls may be bitten too
   dig(x, z, volume, packed = true, r = 0.5) {

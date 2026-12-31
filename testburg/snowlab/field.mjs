@@ -5,7 +5,10 @@ import { Snow, SPAN } from './snow.mjs';
 export const snow = new Snow();
 const E = SPAN / 2,
   sm = (a, b, x) => ((x = Math.max(0, Math.min(1, (x - a) / (b - a)))), x * x * (3 - 2 * x));
+// While a penguin is being posed: how high it stands. Its feet are on that ground, never up on the wall beside it
+export const walker = { y: null };
 export function ground(x, z) {
+  if (walker.y !== null) return Math.max(walker.y - 0.07, Math.min(walker.y + 0.09, snow.sample(x, z)));
   const y = snow.sample(x, z),
     d = Math.hypot(Math.max(0, Math.abs(x) - E), Math.max(0, Math.abs(z) - E));
   if (d <= 0) return y;
