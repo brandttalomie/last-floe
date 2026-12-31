@@ -8,6 +8,8 @@
   "Weapons"
  ],
  "features": [
+    { "key": "lane", "name": "Snowman range", "group": "Weapons", "status": "testing", "since": 16, "look": "Press Range at the top. Nine snowmen up the hill, 6 to 30 meters out, three of them sliding. Heads and hats come off, bodies crumble and roll downhill." },
+    { "key": "popup", "name": "Targets that come back", "group": "Weapons", "status": "testing", "since": 16, "look": "Snowmen, round targets and penguins are back after 4 seconds. Crates, barrels and windows after 20, when nobody is close." },
     { "key": "power", "name": "Tap or hold, for every weapon", "group": "Weapons", "status": "testing", "since": 15, "look": "Every weapon has Fire and Quick. Tap for a quick shot, hold for a stronger one that goes further. The minigun and the flamer build up while you hold." },
     { "key": "grips", "name": "Weapons held properly", "group": "Weapons", "status": "testing", "since": 15, "look": "Both flippers on the grips, a stance for each weapon, and each one worked its own way: pump, bolt, reload. Look from the side." },
     { "key": "throws", "name": "Snowballs that arc", "group": "Weapons", "status": "testing", "since": 14, "look": "Pick Snowball. Tap Throw for a quick one, hold for a long, hard one: the dots show the way, the ring where it lands. Switch it off to throw the way the game does now." },

@@ -1,6 +1,6 @@
 {
   "name": "testburg",
-  "version": "15.0.0",
+  "version": "16.0.0",
   "private": true,
   "type": "module",
   "description": "Where Pen Island's graphics and animation are tried out before the game gets them",
@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
+    "jolt-physics": "1.1.2",
     "playwright-core": "1.63.0",
     "three": "0.180.0"
   }

@@ -1,5 +1,17 @@
 # Versions
 
+## 16 (30 December 2026)
+Asked for by Brandt: heads that look cut off, a range of snowmen so that he does not have to shoot penguins, and targets that come back.
+- **Heads.** Every time somebody was put back on their feet, their body went back to a standard height while the head stayed at its own. The tall one had no neck, the two small ones had their heads sunk in. All of them fit again, and a check measures it
+- Somebody right beside the camera steps out of the picture over the shoulder, instead of showing as a cut-off piece
+- The snowman range: nine snowmen on the hill behind the town, 6 to 30 meters out, three of them sliding on sleds. It opens there. Range and Town at the top go back and forth
+- Snowmen come apart where they are hit. A head rolls off, the hat flies, a body crumbles into lumps that roll down the hill. Harder hits send them further. Snowballs count too: one for a tap, two for a hard throw, three for a perfect one
+- After 4 seconds a snowman rises out of the snow, whole. Round targets fold back on their post and swing up again. Penguins who are out are gone after 4 seconds instead of 8. Crates, barrels, windows and the rest are mended after 20, when nobody is close
+- The racing scarf flaps a little less in the wind. On bodies of the right size it twitched against them
+- Two switches: Snowman range, and Targets that come back
+- Beside Testburg, in `lab/`, a small page to try the Jolt physics engine on a phone, with beach balls, snow boxes, crates and barrels. Testburg does not use it yet. `node lab/build.mjs` builds it
+- **Not measured on a phone yet**
+
 ## 15 (30 December 2026)
 Asked for by Brandt: the tap and hold of the snowball on every weapon, weapons held the way they should be, and the testing tools out of the way so that it can mostly be played.
 - Every weapon has the two buttons. Tap Fire, or press Quick with the left thumb, for a quick shot. Hold for a stronger one, best while the button turns white and orange. Quick calls off a shot that is winding up

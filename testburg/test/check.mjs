@@ -13,7 +13,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'grips', 'power', 'play', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'grips', 'power', 'play', 'range', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
   QUICK = ['lens', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -911,7 +911,7 @@ try {
             return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
           };
         if (testburg.mode() !== 'shoulder') bad.push('starts in ' + testburg.mode());
-        const L = seen().filter(i => !['bTools', 'bAim', 'bThrow', 'bFast', 'bSide'].includes(i));
+        const L = seen().filter(i => !['bTools', 'bLane', 'bAim', 'bThrow', 'bFast', 'bSide'].includes(i));
         if (L.length) bad.push('still showing ' + L.join());
         for (const i of ['bTools', 'bAim', 'bThrow', 'bFast']) if (!$(i).checkVisibility()) bad.push(i + ' is missing');
         const c = covers();
@@ -926,6 +926,91 @@ try {
     say(!v.bad.length && !m.errors.length, `playing, ${width} x ${height}`, [`controls cover ${v.c.toFixed(0)}%`, ...v.bad, ...m.errors].join(', '));
     await m.close();
   }
+  });
+  await part('range', async () => {
+  // ---- heads sit on their bodies, and what is shot comes back by itself
+  const v = await E(() => {
+    const T = testburg,
+      out = [],
+      ok = (a, n, d = '') => out.push([!!a, n, d]),
+      run = n => { for (let i = 0; i < n; i++) T.tick(1 / 60); },
+      P = (x, y, z) => T.cam.position.clone().set(x, y, z);
+    T.reset();
+    const edge = (o, f) => { const a = (o.geo?.hi || o.geo || o.geometry).attributes.position; let m = -f * 9; for (let i = 0; i < a.count; i++) m = f > 0 ? Math.max(m, a.getY(i)) : Math.min(m, a.getY(i)); return m; };
+    const neck = () => Math.min(...[...T.birds, T.me].map(b => { const p = b.k.p, h = p.all.find(q => q.parent === p.head); return edge(p.all[0], 1) * p.torso.scale.y - (p.head.position.y + edge(h, -1) * p.head.scale.y); }));
+    const n0 = neck();
+    T.birds.forEach(b => T.toss(b));
+    run(500);
+    const n1 = neck();
+    ok(n0 > 0.05 && n1 > 0.05, 'every head sits on its body, also after a tumble', [n0, n1].map(x => (x * 100).toFixed(0) + ' cm').join(', '));
+    T.go(true);
+    run(30);
+    // from the line, the middle of each one can be hit
+    const L = T.lane.list.filter(m => m.lane),
+      eye = P(T.me.x, T.ground(T.me.x, T.me.z) + 1.5, T.me.z),
+      hidden = L.filter(m => { const q = m.parts[1].m.position, d = q.clone().sub(eye), D = d.length(); return T.cast(eye, d.normalize(), D + 1).prop?.man !== m; });
+    ok(!hidden.length, 'every snowman can be hit from where you stand', hidden.map(m => m.z).join());
+    const bad = [];
+    let low = 0;
+    for (let k = 0; k < 6; k++) for (const m of L) {
+      const j = k % 3,
+        p = m.parts[j],
+        w = ['snowball', 'shotgun', 'rifle', 'bazooka', 'sniper', 'harpoon'][k];
+      document.querySelector(`#guns [value=${w}]`).click();
+      T.me.up = 1;
+      for (let i = 0; i < 3 && !p.dead; i++) T.smash(p, P(0, 0, 1));
+      if (!p.dead) bad.push('stands');
+    }
+    run(30);
+    T.lane.loose.forEach(q => (low = Math.min(low, q.y - T.ground(q.x, q.z))));
+    ok(low > -0.05, 'lumps and heads roll on the hill, not through it', low.toFixed(2));
+    run(60 * 5);
+    let back = 0;
+    for (let k = 0; k < 6; k++) {
+      for (const m of L) T.smash(m.parts[k % 3], P(0.2, 0, 1).normalize());
+      run(20);
+      if (!L.every(m => m.parts[k % 3].dead)) bad.push('not down in round ' + k);
+      run(60 * 5 + 10);
+      for (const m of L) m.parts.every((p, i) => !p.dead && p.m.visible && p.hp === p.max && p.fall === undefined && Math.abs(p.m.position.y - T.ground(p.x, m.z) + 0.04 - p.dy) < 0.02 && (i || !p.body.off)) ? back++ : bad.push('snowman at ' + m.z);
+    }
+    ok(back === 54 && !bad.length, 'snowmen come back whole, every time', back + ' of 54 ' + [...new Set(bad)].join(', '));
+    ok(T.lane.count() === 0, 'the hill is clean again', T.lane.count());
+    const B = T.props.filter(p => p.kind === 'board');
+    B.forEach(p => T.smash(p, P(0, 0, 1)));
+    run(30);
+    const flat = B.every(p => p.dead && p.m.visible && p.m.rotation.x < -1.3);
+    run(60 * 5 + 20);
+    ok(flat && B.every(p => !p.dead && Math.abs(p.m.rotation.x) < 0.01), 'round targets fold back and swing up again');
+    // the town mends itself, later, and not under your feet
+    const c = T.props.filter(p => ['crate', 'glass', 'fish'].includes(p.kind));
+    c.forEach(p => T.smash(p, P(0, 0, -1)));
+    run(60 * 15);
+    const early = c.filter(p => !p.dead).length;
+    run(60 * 40); // longer than twenty, because somebody may be standing on the spot
+    const late = c.filter(p => p.dead).length;
+    ok(!early && !late, 'crates, barrels and windows come back after twenty seconds', `${early} too early, ${late} missing`);
+    const near = c[0];
+    T.smash(near, P(0, 0, -1));
+    T.me.x = near.x + 1;
+    T.me.z = near.z + 1;
+    run(60 * 25);
+    ok(near.dead, 'but not while you stand there');
+    T.set('popup', false);
+    T.reset();
+    T.smash(L[0].parts[2], P(0, 0, 1));
+    run(60 * 6);
+    const stays = L[0].parts[2].dead;
+    T.set('lane', false);
+    const off = L.every(m => m.parts.every(p => !p.m.visible));
+    T.set('lane', true);
+    T.set('popup', true);
+    T.go(false);
+    T.view('town');
+    T.reset();
+    ok(stays && off, 'both have a switch');
+    return out;
+  });
+  for (const [a, n, d] of v) say(a, n, d);
   });
   await part('pace', async () => {
   // ---- keeping the picture moving, on made-up phones: pictures a second for a given sharpness

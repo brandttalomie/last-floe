@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jolt phone test</title>
+<meta name="claude:search" content="A small physics test in the snow. Tap to throw a snowball at beach balls, snow boxes, crates and barrels that move by their weight, and run a speed test that shows how many a phone can handle.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:light;--ink:#0d2c49;--snow:#f4f9fd;--sun:#ffc51f}
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:#8fb4dc}
+body{font:600 15px/1.35 Arial,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#top,#bot{position:fixed;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+#top{top:max(10px,env(safe-area-inset-top))}#bot{bottom:max(12px,env(safe-area-inset-bottom))}
+#read,#say{background:rgba(13,44,73,.82);color:#fff;border-radius:10px;padding:8px 12px;font-variant-numeric:tabular-nums}#say{width:100%}
+button{font:inherit;color:inherit;border:0;border-radius:12px;min-height:46px;padding:0 16px;background:var(--snow);cursor:pointer;pointer-events:auto}button:disabled{opacity:.55}#go{background:var(--sun)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#out{position:fixed;left:50%;top:76px;transform:translateX(-50%);width:min(440px,calc(100% - 24px));background:var(--snow);border-radius:14px;padding:14px;display:grid;gap:10px}#out[hidden]{display:none}
+#res{white-space:pre-line;-webkit-user-select:text;user-select:text;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Beach balls, snow boxes, crates and barrels on the snow. Tap to throw a snowball at them."></canvas>
+<div id="top"><span id="read">Loading</span></div>
+<div id="bot"><span id="say" role="status">Loading the physics…</span><button id="go" disabled>Speed test</button><button id="more" disabled>Drop 10 more</button><button id="again" disabled>Start over</button></div>
+<div id="out" hidden><span id="res"></span><button id="copy">Copy result</button></div>
+<script type="module" src="lab.js"></script>
+</body>
+</html>

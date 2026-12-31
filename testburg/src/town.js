@@ -587,4 +587,4 @@ export function furnish() {
   prop('tree', 'young tree', 'wood', PINE[1], 0.9, -5.6, { hp: 4, m: mats.tree, line: false, body: drum(0.9, -5.6, 0.2, -1, 1.6), r: 0.4 });
   props[props.length - 1].m.scale.setScalar(0.72);
 }
-export { all, rb, up, ob, add, fishG, V };
+export { all, rb, up, ob, add, prop, fishG, V };
