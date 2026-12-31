@@ -538,7 +538,7 @@ try {
   say(wall[0] + wall[1] === 0, 'with your back to a wall, you do not fill the picture', `over 30%: ${wall[0]} of 60 at rest, ${wall[1]} of 60 aiming; on the cross ${wall[2]} of 120. Version 13: 38, 22`);
   // and out in the open you are all there: the same picture with the switch off
   const solid = await Q(() => {
-    const T = testburg, { put, shot, diff } = P4;
+    const T = testburg, { put, shot, diff, without } = P4;
     let worst = 0;
     T.reset();
     T.view('shoulder');
