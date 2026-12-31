@@ -127,8 +127,10 @@ export const SIGHT = () => {
     const c = T.cam,
       d = c.getWorldDirection(to.clone());
     let near = 1e9;
-    for (const q of T.birds) {
-      const g = q.k.p.g.position,
+    // somebody on its belly is long and low: measured from head to tail, not only round the middle
+    for (const [q, k] of T.birds.flatMap(q => (q.k.lie > 0.5 ? [-0.32, 0, 0.36] : [0]).map(k => [q, k]))) {
+      const p = q.k.p.g.position,
+        g = { x: p.x + Math.sin(q.k.yaw) * k, z: p.z + Math.cos(q.k.yaw) * k },
         u = (g.x - c.position.x) * d.x + (g.z - c.position.z) * d.z;
       if (u < 0.3) continue;
       const s = u / (d.x * d.x + d.z * d.z),

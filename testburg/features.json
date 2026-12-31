@@ -8,6 +8,9 @@
   "Weapons"
  ],
  "features": [
+    { "key": "glide", "name": "Slide button", "group": "Movement", "status": "testing", "since": 21, "look": "Walk somewhere and press Slide. You go down on your belly, fast and low, so snowballs aimed at your chest go over you. Knock somebody over with it. Ice takes you further." },
+    { "key": "fight", "name": "Fight mode", "group": "Weapons", "status": "testing", "since": 21, "look": "Press Fight and choose snowballs or weapons. Everybody for themselves, the last one standing wins. See whether they are fair, and fun to beat." },
+    { "key": "roof", "name": "Snow on the roof", "group": "Snow and surfaces", "status": "testing", "since": 21, "look": "Shoot the snow on the cabin. A few snowballs or one hard shot and a slab lets go, slides off and lands in a heap. Whoever stands under it is buried. It snows back on." },
     { "key": "clear", "name": "Nothing in the way", "group": "Movement", "status": "testing", "since": 17, "look": "Stand with your back to the cabin, or behind a crate. Whatever is between the camera and you thins out, and you no longer fill the picture." },
     { "key": "gale", "name": "A storm in every lens", "group": "Light and air", "status": "testing", "since": 17, "look": "Blizzard, then Aim with the sniper. Snow blows through the picture, and the mountains fade into the same grey as the sky." },
     { "key": "home", "name": "Home through the snow", "group": "Penguins", "status": "testing", "since": 17, "look": "Toss them. One that lands out of town sinks into the snow and digs itself up at home, instead of blinking there." },

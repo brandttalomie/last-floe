@@ -182,6 +182,7 @@ either(wood2, FAR);
     }
     N.push(lumpy(g, 0.3, s * 0.3 + 1).rotateX(s * 0.62).translate(0, 2.9, s * 1.03));
   }
+  CABIN.snow = add2(N.splice(0), mats.drift); // on its own: roof.js takes its place
   N.push(heap(1.35, 3.98, -0.55, 0.36, 0.16, 0.4), heap(1.18, 0.9, D + 0.14, 0.2, 0.05, 0.7).scale(1, 1, 1));
   for (const [x, z, r, h] of [[-2.5, D + 0.25, 0.5, 0.2], [2.5, D + 0.3, 0.6, 0.26], [1.1, D + 0.3, 0.75, 0.16], [2.75, -0.8, 0.6, 0.3], [-2.75, 0.5, 0.55, 0.25], [0, -D - 0.35, 1.2, 0.3]]) N.push(heap(x, hAt(X + x, Z + z) - 0.02, z, r, h, x));
   add2(N, mats.drift);
@@ -207,6 +208,7 @@ either(wood2, FAR);
     const o = fresh(all(P), m, X, 0, Z);
     o.solid = true;
     o.castShadow = m !== mats.icicle && m !== mats.floor; // icicles and the room inside throw no shadow anybody could see
+    return o;
   }
   old.push(...CABIN.old);
 }

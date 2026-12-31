@@ -40,6 +40,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/main.js` weapons, hits, deaths, daily life, camera, buttons
 - `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing. `src/bodies.js` how each is built and carries itself
 - `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces. `src/sway.js` clothes that swing
+- `src/fight.js` fights: who the penguins go for, when they shoot, dodge and slide. `src/roof.js` the snow on the cabin. `src/lane.js` the snowman range, `src/heavy.js` things with weight (Jolt), `src/throws.js` tap and hold, `src/grips.js` how weapons are held. `test/fight.mjs` checks the roof, the slide and the fights
 - `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
 - `src/trial.js` experimental weapons, not decided on yet: how to add one is at the top of the file. They work on the snowman and, with Use in town, on everybody
 - `src/materials.js` the rulebook for hits: what each material stands, and from what. A new weapon needs only `dmg` and a kind of blow; a new thing to break needs only a material and a weight

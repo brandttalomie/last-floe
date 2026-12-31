@@ -28,6 +28,7 @@ const r = await esbuild.build({
   format: 'esm',
   target: ['safari16', 'chrome100'],
   minifyWhitespace: true,
+  minifyIdentifiers: true, // short names: nothing changes but the size
   minifySyntax: true,
   legalComments: 'eof',
   nodePaths: [path.join(here, 'node_modules')],

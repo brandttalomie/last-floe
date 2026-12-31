@@ -1,5 +1,19 @@
 # Versions
 
+## 21 (31 December 2026)
+Asked for by Brandt: loose snow on the roof, a slide to dodge with, and fights against the other penguins.
+- The snow on the cabin is a layer of its own. A snowball leaves a dent. A few hard ones or one good shot and a slab lets go, slides down in blocks, drops off the edge and lands in a heap. It buries whoever stands there. A blast clears a side. It snows back on, faster in snowfall
+- Slide, a button beside Throw (Shift on a keyboard): down on your belly the way you are walking, about 3 meters, twice that on ice. You are low, so what is thrown at your chest goes over you. It knocks over whoever is in the way. No throwing meanwhile; a throw you go on holding winds up again afterwards
+- Fight, at the top: a snowball fight or a weapons battle. Everybody for themselves, the last one standing wins. The penguins pick who to go for, look for a clear line, wind up where you can see it, aim ahead of what moves, and slide out of the way. While all six are in, they do not gang up on you
+- In a weapons battle each penguin carries its own: rifles, shotguns, a sniper rifle and a bazooka, held the way you hold yours
+- A bar shows how you are doing and an arrow where it came from. Left alone for five seconds you recover. The cross shows how much somebody has left
+- Penguins on their belly are low targets for you as well
+- On the smallest phones the round buttons and the pad are a little smaller, to make room
+- Three switches: Snow on the roof, Slide button, Fight mode. **Not measured on a phone yet**
+- The code is a fifth smaller, 1,186 KB instead of 1,520: names inside it are shortened when it is built. That made room for this, and it loads sooner. No limit was raised
+- Changed in the checks: The cross is never red beside somebody took "Snowman 6 m" for a penguin's name. It leaves snowmen out now, as it did targets, and measures whoever lies on their belly from head to tail
+- Built on 20. The snow that lies on its cabin roof makes way for this one, and comes back when the switch is off
+
 ## 20 (31 December 2026)
 Asked for by Brandt: everything that is newest and best in one Testburg, on `main`. This joins `testburg-throws`, `-grips`, `-range`, `-jolt`, `-cohesion` and `-picture-fixes`.
 - Kept where two chats had mended the same thing: from 18 and 19 the cabin, trees, daylight, the gliding lens, the Aim fixes and all the speed work; from 17 (the picture) `clear.js`, the room the camera makes near a wall, storms in the long lens, digging home, and everything got ready at loading
