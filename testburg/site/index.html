@@ -43,7 +43,11 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 #bot #bThrow{position:absolute;right:max(12px,env(safe-area-inset-right));top:10px;width:90px;height:90px;padding:0;border-radius:50%;background:radial-gradient(circle closest-side,var(--sun) 84%,transparent 85%),conic-gradient(var(--ink) calc(var(--u,0)*360deg),rgba(244,249,253,.75) 0);font:400 21px/1 Bagel,sans-serif;touch-action:none;display:grid;place-content:center;gap:5px}#bot #bThrow span{font:700 12px/1 Archivo,sans-serif;letter-spacing:3px;text-indent:3px}#bot #bThrow.gold{background:radial-gradient(circle closest-side,#fff 84%,transparent 85%),#ff8a1f}#bot #bThrow.dn{transform:scale(.96)}
 #bot #bFast{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 20px);top:-66px;width:60px;height:60px;padding:0;border-radius:50%;border:3px solid var(--ink);font-size:14px;touch-action:none}#bot #bFast.dn{background:var(--sun)}
 .snow #bot #bAim{top:-56px;width:58px;height:58px;right:calc(max(12px,env(safe-area-inset-right)) + 16px)}.snow #bRange{display:none}.snow #bot #bSide{right:calc(max(12px,env(safe-area-inset-right)) + 98px);top:56px}
-@media(max-width:350px){#bot #bThrow{width:80px;height:80px;font-size:18px}.snow #bot #bAim{top:-46px;width:50px;height:50px}#bot #bFast{top:-56px;width:50px;height:50px}.snow #bot #bSide,.snow #bNote{display:none}}
+@media(max-width:350px){#bot #bThrow{width:80px;height:80px;font-size:18px}.snow #bot #bAim{top:-46px;width:50px;height:50px}#bot #bFast{top:-56px;width:50px;height:50px}.snow #bot #bSide,#bNote{display:none}body:not(.play) #bot #bThrow{width:72px;height:72px}body:not(.play) #bot :is(#bAim,#bFast){width:44px;height:44px;font-size:12px}#top #bTools,#top #ba button{padding:0 7px}}
+/* playing: everything for testing is folded into one small button */
+#bTools{padding:0 12px;font-size:14px;background:rgba(244,249,253,.82)}#bTools[aria-expanded=true]{background:var(--ink);color:#fff}
+.play #top>:not(#bTools),.play #tools{display:none}@media(max-width:899px){h1{display:none}}
+#cross.gold i{--c:var(--sun)}
 #bMenu{background:var(--red);color:#fff}
 #hint{justify-self:center;color:#fff;background:rgba(13,44,73,.78);border-radius:10px;padding:8px 12px;font-size:14px;transition:opacity .3s;text-align:center;pointer-events:none}#hint.off{opacity:0}
 @media(min-width:900px){#tools,#guns{justify-content:center}}
@@ -61,6 +65,7 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 <div id="cross" aria-hidden="true" hidden><i></i><span id="crossT"></span></div>
 <div id="words" aria-hidden="true"></div>
 <header class="hud" id="top">
+  <button id="bTools" aria-expanded="false">Tools</button>
   <h1>Testburg</h1><button id="fps" aria-label="Pictures a second. Press for a quick speed test">-- fps</button>
   <button id="bNote">Report</button>
   <div class="seg" id="ba" role="group" aria-label="Compare"><button value="before">Before</button><button value="after">After</button></div>
@@ -101,7 +106,7 @@ label small{display:block;font-weight:500;font-size:13.5px;line-height:1.35;marg
 <div id="town" class="panel" hidden>
 <h3>Time of day</h3><div class="seg" id="hours" role="group" aria-label="Time of day"><button value="day">Day</button><button value="dusk">Dusk</button><button value="alpen">Alpenglow</button><button value="night">Night</button></div>
 <h3>Weather</h3><div class="seg" id="wx" role="group" aria-label="Weather"><button value="clear" aria-pressed="true">Clear</button><button value="snow" aria-pressed="false">Snowfall</button><button value="blizzard" aria-pressed="false">Blizzard</button></div>
-<h3>Play</h3><div class="acts"><button id="bToss">Toss everyone</button><button id="bSlow" aria-pressed="false">Slow motion</button><button id="bReset">Reset town</button><button id="bSnd" aria-pressed="true">Sound</button><button id="bBare">Hide the buttons</button></div></div>
+<h3>Play</h3><div class="acts"><button id="bToss">Toss everyone</button><button id="bSlow" aria-pressed="false">Slow motion</button><button id="bReset">Reset town</button><button id="bSnd" aria-pressed="true">Sound</button><button id="bBare">Hide the buttons</button><button id="bRange2">Weapons testing</button></div></div>
 <div id="style" class="panel" hidden>
 <h3>Everybody</h3><div class="acts"><button id="bDress">New outfits</button><button id="bPlain">Usual outfits</button><button id="bDance">Dance together</button><button id="bMix">Mix of emotes</button></div>
 <h3>Show me every one</h3><div id="walk"></div><p>One penguin goes through the whole list from the game, with the name on screen.</p></div>

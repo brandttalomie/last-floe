@@ -20,12 +20,13 @@ const chrome = () => process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/
 export const launch = () => chromium.launch({ executablePath: chrome(), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 // sharp: how many dots to draw for each one on the screen. Less is quicker, for checks that press things and do not look at the picture
 // still: the page's own clock is stopped and its dice are loaded, so every run is the same run
-export async function open(browser, url, { width = 900, height = 640, still = true, touch = false, sharp = 1 } = {}) {
+export async function open(browser, url, { width = 900, height = 640, still = true, touch = false, sharp = 1, play = false } = {}) {
   const p = await browser.newPage({ viewport: { width, height }, hasTouch: touch, deviceScaleFactor: sharp });
   p.errors = [];
   p.on('pageerror', e => p.errors.push(e.message));
   p.on('response', r => r.status() > 399 && p.errors.push('missing: ' + r.url()));
   p.on('console', m => ['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|Failed to load resource/i.test(m.text()) && p.errors.push(m.text().slice(0, 400)));
+  if (!play) await p.addInitScript(() => (window.testbench = true)); // play: what a visitor sees. Otherwise the town view with all the testing buttons
   if (still)
     await p.addInitScript(() => {
       window.requestAnimationFrame = () => 0;

@@ -1,5 +1,18 @@
 # Versions
 
+## 15 (30 December 2026)
+Asked for by Brandt: the tap and hold of the snowball on every weapon, weapons held the way they should be, and the testing tools out of the way so that it can mostly be played.
+- Every weapon has the two buttons. Tap Fire, or press Quick with the left thumb, for a quick shot. Hold for a stronger one, best while the button turns white and orange. Quick calls off a shot that is winding up
+- What a hold does. Shotgun: a tighter, harder blast. Rifle: more shots, closer together. Sniper: steadier, twice the damage, and a perfect one goes through. Bazooka: further, with a bigger blast. Harpoon: faster and further, and a perfect one goes through. Mackerel: a harder slap. The minigun and the flamer start at once and build up for as long as they are held
+- Rockets and harpoons now fly in an arc, with the dots and the ring. For the others the cross closes in. Aim steadies every one of them
+- Each weapon has two places to hold, one for each flipper, a way to carry it and a way to raise it. The flippers are laid onto the grips and stay there through walking, recoil and reloading. The chest turns sideways, the head stays on the target
+- Worked after a shot: the shotgun's pump, the sniper's bolt, a new rocket, a new harpoon. The flamer's tanks are on the back with a hose to the lance. Stocks are shorter, to fit a penguin
+- First person shows both flippers on the weapon
+- It opens over the shoulder, ready to play. Everything for testing is behind Tools, top left, and stays the way you left it. Weapons testing is also in the menu, under Town
+- Two switches: Tap or hold, for every weapon, and Weapons held properly
+- Changed in the checks, because the page now opens differently: they ask for the town view with the tools out, and Play checks what a visitor sees. The snow contraptions in Weapons testing are as they were
+- **Not measured on a phone yet**
+
 ## 14 (30 December 2026)
 Asked for by Brandt: the new snowball throwing goes into Testburg to be tried out. This is the game's own snowball with the game's own numbers, so it sits first in the row of weapons.
 - Pick Snowball and the camera goes over the shoulder. Tap Throw, big and round by the right thumb: gone at once. Hold it: further, faster and colder the longer you hold, best while the button turns white and orange. Drag meanwhile to turn, let go to throw

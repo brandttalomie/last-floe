@@ -13,7 +13,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'grips', 'power', 'play', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
   QUICK = ['lens', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -745,9 +745,185 @@ try {
     want(h.n === b.n + 1 && h.k > 0.3, 'holding on the picture does not throw harder', h);
     await M(() => (testburg.set('quick', false), document.querySelector('#guns [value=snowball]').click()));
     want(await M(() => document.getElementById('bFast').hidden), 'Quick stays with its switch off');
-    await M(() => document.querySelector('#guns [value=rifle]').click());
-    want(await M(() => document.getElementById('bThrow').hidden), 'Throw stays with a rifle');
+    await M(() => (testburg.set('power', false), document.querySelector('#guns [value=rifle]').click()));
+    want(await M(() => document.getElementById('bThrow').hidden), 'the big button stays with a rifle and Tap or hold switched off');
     say(!bad.length && !m.errors.length, `two thumbs, ${width} x ${height}`, [...bad, ...m.errors].join(', '));
+    await m.close();
+  }
+  });
+  await part('grips', async () => {
+  // ---- both flippers stay on every weapon: carried, raised, shooting, reloading and walking
+  const v = await E(() => {
+    const T = testburg,
+      out = [],
+      D = 180 / Math.PI;
+    for (const w of Object.keys(T.W)) {
+      if (w === 'snowball') continue;
+      T.reset();
+      T.view('shoulder');
+      document.querySelector(`#guns [value=${w}]`).click();
+      let gap = 0,
+        long = 0,
+        at = '';
+      const see = n => {
+        const g = Math.max(...T.grips.gap);
+        if (g > gap) (gap = g), (at = n);
+        long = Math.max(long, ...T.grips.stretch);
+      };
+      const run = (n, s) => { for (let i = 0; i < n; i++) T.tick(1 / 60), see(s); };
+      T.birds.forEach((b, i) => ((b.x = -30 + i), (b.z = -30), b.k.p.g.position.set(b.x, 0, b.z), (b.k.hidden = true))); // nobody walks into the cross
+      run(30, 'carried');
+      T.walk.y = 1;
+      run(40, 'walking');
+      T.walk.y = 0;
+      T.wind();
+      run(45, 'raised');
+      for (const a of [0.45, -0.55, -0.07]) (T.aiming.pitch = a), run(25, 'aimed ' + (a > 0 ? 'up' : 'down'));
+      const H = T.grips.HELD[w],
+        q = T.cam.position.clone().set(0, 0, 1).transformDirection(H.root.matrixWorld),
+        to = T.pick(null).sub(T.cam.position.clone().setFromMatrixPosition(H.root.matrixWorld)).normalize(),
+        off = Math.acos(Math.min(1, q.dot(to))) * D;
+      T.unwind(true);
+      let empty = false,
+        moved = 0;
+      for (let i = 0; i < 70; i++) T.tick(1 / 60), see('after the shot'), (empty ||= !!H.move && !H.move.visible), (moved = Math.max(moved, H.move ? Math.abs(H.move.position.z) : 0));
+      out.push({ w, gap, long, at, off, empty, moved, back: !H.move || H.move.visible, only: Object.keys(T.grips.HELD).filter(g => T.grips.HELD[g].root.visible).join() === w });
+    }
+    T.birds.forEach(b => (b.k.hidden = false));
+    T.set('grips', false);
+    T.tick(1 / 60);
+    const old = Object.values(T.grips.HELD).every(h => !h.root.visible);
+    T.set('grips', true);
+    T.reset();
+    return { out, old };
+  });
+  const L = v.out,
+    list = (f, d) => L.filter(f).map(d).join(', ');
+  say(!L.some(o => o.gap > 0.06), 'both flippers stay on the grips of every weapon', L.map(o => `${o.w} ${(o.gap * 100).toFixed(0)} cm${o.gap > 0.03 ? ' ' + o.at : ''}`).join(', '));
+  say(!L.some(o => o.long > 1.34), 'no flipper is pulled longer than a third', list(o => o.long > 1.34, o => `${o.w} ${o.long.toFixed(2)}`));
+  say(!L.some(o => o.w !== 'mackerel' && o.off > 6), 'raised, every weapon points at the cross', L.map(o => `${o.w} ${o.off.toFixed(0)}`).join(', ') + ' degrees off');
+  say(['bazooka', 'harpoon'].every(w => L.find(o => o.w === w).empty && L.find(o => o.w === w).back), 'a rocket and a harpoon leave, and the next one is put in');
+  say(['shotgun', 'sniper'].every(w => L.find(o => o.w === w).moved > 0.08), 'the pump and the bolt are worked after a shot');
+  say(L.every(o => o.only) && v.old, 'only one weapon at a time, and the old way with the switch off');
+  });
+  await part('power', async () => {
+  // ---- a tap is quick, a hold is stronger, on every weapon
+  const v = await E(() => {
+    const T = testburg,
+      { load, POUR, LOB, path } = T.throws,
+      out = [],
+      ok = (a, n, d = '') => out.push([!!a, n, d]),
+      G = Object.keys(T.W).filter(w => w !== 'snowball'),
+      worth = (w, o) => (w === 'shotgun' ? o.dmg / o.spread : w === 'rifle' ? (o.dmg * o.n) / o.spread : w === 'sniper' ? o.dmg : w === 'bazooka' ? o.R * o.r : w === 'harpoon' ? o.push * o.r : w === 'mackerel' ? o.push * o.dmg : w === 'minigun' ? o.dmg / o.gap : o.dmg * o.far),
+      bad = G.filter(w => [0, 0.25, 0.4, 0.55].map(s => worth(w, load(w, s))).some((x, i, a) => i && !(x > a[i - 1])));
+    ok(!bad.length, 'the longer the hold, the stronger, on every weapon', bad.join() || G.map(w => `${w} x${(worth(w, load(w, 0.59)) / worth(w, load(w, 0))).toFixed(1)}`).join(', '));
+    const flat = G.filter(w => !POUR.includes(w) && !(worth(w, load(w, 0.7)) > worth(w, load(w, 1.2))));
+    ok(!flat.length, 'and strongest let go at the right moment', flat.join());
+    const count = w => {
+      T.reset();
+      T.view('shoulder');
+      document.querySelector(`#guns [value=${w}]`).click();
+      for (let i = 0; i < 40; i++) T.tick(1 / 60);
+      const n0 = T.snow.n,
+        at0 = T.me.shotAt;
+      T.fireAt(T.pick(null), 0);
+      T.tick(1 / 60);
+      const quick = T.snow.n === n0 + 1 && T.me.shotAt !== at0 && T.snow.last.k === 0;
+      for (let i = 0; i < 150; i++) T.tick(1 / 60);
+      const n1 = T.snow.n;
+      T.wind();
+      for (let i = 0; i < 30; i++) T.tick(1 / 60);
+      const wound = T.snow.s > 0.4;
+      T.unwind(false);
+      for (let i = 0; i < 20; i++) T.tick(1 / 60);
+      const off = T.snow.n === n1 && !T.snow.on;
+      T.wind();
+      for (let i = 0; i < 42; i++) T.tick(1 / 60);
+      T.unwind(true);
+      T.tick(1 / 60);
+      return { w, quick, wound, off, strong: T.snow.n === n1 + 1 && T.snow.last.k === 1 };
+    };
+    const c = G.map(count),
+      no = c.filter(o => !(o.quick && o.wound && o.off && o.strong));
+    ok(!no.length, 'every weapon shoots on a tap, winds up on a hold, and can be called off', JSON.stringify(no));
+    // the ones that pour
+    const rate = {};
+    for (const w of POUR) {
+      T.reset();
+      T.view('shoulder');
+      document.querySelector(`#guns [value=${w}]`).click();
+      T.wind();
+      const a = [];
+      for (let i = 0; i < 60; i++) T.tick(1 / 60), a.push(T.me.load);
+      rate[w] = [a[2], a[59]].map(o => (w === 'flame' ? o.far : 1 / o.gap));
+      T.unwind(true);
+    }
+    ok(Object.values(rate).every(([a, b]) => b > a * 1.5), 'the minigun and the flamer start at once and build up', Object.entries(rate).map(([w, r]) => w + ' ' + r.map(x => x.toFixed(1)).join(' to ')).join(', '));
+    // what falls, falls where the dots say
+    const miss = [];
+    for (const w of Object.keys(LOB)) for (const [d, s] of [[7, 0], [12, 0.4], [18, 0.7]]) {
+      T.reset();
+      T.view('shoulder');
+      document.querySelector(`#guns [value=${w}]`).click();
+      T.birds.forEach((b, i) => ((b.x = -30 + i), (b.z = -30), b.k.p.g.position.set(b.x, 0, b.z), (b.k.hidden = true)));
+      T.me.x = 0;
+      T.me.z = 14;
+      const P = (x, y, z) => T.cam.position.clone().set(x, y, z),
+        to = T.cast(P(0, 12, 14 - d), P(0, -1, 0), 30).p;
+      T.fireAt(to, s);
+      T.tick(1 / 60);
+      const q = T.shots().find(q => q.vel);
+      if (!q) { miss.push(w + ' did not leave'); continue; }
+      const end = path(q.p.clone(), q.vel.clone(), q.g, (o, k, l) => { const h = T.cast(o, k, l + 0.05); return h.mat === 'sky' ? null : h; }).end?.p;
+      let last = null;
+      for (let i = 0; i < 200 && T.shots().includes(q) && q.stuck === undefined; i++) {
+        const h = T.cast(q.p, q.d, q.v / 60 + 0.35);
+        last = h.mat === 'sky' ? q.p.clone() : h.p.clone();
+        T.tick(1 / 60);
+      }
+      if (!end || last.distanceTo(end) > 0.8) miss.push(`${w} ${d} m: ${end ? last.distanceTo(end).toFixed(2) : 'no end'}`);
+      if (last.distanceTo(to) > 1.1) miss.push(`${w} ${d} m: ${last.distanceTo(to).toFixed(2)} m from where it was aimed`);
+    }
+    ok(!miss.length, 'rockets and harpoons come down where the dots end', miss.join(', '));
+    T.birds.forEach(b => (b.k.hidden = false));
+    T.reset();
+    return out;
+  });
+  for (const [a, n, d] of v) say(a, n, d);
+  });
+  await part('play', async () => {
+  // ---- what a visitor gets: the game. The testing tools are one small button
+  for (const [width, height] of [[390, 760], [320, 568], [760, 390], [1280, 800]]) {
+    const m = await open(browser, url, { width, height, touch: width < 1000, sharp: 0.35, play: true }),
+      v = await m.evaluate(() => {
+        const bad = [],
+          $ = i => document.getElementById(i),
+          seen = () => [...document.querySelectorAll('.hud button')].filter(e => e.checkVisibility() && !e.closest('#guns')).map(e => e.id),
+          covers = () => {
+            const g = new Uint8Array(innerWidth * innerHeight),
+              row = $('guns').getBoundingClientRect();
+            for (const e of document.querySelectorAll('.hud button,h1,#fps,#stick')) {
+              if (!e.checkVisibility()) continue;
+              const r = e.getBoundingClientRect(),
+                [a, b] = e.closest('#guns') ? [Math.max(r.left, row.left), Math.min(r.right, row.right)] : [r.left, r.right];
+              for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (!['stick', 'bAim', 'bThrow', 'bFast'].includes(e.id) || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1;
+            }
+            return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
+          };
+        if (testburg.mode() !== 'shoulder') bad.push('starts in ' + testburg.mode());
+        const L = seen().filter(i => !['bTools', 'bAim', 'bThrow', 'bFast', 'bSide'].includes(i));
+        if (L.length) bad.push('still showing ' + L.join());
+        for (const i of ['bTools', 'bAim', 'bThrow', 'bFast']) if (!$(i).checkVisibility()) bad.push(i + ' is missing');
+        const c = covers();
+        $('bTools').click();
+        for (const i of ['bMenu', 'bView', 'ba']) if (!$(i).checkVisibility()) bad.push('Tools does not show ' + i);
+        $('bMenu').click();
+        $('bTools').click();
+        if (!$('menu').hidden || $('bMenu').checkVisibility()) bad.push('Hide leaves the menu open');
+        return { bad, c };
+      });
+    if (v.c > 18) v.bad.push('too much covered');
+    say(!v.bad.length && !m.errors.length, `playing, ${width} x ${height}`, [`controls cover ${v.c.toFixed(0)}%`, ...v.bad, ...m.errors].join(', '));
     await m.close();
   }
   });
