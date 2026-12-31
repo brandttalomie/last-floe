@@ -312,14 +312,28 @@ export const madeOf = (m, n = 1) => def(m, { CRAFT: n.toFixed(2) });
 export const lying = (m, k = 1) => def(m, { GROUND: k.toFixed(2) }); // ground: k how deep the wind has cut it
 export const scenic = m => def(m, { FAR: '' }); // scenery that has a picture of its own
 export const snowy = (m, k = '1.') => def(m, { SNOWCAP: k }); // carries snow on whatever faces the sky
+let white = null;
+export const woven = (m, n = '60.') => {
+  white ||= new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  white.needsUpdate = true;
+  if (real) m.map = white;
+  return def(m, { WEAVE: n });
+};
 export const worn = m => def(m, { WEAR: '' }); // corners rubbed bare
 export const icy = m => def(m, { ICE: '' }); // light gets in and comes out blue
 // Bends in the wind, more the higher up. Works for one tree and for a wood drawn in one go
-export const windy = (m, k = 1) => {
+export const windy = (m, k = 1, thin = 0) => {
   if (!real) return m;
   const was = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     was?.call(m, s, r);
+    // one that stands between you and your penguin thins out instead of filling the picture
+    if (thin)
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+  if (smoothstep(${(thin * 0.72).toFixed(2)}, ${thin.toFixed(2)}, 1. / gl_FragCoord.w) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) * .96 + .02) discard;`,
+      );
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uF3;').replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
@@ -332,7 +346,7 @@ export const windy = (m, k = 1) => {
     float h = position.y * position.y * ${(0.016 * k).toFixed(4)} * uF3.y; transformed.x += h * (.9 + 1.1 * sin(uF3.z * 1.3 + b.x * .6) + .5 * sin(uF3.z * 4.1 + b.z + position.y)); transformed.z += h * .5 * sin(uF3.z * 2.3 + b.x + position.x * 2.); }`,
     );
   };
-  m.customProgramCacheKey = () => 'windy' + k + (was || '');
+  m.customProgramCacheKey = () => 'windy' + k + thin + (was || '');
   return m;
 };
 // Cloth on a pole: whatever is further than r from its middle ripples

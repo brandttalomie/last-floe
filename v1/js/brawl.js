@@ -42,9 +42,12 @@ import {
 import { MAPS, COLORS, HUES, HATS, FACES, SCARVES, GEAR as PACKS, SHOES, BRAWLS, EMOTES, newLook } from './config.js';
 import { real, role } from './access.js';
 import * as F from './brawl-valley.js';
-import { Penguin, wrapAng, asSeen, lively } from './penguin.js';
+import { about, Penguin, wrapAng, asSeen, lively } from './penguin.js';
 import { breeze } from './sway.js';
-import { U } from './look.js';
+import { U, real as REAL } from './look.js';
+import { box, drum } from './solids.js';
+import * as Heavy from './heavy.js';
+import { shed, planks, looseTick, clearLoose } from './loose.js';
 import * as Grip from './grips.js';
 import { bigHit } from './big.js';
 import * as Speed from './speedtest.js';
@@ -170,7 +173,7 @@ let s = null,
 const flip = () => (!demo && !solo() && s.P[me] ? S.homeOf(s, s.P[me].team) : 1),
   has = S.has; // Ember players see the rink from their own end
 // The three views. Far is from above; Close and Eyes are down on the ice, turned with the right thumb.
-const look = eye('brawl'),
+const look = eye('brawl', REAL ? 1 : 0),
   downAt = () => (demo || !s ? 0 : look.n);
 const I = { mx: 0, mz: 0, dash: false, hide: false, hold: false, aim: null, tap: 0 };
 
@@ -300,7 +303,7 @@ function fresh(v) {
   const k = v.k;
   hushAct(v.i);
   v.gone = false;
-  v.die = null;
+  v.die = v.k.doll = v.k.up = null;
   v.tum = 0;
   k.scared = 0;
   k.big = k.bigTo = 1;
@@ -333,6 +336,12 @@ function hatOn(v, on) {
 }
 function flyHat(v, ux = 0, uz = 0) {
   if (!v.hat || !v.hat.visible) return;
+  if (REAL && Heavy.running()) shed(v.k, ux * 4, 5 + rnd() * 2, uz * 4);
+  if (!v.hat.visible) {
+    hatOn(v, false);
+    v.hatT = 5;
+    return;
+  }
   hatOn(v, false);
   v.hatT = 5;
   const o = track3(stand(v.hat.geo, v.hat.mat, { cast: true, mirror: true }));
@@ -366,6 +375,7 @@ function bit(kind, x, y, z, vx, vy, vz, life = 2.2, sc = 1) {
   const [g, m] = Q.DEBRIS[kind],
     same = bits.filter(b => b.kind === kind);
   if (same.length > 28) {
+    Heavy.drop(same[0].body);
     drop3(same[0].o);
     bits.splice(bits.indexOf(same[0]), 1);
   }
@@ -375,7 +385,30 @@ function bit(kind, x, y, z, vx, vy, vz, life = 2.2, sc = 1) {
   o.rotation.set(rnd() * 6, rnd() * 6, 0);
   const b = { o, kind, vx, vy, vz, rx: r2() * 16, rz: r2() * 16, t: 0, life, sc, low: kind === 'brick' ? 0.13 : kind === 'shard' ? 0.1 : 0.05 };
   bits.push(b);
+  const half = HARD[kind];
+  if (half && Heavy.running()) {
+    b.body = Heavy.add({ x, y: max(0.15, y), z, q: o.quaternion, half: half.map(q => q * sc), kg: kind === 'brick' ? 5 : 0.3, grip: 0.35, bounce: kind === 'brick' ? 0.05 : 0.35, float: 2, v: [vx, vy, vz], w: [r2() * 12, r2() * 12, r2() * 12] });
+    b.life = life * 1.6 + 2;
+  }
   return b;
+}
+const HARD = { brick: [0.17, 0.13, 0.16], casing: [0.03, 0.05, 0.03], shellr: [0.045, 0.045, 0.06], drum: [0.11, 0.13, 0.11] };
+let floorWas = '',
+  heavyT = 0;
+function heavyTick(dt) {
+  if (!REAL) return;
+  if (Heavy.state === 'not yet' && document.body.classList.contains('on') && (heavyT += dt) > 1.5) Heavy.load();
+  if (!s || (!Heavy.running() && Heavy.state !== 'ready')) return;
+  const big = solo(),
+    id = [s.map, big, big ? 0 : S.rim(s, 1, 0).toFixed(1), s.C.filter(c => c.h > 0).length, s.C.reduce((n, c) => n + c.h, 0)].join();
+  if (id !== floorWas) {
+    floorWas = id;
+    const boxes = s.C.filter(c => c.h > 0).map(c => [c.x, c.h * 0.2, c.z, [0.4, c.h * 0.21, 0.42], c.a]);
+    for (const w of s.wall) if (w.hu) boxes.push([w.x, 1.5, w.z, [w.hu, 1.6, w.hw], w.a || 0]);
+    Heavy.ground(id, { ...(big ? { flat: true } : { h: (x, z) => (S.onIce(s, x, z) ? 0 : -9), size: S.TUNE.R * 1.35 }), boxes, sea: -0.42, wet: (x, z) => !big && !S.onIce(s, x, z) });
+  }
+  Heavy.step(min(dt, 0.05), about());
+  looseTick(dt);
 }
 function mark(x, z, size, m = Q.splatM, life = 14) {
   if (!onIce(x * (1 + (size * 0.4) / (hypot(x, z) || 1)), z * (1 + (size * 0.4) / (hypot(x, z) || 1)))) return;
@@ -402,9 +435,21 @@ function tracer(e) {
   if (tracers.length > 26) drop3(tracers.shift().o);
 }
 function litter(dt) {
+  heavyTick(dt);
   bits = bits.filter(b => {
     b.t += dt;
     const p = b.o.position;
+    if (b.body) {
+      const B = b.body;
+      p.set(B.x, B.y, B.z);
+      b.o.quaternion.copy(B.q);
+      if (B.wet > 0 && !b.wet) (b.wet = 1), splash(p.x, p.z);
+      b.o.scale.setScalar(max(0.01, min(1, (b.life - b.t) * 3)) * b.sc);
+      if (b.t < b.life && p.y > -20) return true;
+      Heavy.drop(B);
+      drop3(b.o);
+      return false;
+    }
     if (b.t > b.life) {
       drop3(b.o);
       return false;
@@ -455,6 +500,7 @@ const snowPop = (x, y, z, n = 16, v = 3) => {
   while (n--) puff(x, y, z, r2() * v * 1.6, rnd() * v, r2() * v * 1.6, 0.1 + rnd() * 0.17, 0.3 + rnd() * 0.35);
 };
 function fireball(x, z, R) {
+  Heavy.blast(x, 0.2, z, R * 1.6, 9);
   for (let i = 0; i < 46; i++) {
     const a = rnd() * 6.28,
       q = rnd() ** 0.5 * R * 0.5;
@@ -1919,7 +1965,7 @@ function endReplay() {
   say2();
   V.forEach((v, i) => {
     const p = s.P[i];
-    v.die = null;
+    v.die = v.k.doll = v.k.up = null;
     dress(v);
     fresh(v);
     if (p.out || p.dead) {
@@ -1955,7 +2001,7 @@ function startPodium() {
   };
   Show.podium(true);
   V.forEach((v, i) => {
-    v.die = null;
+    v.die = v.k.doll = v.k.up = null;
     dress(v);
     fresh(v);
     v.tag.visible = v.blob.visible = false;
@@ -2332,8 +2378,57 @@ function death(e, p, v, L, mine) {
     snd.squeal(L);
     pop(pick(['Splat!', 'Blam!', 'Rekt!']), e.x, 2.1, e.z, '#ff6a5a', 32);
   }
+  if (!['flat', 'shatter', 'slice', 'cold', 'burn', 'stand', 'gone', 'sea'].includes(v.die.how) && !k.hidden) {
+    const R = k.fall([d.vx * 0.55, 0, d.vz * 0.55], under());
+    if (R) {
+      R.push(d.vx * 0.6, d.how === 'blast' ? d.vy * 0.9 : 3.4, d.vz * 0.6, 0.75, r2() * 1.2);
+      R.hard = 0;
+    }
+  }
 }
 // ---- silly ways to go ----------------------------------------------------------------
+// The ground for a body that has just been knocked out: the ice and its edge, or the floors of the big maps, and every snow wall
+const under = () => {
+  const L = [],
+    big = solo(),
+    ok = (x, z) => big || S.onIce(s, x, z);
+  for (const c of s.C) if (c.h > 0) L.push(box(c.x, c.z, 0.4, 0.42, -1, c.h * 0.42, c.a));
+  for (const w of s.wall) if (w.hu) L.push(box(w.x, w.z, w.hu, w.hw, w.y0 ?? -1, w.y1 ?? 3, w.a || 0));
+  for (const c of s.T) if (c.length > 2 && c[2] > 0) L.push(drum(c[0], c[1], c[2], -1, 1.2));
+  return { h: (x, z, y) => (ok(x, z) && y > -0.3 ? (big ? floorAt(LAND, x, z, y + 0.4) : 0) : -9), sea: -0.42, wet: (x, z) => !ok(x, z), ice: () => !big, solids: L };
+};
+// Off its feet for real. It ends as the old one did, in the snow or in the sea
+function tumbled(v, d, dt, t) {
+  const k = v.k,
+    R = k.tumble(t, dt);
+  d.x = k.x;
+  d.z = k.z;
+  d.y = k.y;
+  if (R.hard > 2.2) {
+    if (!d.down) snd.bowl(near(d.x, d.z) * 0.6);
+    if (R.y < 1.2) mark(d.x, d.z, d.down ? 0.6 : 1.2, d.how === 'blast' ? Q.scorchM : undefined, 7);
+    for (let i = 0; i < 10; i++) puff(d.x + r2() * 0.6, 0.1 + d.y * 0.6, d.z + r2() * 0.6, r2() * 3, 0.8 + rnd() * 2, r2() * 3, 0.2, 0.6);
+    d.down ||= d.t;
+    R.hard = 0;
+  }
+  if (d.how === 'blast' && !d.down && rnd() < dt * 50) puff(d.x, d.y + 0.4, d.z, 0, 1, 0, 0.4, 0.6, SMOKE[(rnd() * 3) | 0], -1);
+  if (R.y < -0.35 && !d.wet) {
+    d.wet = d.t;
+    splash(d.x, d.z);
+    snd.splash(near(d.x, d.z));
+  }
+  const left = d.wet ? d.wet + 0.9 - d.t : 3.6 - d.t;
+  if (left < 0) {
+    k.doll = null;
+    k.show(false);
+    v.blob.visible = false;
+    snowPop(d.x, max(0, d.y), d.z, 8, 2);
+    return;
+  }
+  v.blob.visible = d.y > -0.2;
+  v.blob.position.x = d.x;
+  v.blob.position.z = d.z;
+}
 function dying(v, dt, t) {
   const d = v.die,
     k = v.k,
@@ -2366,6 +2461,7 @@ function dying(v, dt, t) {
     return;
   }
   k.floating = false;
+  if (k.doll) return tumbled(v, d, dt, t);
   const fly = () => {
     d.vy -= 15 * dt;
     d.x += d.vx * dt;
@@ -2720,7 +2816,7 @@ function draw1(v, p, a, t, dt) {
     P = k.p;
   if (p.wolf > 0 && !k.hidden) {
     k.show(false);
-    v.die = null;
+    v.die = v.k.doll = v.k.up = null;
     v.blob.visible = false;
   }
   if (v.die || k.hidden || p.out || p.wolf > 0) bareTop(v);

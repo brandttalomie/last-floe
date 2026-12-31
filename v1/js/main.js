@@ -67,7 +67,7 @@ import {
 } from './hangout.js';
 import qrcode from 'qrcode-generator';
 import { jobs, url, PICS, art } from './assets.js';
-import { LOOK } from './look.js';
+import { LOOK, real } from './look.js';
 import { bigHit } from './big.js';
 import * as Speed from './speedtest.js';
 import {
@@ -136,8 +136,12 @@ import {
   four,
 } from './cards.js';
 import { table, lay, fly, tableTick, tableMats, face as cardFace, suitSVG, onDeck, picsReady, SEAT, TOP } from './table.js';
-import { asSeen, Penguin, snowball, wrapAng, warmMats, lively } from './penguin.js';
+import { about, asSeen, Penguin, snowball, wrapAng, warmMats, lively } from './penguin.js';
 import { breeze } from './sway.js';
+import { grove } from './grove.js';
+import { toys } from './toys.js';
+import * as Heavy from './heavy.js';
+import { shed, planks, looseTick, clearLoose } from './loose.js';
 import { U } from './look.js';
 const breath = (x, y, z, a, b, c, s, l) => puff(x, y, z, a, b, c, s, l, undefined, -0.12, 0.2);
 import { stand, track3, drop3, dulls } from './batch.js';
@@ -2409,6 +2413,13 @@ function clear(k, dt) {
   k.x += (k.x / l) * m;
   k.z += (k.z / l) * m;
 }
+// The rim of the floe, for a body that is going over it: ice, and then nothing until the water
+const solidIce = (x, z) => {
+    const l = Math.hypot(x, z),
+      h = MAPS[g?.set.map]?.hole;
+    return l < edgeAt(x, z) && !(h && l < h);
+  },
+  overEdge = { h: (x, z, y) => (y > -0.2 && solidIce(x, z) ? 0 : -9), sea: -0.42, wet: (x, z) => !solidIce(x, z), ice: () => true };
 function drop(i, vx, vz) {
   const k = pens[i];
   if (!k || k.dead) return;
@@ -2645,6 +2656,7 @@ function begin(prev) {
         const k = pens[i];
         if (k.dead) {
           falls = falls.filter(f => f.k !== k);
+          k.doll = k.up = null;
           Object.assign(k, { dead: false, floating: false, spin: 0, roll: 0 });
           k.haunt(false);
           k.whole();
@@ -9564,7 +9576,67 @@ function chatter(dt) {
   const o = pick(O);
   talk(o, lineFor(g ? g.pl[o].n : ['', 'Biscuit', 'Admiral', 'Squid', 'Waffles', 'Pebble'][o], pick(['idle', 'idle', 'hi'])));
 }
+// Aim from overhead. Once they are off, the camera drops down beside whoever matters: your own that is moving most, and what it is about to hit
+let tailing = null;
+function trail(dt) {
+  if (!real || !sim || lead > 0 || view.mode !== 'slide' || g?.set.view === 'top') {
+    if (!sim) tailing = null;
+    return void (view.chase = tailing && view.mode === 'slide' ? view.chase : null);
+  }
+  const me = mine();
+  let best = null,
+    top = -1;
+  for (const b of sim.B) {
+    if (b.ball) continue;
+    const k = pens[b.i],
+      sp = Math.hypot(b.vx, b.vz),
+      going = k.dead && k.doll && !falls.find(f => f.k === k)?.wet;
+    if (k.dead && !going) continue;
+    const v = (going ? 7 : sp) * (g.P[b.i]?.[0] === me ? 1.8 : 1) + (tailing === b.i ? 1.2 : 0);
+    if (v > top) (top = v), (best = b);
+  }
+  if (!best || top < 0.5) return;
+  tailing = best.i;
+  const k = pens[best.i];
+  let mate = null,
+    d = 5;
+  for (const b of sim.B) {
+    if (b === best || (!b.ball && pens[b.i].dead)) continue;
+    const q = Math.hypot(b.x - k.x, b.z - k.z);
+    if (q < d) (d = q), (mate = b);
+  }
+  const w = mate ? 0.42 * (1 - d / 5) : 0,
+    x = k.x + (mate ? (mate.x - k.x) * w : 0),
+    z = k.z + (mate ? (mate.z - k.z) * w : 0),
+    c = (view.chase ||= [x, z, 9, 0.34]);
+  c[0] += (x - c[0]) * Math.min(1, dt * 7);
+  c[1] += (z - c[1]) * Math.min(1, dt * 7);
+  c[2] = 7.4 + (mate ? d * 0.35 : 0);
+}
+// Whatever has come loose (js/heavy.js). The ground it lies on is told apart by a name, and only made again when that changes
+let floorWas = '',
+  toldFast = 0;
+const rimmed = (x, z) => Math.hypot(x, z) < edgeAt(x, z);
+function heavyTick(t, dt) {
+  if (!real) return;
+  if (document.body.classList.contains('on') && Heavy.state === 'not yet' && (toldFast += dt) > 1.2) Heavy.load();
+  if (!Heavy.running() && Heavy.state !== 'ready') return;
+  const race = view.mode === 'race',
+    hole = MAPS[g?.set?.map]?.hole || 0,
+    ice = (x, z) => rimmed(x, z) && !(hole && g?.ph !== 'lobby' && Math.hypot(x, z) < hole),
+    id = race ? 'race' : ['floe', g?.set?.map, g?.ph === 'lobby', edgeAt(1, 0).toFixed(1), edgeAt(0, 1).toFixed(1)].join();
+  if (id !== floorWas) {
+    floorWas = id;
+    clearLoose();
+    if (!race) Heavy.ground(id, { h: (x, z) => (ice(x, z) ? 0 : -9), size: 11, grip: 0.2, sea: -0.42, wet: (x, z) => !ice(x, z) });
+  }
+  Heavy.step(Math.min(dt, 0.05), about());
+  looseTick(dt);
+}
 function draw(t, dt) {
+  heavyTick(t, Math.min(dt, 0.1));
+  toys(view.mode === 'home' || view.mode === 'lobby', deck, b => b.jump > 3 && snd.thud?.(Math.min(3, b.jump * 0.4)));
+  grove(view.mode === 'home' || view.mode === 'lobby' || view.mode === 'dress', deck, t, Math.min(dt, 0.1));
   if (pend) return; // the old picture stays put under the snow
   const sdt = Math.min(dt, 0.1);
   if (raceOn()) return racing(t, sdt, dt);
@@ -9574,6 +9646,7 @@ function draw(t, dt) {
     stops = stall = 0;
     if (!rep) slow = 1;
   }
+  trail(sdt);
   if (sim && lead > 0) trading(t, sdt);
   else if (sim) {
     if (!rep) slow = !calmly && sim.close && sim.t < sim.close.t + SPAN && (sim.close.b.vx || sim.close.b.vz) && sim.close.b.on ? CREEP : 1;
@@ -9694,6 +9767,28 @@ function draw(t, dt) {
     }
     k.p.g.off = true;
     f.t += ft;
+    if (!f.doll && !f.wet && f.t < 0.1 && f.fate !== 'bones') {
+      k.pose(t, 0.001, f.vx, f.vz);
+      const l = Math.hypot(f.vx, f.vz) || 1;
+      if ((f.doll = k.fall([f.vx, f.vy, f.vz], overEdge))) f.doll.push((f.vx / l) * 1.6 + (Math.random() - 0.5), 0.9, (f.vz / l) * 1.6 + (Math.random() - 0.5), 0.95, (Math.random() - 0.5) * 1.2);
+      if (f.doll && Math.random() < 0.7) shed(k, f.vx * 0.7, 3.4, f.vz * 0.7);
+    }
+    if (f.doll) {
+      const R = k.tumble(t, ft);
+      if (R.y < -0.3 && !f.wet) {
+        const v = Math.hypot(f.vx, f.vz);
+        f.wet = f.t;
+        splash(k.x, k.z);
+        crown(k.x, k.z, 0.7 + v * 0.09);
+        snd.splash();
+      }
+      if (f.t < (f.wet ? f.wet + 1.5 : 5)) return true;
+      k.rise();
+      Object.assign(k, { floating: true, roll: 0, spin: 0, lie: 0, sv: 5, y: -0.9 });
+      k.p.g.off = false;
+      splash(k.x, k.z);
+      return false;
+    }
     f.vy -= 10.5 * ft;
     k.x += f.vx * ft;
     k.z += f.vz * ft;

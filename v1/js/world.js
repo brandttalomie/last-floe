@@ -225,6 +225,13 @@ waterMat.onBeforeCompile = s => {
       diffuseColor.rgb = mix(diffuseColor.rgb, uShelf, exp(-max(q, 0.) * 2.3) * .46 + exp(-max(q, 0.) * .5) * .05);
       vec2 fo = texture2D(normalMap, vW * .55 + uT * vec2(.02, -.014)).xy + texture2D(normalMap, vW * 1.3 - uT * vec2(.03, .02)).xy; float lap = .5 + .5 * sin(uT * .9 + d.x * 3. + d.y * 5.);
       float foam = smoothstep(.34 + .16 * lap, .0, q) * smoothstep(.93, 1.12, fo.x) * .8 + smoothstep(.05, .0, abs(q - .03)) * .35; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .94, .96), clamp(foam, 0., 1.));
+      ${
+        real
+          ? `{ // light bent by the waves, dancing over the shelf of ice under the rim
+        vec2 cb = (texture2D(uWarp, vW * .07 + uT * .012).rg - .5) * .5; float c1 = abs(texture2D(uWarp, vW * .23 + cb + uT * vec2(.016, .011)).b - .47), c2 = abs(texture2D(uWarp, vW * .283 - cb - uT * vec2(.013, .017)).b - .47);
+        diffuseColor.rgb += vec3(.35, .8, .8) * smoothstep(.055, .0, max(c1, c2)) * exp(-max(q, 0.) * .9) * step(0., q) * uAmb; }`
+          : ''
+      }
       diffuseColor.a = 1. - smoothstep(34., 120., r);`,
     )
     .replace(
@@ -1566,7 +1573,7 @@ else scene.add(snow);
 const pd = { t: 0, b: 0, r: 0 },
   trackV = new T.Vector3(),
   trackL = new T.Vector3();
-export const view = { track: null, intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null };
+export const view = { chase: null, track: null, intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null };
 const c = { p: 0.16, d: 13, az: 1.2, fov: 50, ty: 1, tx: 0, tz: 0 };
 let W = 0,
   Hh = 0,
@@ -1703,12 +1710,16 @@ export function frame(t, dt) {
         : view.mode === 'dress'
           ? { p: 0.16, fov: real ? (asp < 1 ? 30 : 22) : asp < 1 ? 50 : 36 }
           : view.mode === 'cards'
-            ? { p: asp < 1 ? 0.92 : 0.8, fov: asp < 1 ? 46 : 38 }
+            ? real
+              ? { p: asp < 1 ? 0.56 : 0.5, fov: asp < 1 ? 46 : 36 } // from over your own shoulder
+              : { p: asp < 1 ? 0.92 : 0.8, fov: asp < 1 ? 46 : 38 }
             : home
               ? { p: real ? (lobby ? 0.4 : 0.085) : lobby ? 0.47 : 0.315, fov: real ? (asp < 1 ? 30 : 22) : asp < 1 ? 56 : 42 } // a long lens, as in Testburg
               : view.mode === 'aim'
                 ? { p: 0.92, fov: asp < 1 ? 50 : 38 }
-                : { p: asp < 1 ? 0.5 : 0.42, fov: asp < 1 ? 58 : 42 };
+                : view.chase
+                  ? { p: view.chase[3] ?? 0.34, fov: asp < 1 ? 52 : 40 }
+                  : { p: asp < 1 ? 0.5 : 0.42, fov: asp < 1 ? 58 : 42 };
   view.intro = Math.min(1, view.intro + dt / 2);
   const e = 1 - Math.exp(-dt * (view.mode === 'replay' ? 7 : 2.6 * Math.min(1, 0.3 + view.intro * 1.6)));
   c.p += (want.p - c.p) * e;
@@ -1718,8 +1729,10 @@ export function frame(t, dt) {
     hw = Math.max(curR, 4.2) * (map.shape === 'square' ? 1.08 : 1.06) + 0.5;
   const fit =
     view.mode === 'cards'
-      ? Math.max(4.05 / (tv * asp), 4.6 / tv) * 1.02
-      : view.mode === 'replay'
+      ? Math.max((real ? 3.75 : 4.05) / (tv * asp), (real ? 3.9 : 4.6) / tv) * 1.02
+      : view.chase && view.mode === 'slide'
+        ? view.chase[2]
+        : view.mode === 'replay'
         ? asp < 1
           ? 8.5
           : 7
@@ -1758,8 +1771,9 @@ export function frame(t, dt) {
           : 0) -
       c.ty) *
     e;
-  c.tx += ((close && view.focus ? view.focus[0] : lobby && view.follow ? view.follow[0] : 0) - c.tx) * e;
-  c.tz += ((close && view.focus ? view.focus[1] : lobby && view.follow ? view.follow[1] : 0) - c.tz) * e;
+  const run = view.mode === 'slide' && view.chase;
+  c.tx += ((run ? run[0] : close && view.focus ? view.focus[0] : lobby && view.follow ? view.follow[0] : 0) - c.tx) * e;
+  c.tz += ((run ? run[1] : close && view.focus ? view.focus[1] : lobby && view.follow ? view.follow[1] : 0) - c.tz) * e;
   view.shake *= Math.exp(-dt * 7);
   view.punch = Math.max(0, (view.punch || 0) * Math.exp(-dt * 9) - dt * 0.01);
   cam.fov = c.fov * (1 - view.punch);
@@ -1855,6 +1869,19 @@ export function frame(t, dt) {
   R.info.render.frame++;
   if (real) {
     if (!hidden) Air.place.skip = home || view.mode === 'dress' ? Math.max(0, c.d - 9) : 0;
+    // what is far behind the subject goes softly out of focus. Never while you aim or read cards
+    const bl = hidden ? (view.close ?? 0.004) : home || view.mode === 'dress' ? 0.013 : view.chase && view.mode === 'slide' ? 0.004 : view.mode === 'replay' ? 0.009 : 0;
+    lens.blur += (bl - lens.blur) * Math.min(1, dt * 3);
+    if (lens.blur < 0.0006 && !bl) lens.blur = 0;
+    lens.focus = hidden ? view.near3 || 5 : c.d;
+    // loose snow running along the ground with the wind
+    if (dt > 0 && (!hidden || Air.place.far > 1) && Math.random() < dt * 9 * Air.wind()) {
+      const a = Math.random() * 6.28,
+        r = (hidden ? 4 : 1) + Math.random() * (hidden ? 13 : curR),
+        q = view.sunAt || [0, 0, 0],
+        high = Math.random() < 0.4;
+      puff(q[0] + Math.cos(a) * r - 2, q[1] + (high ? 1.5 + Math.random() * 3 : 0.15 + Math.random() * 0.4), q[2] + Math.sin(a) * r, 0.5 + Air.wind() * (high ? 1.1 : 2.4), high ? -0.5 : 0, rn() * 0.4, high ? 0.05 : 0.26, high ? 5 : 1.5, undefined, 0, high ? 0.85 : 0.16);
+    }
     Air.airTick(t, dt, cam, scale.value, scene.fog, lvl > 4);
     develop(R, scene, cam, t);
   } else R.render(scene, cam);
@@ -1921,7 +1948,7 @@ export function alps(on, look) {
     scene.fog.color.set(look.fog);
     scene.fog.near = look.near;
     scene.fog.far = look.far;
-    Object.assign(Air.place, { sky: !look.bg, far: look.far > 180 ? 2.6 : 1, haze: look.far > 180 ? 1.5 : 1, rise: look.far > 180 ? 0.012 : 0.06, squeeze: 0, at: null, skip: 0 });
+    Object.assign(Air.place, { sky: !look.bg, far: look.far > 180 ? 2.6 : 1, haze: look.far > 180 ? 0.9 : 1, rise: look.far > 180 ? 0.012 : 0.06, squeeze: 0, at: null, skip: 0 });
     fogRest = look.far;
     view.mode = 'race';
   } else {

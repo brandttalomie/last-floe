@@ -4,8 +4,9 @@ import { takeHit, hitTick, hitPose } from './react.js';
 import { Gait } from './gait.js';
 import { Sway, outfit, shapeOf } from './sway.js';
 import { Actor } from './actor.js';
-import { shape, bearing } from './bodies.js';
+import { Ragdoll } from './ragdoll.js';
 import { real } from './look.js';
+import { shape, bearing } from './bodies.js';
 import { tex } from './assets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -1538,7 +1539,12 @@ export const hatOf = (h, ci) => (!h || h === 'none' ? null : (kit().hats[h + ci]
 // asks for, because it tries out newer versions of the same things on these very penguins
 export const lively = { steps: false, cloth: true, off: false, breath: null };
 const flock = new Set(),
-  BR = new T.Vector3();
+  BR = new T.Vector3(),
+  RV = new T.Vector3(),
+  RA = new T.Quaternion(),
+  RB = new T.Quaternion();
+// Where everybody is, for things that lie about to be kicked by
+export const about = () => [...flock].filter(k => !k.hidden && !k.spook && k.p.g.visible && k.y > -0.4).map(k => [k.x, k.y, k.z]);
 // Once everybody is where the game wants them, and just before the picture is taken: eyes, beaks, bellies and clothes
 before.push(() => {
   for (const k of flock) k.dressed();
@@ -1898,6 +1904,58 @@ export class Penguin {
     this.due = (this.due || 0) + dt;
     this.atT = t;
   }
+  // Nobody holds it up any more: off it goes, v how it was moving, in metres a second. For show only: the game knows where it is
+  fall(v, land) {
+    if (!real || lively.off || this.spook || this.bones || this.fx === 'stone') return null;
+    return (this.doll = new Ragdoll(this, v, land));
+  }
+  tumble(t, dt) {
+    const p = this.p,
+      R = this.doll;
+    if (this.stepping) this.gait.hide(this.bones), (this.stepping = false);
+    this.hitR = null;
+    R.tick(dt);
+    this.x = R.x;
+    this.y = R.y;
+    this.z = R.z;
+    p.eye.visible = !this.bones;
+    p.happy && (p.happy.visible = false);
+    if (this.alive) this.alive.fear = Math.max(this.alive.fear, R.still > 0 || !R.awake ? 0 : 0.95);
+    this.due = dt;
+    this.atT = t;
+    return R;
+  }
+  // Back in the game's hands: it gets up from the heap it was in
+  rise() {
+    if (!this.doll) return;
+    const p = this.p,
+      y = this.doll.yaw();
+    this.doll = null;
+    this.up = { t: 0, q: p.tilt.quaternion.clone(), p: p.tilt.position.clone(), f: p.fl.map(f => f.quaternion.clone()), h: p.head.quaternion.clone() };
+    return y;
+  }
+  rising(dt) {
+    const p = this.p,
+      U = this.up;
+    U.t += dt;
+    const u = Math.min(1, U.t / 0.5),
+      e = u * u * (3 - 2 * u);
+    if (u >= 1) this.up = null;
+    // blend about its middle, in the measure of the ice
+    RA.copy(p.g.quaternion).multiply(p.tilt.quaternion);
+    RV.set(0, 0.45, 0).applyQuaternion(p.tilt.quaternion).add(p.tilt.position).applyQuaternion(p.g.quaternion).add(p.g.position);
+    U.w ??= new T.Vector3(0, 0.45, 0).applyQuaternion(U.q).add(U.p);
+    if (U.w.distanceTo(RV) > 3) return void (this.up = null);
+    RV.lerp(U.w, 1 - e);
+    RV.y += Math.sin(u * Math.PI) * 0.25;
+    RB.copy(U.q).slerp(RA, e);
+    p.g.position.set(0, 0, 0);
+    p.g.quaternion.identity();
+    p.tilt.quaternion.copy(RB);
+    p.tilt.position.copy(RV).sub(BR.set(0, 0.45, 0).applyQuaternion(RB));
+    p.fl.forEach((f, i) => f.quaternion.slerp(U.f[i], 1 - e));
+    p.head.quaternion.slerp(U.h, 1 - e);
+  }
   // See flock: called just before the picture is taken
   dressed() {
     if (this.due === undefined) return;
@@ -1906,6 +1964,7 @@ export class Penguin {
       p = this.p,
       plain = !this.spook && !this.bones && !this.fx;
     this.due = undefined;
+    if (this.up && !this.doll) this.rising(dt);
     p.g.updateMatrixWorld(true);
     if (this.alive) {
       const on = k => (k === 'faces' ? plain : k === 'costume' ? plain && lively.cloth : k === 'hat' ? !this.dk || this.dk < 0.05 : true);

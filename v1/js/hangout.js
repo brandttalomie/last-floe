@@ -2,7 +2,8 @@
 // beach ball and warm up by the fire. Every phone moves everybody the same way from the same few short messages: where
 // somebody is heading, who shoved whom, who kicked the ball. Each phone has the last word on its own penguin.
 import * as T from 'three';
-import { madeOf, uFire } from './look.js';
+import { madeOf, uFire, real } from './look.js';
+import { blaze } from './air.js';
 import { deck, cam, scene, puff, spray, splash } from './world.js';
 import { snowball, DANCE } from './penguin.js';
 import { HOT } from './hotbox.js';
@@ -261,6 +262,12 @@ function props() {
     return f;
   });
   fire.add(glow);
+  if (real) {
+    fire.tongues.forEach(f => (f.visible = false));
+    const b = blaze();
+    b.position.y = 0.08;
+    fire.add(b);
+  }
   camp(wood);
   fire.position.set(FIRE[0], 0, FIRE[1]);
   red = new T.Mesh(

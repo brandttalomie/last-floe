@@ -74,6 +74,7 @@ function aim(d) {
 }
 // ---- every picture ----------------------------------------------------------------------------------------------------------------
 const rest = { x: 0, y: 0, z: 0 };
+export const wind = () => U.uF3.value.y;
 export const place = {
   sky: true, // false: indoors, a cave, or somewhere with a sky of its own
   low: 0, // how high the ground is where the camera is looking
@@ -120,5 +121,30 @@ export function airTick(t, dt, cam, px, fog, few) {
     if (place.at) shafts.position.set(...place.at);
     else shafts.position.copy(cam.position).add(cam.getWorldDirection(v).setY(0).normalize().multiplyScalar(12)).setY(place.low);
   }
+}
+// ---- a fire that is alive: one sheet that always faces you, bent by moving noise and by the wind (testburg/src/town.js) ------------
+export function blaze(size = 1.7) {
+  const o = new T.Mesh(
+    new T.PlaneGeometry(size, size).translate(0, size * 0.48, 0),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { ...U },
+      vertexShader: 'varying vec2 q;void main(){q=uv;vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);vec3 up=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;p.xyz+=vec3(1.,0.,0.)*position.x+up*position.y;gl_Position=projectionMatrix*p;}',
+      fragmentShader:
+        'varying vec2 q;' +
+        DECL +
+        `void main(){float t=uF3.z;vec2 p=vec2((q.x-.5)*2.,q.y);vec2 w=(texture2D(uWarp,vec2(p.x*.16,p.y*.22-t*.34)).rg-.5)*vec2(1.5,.7)*p.y+(texture2D(uWarp,vec2(p.x*.34+.4,p.y*.4-t*.62)).rg-.5)*.9*p.y;p+=w+vec2(uF3.y*p.y*p.y*-.22,0.);
+      float b=texture2D(uWarp,vec2(p.x*.24+.2,p.y*.28-t*.5)).b;float d=1.-abs(p.x)*(1.35+p.y*2.1)-p.y*.95+(b-.5)*1.5*smoothstep(0.,.35,p.y);d*=smoothstep(0.,.09,q.y);
+      vec3 c=mix(vec3(.95,.14,.02),vec3(1.,.42,.04),smoothstep(.12,.17,d));c=mix(c,vec3(1.,.75,.18),smoothstep(.36,.41,d));c=mix(c,vec3(1.,.97,.72),smoothstep(.62,.67,d));
+      gl_FragColor=vec4(c,smoothstep(.02,.07,d));
+      #include <colorspace_fragment>
+      }`,
+    }),
+  );
+  o.renderOrder = 6;
+  o.raycast = () => {};
+  return o;
 }
 export { setWeather, lens, now };
