@@ -36,6 +36,7 @@ vec3 skyCol(vec3 d) {
   return mix(c, n, k.w);
 }`;
 export const uSt = { value: 0 }; // storm: the sky closes to one flat grey
+export let peaks; // stood further off while the long lens is on, or they would fill the sky
 export const dome = new T.Mesh(
   new T.SphereGeometry(300, 48, 24),
   new T.ShaderMaterial({
@@ -109,13 +110,17 @@ import { bump } from './look.js';
         // alpenglow: only what still sees the sunken sun, so only high up, and only faces turned to it
         float h=smoothstep(3.,9.,w.y+(t-.5)*7.),f=smoothstep(-.25,.45,dot(n,normalize(vec3(sd.x,.05,sd.z))));
         c=mix(c,mix(vec3(1.,.23,.27),vec3(1.,.42,.33),f),k.x*k.w*h*(.35+.65*f)*.95);
+        // through a long lens the peaks fill the sky, so they need their own shape: gullies, bare rock, and cold air at their feet
+        if(uLn.y>0.){float gl=texture2D(uWarp,vec2(atan(w.z,w.x)*11.+w.y*.03,w.y*.028)).b,g2=texture2D(uWarp,vec2(atan(w.z,w.x)*31.-w.y*.05,w.y*.11)).b;
+          vec3 m=mix(dark*.62,lit*.86,smoothstep(-.25,.75,dot(n,normalize(vec3(sd.x,.4,sd.z)))));vec3 rk=mix(rock,vec3(dot(rock,vec3(.33))),.55)*(.38+.55*g2);m*=.86+.3*g2;m=mix(m,rk,smoothstep(.47,.56,gl*.5+g2*.3+(1.-n.y)*.34)*.9);
+          m=mix(m,c,k.x*.6);m=mix(m,uHc*.86,smoothstep(16.,-3.,w.y)*.55);c=mix(c,m,uLn.y);}
         gl_FragColor=vec4(hazed(c,w-cameraPosition)*1.,1.);
         #include <colorspace_fragment>
         }`,
     }),
   );
   o.frustumCulled = false;
-  scene.add(o);
+  scene.add((peaks = o));
 }
 // Each time of day as plain numbers, so any two can be mixed
 const FULL = {};

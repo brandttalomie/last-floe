@@ -8,7 +8,7 @@ import { scene, hAt, shoreX, SEA, SPAN, trails, blood } from './world.js';
 import { S, SKYF } from './sky.js';
 import { box, drum } from './solids.js';
 import { paint, fishG } from './game/brawl-kit.js';
-const { sin, cos, PI, hypot, max, min, abs } = Math,
+const { sin, cos, PI, hypot, max, min, abs, atan2 } = Math,
   V = (x, y, z) => new T.Vector3(x, y, z);
 let sd = 77;
 export const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
@@ -64,8 +64,8 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
       .replace('#include <common>', '#include <common>\nvarying float vSh; varying vec3 vWp; uniform sampler2D uTr, uBl; uniform vec4 uGk, uGw; float gRock, gIce, gPond; vec2 gSl;')
       .replace(
         '#include <map_fragment>',
-        `vec2 q = vWp.xz; vec4 a1 = texture2D(uWarp, q * .058), a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = texture2D(uWarp, q * .9);
-        gSl = ((a1.xy - .5) * 1.5 + (a2.yx - .5) * .6 + (a3.xy - .5) * .22 * smoothstep(16., 3., length(vViewPosition))) * uF1.z;
+        `vec2 q = vWp.xz; vec4 a1 = vec4(.5); if (uF1.z > 0.) a1 = texture2D(uWarp, q * .058); vec4 a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = texture2D(uWarp, q * .9);
+        gSl = ((a1.xy - .5) * 1.5 + (a2.yx - .5) * .6 + (a3.xy - .5) * .22 * smoothstep(16., 3., length(vViewPosition) - uLn.x)) * uF1.z;
         diffuseColor.rgb *= 1. + (a1.b - .47) * .3 * uF1.z;
         // packed snow along the street, bare ice by the water, rock where it is steep: blended by height, so one shows through the other
         float lane = smoothstep(1.9, .9, abs(q.y - 1.2 - sin(q.x * .4) * .5) + (a2.b - .5) * 1.6) * smoothstep(9., 5., abs(q.x));
@@ -75,17 +75,17 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .73, .85) * (.86 + .3 * a3.b), lane * .62 * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30, .62, .78), vec3(.62, .86, .94), smoothstep(.4, .62, a2.b)), gIce * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .33, .40) * (.6 + a3.b), gRock * uGk.x);
-        { float ck = smoothstep(.016, .0, abs(texture2D(uWarp, q * .16 + .3).b - .5)) + .7 * smoothstep(.012, .0, abs(texture2D(uWarp, q.yx * .31).b - .46)), sc = smoothstep(.62, .75, texture2D(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7)).b);
+        if (uGw.x > 0.) { float ck = smoothstep(.016, .0, abs(texture2D(uWarp, q * .16 + .3).b - .5)) + .7 * smoothstep(.012, .0, abs(texture2D(uWarp, q.yx * .31).b - .46)), sc = smoothstep(.62, .75, texture2D(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7)).b);
           vec3 ic = mix(vec3(.55, .84, .95), vec3(.16, .46, .68), smoothstep(1., .25, pd)); ic = mix(ic, vec3(.93, .98, 1.), min(1., ck * .65 + sc * .3)); diffuseColor.rgb = mix(diffuseColor.rgb, ic, pond); diffuseColor.rgb *= 1. + rim * .1; }
         gSl *= 1. - .6 * max(lane, gIce) * uGk.x; gSl *= 1. - .9 * pond;
         vec2 u = vec2(q.x, -q.y) / ${SPAN.toFixed(1)} + .5, e = vec2(1. / 1024., 0.); float inside = step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
         // trails: a dent in the snow with a rim pushed up round it
-        inside *= 1. - .92 * pond; float t0 = texture2D(uTr, u).a, tx = texture2D(uTr, u + e * 1.5).a - texture2D(uTr, u - e * 1.5).a, ty = texture2D(uTr, u + e.yx * 1.5).a - texture2D(uTr, u - e.yx * 1.5).a;
-        gSl += vec2(-tx, ty) * 2.6 * uGk.y * inside * (1. - gRock); diffuseColor.rgb *= 1. - vec3(.32, .2, .1) * t0 * uGk.y * inside;
-        vec4 b = texture2D(uBl, u) * step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.) * uGk.z; gPond = pond; float wet = smoothstep(.25, .6, b.a); vec3 bc = b.rgb / max(b.a, .001);
+        if (uGk.y > 0.) { inside *= 1. - .92 * pond; float t0 = texture2D(uTr, u).a, tx = texture2D(uTr, u + e * 1.5).a - texture2D(uTr, u - e * 1.5).a, ty = texture2D(uTr, u + e.yx * 1.5).a - texture2D(uTr, u - e.yx * 1.5).a;
+        gSl += vec2(-tx, ty) * 2.6 * uGk.y * inside * (1. - gRock); diffuseColor.rgb *= 1. - vec3(.32, .2, .1) * t0 * uGk.y * inside; }
+        vec4 b = vec4(0.); if (uGk.z > 0.) b = texture2D(uBl, u) * step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.) * uGk.z; gPond = pond; float wet = smoothstep(.25, .6, b.a); vec3 bc = b.rgb / max(b.a, .001);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * mix(vec3(1.), bc, .75) , bc, wet * .9), min(1., b.a * 1.5));
         // light bent by the waves, dancing on the bottom: the darker of two moving nets, so it never looks like a pattern sliding by
-        if (vWp.y < ${SEA.toFixed(2)}) { vec2 cq = q * .23; vec2 cb = (texture2D(uWarp, q * .07 + uF3.z * .012).rg - .5) * .5;
+        if (uGk.w > 0. && vWp.y < ${SEA.toFixed(2)}) { vec2 cq = q * .23; vec2 cb = (texture2D(uWarp, q * .07 + uF3.z * .012).rg - .5) * .5;
           float c1 = abs(texture2D(uWarp, cq + cb + uF3.z * vec2(.016, .011)).b - .47), c2 = abs(texture2D(uWarp, cq * 1.23 - cb - uF3.z * vec2(.013, .017)).b - .47);
           diffuseColor.rgb += vec3(.55, .95, .9) * smoothstep(.055, .0, max(c1, c2)) * uGk.w * smoothstep(${(SEA - 3.2).toFixed(2)}, ${(SEA - 0.1).toFixed(2)}, vWp.y) * 1.5; }`,
       )
@@ -98,7 +98,7 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         '#include <opaque_fragment>',
         `{ vec2 cell = floor(vWp.xz * 46.); float hh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); vec3 vd = normalize(vViewPosition); vec2 cf = fract(vWp.xz * 46.) - .5;
         float fr = pow(1. - max(0., dot(normalize(normal), vd)), 3.); outgoingLight = mix(outgoingLight, mix(uHc, uHw, .35) * 1.05, gPond * fr * .75);
-        outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
+        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z - uLn.x) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
         #include <opaque_fragment>`,
       );
   };
@@ -150,7 +150,7 @@ export let water;
         void main(){ if(d<-.02)discard; float t=uF3.z; vec3 v=w-cameraPosition; vec3 vd=normalize(v);
         // flow: two copies carried along by the current, half a beat apart, each fading out before it jumps back
         float p1=fract(t*.22),p2=fract(t*.22+.5),mx=abs(1.-2.*p1); vec2 q=w.xz*.16;
-        vec4 n1=wn(q-f*p1*.32),n2=wn(q+.41-f*p2*.32),still=wn(q+t*vec2(.012,.017)),fn=mix(n1,n2,mx);
+        vec4 still=wn(q+t*vec2(.012,.017)),fn=still; if(uWk.y>0.)fn=mix(wn(q-f*p1*.32),wn(q+.41-f*p2*.32),mx);
         vec4 n=mix(still,fn,uWk.y); vec2 fine=wn(w.xz*.43-mix(vec2(t*.02),f*mix(p1,p2,mx)*.5,uWk.y)).rg-.5;
         vec3 nn=normalize(vec3((n.r-.5)*.5+fine.x*.28,1.,(n.g-.5)*.5+fine.y*.28));
         float fr=.03+.75*pow(1.-max(dot(-vd,nn),0.),4.); vec3 r=reflect(vd,nn); r.y=abs(r.y);
@@ -339,9 +339,11 @@ mats.tree.onBeforeCompile = s => {
   );
 };
 const PINE = [pine(1), pine(4)];
+export const trees = [];
 export const tree = (x, z, k, i = 0, solid = true) => {
   const o = add(PINE[i % 2], mats.tree, x, hAt(x, z) - 0.05, z, i * 2.1, false);
   o.scale.setScalar(k);
+  trees.push(o);
   if (solid) drum(x, z, 0.25, -1, 2);
   return o;
 };
@@ -367,7 +369,7 @@ for (const [x, z, k] of [
     if (x - shoreX(z) > -3.5 || (z > 9 && abs(x) < 9) || (z < -7 && x > -8.5 - abs(z) * 0.12)) continue;
     L.push([x, z]);
   }
-  const o = new T.InstancedMesh(PINE[0], snowy(std({ side: T.DoubleSide }), '.6'), L.length),
+  const o = new T.InstancedMesh(PINE[0], snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '.6'), L.length),
     m = new T.Matrix4();
   L.forEach(([x, z], i) => o.setMatrixAt(i, m.compose(V(x, hAt(x, z) - 0.1, z), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), i), V(1, 1, 1).multiplyScalar(1.1 + (i % 7) * 0.13))));
   scene.add(o);
@@ -567,6 +569,11 @@ export function furnish() {
   prop('ice', 'ice block', 'ice', all([paint(new RoundedBoxGeometry(0.9, 1.3, 0.7, 3, 0.1).translate(0, 0.64, 0), '#b9ebfa')]), 6.4, 1.6, { hp: 4, a: 0.4, body: box(6.4, 1.6, 0.45, 0.35, -1, 1.3, 0.4), r: 0.7 });
   // two window panes in the cabin wall
   for (const x of [-2.42, -1.38]) prop('glass', 'window', 'glass', paint(new T.BoxGeometry(0.92, 0.84, 0.05), '#ffffff'), x, -2.99, { hp: 1, y: 1.3, r: 0.5, line: false });
+  // targets far out, for the long lens: four behind the town and two behind you
+  for (const [x, z] of [[3.6, -14.5], [2, -21], [4.6, -27.5], [1.2, -38], [-2.6, 19.8], [1.8, 25.9]]) {
+    const disc = (c, r, d) => paint(new T.CylinderGeometry(r, r, 0.05, 28).rotateX(PI / 2).translate(0, 1.45, d), c);
+    prop('board', 'target', 'wood', all([up('#6d4124', 0.06, 1.5, 0, 0.6, -0.06, 0.05), disc('#f4efe2', 0.62, 0), disc('#c23a22', 0.5, 0.02), disc('#f4efe2', 0.34, 0.04), disc('#c23a22', 0.17, 0.06)]), x, z, { hp: 1, a: atan2(0.7 - x, 3 - z), r: 0.6, h: 2, m: mats.indoor, line: false });
+  }
   // the town sign, on two posts over the street
   for (const s of [-1, 1]) {
     add(up('#6d4124', 0.09, 2.5, 0, 1.2, 0, 0.08), mats.wood, -0.6 + s * 1.5, 0, -1.9 - s * 0.1);

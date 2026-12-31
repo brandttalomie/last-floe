@@ -1,12 +1,13 @@
 {
   "name": "testburg",
-  "version": "6.0.0",
+  "version": "13.0.0",
   "private": true,
   "type": "module",
   "description": "Where Pen Island's graphics and animation are tried out before the game gets them",
   "scripts": {
     "build": "node build.mjs",
     "check": "node build.mjs && node test/check.mjs",
+    "quick": "node build.mjs && node test/check.mjs --quick",
     "pictures": "node test/check.mjs --keep-pictures",
     "play": "node test/serve.mjs"
   },

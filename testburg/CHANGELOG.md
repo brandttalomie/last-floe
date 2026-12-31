@@ -1,5 +1,72 @@
 # Versions
 
+## 13 (30 December 2026)
+Asked for by Brandt: Pen Island's shooter will be played from behind the shoulder, so the lens has to work for that, and far things have to be easier to see. He also asked for the lens to go into Testburg's main version.
+- Over the shoulder: push the pad and the camera drops behind one shoulder, as a 35 mm lens would see it. Swap changes shoulder. The camera comes closer when a wall is behind it
+- Aim: the camera stays where you are and the lens changes to 85 mm, or 200 for the sniper. Far things come at least 2.6 times closer. Spread two fingers, or use the wheel, to go further. Turning slows down to match. It works in first person too. On a computer: right button held, or Q, and E for the other shoulder
+- While aiming, a tap anywhere shoots at the cross. The cross turns red on a penguin or a target, and says how far it is
+- Focus follows the cross. Focused far away, everything out there is sharp and only your own shoulder is soft. Mist is thinner through the long lens, in a blizzard as well
+- While aiming, the cross on a hat or a finger's breadth beside a penguin counts as a hit
+- Six targets, 15 to 43 meters out, to try it on
+- Held upright, the cross sits above the middle, clear of the buttons, and the testing buttons step aside while you are over the shoulder
+- Weapons testing now has the long lens too, and in Town and Follow somebody stepping in front gets the focus
+- **Not measured on a phone yet**
+
+## 12 (30 December 2026)
+Asked for by Brandt: the feel of an 85 mm lens, muted color, and a world that looks real. Made on the branch `testburg-lens` as 11, and renumbered because another chat had saved an 11.
+- 85 mm lens: the camera stands about three times further back with a view as narrow as a real 85 mm on a full frame camera. Whoever you look at keeps their size. It stands lower, rises just enough to clear a drift, and what is far behind goes soft. First person and Weapons testing keep their own camera
+- With the lens on, the mountains are moved further off. At their real place they would fill the sky
+- Muted film color: strong colors are turned down the most, fire least, snow keeps its detail, a little grain and darker corners
+- Ink outlines have their own switch, off for now. Brandt decided this on 30 December 2026 and wants to be able to go back. Before always shows them
+- Real light and surfaces: smooth light instead of two painted steps, wood grain, cracked rock, needles, sharp feathers, and shade where things meet
+- All of it is in `src/lens.js`, behind three switches. Before is as it was
+- The wood grain overlaps TB-50 from review 3. If that is being built too, keep one
+- **Not measured on a phone yet.** It adds two passes over the whole screen and takes away the ink
+
+## 11 (30 December 2026)
+Asked for by Brandt: fix the dips in blizzards and explosions, and streamline the controls and the tools.
+- Blasts that keep moving, behind a switch (`lean`). A blast beside you took about four screens' worth of see-through drawing, now under three, and covers as much of the picture as before. Puffs are fewer, fuller and spread evenly; smoke thins out before it blows over the lens; shadows wait one more picture while there is a lot of smoke
+- Every shader is got ready behind the loading screen, with a dress rehearsal nobody sees. The first shotgun shot, flame and rocket each used to stop the picture to make theirs
+- **Whether this cures the dip to 30 is not known until it is measured on a phone.** The speed test now says which weapon was slowest, and has a round with a blizzard and no shooting, to tell the two apart
+- One menu with four pages instead of three panels: Upgrades, Town, Style, Tests. It opens on the page used last and takes half the screen, so the town stays in view. Time of day, weather and weapon are remembered after a reload. Town has Hide the buttons
+- Report, always at the top: writes down version, weather, weapon, view, speed, last steps and errors, with room for a note, and a code (`#s=...` after the link, or `testburg.restore(code)`) that opens the same town again
+- Good or Needs work for each new part, and Keep, Change or Drop for each experimental weapon. Tests, Copy my verdicts lists them. The number on the menu is how many still wait
+- The speed test always runs in the same town (dusk, clear, usual view), says pass or not in one line, and compares with the version before. Past results are in `results.json`
+- The checks come in parts: `npm run quick` for a few minutes, `npm run check -- blasts phones` for those two, and each part's time is printed
+- Fixed: the Squeezebox Blower got no reaction in town about one time in four, by luck of the dice
+- Reset also clears marks that were still waiting to be drawn
+- The kept pictures were renewed: the rehearsal changes how the dice fall, so penguins stand elsewhere, and the blast is the new one
+
+## 10 (30 December 2026)
+Asked for by Brandt, who saw 25 to 30 fps in the opening view and wanted Weapons testing to hold new ideas.
+- Weapons testing has a new row, Experimental, for weapons nobody has decided on yet. The first three: Icicle Crossbow, Snow Roller, Fish Boomerang. They live in `src/trial.js`, each with the question it should answer
+- Use in town: any of the eleven can be taken into town and used on the townsfolk, crates and windows, walking about as usual. They stagger, tumble and get up; nobody bleeds
+- Fixed: a sound removed in version 6 made the Slingshot, Crank Slinger and Backpack Catapult fail on every shot
+- Sharpness follows the phone in one step, within a second and a half, and is remembered for next time. It used to wait two seconds for each of two small steps. It gives the sharpness back when there is room, and notices a phone held at 30 by Low Power Mode (`src/pace.js`)
+- Shadows are drawn every other picture
+- Tap the fps number for a ten-second quick test. It also lists the first seconds after loading
+- **Not measured on a phone yet**
+
+## 9 (29 December 2026)
+- Walk around: a pad on the phone, W A S D on a computer. The camera comes along, trees step aside for it, and footprints follow you. Asked for by Brandt
+- Fixed: version 6 made the button rows ignore touches between buttons, which could stop them swiping on an iPhone and left Style, View and later weapons out of reach. The small menu now wraps, so every button shows without swiping
+- A new check presses every control at two phone sizes
+
+## 8 (29 December 2026)
+The first five fixes from review 2 (71 out of 100), asked for by Brandt. Each has a line in `test/check.mjs`.
+- Feet keep up with a shot body (TB-18): they step after it, and skid when it goes further than legs reach. The gap was up to 151 cm, now 35
+- Walks get finished (TB-19): the timer for being stuck starts afresh at every corner, and a blocked penguin looks for a way round or settles for near enough. Walks given up went from 31% to 7%. The limit is now 4 a minute, was 15
+- Always themselves (TB-22): each keeps its color and one piece through every change of clothes, and Reset brings back the usual outfit
+- Six bodies and walks (TB-23): height, girth, bearing and waddle in `src/bodies.js`
+- Clothes that move (TB-27): 22 more kinds swing, trail, bounce or flap, in `src/sway.js`
+
+## 7 (29 December 2026)
+- Town has a new button, Find what is slow: about a minute and a half on a phone. It switches off one group of upgrades at a time, then the parts of the groups that cost the most, and says what each one saves
+- Phones draw at 1.5 times sharpness instead of 1.75, a quarter fewer pixels. Asked for by Brandt after version 6's result
+- Switching off a snow, ice, haze, light or water part now skips its work. Until now most of them were worked out and multiplied by nothing, so earlier rounds with parts off, and Before, read slower than they should have
+- Phone, version 6, 704 x 1327 pixels, calm town: everything on 45 fps, slowest 34. Without the new parts 45, slowest 34. Before 60, slowest 46. Rough 44, slowest 19. **Below the limit of 45 for the slowest moments**
+- Do not compare that with version 3's 60: it was measured at 603 x 1137, with a quarter fewer pixels
+
 ## 6 (29 December 2026)
 - The nine family weapons from version 5 are gone, along with their four special reactions. Weapons testing is the one family set, as Brandt decided
 - From review 1: the player steps through the mackerel dash and turns to come home (TB-08), the waterfall takes the color of the sky and its stray ice is gone (TB-09), holding fires every weapon (TB-12), Reset puts lamps, crates and attacks right (TB-13), taps go through the gaps between buttons (TB-14), the bazooka's sight is attached (TB-15), hits squash less so the splash stays on the body (TB-16), arrows aim and space fires (TB-17), and the camera can no longer slip into the cabin through a window (TB-04)

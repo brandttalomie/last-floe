@@ -19,7 +19,7 @@ export function shapeOf(k, o = { fl: [] }) {
   o.hx = A.x;
   o.hy = A.y;
   o.hz = A.z;
-  o.hr = 0.285;
+  o.hr = 0.285 * (k.form?.hs || 1);
   o.fat = Math.max(1, p.all[0].scale.x, p.all[0].scale.z); // a jiggling belly takes more room
   o.fl.length = 0;
   for (const f of p.fl)

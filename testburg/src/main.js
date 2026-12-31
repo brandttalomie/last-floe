@@ -1,18 +1,26 @@
 import * as T from 'three';
 import { U, uPx, snowy, woven, ink } from './look.js';
-import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
+import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
 import { setTime, aimTime, S, now, dome, uSt } from './sky.js';
 import { Gait } from './gait.js';
-import { SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
+import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip, away as aimAway } from './shoulder.js';
+import { route, SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
 import { sky, setWeather, weatherTick } from './weather.js';
-import { perf } from './perf.js';
+import { perf, costs } from './perf.js';
+import { Pace } from './pace.js';
 import { takeHit, hitTick, hitPose, tier } from './hits.js';
 import { HATS, FACES, SCARVES, GEAR, SHOES, EMOTES } from './game/config.js';
 import FEATURES from '../features.json';
+import RESULTS from '../results.json';
+import BUDGET from '../budget.json';
+import { store, steps, did, faults, onFault, said, judge, pack, unpack } from './note.js';
 import { version } from '../package.json';
-import { uG, uW, water, falls, fire, FIRE, halos, halo, air, uAir, aimAir, props, furnish, paintSign, mats, V, lamps } from './town.js';
+import { uG, uW, water, falls, fire, FIRE, halos, halo, air, uAir, aimAir, props, trees, furnish, paintSign, mats, V, lamps } from './town.js';
+import { lens, lean, stand as standBack, off as noLens, develop, choose as develops } from './lens.js';
 import { Ragdoll, crowd } from './ragdoll.js';
 import { Cloth, cloths, shapeOf } from './cloth.js';
+import { shape, bearing } from './bodies.js';
+import { Sway, MOVES } from './sway.js';
 import { Actor } from './actor.js';
 import { solids, box, drum } from './solids.js';
 import { brass, shells, chunks, lumps, shards, fish, loose, sparks, tails, spark, hole, unhole } from './fx.js';
@@ -25,7 +33,7 @@ import { jobs } from './game/assets.js';
 import { Penguin, wrapAng, girth, front } from './game/penguin.js';
 import { GUNS, HOLD, MUZZLE, paint, M as KM, DEBRIS, rocketG } from './game/brawl-kit.js';
 const join = L => mergeGeometries(L.map(g => ((g = g.index ? g.toNonIndexed() : g), Object.keys(g.attributes).forEach(k => ['position', 'normal', 'color'].includes(k) || g.deleteAttribute(k)), g)));
-const { sin, cos, PI, min, max, abs, hypot, atan2, random } = Math,
+const { sin, cos, PI, min, max, abs, hypot, atan2, random, round } = Math,
   $ = id => document.getElementById(id),
   r2 = () => random() * 2 - 1,
   pick = a => a[(random() * a.length) | 0],
@@ -135,6 +143,8 @@ function build(b, ci, look) {
     if (!ice && v > 1.2) for (let n = 0; n < 3; n++) puff(f.x, hAt(f.x, f.z) + 0.04, f.z, r2() * 0.6, 0.5 + random() * 0.8, r2() * 0.6, 0.07, 0.4, ICY[0]);
     if (on('town')) snd.step(near(f.x, f.z) * min(1, 0.4 + v * 0.5), ice);
   });
+  shape(b, on('bodies'));
+  b.sway = new Sway(k, look);
 }
 CREW.forEach(([ci, look, x, z, yaw], i) => {
   const b = { i, ci, x, z, yaw, home: [x, z, yaw], hp: 100, st: 'stand', t: 0, vx: 0, vz: 0, fx: 0, fz: 0, fvx: 0, fvz: 0, bleed: 0, run: i === 4, soul: SOULS[i] };
@@ -155,6 +165,7 @@ function dress(b, look) {
     if (c === b.cape) c.m.material.dispose();
     cloths.splice(cloths.indexOf(c), 1);
   }
+  b.sway.drop();
   b.cape = b.stiff = null;
   b.shape = undefined;
   o.dispose();
@@ -180,7 +191,18 @@ const luck = () => {
   if (random() < 0.7) o.f = 0;
   return o;
 };
-function restyle(b, look = luck()) {
+// The one thing each of them is never seen without. Color and this stay, the rest is up for grabs
+const SIGN = ['x', 'h', 'h', 'h', 'h', 'h'];
+const own = b => {
+  const o = luck(),
+    mine = CREW[b.i][1],
+    s = SIGN[b.i];
+  o[s] = mine[s];
+  if (mine.f === 0) o.f = 0;
+  else delete o.f;
+  return o;
+};
+function restyle(b, look = on('own') ? own(b) : luck()) {
   // a twirl, a puff of snow, and it comes out in something else
   if (b.st !== 'stand' || b.rag) return;
   const at = b.k.p.g.position;
@@ -193,7 +215,7 @@ function restyle(b, look = luck()) {
 }
 // how loud something over there is from here
 function near(x, z) {
-  return min(1, 3.2 / (1 + hypot(cam.position.x - x, cam.position.y - 1, cam.position.z - z)));
+  return min(1, 3.2 / (1 + hypot(lens.eye.x - x, lens.eye.y - 1, lens.eye.z - z)));
 }
 function rodOf(g) {
   const o = new T.Group(),
@@ -371,7 +393,7 @@ function shoot() {
   const w = W[gun];
   me.yaw = atan2(aim.x - me.x, aim.z - me.z);
   if (gun === 'mackerel') return slap();
-  const eye = first ? cam.position.clone() : V(me.x, 1.02, me.z),
+  const eye = first ? cam.position.clone() : V(me.x, 1.02 + hAt(me.x, me.z), me.z),
     dir = aim.clone().sub(eye).normalize();
   place(0);
   const mz = muzzle();
@@ -381,7 +403,7 @@ function shoot() {
   jolt(w.jolt);
   if (gun === 'flame') return spray(mz, dir);
   if (snd[gun]) snd[gun]();
-  if (navigator.vibrate && w.jolt > 0.2) navigator.vibrate(25);
+  if (navigator.vibrate && !rehearsal && navigator.userActivation?.hasBeenActive !== false && w.jolt > 0.2) navigator.vibrate(25);
   if (w.fl) {
     me.fl = me.fl0 = on('flash') ? w.fl : 0.035;
     flashM.uniforms.s.value = random() * 40;
@@ -399,7 +421,7 @@ function shoot() {
     return;
   }
   if (gun === 'minigun') me.spin = 34;
-  setTimeout(() => eject(w.shell), w.shell ? 260 : gun === 'sniper' ? 300 : 0);
+  if (!rehearsal) setTimeout(() => eject(w.shell), w.shell ? 260 : gun === 'sniper' ? 300 : 0);
   for (let i = 0; i < w.pel; i++) {
     const d = dir.clone();
     d.x += r2() * w.spread;
@@ -468,6 +490,7 @@ function damage(p, n, d, at, nrm) {
 }
 function smash(p, d, big = 1) {
   if (p.dead) return;
+  if (p.kind === 'board') say(`${round(hypot(p.x - me.x, p.z - me.z))} m!`, p.x, p.y + 1.9, p.z, '#ffd83d');
   if (p.kind === 'tank' && !p.v) {
     // the valve goes first: it flies about, then it goes up
     p.v = { x: d.x * 3 + r2() * 2, y: 7 + random() * 2, z: d.z * 3 + r2() * 2, t: 0.85, r: r2() * 9 };
@@ -658,7 +681,7 @@ function die(b, how) {
   }
   if (how === 'sniper' && b.k.p.hat) {
     b.k.p.head.updateMatrixWorld(true);
-    const m = new T.Mesh(b.k.p.hat.geo, b.k.p.hat.mat);
+    const m = new T.Mesh(b.k.p.hat.geo || b.k.p.hat.geo0, b.k.p.hat.mat);
     b.k.p.hat.matrixWorld.decompose(m.position, m.quaternion, m.scale);
     m.castShadow = true;
     scene.add(m);
@@ -684,6 +707,13 @@ function limp(b, d, v, up, h = 0.6, side = 0) {
   b.rag.sv = -min(7, v * 1.2);
   b.rag.push(d.x * v, up, d.z * v, h, side * 0.7);
 }
+// How many puffs a cloud needs. Far away they are small and it takes all of them; close by each one fills much of the screen, and the
+// ones behind are never seen. n is the most, few the least, room how many screens' worth of drawing it may take
+function enough(n, few, size, room, x, y, z) {
+  if (!on('lean')) return n;
+  const px = min(520, (size * 1.5 * uPt.value) / max(0.5, cam.position.distanceTo(C.set(x, y, z))));
+  return max(few, min(n, Math.round((room * R.domElement.width * R.domElement.height) / (px * px))));
+}
 function boom(x, y, z, R1 = 3.2, own) {
   snd.boom();
   jolt(0.9);
@@ -691,12 +721,22 @@ function boom(x, y, z, R1 = 3.2, own) {
   if (on('kick')) hold = max(hold, 0.045);
   alarm(V(x, y + 0.6, z), own, 1);
   if (on('cloth')) for (const c of cloths) c.blast(x, y, z, 9, R1 * 2.4);
-  for (let i = 0; i < 46; i++) {
-    const a = random() * 6.28,
-      q = random() ** 0.5 * R1 * 0.5;
-    puff(x + cos(a) * q * 0.4, y + random() * 0.4, z + sin(a) * q * 0.4, cos(a) * q * 3.6, 1 + random() * 5, sin(a) * q * 3.6, 0.55 + random() * 0.8, 0.25 + random() * 0.35, HOT[i % 4], 2);
+  const lean = on('lean'),
+    fires = enough(46, 16, 0.8, 0.8, x, y, z),
+    smokes = enough(24, 8, 1.7, 0.95, x, y, z),
+    fat = (46 / fires) ** 0.3,
+    fat2 = (24 / smokes) ** 0.3;
+  for (let i = 0; i < fires; i++) {
+    // spread evenly and a little bigger, so fewer of them still make a full, round blast
+    const a = lean ? i * 2.4 + r2() * 0.4 : random() * 6.28,
+      q = (lean ? (i + random()) / fires : random()) ** 0.5 * R1 * 0.5;
+    puff(x + cos(a) * q * 0.4, y + random() * 0.4, z + sin(a) * q * 0.4, cos(a) * q * 3.6, 1 + random() * 5, sin(a) * q * 3.6, (0.55 + random() * 0.8) * fat, 0.25 + random() * 0.35, HOT[i % 4], 2, 1, true);
   }
-  for (let i = 0; i < 24; i++) puff(x + r2() * R1 * 0.5, y + random(), z + r2() * R1 * 0.5, r2() * 2, 1.4 + random() * 2.4, r2() * 2, 0.9 + random() * 0.6, 1.1 + random() * 0.9, pick(SMOKE), -0.6, 0.5);
+  for (let i = 0; i < smokes; i++) {
+    const a = i * 2.4 + r2() * 0.3,
+      q = ((i + 0.3 + random() * 0.7) / smokes) ** 0.5 * R1 * 0.6;
+    puff(x + (lean ? cos(a) * q : r2() * R1 * 0.5), y + random(), z + (lean ? sin(a) * q : r2() * R1 * 0.5), r2() * 2, 1.4 + random() * 2.4, r2() * 2, (0.9 + random() * 0.6) * fat2, 1.1 + random() * 0.9, pick(SMOKE), -0.6, 0.5 + 0.14 * (1 - smokes / 24), true);
+  }
   if (on('tail')) spark(x, y, z, 40, [0, 3, 0], undefined, 2.2);
   if (on('trails')) trails.add(x, z, R1 * 0.42, 0, [1, 1, 1], 0.9);
   if (on('mess')) blood.add(x, z, R1 * 0.62, random() * 6, [0.012, 0.014, 0.018], 0.85, random() * 9);
@@ -741,7 +781,8 @@ const harpG = GUNS.harpoon.clone();
   harpG.setAttribute('color', new T.Float32BufferAttribute(C1, 3));
   harpG.computeVertexNormals();
 }
-let shots = [];
+let shots = [],
+  rehearsal = false; // the first shots, fired behind the loading screen
 // ---- the snowballs penguins throw at each other, and at you ---------------------------------------------------------------------
 const ballM = new T.MeshStandardMaterial({ color: '#f3f9ff', roughness: 0.95 }),
   ballG = new T.IcosahedronGeometry(0.11, 2);
@@ -811,7 +852,7 @@ function spray(mz, d) {
     puff(mz.x, mz.y, mz.z, d.x * v + r2() * 0.9, d.y * v + 0.2 + random() * 0.8, d.z * v + r2() * 0.9, 0.24 + random() * 0.55, 0.34 + random() * 0.26, HOT[(random() * 4) | 0], -1.4, 0.92);
   }
   if (random() < 0.6) puff(mz.x + d.x * 3, mz.y + 0.5, mz.z + d.z * 3, d.x * 2, 1.6, d.z * 2, 0.7, 1, SMOKE[2], -0.6, 0.35);
-  const hit = cast(V(me.x, 0.9, me.z), d, 7);
+  const hit = cast(V(me.x, 0.9 + hAt(me.x, me.z), me.z), d, 7);
   if (hit.mat === 'ground' && on('trails')) trails.add(hit.p.x + r2() * 0.3, hit.p.z + r2() * 0.3, 0.4, 0, [1, 1, 1], 0.3);
   if (hit.mat === 'ground' && on('mess') && random() < 0.5) blood.add(hit.p.x + r2() * 0.4, hit.p.z + r2() * 0.4, 0.3, random() * 6, [0.02, 0.022, 0.026], 0.35, random() * 9);
   if (hit.prop && random() < 0.16) damage(hit.prop, 1, d);
@@ -879,7 +920,7 @@ function dashTick(dt) {
     me.hitDone = false;
     me.x = me.x0;
     me.z = me.z0;
-    me.yaw = PI;
+    if (!walk.roam) me.yaw = PI;
   }
 }
 function shotTick(dt) {
@@ -1037,7 +1078,20 @@ function live(b, dt) {
       if (m.st !== 'stand' || m.plan?.go || m.fright > 0) b.plan = null;
       else if (P.k === 'chat' && hypot(m.x - b.x, m.z - b.z) < 2.4) (m.busy = 0.4), (m.with = b), hypot(m.x - b.x, m.z - b.z) < 1.15 && (P.path.length = 0);
     }
-    if (P.stuck > 2.2 && (b.plan = null, b.think = 0.3)) b.lost = (b.lost || 0) + 1;
+    if (P.stuck > 1.2) {
+      // somebody is in the way. Near enough is good enough by the fire; otherwise look for a way round, and only then give up
+      P.tries = (P.tries || 0) + 1;
+      P.stuck = 0;
+      P.near = undefined;
+      if (P.mate && P.mate !== me) (P.x = P.mate.x + sin(P.mate.yaw || 0) * 1.05), (P.z = P.mate.z + cos(P.mate.yaw || 0) * 1.05);
+      const others = birds.filter(o => o !== b && o !== P.mate && o.st !== 'gone').map(o => (o.rag ? { x: o.rag.x, z: o.rag.z } : o));
+      if (['warm', 'sit', 'look', 'see'].includes(P.k) && hypot(P.x - b.x, P.z - b.z) < 1.3) P.path.length = 0;
+      else {
+        const path = P.tries < 5 && route(b.x, b.z, P.x, P.z, others);
+        if (path) P.path = path;
+        else (b.plan = null), (b.think = 0.3), (b.lost = (b.lost || 0) + 1);
+      }
+    }
     if (ice && on('pond') && on('steps') && b.sp > 0.35 && random() < dt * 0.3) (b.slip = 0.95), (b.fall = random() < 0.4), b.act.shout(0.5);
   } else {
     // there: do it
@@ -1392,7 +1446,18 @@ function birdDo(b, dt) {
   k.look = b.st !== 'stand' ? null : !lives ? [me.x, me.z] : b.busy > 0 && b.with ? [b.with.x, b.with.z] : b.plan?.mate ? [b.plan.mate.x, b.plan.mate.z] : b.plan?.path[0] ? [b.x + sin(k.yaw) * 4, b.z + cos(k.yaw) * 4] : null;
   if (slide || !lives) k.pose(t, dt, vx, vz);
   else k.pose(t, dt);
-  if (on('steps') && b.st === 'stand' && !(k.dk > 0.01)) {
+  bearing(b, b.st === 'stand' && !(k.lie > 0.12) ? 1 - min(1, k.dk || 0) : 0);
+  if (on('steps') && ['stand', 'dance'].includes(b.st) && !(k.dk > 0.01)) {
+    // the feet have to keep up with a body that is being knocked about
+    const g = b.gait,
+      ox = b.fx * 0.35,
+      oz = b.fz * 0.35,
+      hurt = b.st === 'dance' || !!b.hitR || hypot(ox, oz) > 0.02;
+    g.leash = b.st === 'dance' ? 0.03 : hurt ? 0.06 : 0;
+    if (b.st === 'dance') (vx = max(-2, min(2, (ox - g.ox) / dt))), (vz = max(-2, min(2, (oz - g.oz) / dt)));
+    g.ox = ox;
+    g.oz = oz;
+    if (g.skid > 0.02 && random() < dt * 40) puff(b.x + ox + r2() * 0.2, hAt(b.x, b.z) + 0.05, b.z + oz + r2() * 0.2, r2(), 0.6 + random(), r2(), 0.1, 0.45, ICY[0]);
     if (k.lie < 0.12) b.gait.walk(dt, slide ? 0 : vx, slide ? 0 : vz, onIce(b.x, b.z)), b.gait.body(t);
   }
   p.g.position.x += b.fx * 0.35;
@@ -1456,6 +1521,66 @@ function birdDo(b, dt) {
 const WIND = 0.2;
 me.x0 = me.x;
 me.z0 = me.z;
+// ---- walking about: a stick on the glass or W A S D. x is right, y is forwards, as seen by the camera
+const START = { x: me.x, z: me.z },
+  walk = { x: 0, y: 0, keys: {}, vx: 0, vz: 0, roam: false };
+function walkTick(dt) {
+  const K = walk.keys,
+    kx = (K.d ? 1 : 0) - (K.a ? 1 : 0),
+    ky = (K.w ? 1 : 0) - (K.s ? 1 : 0);
+  let x = walk.x || kx,
+    y = walk.y || ky,
+    l = hypot(x, y);
+  if (!on('walk') || range.on || me.dash) x = y = l = 0;
+  if (l > 1) (x /= l), (y /= l), (l = 1);
+  if (l > 0.08 && !walk.roam) {
+    // the camera leaves its post and comes along
+    walk.roam = true;
+    $('hint').classList.add('off');
+    if (mode === 'follow') setView('town');
+    if (!first && on('shoulder') && !range.out) setView('shoulder');
+    if (!first && mode !== 'shoulder') (orbit.d = min(orbit.d, 6.5)), (orbit.el = max(orbit.el, 0.36));
+    walk.roam = true;
+  }
+  const a = first ? eye.yaw + PI : orbit.az, // the camera looks towards (-sin a, -cos a)
+    fx = -sin(a),
+    fz = -cos(a),
+    top = 2.7 * (sky.storm > 0.5 ? 0.8 : 1) * (aimed() ? 0.55 : 1),
+    ice = onIce(me.x, me.z),
+    k = min(1, dt * (ice ? 1.6 : 9));
+  walk.vx += ((fx * y - fz * x) * top - walk.vx) * k;
+  walk.vz += ((fz * y + fx * x) * top - walk.vz) * k;
+  if (me.dash) return void (walk.vx = walk.vz = 0);
+  if (mode === 'shoulder' && !queue && (aiming.want || l <= 0.08)) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 12);
+  const v = hypot(walk.vx, walk.vz);
+  if (v < 0.02) return;
+  const q = { x: me.x + walk.vx * dt, y: 0.4, z: me.z + walk.vz * dt };
+  q.ox = q.x;
+  q.oy = 0.4;
+  q.oz = q.z;
+  for (const o of solids) o.off || o.out(q, 0.32);
+  if (hypot(q.x - FIRE[0], q.z - FIRE[1]) < 0.85) {
+    const d = hypot(q.x - FIRE[0], q.z - FIRE[1]) || 0.01;
+    q.x = FIRE[0] + ((q.x - FIRE[0]) / d) * 0.85;
+    q.z = FIRE[1] + ((q.z - FIRE[1]) / d) * 0.85;
+  }
+  for (const b of birds) {
+    if (b.k.hidden || b.rag || b.st !== 'stand') continue;
+    const dx = q.x - b.x,
+      dz = q.z - b.z,
+      d = hypot(dx, dz) || 0.01;
+    if (d < 0.74) (q.x = b.x + (dx / d) * 0.74), (q.z = b.z + (dz / d) * 0.74);
+  }
+  // as far as the hills and the water's edge
+  const far = hypot(q.x, q.z);
+  if (far > 13) (q.x *= 13 / far), (q.z *= 13 / far);
+  q.x = min(q.x, shoreX(q.z) - 0.45);
+  me.x = me.x0 = q.x;
+  me.z = me.z0 = q.z;
+  if (!first && l > 0.08 && !queue && !aimed()) me.yaw += turn(me.yaw, atan2(walk.vx, walk.vz)) * min(1, dt * 10);
+  // it swings round behind you by itself, unless you are looking about
+  if (!first && !ptr && l > 0.08 && !aimed()) orbit.az += turn(orbit.az, me.yaw + PI) * min(1, dt * 0.9) * (0.35 * abs(x) + max(0, y));
+}
 function place(dt) {
   const k = me.k,
     p = k.p;
@@ -1522,21 +1647,72 @@ let lifted = 0,
   who = 0,
   walls = [];
 function setView(m) {
-  cut.p.copy(cam.position);
+  if (m === 'first') range.leave?.();
+  cut.p.copy(range.on ? cam.position : lens.eye);
   cut.q.copy(cam.quaternion);
   cut.k = on('camera') && !calm ? 0 : 1;
   if (m === 'follow' && mode !== 'follow') orbit.d = min(orbit.d, 5);
   if (m !== 'follow' && mode === 'follow') Object.assign(orbit, { d: 10.4, el: 0.17, az: -0.3 });
+  if (m === 'town' && walk.roam && !first) Object.assign(orbit, { d: 10.4, el: 0.17, az: -0.3 }), (walk.roam = false);
+  if (m === 'follow') walk.roam = false;
+  if (m === 'shoulder') walk.roam = true;
+  if (m === 'town' || m === 'follow') aimAway();
+  if (first && m === 'shoulder') orbit.az = eye.yaw - PI;
+  if (m === 'first') eye.yaw = mode === 'shoulder' ? orbit.az + PI : me.yaw;
   mode = m;
   first = m === 'first';
-  if (first) eye.yaw = PI;
-  $('bView').textContent = { town: 'View: Town', first: 'View: First person', follow: 'View: Follow' }[m];
+  $('cross').hidden = $('bAim').hidden = !(m === 'shoulder' || (first && on('shoulder')));
+  $('bSide').hidden = m !== 'shoulder';
+  document.body.classList.toggle('over', m === 'shoulder');
+  $('bView').textContent = { town: 'View: Town', shoulder: 'View: Shoulder', first: 'View: First person', follow: 'View: Follow' }[m];
   $('bWho').hidden = m !== 'follow';
   $('bWho').textContent = birds[who].soul.name;
 }
+// Aiming, the shot goes where the cross is, wherever the finger is
+function aimed() {
+  return aiming.want && (mode === 'shoulder' || first);
+}
+// The cross is on somebody's hat, or a finger's breadth beside them: on a phone that looks like a hit, so it is one
+function fair(h, o = cam.position, d = cam.getWorldDirection(new T.Vector3())) {
+  if (h.bird || h.prop?.kind === 'board') return null;
+  let best = null;
+  for (const b of birds) {
+    if (b.k.hidden || b.st !== 'stand' || b.rag) continue;
+    const g = b.k.p.g.position,
+      z = ((g.x - o.x) * d.x + (g.z - o.z) * d.z) / (d.x * d.x + d.z * d.z || 1),
+      side = hypot(o.x + d.x * z - g.x, o.z + d.z * z - g.z),
+      up = o.y + d.y * z - g.y;
+    if (z > 0.3 && z < h.d && side < 0.43 && up > 0 && up < 1.75 && (!best || z < best.z)) best = { bird: b, z, p: V(g.x, g.y + max(0.35, min(1.15, up)), g.z) };
+  }
+  return best;
+}
+let near1 = 0; // where the focus really is, on its way to whoever stands in front
+// How far to focus: on what was asked for, or on somebody standing in front of it
+function inFront(far, from = 1.9) {
+  C.set(0, 0, -1).applyQuaternion(cam.quaternion);
+  let to = far;
+  for (const b of birds) {
+    if (b.k.hidden || b.st === 'gone') continue;
+    A.copy(b.k.p.g.position).sub(cam.position);
+    const z = A.dot(C) + 0.7 * C.y;
+    if (z < from || z > to - 0.3) continue;
+    // how far off the middle of the picture they are, sideways, and whether the middle is between their feet and their hat
+    const x = abs(A.x * -C.z + A.z * C.x) / (hypot(C.x, C.z) || 1),
+      up = C.y * z - A.y;
+    if (x < 0.55 && up > -0.05 && up < 1.75) to = z;
+  }
+  return to;
+}
+const behindWall = (o, d, far) => {
+  ray.set(o, d);
+  ray.far = far + 0.4;
+  const h = ray.intersectObjects(walls, false)[0];
+  return h ? max(0, h.distance - 0.4) : 99;
+};
 function look(dt) {
   if (range.on) {
     range.look(dt);
+    standBack(cam, range.far() || lens.d, on('lens') && range.far() ? 1 : 0, calm ? 0 : dt, innerWidth < innerHeight, behindWall);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
@@ -1547,11 +1723,13 @@ function look(dt) {
   const j = shake * 0.22;
   cut.k = min(1, cut.k + dt / 0.7);
   viewGun.visible = first && !me.dash && cut.k > 0.8;
-  me.k.p.g.visible = !viewGun.visible;
+  me.k.p.g.visible = !range.out && !viewGun.visible;
+  aimEase(dt, calm);
   if (viewGun.visible || first) {
     cam.fov = innerWidth < innerHeight ? 74 : 62;
-    cam.position.set(me.x, 1.22, me.z);
+    cam.position.set(me.x, 1.22 + hAt(me.x, me.z), me.z);
     eye.k += (0 - eye.k) * min(1, dt * 6);
+    if (aiming.a) zoomFirst(gun, innerWidth < innerHeight);
     cam.rotation.set(eye.pitch + eye.k + r2() * j * 0.12, eye.yaw + PI + r2() * j * 0.12, r2() * j * 0.1, 'YXZ');
     const tall = innerWidth < innerHeight,
       o = held[gun],
@@ -1571,15 +1749,16 @@ function look(dt) {
       n = now1,
       b = birds[who],
       f = mode === 'follow',
-      G = f ? (b.rag ? [b.rag.x, b.rag.y + 0.35, b.rag.z] : [b.k.p.g.position.x, b.k.p.g.position.y + 0.8, b.k.p.g.position.z]) : [1, tall ? 0.9 : 1.25, 0.1],
+      G = f ? (b.rag ? [b.rag.x, b.rag.y + 0.35, b.rag.z] : [b.k.p.g.position.x, b.k.p.g.position.y + 0.8, b.k.p.g.position.z]) : walk.roam ? [me.x, hAt(me.x, me.z) + 0.95, me.z] : [1, tall ? 0.9 : 1.25, 0.1],
       e = k => (soft ? 1 - Math.exp(-k * dt) : 1);
     cam.fov = tall ? 62 : 46;
-    n.az += (orbit.az - n.az) * e(11);
+    n.az += (orbit.az - n.az) * e(mode === 'shoulder' ? 24 : 11);
     n.el += (orbit.el - n.el) * e(11);
     n.d += (orbit.d - n.d) * e(8);
-    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(5)));
-    const c = cos(n.el);
-    A.set(sin(n.az) * c, sin(n.el), cos(n.az) * c);
+    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? 16 : walk.roam && !f ? 9 : 5)));
+    const el = lean(n.el, n.x, n.z, n.az, n.d + lens.skip, soft ? dt : 0),
+      c = cos(el);
+    A.set(sin(n.az) * c, sin(el), cos(n.az) * c);
     B.set(n.x, max(n.y, 0.9), n.z);
     if (soft) {
       // whatever solid stands between pulls it in, quickly, and lets it out slowly
@@ -1589,12 +1768,30 @@ function look(dt) {
         w = h ? max(1.6, h.distance - 0.4) : 99;
       n.wall = w < n.wall ? w : n.wall + (w - n.wall) * min(1, dt * 2.5);
     } else n.wall = 99;
-    cam.position.copy(B).addScaledVector(A, min(n.d, n.wall));
-    cam.position.y = max(hAt(cam.position.x, cam.position.z) + 0.4, cam.position.y - (f ? 0 : 0.25));
-    cam.lookAt(n.x, n.y, n.z);
+    if (mode === 'shoulder') {
+      eye.k += (0 - eye.k) * min(1, dt * 6);
+      behind(n, n.az, gun, tall, cam.aspect, (o, d, far) => {
+        ray.set(o, d);
+        ray.far = far + 0.3;
+        return ray.intersectObjects(walls, false)[0]?.distance ?? 99;
+      });
+    } else {
+      cam.position.copy(B).addScaledVector(A, min(n.d, n.wall));
+      cam.position.y = max(hAt(cam.position.x, cam.position.z) + 0.4, cam.position.y - (f ? 0 : 0.25));
+      cam.lookAt(n.x, n.y, n.z);
+    }
     cam.position.x += r2() * j;
     cam.position.y += r2() * j;
     cam.rotateZ(r2() * j * 0.06);
+  }
+  // a tree the camera is in, or one between it and you, steps aside
+  for (const o of trees) {
+    const px = cam.position.x,
+      pz = cam.position.z,
+      dx = me.x - px,
+      dz = me.z - pz,
+      u = max(0, min(1, ((o.position.x - px) * dx + (o.position.z - pz) * dz) / (dx * dx + dz * dz || 1)));
+    o.visible = !walk.roam || hypot(px + dx * u - o.position.x, pz + dz * u - o.position.z) > 1.15 * o.scale.x;
   }
   if (cut.k < 1) {
     const u = cut.k * cut.k * (3 - 2 * cut.k);
@@ -1612,14 +1809,50 @@ function look(dt) {
     cam.lookAt(x, y, z);
   }
   // a panel over the bottom of a phone: slide the town up into what is left to see
-  const open = ['sheet', 'town', 'style'].map($).find(o => !o.hidden),
-    up = open && innerWidth < 900 ? open.offsetHeight * 0.55 : 0;
+  const open = $('menu'),
+    // held upright the buttons cover the lower part, so the cross and everything round it sit a little higher
+    up = !open.hidden && innerWidth < 900 && innerHeight > 480 ? open.offsetHeight * 0.55 : !$('cross').hidden && innerWidth < innerHeight ? innerHeight * 0.12 : 0;
   lifted += (up - lifted) * (calm ? 1 : min(1, dt * 9));
   if (lifted > 0.5) cam.setViewOffset(innerWidth, innerHeight, 0, lifted, innerWidth, innerHeight);
   else if (cam.view?.enabled) cam.clearViewOffset();
+  // the 85 mm lens steps back from here. Not over the shoulder or in first person: there the camera stays, and Aim brings things closer
+  {
+    const L = window.testburg.look,
+      play = first || mode === 'shoulder';
+    standBack(cam, L ? L[2] : play ? 0 : min(now1.d, now1.wall), on('lens') && (L || !play) ? 1 : 0, calm || L ? 0 : dt, innerWidth < innerHeight, behindWall);
+    if (play && !L) sight(cast, dt, calm, on('lens'), inFront);
+    else if (lens.k) {
+      // somebody stepping in front of the lens gets the focus, instead of filling the picture as a blur
+      const to = inFront(lens.focus, lens.skip + 0.3);
+      near1 = near1 && dt > 0 && !L ? near1 + (to - near1) * min(1, dt * 6) : to;
+      lens.focus = near1;
+    }
+  }
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
+  uLean.value.y = first ? 0.2 : mode === 'shoulder' ? 0.9 : lens.skip + min(2, orbit.d * 0.25); // through its own eyes, the smoke of the gun belongs right in front of you
+  crossTick();
+}
+// what the cross is on, and how far away it is
+let told = '';
+function crossTick() {
+  if ($('cross').hidden) return;
+  $('cross').style.transform = `translateY(${-round(lifted)}px)`;
+  const h = aiming.hit,
+    f1 = aimed() && h && fair(h),
+    who1 = f1 ? f1.bird.soul.name : h?.bird ? h.bird.soul.name : h?.prop?.kind === 'board' ? 'Target' : '',
+    m = f1 ? round(hypot(f1.p.x - me.x, f1.p.z - me.z)) : h && h.mat !== 'sky' ? round(hypot(h.p.x - me.x, h.p.z - me.z)) : 0,
+    s = m > 3 || who1 ? `${who1} ${m} m`.trim() : '';
+  if (s !== told) $('crossT').textContent = told = s;
+  $('cross').classList.toggle('on', !!who1);
+  $('cross').classList.toggle('in', aiming.want);
+}
+function setAim(v) {
+  if (!on('shoulder') || !(first || mode === 'shoulder')) v = false;
+  if (!v) aiming.zoom = 1;
+  aiming.want = v;
+  $('bAim').setAttribute('aria-pressed', String(v));
 }
 // ---- the flag ---------------------------------------------------------------------------------------------------------------
 const POLE = [-7.3, 1.4];
@@ -1731,12 +1964,19 @@ function apply() {
   Object.assign(U.uF2.value, { x: n('haze'), y: n('wear'), z: n('weave'), w: n('ice') });
   U.uF3.value.x = n('sparkle');
   POND.on = uG.w.value.x = n('pond');
+  for (const b of birds) if (b.form && (b.form.h !== 1 || b.form.w !== 1) !== on('bodies')) shape(b, on('bodies'));
   if (on('lives') !== wasLive) {
     wasLive = on('lives');
     for (const b of birds) if (b.st === 'stand') wash(b, ...b.home);
   }
+  develops(n('film'), n('real'), !after || on('ink')); // Before always has its outlines
   uShape.value = n('shapes');
+  uLean.value.x = n('lean');
   uFit.value = n('costume');
+  $('stick').hidden = !on('walk');
+  for (const p of props) if (p.kind === 'board') p.m.visible = !p.dead && on('far');
+  if (!on('shoulder') && (mode === 'shoulder' || aiming.want)) aimAway(), setView(first ? 'first' : 'town');
+  $('cross').hidden = $('bAim').hidden = !(mode === 'shoulder' || (first && on('shoulder')));
   cloths.heavy = n('heavy');
   for (const b of birds) if (b.act.ends && on('costume')) b.act.ends.forEach(c => c.reset());
   S.k.value.w = n('haze');
@@ -1756,7 +1996,7 @@ function apply() {
   flag.m.visible = on('cloth');
   oldFlag.visible = !on('cloth');
   sun.shadow.radius = on('light') ? 4 : 2;
-  if ($('nOn')) $('nOn').textContent = NEW.every(f => F[f.key]) ? 'Turn these off' : 'Turn these on';
+  if ($('nOn')) $('nOn').textContent = NEW.every(f => F[f.key] || f.off) ? 'Turn these off' : 'Turn these on';
   $('ba').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(after === !!i)));
   document.querySelectorAll('#list input').forEach(i => (i.checked = F[i.name]));
 }
@@ -1794,7 +2034,7 @@ function skySet(u) {
 }
 function skyTick(dt) {
   if (skyT < 1) skySet((skyT = min(1, skyT + dt / 3.5)));
-  weatherTick(dt, on('sky'), cam, uPt.value, cloths.ease === 0.6);
+  weatherTick(dt, on('sky'), { position: lens.eye }, uPt.value, cloths.ease === 0.6);
   U.uF3.value.y = on('wind') ? min(2.6, sky.wind / 0.8) : 0;
   sun.intensity = base.i * sky.dim;
   scene.environmentIntensity = base.env * (0.55 + 0.45 * sky.dim);
@@ -1813,7 +2053,7 @@ function skyTick(dt) {
 function reset() {
   for (const p of props) {
     Object.assign(p, { dead: false, hp: p.max, v: null, fall: undefined, wob: 0, loose: 0 });
-    p.m.visible = true;
+    p.m.visible = p.kind !== 'board' || on('far');
     p.m.position.set(p.x, p.y, p.z);
     p.m.rotation.set(0, p.a, 0);
     if (p.body0) solids.splice(solids.indexOf(p.body), 1), (p.body = p.body0), (p.body0 = null);
@@ -1821,11 +2061,14 @@ function reset() {
   }
   if (scene.environment) skySet(skyT); // lamps that went out with a window
   events.length = 0;
-  Object.assign(me, { dash: 0, hitDone: false, px: undefined, x: me.x0, z: me.z0, yaw: PI });
+  Object.assign(me, { dash: 0, hitDone: false, px: undefined, x: START.x, z: START.z, x0: START.x, z0: START.z, yaw: PI });
+  if (walk.roam && (mode === 'town' || mode === 'shoulder')) setView('town');
+  walk.vx = walk.vz = 0;
   birds.forEach((b, i) => {
     b.home = [CREW[i][2], CREW[i][3], CREW[i][4]];
     wash(b, b.home[0], b.home[1]);
     b.dir = 1;
+    if (on('own') && b.look !== CREW[i][1]) dress(b, CREW[i][1]); // back in what it is known for
   });
   for (const l of loose) l.clear();
   for (const q of [...boots.splice(0), ...hats.splice(0), ...shots.splice(0)]) scene.remove(q.m);
@@ -1840,9 +2083,10 @@ const shapes = [];
 let last = 0,
   acc = 0,
   frames = 0,
-  PR = min(devicePixelRatio || 1, phone ? 1.75 : 2),
-  pr = PR,
-  slowT = 0;
+  PR = min(devicePixelRatio || 1, phone ? 1.5 : 2), // 1.5 is what version 3 was measured at; 1.75 was a third more to draw
+  pace = new Pace(PR),
+  pr = pace.at,
+  still = 0;
 function size() {
   R.setPixelRatio(pr);
   R.setSize(innerWidth, innerHeight, false);
@@ -1858,17 +2102,20 @@ function tick(dt) {
   showTick(dt);
   for (const e of events) e.t += dt;
   if (queue) {
+    if (aimed() && queue.held) aim.copy(target());
     queue.t -= dt;
     while (queue && queue.t <= 0) {
       if (!first || queue.fresh) queue.fresh = false;
       shoot();
-      if (first && on('kick')) eye.k += W[gun].kick * 0.035;
+      if ((first || mode === 'shoulder') && on('kick')) eye.k += W[gun].kick * 0.035;
       queue.t += W[gun].gap || (gun === 'mackerel' ? 1.8 : 0.75);
       if (!W[gun].gap) me.lastT = t;
       if (--queue.n <= 0 && !queue.held) queue = null;
     }
   }
   if (me.dash) dashTick(dt);
+  walkTick(dt);
+  if (first && !queue && !me.dash) me.yaw = eye.yaw;
   place(dt);
   crowd.length = 0;
   for (const b of birds) {
@@ -1883,7 +2130,7 @@ function tick(dt) {
   for (const l of loose) l.tick(dt, l === brass || l === shells ? b => b.clink++ < 2 && on('brass') && snd.clink(l === shells ? 0.55 : 1) : l === chunks ? null : null);
   sparks.tick(dt);
   tails.tick(dt);
-  if (range.on) range.tick(dt, t, on);
+  if (range.on || range.out) range.tick(dt, t, on);
   puffs(dt, drip);
   for (const q of [...boots]) {
     q.t += dt;
@@ -1913,10 +2160,12 @@ function tick(dt) {
     b.k.p.g.updateMatrixWorld(true);
     b.act.tick(dt, t, on);
     b.k.p.g.updateMatrixWorld(true);
+    if (b.sway) b.sway.carry(dt, t, on('sway')), b.k.p.g.updateMatrixWorld(true);
   }
   const fit = on('costume');
   shapes.length = 0;
   for (const b of [...birds, me]) if (!b.k.hidden) shapes.push((b.shape = shapeOf(b.k, b.shape)));
+  for (const b of birds) b.sway.hang(dt, t, b.k.hidden ? null : b.shape, on('sway'));
   if (on('cloth')) {
     for (const b of birds)
       if (b.cape) {
@@ -1941,20 +2190,28 @@ function tick(dt) {
 let testing = false;
 function frame(ms) {
   requestAnimationFrame(frame);
-  const real = min(0.1, (ms - last) / 1000 || 0.016);
+  const took = min(1000, ms - last || 16),
+    real = min(0.1, took / 1000);
   last = ms;
   hold = max(0, hold - real);
   const dt = min(real, 0.05) * (slowmo ? 0.2 : 1) * (hold > 0 ? 0.04 : 1);
   const c0 = performance.now();
+  // shadows are drawn every other picture: half the work of the second most expensive pass, and nobody can see a sixtieth of a second
+  // While there is a lot of smoke to draw they wait a little longer, so the two never land on the same picture for long
+  still++;
+  const due = still > (on('lean') && smog.now > 0.7 ? 2 : 1);
+  if (due) still = 0;
+  R.shadowMap.autoUpdate = due;
   draw(dt, real);
-  perf.frame(real * 1000, performance.now() - c0);
+  R.shadowMap.autoUpdate = true;
+  perf.frame(took, performance.now() - c0);
   acc += real;
   if (++frames && acc > 0.5) {
     fps = frames / acc;
     $('fps').textContent = Math.round(fps) + ' fps';
     // a phone that cannot keep up gets fewer pixels before it gets fewer effects
-    slowT = fps < 42 && !document.hidden && !testing ? slowT + acc : 0;
-    if (slowT > 2 && pr > 1) (pr = max(1, pr - 0.25)), size(), (slowT = 0), (cloths.ease = 0.6);
+    if (!document.hidden && !testing && acc < 1.2 && pace.tick(fps)) (pr = pace.at), size();
+    if (!testing) cloths.ease = pace.at < pace.top * 0.8 ? 0.6 : 1;
     acc = frames = 0;
   }
 }
@@ -1988,22 +2245,37 @@ export function draw(dt, real = dt) {
   trails.draw(R);
   blood.draw(R);
   dome.position.copy(cam.position);
-  R.render(scene, cam);
+  develop(R, scene, cam, t);
 }
 // ---- fingers and keys --------------------------------------------------------------------------------------------------------
 const view = $('view');
 let ptr = null,
   two = null;
 function target(x, y) {
+  if (aimed()) (x = innerWidth / 2), (y = innerHeight / 2 - lifted);
   C.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(cam);
   const d = C.clone().sub(cam.position).normalize(),
-    o = cam.position.clone();
-  if (!first) o.addScaledVector(d, max(0, mode === 'follow' ? 0 : (cam.position.z - me.z - 0.6) / max(0.2, -d.z)) * (d.z < -0.2 && cam.position.z > me.z ? 1 : 0));
-  const h = cast(o, d, 90);
+    o = cam.position.clone().addScaledVector(d, lens.skip); // from where the view would start without the long lens
+  if (!first && mode !== 'follow') {
+    // start just beyond your own penguin, so a tap near it does not land behind it
+    const D = hypot(me.x - o.x, me.z - o.z),
+      ahead = ((me.x - o.x) * d.x + (me.z - o.z) * d.z) / (D || 1);
+    if (ahead > 0.2) o.addScaledVector(d, max(0, (D - 0.6) / max(0.35, hypot(d.x, d.z))) * (D < 14 ? 1 : 0));
+  }
+  const h = cast(o, d, 90),
+    near = aimed() && fair(h, o, d);
+  if (near) return near.p;
   if (h.bird && !h.bird.rag) h.p.addScaledVector(d, 0.2);
   return h.p;
 }
 function fire1(x, y, held) {
+  if (range.out) {
+    if (held) return;
+    const p = target(x, y);
+    me.yaw = atan2(p.x - me.x, p.z - me.z);
+    $('hint').classList.add('off');
+    return range.fire(p);
+  }
   if (me.dash || (queue && !queue.held)) return;
   aim.copy(target(x, y));
   if (gun === 'sniper' || gun === 'shotgun' || gun === 'bazooka' || gun === 'harpoon' || gun === 'mackerel') {
@@ -2011,16 +2283,26 @@ function fire1(x, y, held) {
     me.lastT = t;
   }
   queue = { n: W[gun].n, t: 0, held };
+  did('fired ' + W[gun].name);
   $('hint').classList.add('off');
 }
+const wheel = d => {
+  if (!aiming.want) return d < 0 && setAim(true);
+  const z = aiming.zoom * (1 - d * 0.0015);
+  z < 0.95 ? setAim(false) : (aiming.zoom = max(1, min(2.4, z)));
+};
+view.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('pointerup', e => e.button === 2 && setAim(false));
 view.addEventListener('pointerdown', e => {
   wake();
+  if (document.body.classList.contains('bare')) return bare(false);
+  if (e.button === 2) return setAim(true); // the right button of a mouse, held
   if (ptr && !two && e.pointerType === 'touch' && !first) {
     // a second finger: pinch to come closer
     clearTimeout(ptr.timer);
     if (ptr.auto) (queue = null), (ptr.auto = false);
     ptr.far = true;
-    two = { id: e.pointerId, x: e.clientX, y: e.clientY, d0: hypot(e.clientX - ptr.x, e.clientY - ptr.y) || 1, z0: orbit.d };
+    two = { id: e.pointerId, x: e.clientX, y: e.clientY, d0: hypot(e.clientX - ptr.x, e.clientY - ptr.y) || 1, z0: orbit.d, m0: aiming.zoom };
     return;
   }
   if (ptr) return;
@@ -2036,7 +2318,14 @@ view.addEventListener('pointermove', e => {
     if (!q) return;
     q.x = e.clientX;
     q.y = e.clientY;
-    orbit.d = max(2.4, min(17, (two.z0 * two.d0) / (hypot(two.x - ptr.x, two.y - ptr.y) || 1)));
+    const by = hypot(two.x - ptr.x, two.y - ptr.y) / two.d0;
+    if (mode === 'shoulder') {
+      // spreading the fingers raises the long lens, and zooms it further
+      if (aiming.want ? by < 0.7 : by > 1.25) setAim(!aiming.want), Object.assign(two, { d0: two.d0 * by, m0: 1 });
+      else if (aiming.want) aiming.zoom = max(1, min(2.4, (two.m0 || 1) * by));
+      return;
+    }
+    orbit.d = max(2.4, min(17, two.z0 / (by || 1)));
     return;
   }
   if (!ptr || e.pointerId !== ptr.id) return;
@@ -2044,11 +2333,13 @@ view.addEventListener('pointermove', e => {
     dy = e.clientY - ptr.y;
   ptr.x = e.clientX;
   ptr.y = e.clientY;
-  if (ptr.auto) return void aim.copy(target(ptr.x, ptr.y));
+  if (ptr.auto && !aimed()) return void aim.copy(target(ptr.x, ptr.y));
   if (hypot(ptr.x - ptr.x0, ptr.y - ptr.y0) > 9) ptr.far = true;
-  if (!ptr.far) return;
+  if (!ptr.far && !ptr.auto) return;
   if (range.on) return range.drag(dx, dy);
-  if (first) (eye.yaw += dx * 0.0042), (eye.pitch = max(-0.7, min(0.6, eye.pitch + dy * 0.0036)));
+  const k = first || mode === 'shoulder' ? (aiming.a > 0 ? slowTurn(innerWidth < innerHeight) : 1) : 1;
+  if (first) (eye.yaw += dx * 0.0042 * k), (eye.pitch = max(-0.7, min(0.6, eye.pitch + dy * 0.0036 * k)));
+  else if (mode === 'shoulder') (orbit.az -= dx * 0.0062 * k), (aiming.pitch = max(-0.6, min(0.5, aiming.pitch - dy * 0.0046 * k)));
   else (orbit.az -= dx * 0.006), (orbit.el = max(0.04, min(1.15, orbit.el + dy * 0.004)));
 });
 const lift = e => {
@@ -2062,13 +2353,18 @@ const lift = e => {
 };
 view.addEventListener('pointerup', lift);
 view.addEventListener('pointercancel', lift);
-view.addEventListener('wheel', e => (e.preventDefault(), (orbit.d = max(2.4, min(17, orbit.d * (1 + e.deltaY * 0.001))))), { passive: false });
-const press = (id, f) => ($(id).onclick = () => (wake(), f()));
+view.addEventListener('wheel', e => (e.preventDefault(), mode === 'shoulder' ? wheel(e.deltaY) : (orbit.d = max(2.4, min(17, orbit.d * (1 + e.deltaY * 0.001))))), { passive: false });
+const press = (id, f) => ($(id).onclick = () => (wake(), did($(id).firstChild.textContent.trim()), f()));
+// how it was set up last time, so a reload does not start all over
+const keep1 = store.get('set', {}),
+  remember = o => store.set('set', Object.assign(keep1, o));
 $('guns').innerHTML = Object.entries(W)
   .map(([k, w]) => `<button value="${k}" aria-pressed="false">${w.name}</button>`)
   .join('');
 const arm = k => {
+  range.leave?.();
   gun = k;
+  if (!testing && !rehearsal) remember({ gun: k });
   queue = null;
   for (const g in guns) guns[g].visible = g === gun;
   $('guns').querySelectorAll('button').forEach(q => q.setAttribute('aria-pressed', String(q.value === k)));
@@ -2079,9 +2375,9 @@ $('guns').onclick = e => {
   arm(b.value);
   b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' });
 };
-arm('shotgun');
+arm(W[keep1.gun] ? keep1.gun : 'shotgun');
 for (const g in guns) guns[g].visible = g === gun;
-$('hours').onclick = e => e.target.value && setHour(e.target.value);
+$('hours').onclick = e => e.target.value && (remember({ hour: e.target.value }), setHour(e.target.value));
 $('ba').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -2092,20 +2388,31 @@ $('list').innerHTML = LIST.filter(g => g[1].length)
   .map(([g, L]) => {
     const t = L === NEW;
     return `<fieldset${t ? ' class="try"' : ''}><legend>${g}</legend>${t ? `<p>${COUNT}. Switch one off and on to see what it does.</p><button type="button" id="nOn">Turn these off</button>` : ''}${L.map(
-      f => `<label${f.status === 'trial' && f.since === LAST ? ' class="late"' : ''}><span>${TAG(f)}${f.name}${t ? `<small>${f.look}</small>` : ''}</span><input type="checkbox" role="switch" name="${f.key}" id="sw-${f.key}"></label>`,
+      f => `<label${f.status === 'trial' && f.since === LAST ? ' class="late"' : ''}><span>${TAG(f)}${f.name}${t ? `<small>${f.look}</small>` : ''}</span><input type="checkbox" role="switch" name="${f.key}" id="sw-${f.key}"></label>${t ? `<div class="say" role="group" aria-label="What you think of it"><button type="button" name="${f.key}" value="good">Good</button><button type="button" name="${f.key}" value="work">Needs work</button></div>` : ''}`,
     ).join('')}</fieldset>`;
   })
   .join('');
-$('bUp').innerHTML = NEW.length ? `Upgrades <b>${NEW.length} new</b>` : 'Upgrades';
-$('ver').textContent = 'v' + version.split('.')[0];
+const VER = version.split('.')[0];
+$('ver').textContent = 'Version ' + VER;
+// the number on the menu is what still waits for a verdict
+const waiting = () => {
+  const n = NEW.filter(f => !said[f.key]).length;
+  $('bMenu').innerHTML = n ? `Menu <b>${n} new</b>` : 'Menu';
+  $('list').querySelectorAll('.say button').forEach(b => b.setAttribute('aria-pressed', String(said[b.name] === b.value)));
+};
+waiting();
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('.say button');
+  if (b) judge(b.name, b.value), waiting();
+});
 const save = () => {
   try {
     localStorage.setItem('testburg-on', JSON.stringify(F));
   } catch {}
 };
 if ($('nOn')) $('nOn').onclick = () => {
-  const v = !NEW.every(f => F[f.key]);
-  for (const f of NEW) F[f.key] = v;
+  const v = !NEW.every(f => F[f.key] || f.off);
+  for (const f of NEW) F[f.key] = v && !f.off; // what is off to begin with stays off
   after = true;
   save();
   apply();
@@ -2128,20 +2435,26 @@ const every = v => {
 };
 press('allOn', () => every(true));
 press('allOff', () => every(false));
-const panes = { sheet: 'bUp', town: 'bTown', style: 'bStyle' };
-const pane = id => {
-  for (const n in panes) {
-    const o = n === id && $(n).hidden;
-    $(n).hidden = !o;
-    $(panes[n]).setAttribute('aria-expanded', String(o));
-  }
+// one menu, four pages. It opens on the page used last
+const PAGES = ['sheet', 'town', 'style', 'test'];
+function page(id) {
+  for (const n of PAGES) $(n).hidden = n !== id;
+  $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.value === id)));
+  remember({ page: id });
+  if (id === 'test') past();
+}
+const pane = (v = false) => {
+  $('menu').hidden = !v;
+  $('bMenu').setAttribute('aria-expanded', String(v));
+  if (v) $('res').hidden = true;
 };
-press('bUp', () => pane('sheet'));
-press('bTown', () => pane('town'));
+page(PAGES.includes(keep1.page) ? keep1.page : 'sheet');
+$('tabs').onclick = e => e.target.value && page(e.target.value);
+press('bMenu', () => pane($('menu').hidden));
 press('close', () => pane());
-press('close2', () => pane());
-press('close3', () => pane());
-press('bStyle', () => pane('style'));
+// nothing but the town, for a clean look or a picture. The next tap brings the buttons back
+const bare = v => document.body.classList.toggle('bare', v);
+press('bBare', () => (pane(), bare(true)));
 const ready = () => birds.filter(b => b.st === 'stand' && !b.rag);
 press('bDress', () => ready().forEach(b => restyle(b)));
 press('bPlain', () => ready().forEach(b => restyle(b, CREW[b.i][1])));
@@ -2206,21 +2519,28 @@ press('tellH', () => {
   $('tellH').setAttribute('aria-pressed', String(!!show.hold));
 });
 press('tellX', showEnd);
-press('bView', () => setView({ town: 'first', first: 'follow', follow: 'town' }[mode]));
+press('bView', () => setView({ town: on('shoulder') ? 'shoulder' : 'first', shoulder: 'first', first: 'follow', follow: 'town' }[mode]));
+press('bAim', () => setAim(!aiming.want));
+press('bSide', flip);
 press('bWho', () => (show && showEnd(), (who = (who + 1) % birds.length), setView('follow')));
 $('wx').onclick = e => {
   if (!e.target.value) return;
   F.sky = after = true;
   save();
   apply();
-  setWeather(e.target.value);
-  $('wx').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target)));
+  remember({ wx: e.target.value });
+  weather(e.target.value);
 };
-const guns1 = () => Object.fromEntries([...$('guns').children].map(b => [b.value, () => b.click()]));
+function weather(k) {
+  setWeather(k);
+  $('wx').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.value === k)));
+}
 // ---- speed test: the same quiet town three ways, so the numbers can be compared -----------------------------------------------
 const rest = s => new Promise(f => setTimeout(f, s * 1000));
-press('bTest', async () => {
+// Always the same: dusk, clear, the usual view, full sharpness and full cloth, whatever the town had been set to
+async function speed(k1 = 1) {
   if (testing) return;
+  range.leave();
   pane();
   testing = true;
   const keep = { ...F },
@@ -2228,58 +2548,313 @@ press('bTest', async () => {
     out = [],
     pr0 = pr,
     ease0 = cloths.ease,
-    wx = sky.kind;
-  // full sharpness and full cloth, whatever this phone had been lowered to, so two results can be compared
+    wx = sky.kind,
+    hour0 = hour,
+    mode0 = mode,
+    g0 = gun;
   pr = PR;
   cloths.ease = 1;
   size();
+  weather('clear');
+  setHour('dusk', true);
+  setView('town');
+  reset();
   const full = `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)}`;
-  $('res').hidden = false;
+  report('Speed test', '');
   $('copy').hidden = true;
   for (const [n, f, rough] of [
     ['Everything on', () => (after = true)],
     ['Without the new parts', () => ((after = true), NEW.forEach(f => (F[f.key] = false)))],
     ['Before', () => (after = false)],
-    ['Rough (blizzard and explosions)', () => ((after = true), setWeather('blizzard')), 12],
+    ['Blizzard', () => ((after = true), weather('blizzard'))],
+    ['Rough (blizzard and explosions)', () => (after = true), 12],
   ]) {
     Object.assign(F, keep);
     f();
     apply();
     $('resT').textContent = `Testing: ${n}. Please leave the phone alone for a moment.`;
-    await rest(1.2);
+    await rest(k1 * (n === 'Blizzard' ? 4 : 1.2)); // a storm takes a few seconds to blow up
     perf.clear();
-    if (!rough) await rest(5);
+    if (!rough) await rest(5 * k1);
     else {
       // everybody thrown about, bullets and blasts, over and over
-      const g0 = gun,
-        P = guns1();
       for (let i = 0; i < rough; i++) {
-        P[['minigun', 'bazooka', 'shotgun'][i % 3]]();
+        const k = ['minigun', 'bazooka', 'shotgun'][i % 3];
+        arm(k);
+        perf.now = W[k].name;
         aim = V(r2() * 4 + 1, 0.7, r2() * 2);
         queue = { n: W[gun].n, t: 0 };
-        if (i % 4 === 1) $('bToss').click();
-        await rest(1);
+        if (i % 4 === 1) toss();
+        await rest(k1);
       }
-      P[g0]();
+      perf.now = '';
+      arm(g0);
     }
     const q = perf.read(),
       i = R.info.render;
-    out.push([n, q ? `${Math.round(q.fps)} fps, slowest ${Math.round(q.low)}, code ${q.cpu.toFixed(1)} ms` : 'too slow to measure', `${i.calls} draws, ${Math.round(i.triangles / 1000)}k triangles`]);
+    out.push({ n, fps: q && Math.round(q.fps), low: q && Math.round(q.low), cpu: q?.cpu, calls: i.calls, tris: i.triangles, each: rough ? perf.each() : [] });
   }
   Object.assign(F, keep);
   after = was;
   apply();
-  setWeather(wx);
+  weather(wx);
+  setHour(hour0, true);
+  setView(mode0);
   reset();
   pr = pr0;
   cloths.ease = ease0;
   size();
   testing = false;
-  const text = out.map(o => o.join(': ').replace(/: (\d+ draws)/, ' ($1') + ')').join('\n') + `\n${full} pixels, Testburg v${version.split('.')[0]}${pr0 < PR ? '. This phone had been running at lower sharpness before the test' : ''}`;
+  const by = n => out.find(o => o.n.startsWith(n)),
+    run = { v: +VER, on: [by('Every').fps, by('Every').low], rough: [by('Rough').fps, by('Rough').low], px: full },
+    old = [...RESULTS.runs, ...store.get('runs', [])].filter(r => r.v !== run.v).at(-1),
+    each = by('Rough').each;
+  if (run.on[0] && run.rough[0]) store.set('runs', [...store.get('runs', []), run].slice(-6));
+  const text = [
+    ...out.map(o => `${o.n}: ${o.fps ? `${o.fps} fps, slowest ${o.low}, code ${o.cpu.toFixed(1)} ms` : 'too slow to measure'} (${o.calls} draws, ${Math.round(o.tris / 1000)}k triangles)`),
+    ...(each.length ? ['Slowest with each: ' + each.map(q => `${q.k} ${Math.round(q.low)}`).join(', ')] : []),
+    ...(old && old.px !== full ? [`Version ${old.v} was measured at ${old.px} pixels, so it is not a fair comparison`] : []),
+    `${full} pixels, Testburg v${VER}${pr0 < PR ? '. This phone had been running at lower sharpness before the test' : ''}`,
+  ].join('\n');
+  report('Testburg speed test', text, verdict(out, old));
+  return text;
+}
+// one line anybody can read: does it pass, and is it better than last time?
+function verdict(out, old) {
+  const L = BUDGET.slowestFps,
+    by = n => out.find(o => o.n.startsWith(n));
+  if (out.some(o => !o.fps)) return 'Too slow to measure on this device';
+  const bad = ['Everything', 'Blizzard', 'Rough'].map(by).filter(o => o.low < L),
+    head = bad.length ? `Below ${L} at times: ${bad.map(o => o.n.split(' ')[0].toLowerCase().replace('everything', 'calm town')).join(' and ')}` : `Pass. It never dropped below ${min(...['Everything', 'Blizzard', 'Rough'].map(n => by(n).low))}`;
+  return head + (old ? `. In fights: ${by('Rough').low} at the slowest, version ${old.v} had ${old.rough[1]}` : '');
+}
+function past() {
+  $('past').innerHTML = [...RESULTS.runs, ...store.get('runs', [])]
+    .slice(-6)
+    .reverse()
+    .map(r => `<span><b>v${+r.v}</b> Calm ${+r.on[0]}, slowest ${+r.on[1]}. Fights ${+r.rough[0]}, slowest ${+r.rough[1]}</span>`)
+    .join('');
+}
+press('bTest', () => speed());
+press('bQuick', () => quick());
+// ---- the quick test: tap the number at the top. Ten seconds, the town as it is now
+async function quick() {
+  if (testing) return;
+  report('', '');
+  wake();
+  range.leave();
+  pane();
+  testing = true;
+  const was = after,
+    pr0 = pr;
+  $('res').hidden = false;
+  $('copy').hidden = true;
+  const round = async (s, n = 3) => {
+    $('resT').textContent = `Quick test: ${s}`;
+    await rest(0.8);
+    perf.clear();
+    await rest(n);
+    const q = perf.read();
+    return q ? { fps: Math.round(q.fps), low: Math.round(q.low) } : { fps: 0, low: 0 };
+  };
+  const now = await round('the town as you see it', 4);
+  pr = 1;
+  after = false;
+  apply();
+  size();
+  const least = await round('the least it can draw');
+  after = was;
+  pr = pr0;
+  apply();
+  size();
+  testing = false;
+  const text = [
+    `Now: ${now.fps ? `${now.fps} fps, slowest ${now.low}` : 'too slow to measure'}`,
+    `With almost nothing on: ${least.fps ? `${least.fps} fps, slowest ${least.low}` : 'too slow to measure'}`,
+    `First seconds after loading: ${pace.opening.join(', ') || 'not measured'}`,
+    `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)} pixels (${Math.round((pr / PR) * 100)}% sharpness), Testburg v${version.split('.')[0]}`,
+    ...(least.fps && least.fps < 33 ? ['This phone is being held at 30. Turn off Low Power Mode and try again'] : []),
+  ].join('\n');
+  report('Testburg quick test', text);
+  return text;
+}
+$('fps').onclick = () => quick();
+function report(title, text, head = '', ask = false) {
+  $('res').hidden = false;
+  $('res').classList.toggle('long', ask);
+  $('resV').hidden = !head;
+  $('resV').textContent = head;
+  $('note').hidden = !ask;
   $('resT').textContent = text;
   $('copy').hidden = false;
-  $('copy').onclick = () => navigator.clipboard?.writeText('Testburg speed test\n' + text).then(() => ($('copy').textContent = 'Copied'), () => ($('copy').textContent = 'Press and hold the text to copy'));
+  $('copy').textContent = ask ? 'Copy report' : 'Copy result';
+  $('copy').onclick = () => {
+    const all = [title, ask && $('note').value.trim(), head, text].filter(Boolean).join('\n');
+    const no = () => ($('copy').textContent = 'Press and hold the text to copy');
+    if (!navigator.clipboard) return no();
+    navigator.clipboard.writeText(all).then(() => ($('copy').textContent = 'Copied. Paste it in the chat'), no);
+  };
+}
+// ---- a report that writes itself: what was set, what was done last, how fast it ran, and a code that opens it all again
+const setting = () => ({ v: +VER, h: hour, w: sky.kind, g: gun, m: mode, i: who, t: range.on || range.out ? range.WEAPONS[range.S.i].id : 0, a: +after, x: [me.x, me.z, me.yaw].map(v => +v.toFixed(2)), o: [orbit.az, orbit.el, orbit.d].map(v => +v.toFixed(2)), e: [eye.yaw, eye.pitch].map(v => +v.toFixed(2)), f: ALL.filter(k => !F[k]) });
+function restore(code) {
+  const s = unpack(code);
+  if (!s) return false;
+  for (const k of ALL) F[k] = !s.f?.includes(k);
+  after = s.a !== 0;
+  apply();
+  if (W[s.g]) arm(s.g);
+  weather(['snow', 'blizzard'].includes(s.w) ? s.w : 'clear');
+  setHour(['day', 'dusk', 'alpen', 'night'].includes(s.h) ? s.h : 'dusk', true);
+  if (birds[s.i]) who = s.i;
+  setView(['first', 'follow', 'shoulder'].includes(s.m) ? s.m : 'town');
+  const n = a => Array.isArray(a) && a.every(Number.isFinite);
+  if (n(s.x) && !blocked(s.x[0], s.x[1], 0.3)) (me.x = s.x[0]), (me.z = s.x[1]), (me.yaw = s.x[2]), (walk.roam = mode === 'town' && hypot(me.x - me.x0, me.z - me.z0) > 0.5);
+  if (n(s.o)) (orbit.az = s.o[0]), (orbit.el = s.o[1]), (orbit.d = max(2.4, min(17, s.o[2])));
+  if (n(s.e)) (eye.yaw = s.e[0]), (eye.pitch = s.e[1]);
+  const w = range.WEAPONS.findIndex(q => q.id === s.t);
+  if (w >= 0) range.open(true), range.pick(w);
+  return true;
+}
+function problem() {
+  const q = perf.read(min(600, perf.count())),
+    off = ALL.filter(k => !F[k] && !FEATURES.features.find(f => f.key === k).off);
+  pane();
+  $('note').value = '';
+  report(
+    'Testburg report',
+    [
+      `Version ${VER}, ${{ day: 'day', dusk: 'dusk', alpen: 'alpenglow', night: 'night' }[hour]}, ${sky.kind}, ${range.on ? 'Weapons testing' : $('bView').textContent.toLowerCase()}, ${range.on || range.out ? range.WEAPONS[range.S.i].name : W[gun].name}${after ? '' : ', showing Before'}`,
+      `Just now: ${q ? `${Math.round(q.fps)} fps, slowest ${Math.round(q.low)}` : 'not measured'}. ${innerWidth} x ${innerHeight}, ${Math.round((pr / PR) * 100)}% sharpness`,
+      ...(steps.length ? ['Last: ' + steps.join(', ')] : []),
+      ...(off.length ? ['Switched off: ' + off.join(', ')] : []),
+      ...faults.map(f => 'Error: ' + f),
+      '#s=' + pack(setting()),
+    ].join('\n'),
+    '',
+    true,
+  );
+}
+press('bNote', () => problem());
+press('bNote2', () => problem());
+onFault.f = () => ($('bNote').innerHTML = 'Report <b>!</b>');
+if (faults.length) onFault.f();
+press('bSaid', () => {
+  const name = Object.fromEntries([...FEATURES.features.map(f => [f.key, f.name]), ...range.WEAPONS.map(q => [q.id, q.name])]),
+    list = (v, h) => {
+      const L = Object.keys(said).filter(k => said[k] === v && name[k]);
+      return L.length ? [`${h}: ${L.map(k => name[k]).join(', ')}`] : [];
+    },
+    rest1 = NEW.filter(f => !said[f.key]).length;
+  pane();
+  report('Testburg verdicts, version ' + VER, [...list('good', 'Good'), ...list('work', 'Needs work'), ...list('drop', 'Drop'), rest1 ? `No verdict yet: ${rest1} new part${rest1 === 1 ? '' : 's'}` : 'Every new part has a verdict'].join('\n'));
 });
+// ---- find what is slow: one group switched off at a time, then the parts of the groups that cost the most ---------------------
+// It draws sharper than usual on purpose. A phone never shows more than 60 pictures a second, so unless it is kept busy every
+// round would read 60 and nothing would seem to cost anything.
+async function hunt(sec = 2.4) {
+  if (testing) return;
+  report('', '');
+  range.leave();
+  pane();
+  testing = true;
+  const keep = { ...F },
+    was = after,
+    pr0 = pr,
+    ease0 = cloths.ease,
+    wx = sky.kind,
+    top = min(devicePixelRatio || 1, 3),
+    name = Object.fromEntries(FEATURES.features.map(f => [f.key, f.name]));
+  let hidden = false,
+    step = 0;
+  const away = () => (hidden ||= document.hidden);
+  document.addEventListener('visibilitychange', away);
+  $('res').hidden = false;
+  $('copy').hidden = true;
+  const tell = s => ($('resT').textContent = `${s}\nPlease leave the phone alone. This takes about a minute and a half.`),
+    round = async (k, off, what) => {
+      Object.assign(F, keep);
+      for (const o of off) F[o] = false;
+      apply();
+      tell(`Round ${++step}: ${what}`);
+      await rest(sec / 3);
+      perf.clear();
+      await rest(sec);
+      for (let i = 0; i < 8 && (perf.read()?.n ?? 0) < 15; i++) await rest(sec / 2); // a slow phone needs longer for a fair number of pictures
+      const q = perf.read();
+      if (!q) throw new Error('slow');
+      return { k, ms: q.ms };
+    },
+    // everything on, then two or three with something off, then everything on again, and so on
+    run = async L => {
+      const out = [await round(null, [], 'everything on')];
+      for (let i = 0; i < L.length; i++) {
+        out.push(await round(L[i].k, L[i].off, 'without ' + L[i].n));
+        if (i % 3 === 2 || i === L.length - 1) out.push(await round(null, [], 'everything on'));
+      }
+      return out;
+    },
+    pc = (c, q) => (q.share < c.noise ? 'too little to measure' : Math.round(q.share * 100) + '%');
+  let text = '';
+  try {
+    cloths.ease = 1;
+    setWeather('clear');
+    // held at 30 whatever it is asked to draw?
+    after = false;
+    pr = 1;
+    size();
+    const easy = await round(null, [], 'the least it can draw');
+    after = true;
+    pr = PR;
+    size();
+    let busy = await round(null, [], 'everything on');
+    while (busy.ms < 23 && pr < top) {
+      pr = min(top, pr + 0.5);
+      size();
+      busy = await round(null, [], 'sharper, to keep the phone busy');
+    }
+    const live = g => FEATURES.features.filter(f => f.group === g && f.key !== 'gore' && keep[f.key]).map(f => f.key),
+      G = FEATURES.groups.map(g => ({ k: g, n: g.toLowerCase(), off: live(g) })).filter(g => g.off.length),
+      a = await run(G),
+      A = costs(a),
+      worst = A.saved.filter(q => q.share > max(0.04, A.noise)).slice(0, 2),
+      parts = [];
+    for (const q of worst) {
+      const keys = G.find(g => g.k === q.k).off;
+      if (keys.length > 1) parts.push([q.k, costs(await run(keys.map(k => ({ k, n: name[k].toLowerCase(), off: [k] }))))]);
+    }
+    const base = a.filter(r => r.k === null).map(r => r.ms);
+    text = [
+      `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)} pixels, sharper than normal so the cost shows. Everything on: ${(base.reduce((x, y) => x + y, 0) / base.length).toFixed(1)} ms a picture`,
+      'Time saved by switching off:',
+      ...A.saved.map(q => `${q.k}: ${pc(A, q)}`),
+      ...parts.flatMap(([g, c]) => ['', `Inside ${g}:`, ...c.saved.map(q => `${name[q.k]}: ${pc(c, q)}`)]),
+      '',
+      `Testburg v${version.split('.')[0]}. Calm town, everything else left on. Under ${Math.ceil(max(A.noise, ...parts.map(p => p[1].noise)) * 100)}% is noise`,
+      ...(easy.ms > 30 ? ['This phone was held near 30 fps even when it had little to draw. Turn off Low Power Mode and run it again'] : []),
+      ...(busy.ms < 17.5 ? ['This phone kept up with everything, so the differences above may be hidden'] : []),
+      ...(base.at(-1) > base[0] * 1.15 ? ['It slowed down as it warmed up. A cool phone gives a cleaner answer'] : []),
+      ...(hidden ? ['The page was covered or left during the test, so do not trust these numbers'] : []),
+    ].join('\n');
+  } catch (e) {
+    if (e.message !== 'slow') throw e;
+    text = 'This device draws too slowly to compare anything';
+  } finally {
+    document.removeEventListener('visibilitychange', away);
+    Object.assign(F, keep);
+    after = was;
+    apply();
+    setWeather(wx);
+    reset();
+    pr = pr0;
+    cloths.ease = ease0;
+    size();
+    testing = false;
+  }
+  report('Testburg: what costs the most', text);
+  return text;
+}
+press('bHunt', () => hunt());
 press('resX', () => ($('res').hidden = true));
 const slower = v => {
   audio.slow = slowmo = v;
@@ -2288,7 +2863,7 @@ const slower = v => {
 };
 press('bSlow', () => slower(!slowmo));
 press('bReset', reset);
-press('bToss', () => {
+function toss() {
   for (const b of birds) {
     if (b.st === 'gone' || b.st === 'up') continue;
     const d = V(r2(), 0, r2() - 0.3).normalize();
@@ -2303,13 +2878,15 @@ press('bToss', () => {
     if (b.old) b.old.vy = 7;
   }
   snd.squeal();
-});
+}
+press('bToss', toss);
 press('bSnd', () => {
   audio.on = !audio.on;
   $('bSnd').setAttribute('aria-pressed', String(audio.on));
 });
 addEventListener('keydown', e => {
   if (e.key === 'Escape') pane();
+  if (!e.repeat && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') e.key === 'q' ? setAim(!aiming.want) : e.key === 'e' && mode === 'shoulder' && flip();
   const n = +e.key;
   if (!range.on && n >= 1 && n <= 9 && e.target.tagName !== 'INPUT') $('guns').children[n - 1]?.click();
 });
@@ -2319,6 +2896,13 @@ view.addEventListener('keydown', e => {
   const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (range.on || (!m && e.key !== ' ')) return;
   e.preventDefault();
+  if (mode === 'shoulder') {
+    // over the shoulder the arrows turn you, and the cross stays in the middle
+    const k = 0.035 * (aiming.a > 0 ? slowTurn(innerWidth < innerHeight) : 1);
+    if (m) (orbit.az -= m[0] * k), (aiming.pitch = max(-0.6, min(0.5, aiming.pitch - m[1] * k)));
+    else if (!e.repeat || W[gun].gap) wake(), fire1(innerWidth / 2, innerHeight / 2 - lifted, false);
+    return;
+  }
   $('aim').hidden = false;
   if (m) (ring.x = max(0.02, min(0.98, ring.x + (m[0] * 16) / innerWidth))), (ring.y = max(0.02, min(0.98, ring.y + (m[1] * 16) / innerHeight)));
   else if (!e.repeat || W[gun].gap) wake(), fire1(ring.x * innerWidth, ring.y * innerHeight, false);
@@ -2326,8 +2910,80 @@ view.addEventListener('keydown', e => {
 });
 view.addEventListener('blur', () => ($('aim').hidden = true));
 view.addEventListener('pointerdown', () => ($('aim').hidden = true));
+// the stick
+const pad = $('stick');
+let thumb = null;
+const push1 = e => {
+  const q = pad.getBoundingClientRect(),
+    R1 = q.width / 2,
+    x = (e.clientX - q.left - R1) / (R1 * 0.75),
+    y = (q.top + R1 - e.clientY) / (R1 * 0.75),
+    l = max(1, hypot(x, y));
+  walk.x = x / l;
+  walk.y = y / l;
+  if (hypot(walk.x, walk.y) < 0.12) walk.x = walk.y = 0;
+  pad.firstElementChild.style.transform = `translate(${(x / l) * R1 * 0.55}px,${(-y / l) * R1 * 0.55}px)`;
+};
+pad.addEventListener('pointerdown', e => {
+  if (thumb !== null) return;
+  wake();
+  e.preventDefault();
+  thumb = e.pointerId;
+  try {
+    pad.setPointerCapture(thumb);
+  } catch {}
+  push1(e);
+});
+pad.addEventListener('pointermove', e => e.pointerId === thumb && push1(e));
+const letGo = e => {
+  if (e && e.pointerId !== thumb) return;
+  thumb = null;
+  walk.x = walk.y = 0;
+  pad.firstElementChild.style.transform = '';
+};
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, letGo);
+for (const n of ['keydown', 'keyup'])
+  addEventListener(n, e => {
+    const k = e.key.toLowerCase();
+    if ('wasd'.includes(k) && k.length === 1 && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') walk.keys[k] = n === 'keydown';
+  });
+addEventListener('blur', () => ((walk.keys = {}), thumb === null || letGo()));
 addEventListener('resize', size);
 // ---- go ---------------------------------------------------------------------------------------------------------------------
+// Gets every shader ready behind the loading screen. Otherwise the first shot, the first blast and the first flame each stop the
+// picture while the phone puts theirs together
+async function warm() {
+  const extra = [new T.Mesh(rocketG, KM.steel), new T.Mesh(harpG, KM.steel), new T.Mesh(ballG, ballM), new T.Mesh(DEBRIS.boots[0], KM.prop), ...birds.filter(b => b.k.p.hat).map(b => new T.Mesh(b.k.p.hat.geo || b.k.p.hat.geo0, b.k.p.hat.mat))];
+  scene.add(...extra);
+  try {
+    if (R.extensions.has('KHR_parallel_shader_compile')) await Promise.race([R.compileAsync(scene, cam), new Promise(f => setTimeout(f, 6000))]);
+    else R.compile(scene, cam);
+  } catch {}
+  scene.remove(...extra);
+  // and a dress rehearsal nobody sees, very small: what is only made by a shot or a blast gets made here
+  const g = gun,
+    keepPr = pr;
+  rehearsal = true;
+  pr = 0.1;
+  size();
+  birds[0].k.dizzy = 1; // the stars round a dizzy head
+  for (const [k, n] of [['shotgun', 24], ['flame', 44], ['bazooka', 60]]) {
+    arm(k);
+    for (const l of loose) l.add(me.x, 1, me.z - 1, 0, 0, 0, 1, 2);
+    hole(V(0, 1, -6), V(0, 0, 1), 0.1, '#fff', 0);
+    aim = V(birds[2].x, 0.7, birds[2].z);
+    queue = { n: W[k].n, t: 0 };
+    for (let i = 0; i < n; i++) i % 4 ? tick(1 / 60) : (draw(1 / 60), trails.draw(R), blood.draw(R));
+  }
+  for (const w of words.splice(0)) w.e.remove();
+  pr = keepPr;
+  size();
+  clearAir();
+  for (const l of [sparks, tails]) for (let i = 0; i < 90; i++) l.tick(0.1);
+  reset();
+  arm(g);
+  rehearsal = false;
+}
 async function start() {
   furnish();
   for (const b of birds) if (b.look.x === 'cape') b.k.p.g.updateMatrixWorld(true), b.k.pose(0, 0.01), b.k.p.g.updateMatrixWorld(true), capeOn(b);
@@ -2338,7 +2994,7 @@ async function start() {
   scene.traverse(o => o.isMesh && o.castShadow && !o.isInk && !o.isInstancedMesh && o.geometry.attributes.position.count > 8 && o !== flag.m && !cloths.some(c => c.m === o) && !birds.some(b => b.rod === o.parent) && solidsM.push(o));
   walls = solidsM.filter(o => {
     o.geometry.computeBoundingSphere();
-    return !o.prop && o.parent === scene && !shots.length && o.geometry.boundingSphere.radius * o.scale.x > 0.9 && !wash1.some(c => c.m === o);
+    return !o.prop && !trees.includes(o) && o.parent === scene && !shots.length && o.geometry.boundingSphere.radius * o.scale.x > 0.9 && !wash1.some(c => c.m === o);
   });
   // the cabin as one plain block, so the camera cannot slip in through a window
   const block = new T.Mesh(new T.BoxGeometry(5, 3.4, 3.8), new T.MeshBasicMaterial());
@@ -2346,25 +3002,58 @@ async function start() {
   block.updateMatrixWorld();
   walls.push(block);
   size();
-  setHour(hour, true);
+  setHour(['day', 'dusk', 'alpen', 'night'].includes(keep1.hour) ? keep1.hour : hour, true);
+  if (['snow', 'blizzard'].includes(keep1.wx)) weather(keep1.wx);
   setView('town');
   cut.k = 1;
   apply();
-  // old trails, so the snow has been walked on
-  for (let i = 0; i < 46; i++) trails.add(-4 + i * 0.19, 3 + 0.5 * sin((-4 + i * 0.19) * 0.7), 0.27, 0, [1, 1, 1], 0.5);
   range.start({
     say,
     wake,
     slow: () => slower(!slowmo),
+    // for trying a contraption out on the town: where you are, what a throw meets, and what it does there
+    me,
+    birds,
+    lit: () => $('guns').querySelectorAll('button').forEach(q => q.setAttribute('aria-pressed', String(q.value === gun))),
+    town() {
+      if (mode !== 'town') setView('town');
+    },
+    show: v => (me.k.show(v), (hand.visible = v)),
+    cast,
+    // s: 0.3 a snowball, 1 and over sends somebody tumbling. Nobody bleeds: this is the friendly side
+    landed(h, d, s) {
+      const b = h.bird;
+      if (b) {
+        if (s < 0.95 || !on('rag') || b.rag || b.st !== 'stand') return struck(b, d, h, min(s, 1), me);
+        b.last = { d: d.clone(), h: h.h, side: h.side || 0, w: W.shotgun };
+        feathers(h.p.x, h.p.y, h.p.z, 8);
+        limp(b, d, 1.6 + s * 2, 0.8 + s, h.h, h.side || 0);
+        b.wake = true;
+        alarm(h.p, b, 0.8);
+        jolt(0.12 * s);
+      } else if (h.prop) {
+        const p = h.prop;
+        p.wob = 1;
+        p.wd = [d.x, d.z];
+        p.hp -= s * 45;
+        if (p.hp <= 0 && !p.dead && on('smash')) smash(p, d);
+      } else if (h.mat === 'ground' && on('trails')) trails.add(h.p.x, h.p.z, 0.12 + s * 0.12, 0, [1, 1, 1], 0.5);
+    },
     changed(v) {
       // your own penguin steps out while the range is open
       pane();
       queue = null;
       me.k.show(!v);
+      hand.visible = !v;
       if (!v) setView('town');
     },
   });
+  await warm();
+  // old trails, so the snow has been walked on
+  for (let i = 0; i < 46; i++) trails.add(-4 + i * 0.19, 3 + 0.5 * sin((-4 + i * 0.19) * 0.7), 0.27, 0, [1, 1, 1], 0.5);
   draw(0.016);
+  const code = /[#&]s=([\w-]+)/.exec(location.hash)?.[1];
+  if (code) restore(code), draw(0.016);
   $('load').hidden = true;
   requestAnimationFrame(frame);
 }
@@ -2373,4 +3062,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 })), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

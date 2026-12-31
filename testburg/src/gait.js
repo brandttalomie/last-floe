@@ -4,6 +4,7 @@ import * as T from 'three';
 import { stand } from './game/batch.js';
 import { feetOf } from './game/brawl-kit.js';
 import { hAt, norm } from './world.js';
+import { PLAIN } from './bodies.js';
 const { sin, cos, min, max, hypot, PI } = Math,
   M = new T.Matrix4(),
   I = new T.Matrix4(),
@@ -39,6 +40,9 @@ export class Gait {
     this.tail = this.feet.pop();
     this.roll = this.rv = this.bob = 0;
     this.last = 0;
+    this.form = PLAIN;
+    this.ox = this.oz = 0; // where the body has been knocked to, away from where it stands
+    this.leash = 0; // while it is being knocked about: how far a foot may trail before it is dragged along
     this.far = 0; // how far a planted foot has ever slipped, for the tests
     this.reset();
   }
@@ -50,7 +54,9 @@ export class Gait {
     return [x + u * c + w * s, z - u * s + w * c];
   }
   reset() {
-    const { x, z, yaw } = this.k;
+    const { yaw } = this.k,
+      x = this.k.x + this.ox,
+      z = this.k.z + this.oz;
     for (const f of this.feet) {
       [f.x, f.z] = this.home(f, x, z, yaw);
       f.yaw = yaw;
@@ -61,10 +67,13 @@ export class Gait {
   }
   // before the pose: decide which foot goes where. v: speed over the ground
   walk(dt, vx, vz, onIce) {
-    const { x, z, yaw } = this.k,
+    const { yaw } = this.k,
+      s = this.form,
+      x = this.k.x + this.ox,
+      z = this.k.z + this.oz,
       v = hypot(vx, vz),
       behind = Math.max(...this.feet.map(f => hypot(f.x - x, f.z - z))),
-      T1 = min(0.3, max(0.13, 0.3 - v * 0.055 - max(0, behind - 0.42) * 0.6)), // quicker steps when it hurries
+      T1 = min(0.3, max(0.13, 0.3 - v * 0.055 - max(0, behind - 0.42) * 0.6)) * s.pace, // quicker steps when it hurries
       lead = v * T1 * 0.8;
     let up = this.feet.find(f => f.a);
     if (up) {
@@ -74,13 +83,13 @@ export class Gait {
         e = u * u * (3 - 2 * u);
       up.x = up.a[0] + (hx - up.a[0]) * e;
       up.z = up.a[1] + (hz - up.a[1]) * e;
-      up.yaw = up.a[2] + turn(up.a[2], yaw + up.s * 0.12) * e;
+      up.yaw = up.a[2] + turn(up.a[2], yaw + up.s * (0.12 + s.toe)) * e;
       // a leg is short: never further from the body than it can reach
       const [bx, bz] = this.home(up, x, z, yaw),
         far = hypot(up.x - bx, up.z - bz),
         reach = 0.17 + v * 0.04;
       if (far > reach) (up.x = bx + ((up.x - bx) * reach) / far), (up.z = bz + ((up.z - bz) * reach) / far);
-      up.y = sin(u * PI) * (0.055 + min(0.06, v * 0.035));
+      up.y = sin(u * PI) * (0.055 + min(0.06, v * 0.035)) * s.lift;
       up.pitch = sin(u * PI * 2) * 0.32 * min(1, v + 0.3);
       if (u >= 1) {
         up.a = null;
@@ -94,7 +103,7 @@ export class Gait {
         D = 0;
       for (const f of this.feet) {
         const [hx, hz] = this.home(f, x, z, yaw, lead * 0.35),
-          d = hypot(hx - f.x, hz - f.z) + Math.abs(turn(f.yaw, yaw)) * 0.12 - (f.s === this.last && v > 0.2 ? 0.16 : 0);
+          d = hypot(hx - f.x, hz - f.z) + Math.abs(turn(f.yaw, yaw + f.s * s.toe)) * 0.12 - (f.s === this.last && v > 0.2 ? 0.16 : 0);
         if (d > D) (D = d), (best = f);
       }
       if (best && D > (v > 0.2 ? 0.045 : 0.085)) {
@@ -103,13 +112,24 @@ export class Gait {
       }
       if (this.feet.some(f => hypot(f.x - x, f.z - z) > 1)) this.reset(); // put somewhere else in one go
     }
+    // knocked further than its legs reach: the feet skid along under it, they are not left behind
+    this.skid = 0;
+    if (this.leash)
+      for (const f of this.feet) {
+        const [hx, hz] = this.home(f, x, z, yaw),
+          far = hypot(f.x - hx, f.z - hz);
+        if (far <= this.leash) continue;
+        this.skid = max(this.skid, far - this.leash);
+        f.x = hx + ((f.x - hx) * this.leash) / far;
+        f.z = hz + ((f.z - hz) * this.leash) / far;
+      }
     up = this.feet.find(f => f.a);
     // weight over the standing foot, on a spring so it arrives a little late
     const go = up ? min(1, v * 0.9 + 0.25) : 0,
-      want = up ? up.s * 0.17 * go : 0;
+      want = up ? up.s * 0.17 * go * s.roll : 0;
     this.rv += ((want - this.roll) * 260 - this.rv * 21) * dt;
     this.roll += this.rv * dt;
-    this.bob = up ? sin(min(1, up.t) * PI) * 0.035 * go : this.bob * Math.exp(-14 * dt);
+    this.bob = up ? sin(min(1, up.t) * PI) * 0.035 * go * s.bob : this.bob * Math.exp(-14 * dt);
     this.sway = up ? up.s : (this.sway || 0) * Math.exp(-6 * dt);
     this.v = v;
   }

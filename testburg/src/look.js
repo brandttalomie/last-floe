@@ -16,6 +16,7 @@ export const U = {
   uHw: { value: v(1, 0.8, 0.6) }, // haze towards it
   uHz: { value: v(0.012, 0.06, 26, 120) }, // haze: how thick, how fast it thins out higher up. Old fog: near, far
   uSd: { value: v(0, 1, 0) },
+  uLn: { value: v(0, 0, 1, 0) }, // src/lens.js: how far the camera stepped back, real surfaces, exposure, where trees thin out
 };
 // ---- one repeating picture of warped noise: rg is its slope, b its height, a a second finer noise --------------------
 export const N = 256;
@@ -77,7 +78,7 @@ export const bump = (x, z) => {
   return (q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - w) + (q(0, 1) * (1 - u) + q(1, 1) * u) * w;
 };
 const C = T.ShaderChunk;
-export const DECL = 'uniform vec3 uLkK, uLkS, uLkL, uHc, uHw, uSd; uniform vec4 uF1, uF2, uF3, uFlash, uFire, uHz; uniform sampler2D uWarp;\n';
+export const DECL = 'uniform vec3 uLkK, uLkS, uLkL, uHc, uHw, uSd; uniform vec4 uF1, uF2, uF3, uFlash, uFire, uHz; uniform sampler2D uWarp; uniform vec4 uLn;\n';
 for (const n of ['physical', 'standard', 'basic', 'points', 'sprite']) Object.assign(T.ShaderLib[n].uniforms, U);
 // ---- haze instead of flat fog. It is thicker low down, and glows towards the sun --------------------------------------
 C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFV;\n#endif';
@@ -85,7 +86,7 @@ C.fog_vertex = '#ifdef USE_FOG\n vFV = mvPosition.xyz;\n#endif';
 C.fog_pars_fragment = '';
 export const HAZE = `
 vec3 hazed(vec3 c, vec3 rel) {
-  float d = length(rel); vec3 r = rel / max(d, .001);
+  float d = length(rel); if (uF2.x <= 0.) return mix(c, uHc, smoothstep(uHz.z, uHz.w, d)); vec3 r = rel / max(d, .001); d = max(d - uLn.x, 0.);
   float k = uHz.y * r.y, camH = exp(-max(cameraPosition.y, 0.) * uHz.y);
   float q = clamp(d * k, -3., 60.); if (abs(q) < .002) q = .002; float a = 1. - exp(-uHz.x * camH * d * (1. - exp(-q)) / q);
   float g = pow(max(dot(r, normalize(uSd)), 0.), 5.);
@@ -105,19 +106,20 @@ C.color_fragment += `
 {
   vec3 wP = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz;
 #ifdef WEAR
+  if (uF2.y > 0.) { // a part that is switched off is skipped, not worked out and thrown away: that is what makes the speed tests true
   // rounded corners are the only places whose normal leans between two sides, and corners are what gets rubbed bare
   vec3 oN = abs(normalize(vON)); float ew = smoothstep(.1, .26, 1. - max(oN.x, max(oN.y, oN.z)) + (texture2D(uWarp, wP.xz * .9 + wP.y).b - .5) * .22) * uF2.y;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + vec3(.16, .15, .13), ew);
-  diffuseColor.rgb *= 1. - .22 * uF2.y * smoothstep(.55, .72, texture2D(uWarp, wP.xy * .7 + wP.z * .4).b);
+  diffuseColor.rgb *= 1. - .22 * uF2.y * smoothstep(.55, .72, texture2D(uWarp, wP.xy * .7 + wP.z * .4).b); }
 #endif
 #ifdef WEAVE
-  vec2 tq = vMapUv * WEAVE, tf = fwidth(tq); float tk = (1. - smoothstep(.25, .8, max(tf.x, tf.y))) * uF2.z, ov = mod(floor(tq.x) + floor(tq.y), 2.);
-  vec2 ts = sin(fract(tq) * 3.1416); diffuseColor.rgb *= mix(1., mix(ts.x, ts.y, ov) * .55 + .62, tk);
+  if (uF2.z > 0.) { vec2 tq = vMapUv * WEAVE, tf = fwidth(tq); float tk = (1. - smoothstep(.25, .8, max(tf.x, tf.y))) * uF2.z, ov = mod(floor(tq.x) + floor(tq.y), 2.);
+  vec2 ts = sin(fract(tq) * 3.1416); diffuseColor.rgb *= mix(1., mix(ts.x, ts.y, ov) * .55 + .62, tk); }
 #endif
 #ifdef SNOWCAP
   // snow stays where a surface faces the sky, measured in the world, so it sits right however a thing is turned
-  float cap = smoothstep(.5, .66, inverseTransformDirection(normalize(vNormal), viewMatrix).y + (texture2D(uWarp, wP.xz * .42 + wP.y * .2).b - .5) * .7) * uF1.w * SNOWCAP;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .93, 1.), cap);
+  if (uF1.w > 0.) { float cap = smoothstep(.5, .66, inverseTransformDirection(normalize(vNormal), viewMatrix).y + (texture2D(uWarp, wP.xz * .42 + wP.y * .2).b - .5) * .7) * uF1.w * SNOWCAP;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .93, 1.), cap); }
 #endif
 }
 #endif`;
@@ -167,17 +169,17 @@ C.lights_fragment_end += `
     reflectedLight.directSpecular += kC * uLkK * (kD * .6 + .12) * kR * kH * .75 * smoothstep(.95, .5, kU);
   }
 #ifndef GROUND
-  float kT = uF1.y * smoothstep(.36, 0., kM.y) * smoothstep(-.3, -.02, kM.y) * smoothstep(.8, .3, kU);
-  reflectedLight.indirectDiffuse *= 1. - .45 * kT; reflectedLight.directDiffuse *= 1. - .3 * kT;
+  if (uF1.y > 0.) { float kT = uF1.y * smoothstep(.36, 0., kM.y) * smoothstep(-.3, -.02, kM.y) * smoothstep(.8, .3, kU);
+  reflectedLight.indirectDiffuse *= 1. - .45 * kT; reflectedLight.directDiffuse *= 1. - .3 * kT; }
 #endif
 #ifdef ICE
   // light gets into ice and comes out blue: most where it is thin, and from behind
-  float kV = clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.);
-  reflectedLight.indirectDiffuse += uF2.w * (vec3(.02, .3, .46) * pow(1. - kV, 1.5) + vec3(.05, .42, .55) * pow(max(dot(-normalize(vViewPosition), kSun), 0.), 3.) * .8 + vec3(.0, .07, .13)) * (.35 + kL * .3);
+  if (uF2.w > 0.) { float kV = clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.);
+  reflectedLight.indirectDiffuse += uF2.w * (vec3(.02, .3, .46) * pow(1. - kV, 1.5) + vec3(.05, .42, .55) * pow(max(dot(-normalize(vViewPosition), kSun), 0.), 3.) * .8 + vec3(.0, .07, .13)) * (.35 + kL * .3); }
 #endif
   // a gun going off, and the campfire, light whatever is near them
-  vec3 kf = uFlash.xyz - kM; float kfd = dot(kf, kf); reflectedLight.directDiffuse += kD * vec3(1., .62, .24) * uFlash.w * (.35 + .65 * max(dot(kn, normalize(kf)), 0.)) / (1. + kfd * .55);
-  kf = uFire.xyz - kM; kfd = dot(kf, kf); reflectedLight.directDiffuse += kD * vec3(1., .42, .12) * uFire.w * (.3 + .7 * max(dot(kn, normalize(kf)), 0.)) / (1. + kfd * .5);
+  if (uFlash.w > .001) { vec3 kf = uFlash.xyz - kM; float kfd = dot(kf, kf); reflectedLight.directDiffuse += kD * vec3(1., .62, .24) * uFlash.w * (.35 + .65 * max(dot(kn, normalize(kf)), 0.)) / (1. + kfd * .55); }
+  if (uFire.w > .001) { vec3 kf = uFire.xyz - kM; float kfd = dot(kf, kf); reflectedLight.directDiffuse += kD * vec3(1., .42, .12) * uFire.w * (.3 + .7 * max(dot(kn, normalize(kf)), 0.)) / (1. + kfd * .5); }
 }
 #endif`;
 const def = (m, d) => ((m.defines = { ...m.defines, ...d }), m);
@@ -199,6 +201,9 @@ inkM.onBeforeCompile = s => {
       vec3 iN = ink;
       #ifdef USE_INSTANCING
       iN = mat3(instanceMatrix) * iN;
+      #endif
+      #ifdef USE_SKINNING
+      iN = mat3(skinMatrix) * iN;
       #endif
       vec2 iD = (projectionMatrix * vec4(normalMatrix * iN, 0.)).xy; float iL = length(iD);
       if (iL > 1e-6) gl_Position.xy += iD / iL * 2. / uPx * clamp(20. / gl_Position.w, .55, 1.7) * gl_Position.w;`,

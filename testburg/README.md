@@ -6,11 +6,11 @@ Play it: https://claude.ai/artifact/JK8PSBuXTypC451GzkwfDf
 
 ## How an upgrade gets into the game
 
-1. **Testing.** Built here, behind its own switch, with a line in `features.json` saying what to look for. It shows up at the top of Upgrades, marked New.
+1. **Testing.** Built here, behind its own switch, with a line in `features.json` saying what to look for. It shows up at the top of Menu, Upgrades, marked New, with Good and Needs work under it.
 2. **Checked.** `npm run check` has no FAIL, and the pictures in `test/out` have been looked at.
 3. **Reviewed.** A chat that did not build it reviews the version. No P0 or P1 faults may be open. Each fault it measures becomes a line in `test/check.mjs`.
-4. **Phone.** Brandt runs Town, Speed test on a real phone. The slowest moments stay at 45 fps or better in the calm rounds. The result goes in `CHANGELOG.md`.
-5. **Approved.** Only when Brandt says so. Change `status` to `approved` and add the date and `by`. Nobody else may do this for him.
+4. **Phone.** Brandt runs Menu, Tests, Speed test on a real phone. The slowest moments stay at 45 fps or better (`slowestFps` in `budget.json`). The result goes in `results.json`. If it falls short, Find what is slow says which parts to look at.
+5. **Approved.** Only when Brandt says so. A Good in his copied verdicts is what he thinks of it; ask before calling it approved. Change `status` to `approved` and add the date and `by`. Nobody else may do this for him.
 6. **In the game.** Moved into `v1`, one part per change, with v1's own tests. Then `status` becomes `live`.
 
 States in `features.json`: `testing` (new this round), `trial` (still being judged), `approved`, `live`.
@@ -18,7 +18,9 @@ States in `features.json`: `testing` (new this round), `trial` (still being judg
 ## Commands
 
     npm ci
-    npm run check      # builds, then tests every promise (about 10 minutes without a graphics card)
+    npm run check      # builds, then tests every promise (about 20 minutes without a graphics card)
+    npm run quick      # the parts most changes touch, while working. Not enough to save a version
+    npm run check -- blasts phones   # only these parts; a wrong name lists them all
     npm run play       # http://localhost:8080
     npm run pictures   # keep the new pictures, after looking at them
 
@@ -36,20 +38,29 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 ## Where things are
 
 - `src/main.js` weapons, hits, deaths, daily life, camera, buttons, speed test
-- `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing
-- `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces
-- `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: eight worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
+- `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing. `src/bodies.js` how each is built and carries itself
+- `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces. `src/sway.js` clothes that swing
+- `src/range.js`, `src/contraptions.js`, `src/rig.js`, `src/parts.js` Weapons testing: worn snow contraptions tried out on a snowman (made in another chat). Add `#weapons-testing`, or a weapon's id such as `#stomper`, after the link
+- `src/trial.js` experimental weapons, not decided on yet: how to add one is at the top of the file. They work on the snowman and, with Use in town, on everybody
+- `src/note.js` reports, verdicts, and what is remembered between visits. A report ends in `#s=...`: put that after the link of `npm run play` to open the same town
+- `src/pace.js` how sharp the picture is, so that it keeps moving
+- `src/shoulder.js` the camera behind the shoulder, Aim, and where the focus goes
+- `src/lens.js` the 85 mm camera, film color, and real light and surfaces. It changes shader pieces from `src/look.js` by name, and stops with an error if they have moved
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`
+
+A part drawn in a shader must be skipped when its switch is off (`if (uF2.y > 0.)`), not multiplied by nothing: the speed tests depend on it.
 
 ## Known faults
 
 - Everything runs on one phone and uses its own dice. In a match, daily life and hit reactions must come from one phone or a shared seed.
-- Only capes, solid scarves and striped scarves are real cloth. The other neckwear and back pieces are stiff, and can poke through in a tumble.
+- Capes and knitted scarves are real cloth. Ponchos, bandanas, tails, the mullet and the paper trail are the game's models bent by a small net of points (`src/sway.js`), kept off the body but not off the flippers. Carried pieces turn on a spring and can still sink into the snow in a tumble.
 - Emotes use the game's one-piece feet, so those feet can slide while dancing.
 - Emotes with a clean and a dirty version always show the clean one here.
 - In the game itself: if "Walking the dog" is cut short, its lead stays on screen (`tidy` in `v1/js/acts.js`). Testburg hides it.
-- Weapons testing holds the only family weapons (Brandt's decision, 29 December 2026). It has no damage or rivals yet, and the townsfolk do not react to it.
+- Weapons testing holds the only family weapons (Brandt's decision, 29 December 2026). New ideas go in its Experimental row (30 December 2026). On the range there is no damage and there are no rivals; Use in town tries a weapon on the townsfolk, who do react.
 - From review 1, still open: there is no goal to play for (TB-06), which is fine while this is a test bench.
+- Two checks fail now and then, in version 10 as well, so run them again before blaming a change: the Snow Squeezebox misses the penguin in town (before version 11), and a penguin getting up right beside you can push you 30 cm in one picture (1 of 40 two-minute walks).
+- The kept pictures in `test/pictures` still show the look before version 11. Keep new ones once Brandt has chosen.
 - The cabin cannot be entered. Stacking, carrying and damage in stages are not built.
 - Sounds are stand-ins made in code.

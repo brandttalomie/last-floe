@@ -46,7 +46,8 @@ pg.setAttribute('c', new T.BufferAttribute(pc, 3));
 pg.setAttribute('k', new T.BufferAttribute(pa, 2));
 export const uPt = { value: 600 },
   uShape = { value: 1 }, // 1: drawn shapes, 0: plain dots
-  uAsp = { value: 1 };
+  uAsp = { value: 1 },
+  uLean = { value: new T.Vector2(1, 1.5) }; // 1: smoke and fire skip what cannot be seen; how near the lens they have thinned out to nothing, in metres
 const pq = new Float32Array(NP * 4),
   pw = new Float32Array(NP * 3);
 pg.setAttribute('q', new T.BufferAttribute(pq, 4)); // kind (0 snow, 1 smoke, 2 fire, 3 feather, 4 blood), seed, how old, turn
@@ -56,17 +57,20 @@ const pts = new T.Points(
   new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { s: uPt, sh: uShape, asp: uAsp, uWarp: U.uWarp },
-    vertexShader: `attribute vec2 k;attribute vec3 c,v;attribute vec4 q;varying vec3 vc;varying float a,kd,sd,ag;varying vec2 r;varying float st;uniform float s,sh,asp;
+    uniforms: { s: uPt, sh: uShape, asp: uAsp, uWarp: U.uWarp, ln: uLean },
+    vertexShader: `attribute vec2 k;attribute vec3 c,v;attribute vec4 q;varying vec3 vc;varying float a,kd,sd,ag;varying vec2 r;varying float st,ft;uniform float s,sh,asp;uniform vec2 ln;
       void main(){a=k.y;vc=c;kd=q.x*sh;sd=q.y;ag=q.z;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;
       float an=q.w;st=0.;if(kd>3.5){vec4 n=projectionMatrix*(modelViewMatrix*vec4(position+v*.03,1.));vec2 d=n.xy/n.w-gl_Position.xy/gl_Position.w;d.x*=asp;an=atan(d.y,d.x);st=clamp(length(v)*.13,0.,1.);}
-      r=vec2(cos(an),sin(an));gl_PointSize=min(k.x*(kd>3.5?1.5+st*1.3:kd>2.5?2.3:kd>.5?1.5:1.)*s/-m.z,520.);}`,
-    fragmentShader: `varying float a,kd,sd,ag;varying vec3 vc;varying vec2 r;varying float st;uniform sampler2D uWarp;
+      r=vec2(cos(an),sin(an));gl_PointSize=min(k.x*(kd>3.5?1.5+st*1.3:kd>2.5?2.3:kd>.5?1.5:1.)*s/-m.z,520.);ft=1.;
+      // A puff shrinks inside its square as it ages, so the square shrinks with it. One that drifts into the lens would cover the whole
+      // screen for nothing but a blur, a dozen layers deep: it thins out first
+      if(ln.x>.5&&kd>.5&&kd<2.5){ft=min(1.,(kd>1.5?.78-.62*ag*ag:.76-.5*ag*ag*ag)+.5);float nr=smoothstep(ln.y,ln.y*2.,-m.z);a*=nr;gl_PointSize*=nr>.02?ft:0.;}}`,
+    fragmentShader: `varying float a,kd,sd,ag;varying vec3 vc;varying vec2 r;varying float st,ft;uniform sampler2D uWarp;
       void main(){vec2 p=(gl_PointCoord-.5)*vec2(2.,-2.);vec3 c=vc;float al;
       if(kd<.5){float d=length(p)*.5;al=a*smoothstep(.5,.3,d);c*=1.08-.5*smoothstep(0.,.7,gl_PointCoord.y);}
-      else if(kd<2.5){ // smoke and fire: a curled edge that eats inwards as it ages, lit from above in two flat tones
+      else if(kd<2.5){p*=ft;float R=kd>1.5?.78-.62*ag*ag:.76-.5*ag*ag*ag;if(length(p)>R+.5)discard; // smoke and fire: a curled edge that eats inwards as it ages, lit from above in two flat tones
         vec2 q=vec2(p.x*r.x+p.y*r.y,p.y*r.x-p.x*r.y);float n=texture2D(uWarp,q*.17+sd).b-.47,m=texture2D(uWarp,q*.4+sd*1.7+ag*.06).b-.47,e=length(p)+(n*1.5+m*.7);
-        float R=kd>1.5?.78-.62*ag*ag:.76-.5*ag*ag*ag;al=smoothstep(R,R-.07,e)*min(1.,a*1.35);
+        al=smoothstep(R,R-.07,e)*min(1.,a*1.35);
         float l=dot(p,vec2(-.35,.8))+(n*1.7+m)*1.1;
         if(kd>1.5){float h=e+ag*.35;c=mix(vec3(1.,.93,.55),c,smoothstep(.12,.2,h));c=mix(c,c*vec3(.86,.5,.35),smoothstep(R-.2,R-.14,e));al=smoothstep(R,R-.07,e)*smoothstep(1.,.8,ag);}
         else{c*=mix(.66,1.12,smoothstep(-.12,-.04,l));c=mix(c,c*1.14,smoothstep(.34,.4,l));}}
@@ -86,7 +90,23 @@ pts.frustumCulled = false;
 pts.renderOrder = 8;
 scene.add(pts);
 const SNOWC = new T.Color('#eef6ff');
-export function puff(x, y, z, vx, vy, vz, size, life, col = SNOWC, g = 7, fade = 1) {
+// How much of the screen one puff of smoke or fire covers. Added up it says how many see-through layers there are to draw, and that is
+// what a phone runs out of breath on: past ROOM layers new puffs are thinned out, where they would only have covered one another
+export const smog = { room: 1.1, now: 0 };
+const share = (x, y, z, size) => {
+  const p = W.set(x, y, z).applyMatrix4(cam.matrixWorldInverse),
+    d = -p.z,
+    m = cam.projectionMatrix.elements;
+  if (d < uLean.value.y * 1.1 || Math.abs(p.x * m[0]) > d || Math.abs(p.y * m[5]) > d) return 0;
+  const h = Math.min(0.46, (size * 0.75 * m[5]) / d);
+  return (h * h) / uAsp.value;
+};
+const W = new T.Vector3();
+export function puff(x, y, z, vx, vy, vz, size, life, col = SNOWC, g = 7, fade = 1, keep = false) {
+  if (uLean.value.x && (col.kind === 1 || col.kind === 2)) {
+    if (!keep && smog.now > smog.room && Math.random() * smog.now > smog.room * 0.6) return;
+    smog.now += share(x, y, z, g < 2 ? size * 1.4 : size); // smoke swells as it goes
+  }
   const i = (pi = (pi + 1) % NP);
   pp.set([x, y, z], i * 3);
   pv[i] = [vx, vy, vz, life, life, g, size, fade];
@@ -94,7 +114,14 @@ export function puff(x, y, z, vx, vy, vz, size, life, col = SNOWC, g = 7, fade =
   pq.set([col.kind || 0, Math.random(), 0, Math.random() * 6.28], i * 4);
   pv[i].spin = (Math.random() * 2 - 1) * (col.kind === 3 ? 5 : 0.9);
 }
+// every puff, feather and drop in the air, gone
+export function clearAir() {
+  for (let i = 0; i < NP; i++) (pv[i] = null), (pa[i * 2 + 1] = 0);
+  pg.attributes.k.needsUpdate = true;
+  smog.now = 0;
+}
 export function puffs(dt, land) {
+  smog.now = 0;
   for (let i = 0; i < NP; i++) {
     const v = pv[i];
     if (!v) continue;
@@ -130,6 +157,7 @@ export function puffs(dt, land) {
     pw.set([v[0], v[1], v[2]], i * 3);
     pa[i * 2] = v[6] * (v[5] < 2 ? 1.7 - 0.7 * u : 0.4 + 0.6 * u);
     pa[i * 2 + 1] = Math.min(1, u * 2.4) * v[7];
+    if (kind === 1 || kind === 2) smog.now += share(pp[i * 3], pp[i * 3 + 1], pp[i * 3 + 2], pa[i * 2] * Math.min(1, 1.28 - 0.6 * (1 - u) ** (kind === 2 ? 2 : 3)));
   }
   for (const n of ['position', 'c', 'k', 'q', 'v']) pg.attributes[n].needsUpdate = true;
 }
@@ -188,6 +216,7 @@ function sheet(size, blood) {
       fade += k;
     },
     clear() {
+      q = 0; // and whatever was still waiting to be drawn
       wipe = true;
     },
     draw(R) {

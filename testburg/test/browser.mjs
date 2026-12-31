@@ -18,9 +18,10 @@ export const serve = (port = 0) =>
   });
 const chrome = () => process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(f => fs.existsSync(f));
 export const launch = () => chromium.launch({ executablePath: chrome(), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+// sharp: how many dots to draw for each one on the screen. Less is quicker, for checks that press things and do not look at the picture
 // still: the page's own clock is stopped and its dice are loaded, so every run is the same run
-export async function open(browser, url, { width = 900, height = 640, still = true } = {}) {
-  const p = await browser.newPage({ viewport: { width, height } });
+export async function open(browser, url, { width = 900, height = 640, still = true, touch = false, sharp = 1 } = {}) {
+  const p = await browser.newPage({ viewport: { width, height }, hasTouch: touch, deviceScaleFactor: sharp });
   p.errors = [];
   p.on('pageerror', e => p.errors.push(e.message));
   p.on('response', r => r.status() > 399 && p.errors.push('missing: ' + r.url()));
