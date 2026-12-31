@@ -2067,7 +2067,7 @@ function look(dt) {
         return ray.intersectObjects(on('clear') ? walls : [...walls, ...props.filter(p => !p.dead && p.r >= 0.4 && p.body).map(p => p.m)], false)[0]?.distance ?? 99;
       }, glide, on('clear'));
       // without that: with your back to something the camera has nowhere to go, and you step out of its way
-      if (!on('clear')) me.k.p.g.visible &&= hypot(cam.position.x - me.x, cam.position.z - me.z) > 1.05 + 0.5 * aiming.a || cam.position.y > hAt(me.x, me.z) + 1.9;
+      if (!on('clear')) me.k.p.g.visible &&= hypot(cam.position.x - me.x, cam.position.z - me.z) > 1.3 + 0.3 * aiming.a || cam.position.y > hAt(me.x, me.z) + 1.9;
     } else {
       cam.position.copy(B).addScaledVector(A, min(n.d, n.wall));
       cam.position.y = max(hAt(cam.position.x, cam.position.z) + 0.4, cam.position.y - (f ? 0 : 0.25));

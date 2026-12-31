@@ -140,7 +140,9 @@ export const SIGHT = () => {
     if (/^[A-Z]/.test($('crossT').textContent) && !/^(Target|Snowman)/.test($('crossT').textContent) && near > 25) wide++;
   }
   Object.assign(out, { red, wrong, wide });
-  // your back to a wall: how much of the picture your own penguin takes
+  // your back to a wall: how much of the picture your own penguin takes. This is for a camera that cannot see through you; with
+  // `clear` on you thin out, and review4 counts what is left of you in the picture
+  T.set('clear', false);
   out.back = 0;
   out.spots = 0;
   T.reset();
@@ -175,6 +177,7 @@ export const SIGHT = () => {
       Y = L.map(p => lim(p.y));
     if (((Math.max(...X) - Math.min(...X)) * (Math.max(...Y) - Math.min(...Y))) / 4 > 0.35) out.back++;
   }
+  T.set('clear', true);
   // Before and After come back to the same view, and the Aim button never lies
   T.reset();
   T.view('shoulder');
