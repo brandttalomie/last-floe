@@ -1248,7 +1248,10 @@ try {
   });
   // ---- blasts: as big as ever, with fewer layers to draw
   await part('blasts', async () => {
-    const b = await E(BLAST);
+    // a page of its own: this is about the first shot after loading, and other checks have been firing on the first page
+    const own = await open(browser, url),
+      b = await own.evaluate(BLAST);
+    await own.close();
     say(b.size >= 0.88, 'a lean blast is as big as the old one', `${Math.round(b.size * 100)}% of it, at least 88% wanted`);
     say(Math.max(b.layers, b.far) <= limit.smokeLayers && b.layers < b.old * 0.8, 'smoke does not pile up over the screen', `${b.layers.toFixed(1)} layers in the closest blast, limit ${limit.smokeLayers}; the old way ${b.old.toFixed(1)}. Through the long lens ${b.far.toFixed(1)}`);
     say(!b.fresh.length, 'nothing is left to get ready when the first shot is fired', b.fresh.join(', '));
