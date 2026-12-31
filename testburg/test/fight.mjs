@@ -167,7 +167,7 @@ export async function fight(E, say) {
             if (b.out) gone.add(b);
             else if (gone.has(b)) back = true;
             if (b.plan?.k === 'slip' && b.plan.t < 0.02) slips++;
-            if (!b.out && b.st === 'stand' && !(Math.abs(b.x) < 9 && Math.abs(b.z) < 8)) bad = `${b.soul.name} at ${b.x}, ${b.z}`;
+            if (!b.out && b.st === 'stand' && (b.z > 6.3 || b.z < -3.8 || b.x < -8.5)) bad = `${b.soul.name} at ${b.x}, ${b.z}`;
             if (kind === 'arms' && !b.out && b.st === 'stand' && !b.held) held = false;
           }
           if (!isFinite(me.x + me.z)) bad = 'you are nowhere';
