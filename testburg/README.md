@@ -49,6 +49,8 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/note.js` reports, verdicts, and what is remembered between visits. A report ends in `#s=...`: put that after the link of `npm run play` to open the same town
 - `src/pace.js` how sharp the picture is, so that it keeps moving
 - `src/shoulder.js` the camera behind the shoulder, Aim, and where the focus goes
+- `src/heavy.js` things with weight, moved by Jolt (`site/jolt.js`, `site/jolt.wasm`, fetched after the town is up). `src/lane.js` the snowman range. `lab/` a small page to try Jolt on a phone
+- `src/clear.js` what thins out when it is between the camera and what you look at
 - `src/lens.js` the 85 mm camera, film color, and real light and surfaces. It changes shader pieces from `src/look.js` by name, and stops with an error if they have moved
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`
@@ -66,5 +68,5 @@ A part drawn in a shader must be skipped when its switch is off (`if (uF2.y > 0.
 - From review 1, still open: there is no goal to play for (TB-06), which is fine while this is a test bench.
 - Two checks fail now and then, in version 10 as well, so run them again before blaming a change: the Snow Squeezebox misses the penguin in town (before version 11), and a penguin getting up right beside you can push you 30 cm in one picture (1 of 40 two-minute walks).
 - The kept pictures in `test/pictures` still show the look before version 11. Keep new ones once Brandt has chosen.
-- The cabin cannot be entered. Pushing, stacking, carrying and damage in stages are not built: those are the next stages of the impacts plan, which can take its weights from `src/props.js`.
+- The cabin cannot be entered. Pushing works (`src/heavy.js`). Carrying and damage in stages are not built: those are the next stages of the impacts plan, which can take its weights from `src/props.js`.
 - Sounds are stand-ins made in code.

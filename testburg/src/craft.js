@@ -149,12 +149,13 @@ either(wood2, FAR);
         h = 1.32 * (1 - abs(z) / (D + 0.16)) + 0.1;
       L.push(rb([WOOD.warm, WOOD.mid, WOOD.light][(i + 6) % 3], 0.08, h, 0.235, s * (W - 0.02), 2.2 + h / 2, z, 0.02));
     }
-  add2(L, mats.wood);
+  add2(L, mats.log);
   // door and window frames, the door in planks, bars across the panes
   const F = [],
     f = (c, w, h, d, x, y, z) => F.push(rb(c, w, h, d, x, y, z, 0.025));
   for (const s of [-1, 1]) f(WOOD.pale, 0.12, 1.82, 0.36, -0.96 + s * 0.52, 0.92, D);
   f(WOOD.pale, 1.3, 0.14, 0.4, -0.96, 1.8, D);
+  f(PAINT.barn, 0.96, 1.72, 0.03, -0.96, 0.9, D - 0.03); // behind the planks, so nothing shows between them
   for (let i = 0; i < 4; i++) f(PAINT.red, 0.225, 1.72, 0.08, -1.31 + i * 0.234, 0.9, D);
   for (const y of [0.42, 1.36]) f(PAINT.barn, 0.9, 0.13, 0.05, -0.96, y, D + 0.06), f(PAINT.iron, 0.4, 0.05, 0.03, -1.18, y, D + 0.1);
   for (const x of [0.24, 1.18, 2.12]) f(WOOD.pale, 0.12, 0.98, 0.38, x, 1.33, D);
@@ -166,7 +167,7 @@ either(wood2, FAR);
   // roof boards, laid like planks from ridge to eave
   for (const s of [-1, 1])
     for (let i = 0; i < 12; i++) F.push(paint(new T.BoxGeometry(0.445, 0.1, 2.5).rotateX(s * 0.62).translate(-2.48 + i * 0.451, 2.74, s * 1.02), i % 2 ? PAINT.barn : '#9a3826'));
-  add2(F, mats.wood);
+  add2(F, mats.log);
   // snow on it: thick, soft, hanging a little over the edge
   const N = [];
   for (const s of [-1, 1]) {
@@ -183,7 +184,7 @@ either(wood2, FAR);
   }
   N.push(heap(1.35, 3.98, -0.55, 0.36, 0.16, 0.4), heap(1.18, 0.9, D + 0.14, 0.2, 0.05, 0.7).scale(1, 1, 1));
   for (const [x, z, r, h] of [[-2.5, D + 0.25, 0.5, 0.2], [2.5, D + 0.3, 0.6, 0.26], [1.1, D + 0.3, 0.75, 0.16], [2.75, -0.8, 0.6, 0.3], [-2.75, 0.5, 0.55, 0.25], [0, -D - 0.35, 1.2, 0.3]]) N.push(heap(x, hAt(X + x, Z + z) - 0.02, z, r, h, x));
-  add2(N, mats.pack);
+  add2(N, mats.drift);
   // icicles along both eaves
   const Y = [];
   for (const s of [-1, 1])
@@ -191,7 +192,7 @@ either(wood2, FAR);
       const l = 0.08 + 0.3 * rnd() ** 2;
       Y.push(paint(new T.ConeGeometry(0.018 + l * 0.05, l, 6).rotateX(PI).translate(-2.6 + i * 0.226 + rnd() * 0.08, 2.0 - l / 2, s * 2.12), i % 3 ? '#cfeffa' : '#a9def0'));
     }
-  add2(Y, mats.ice);
+  add2(Y, mats.icicle);
   // the chimney, stone by stone
   const C = [];
   for (let j = 0; j < 7; j++)
@@ -201,11 +202,11 @@ either(wood2, FAR);
   const M = [rb('#a8662f', 1.96, 1.0, 0.04, 1.18, 1.34, D - 0.42, 0.01), rb(WOOD.dark, 1.8, 0.05, 0.16, 1.18, 1.22, D - 0.34, 0.01), rb('#3b2a22', W * 2 - 0.2, 0.1, D * 2 - 0.2, 0, 0.06, 0), up('#30373d', 0.018, 0.16, 0, 1.98, D + 0.35), up('#30373d', 0.15, 0.08, 0, 1.9, D + 0.35, 0.06), ob('#ffd98a', 0.11, 0, 1.8, D + 0.35)];
   for (const [x, h, c] of [[0.55, 0.2, '#2f7db8'], [0.8, 0.13, PAINT.brass], [1.5, 0.24, PAINT.red], [1.78, 0.15, '#f7f3e6']]) M.push(up(c, 0.07, h, x, 1.25 + h / 2, D - 0.34, 0.055));
   for (const x of [0.36, 1.06, 1.3, 2.0]) M.push(rb(PAINT.red, 0.16, 0.92, 0.05, x, 1.34, D - 0.2, 0.02));
-  add2(M, mats.indoor);
+  add2(M, mats.floor);
   function add2(P, m) {
     const o = fresh(all(P), m, X, 0, Z);
     o.solid = true;
-    o.castShadow = m !== mats.ice && m !== mats.indoor; // icicles and the room inside throw no shadow anybody could see
+    o.castShadow = m !== mats.icicle && m !== mats.floor; // icicles and the room inside throw no shadow anybody could see
   }
   old.push(...CABIN.old);
 }

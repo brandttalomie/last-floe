@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { U, uPx, woven, ink } from './look.js';
 import { scene, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
-import { setTime, aimTime, S, now, dome, uSt } from './sky.js';
+import { setTime, aimTime, S, now, dome, uSt, stormAir } from './sky.js';
 import { Gait } from './gait.js';
 import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip } from './shoulder.js';
 import * as throws from './throws.js';
@@ -25,6 +25,7 @@ import { flag, oldFlag, wash1 } from './linen.js';
 import { V, r2, pick } from './util.js';
 import { SMOKE, HOT, RED, ICY, PARTY, DOWN } from './palette.js';
 import { speed, quick, hunt, verdict, past, wire as wireSpeed } from './speed.js';
+import { clear, none as noClear, scenery } from './clear.js';
 import { lens, lean, stand as standBack, develop, choose as develops } from './lens.js';
 import { Ragdoll, crowd } from './ragdoll.js';
 import { Cloth, cloths, shapeOf } from './cloth.js';
@@ -39,7 +40,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { range } from './range.js';
 import { gather, stand, quality } from './game/batch.js';
 import { jobs } from './game/assets.js';
-import { Penguin, girth, front } from './game/penguin.js';
+import { Penguin, girth, front, warmMats } from './game/penguin.js';
 import { GUNS, HOLD, MUZZLE, paint, M as KM, DEBRIS, rocketG } from './game/brawl-kit.js';
 const join = L => mergeGeometries(L.map(g => ((g = g.index ? g.toNonIndexed() : g), Object.keys(g.attributes).forEach(k => ['position', 'normal', 'color'].includes(k) || g.deleteAttribute(k)), g)));
 const { sin, cos, PI, min, max, abs, hypot, atan2, random, round } = Math,
@@ -99,7 +100,9 @@ const CREW = [
 ];
 // Satin outside with a soft sheen, gold inside, and a pale trim round the hem
 const uFit = { value: 1 };
+const capes = new Map(); // one for each color, and kept: made anew it had to be put together again in the middle of play
 const capeM = c => {
+  if (capes.has(c)) return capes.get(c);
   const m = woven(new T.MeshStandardMaterial({ color: c, roughness: 0.5, side: T.DoubleSide }), '118.');
   m.onBeforeCompile = q => {
     q.uniforms.uFit = uFit;
@@ -110,6 +113,7 @@ const capeM = c => {
         o = mix(o, vec3(.96, .93, .84), tr); diffuseColor.rgb = mix(diffuseColor.rgb, o, uFit); }`)
       .replace('#include <opaque_fragment>', `{ float gz = 1. - abs(dot(normal, normalize(vViewPosition))); outgoingLight += (diffuseColor.rgb * .55 + .06) * (pow(gz, 2.2) * .8 + pow(max(0., 1. - abs(gz - .32) * 4.), 2.) * .35) * uFit; }\n#include <opaque_fragment>`);
   };
+  capes.set(c, m);
   return m;
 };
 function capeOn(b) {
@@ -169,7 +173,6 @@ function dress(b, look) {
     if (!c) continue;
     scene.remove(c.m);
     c.g.dispose();
-    if (c === b.cape) c.m.material.dispose();
     cloths.splice(cloths.indexOf(c), 1);
   }
   b.sway.drop();
@@ -312,6 +315,7 @@ const W = {
   harpoon: { name: 'Harpoon', n: 1, gap: 0, dmg: 130, kick: 0.9, jolt: 0.12 },
   mackerel: { name: 'Mackerel', n: 1, gap: 0, kick: 0 },
 };
+for (const w of Object.values(W)) w.kick ??= 0; // the Mackerel has none, and without a number here the whole view was lost
 let gun = 'shotgun',
   queue = null,
   aim = V(0, 0.8, 0),
@@ -1388,11 +1392,21 @@ function birdDo(b, dt) {
   b.t += dt;
   if (b.st === 'gone') {
     if (b.t > 1.4) {
-      wash(b, b.home[0], b.home[1]);
-      k.y = 2.2;
-      b.drop = 0;
+      const seat = on('home') ? room(b, b.home[0], b.home[1]) : b.home;
+      wash(b, seat[0], seat[1]);
+      if (on('home')) {
+        // up through the snow, with a shake
+        b.drop = b.rise = 0;
+        k.y = hAt(b.x, b.z) - 1.5;
+        for (let i = 0; i < 16; i++) puff(b.x + r2() * 0.5, hAt(b.x, b.z) + 0.1, b.z + r2() * 0.5, r2() * 1.6, 1.4 + random() * 1.6, r2() * 1.6, 0.22 + random() * 0.16, 0.6, ICY[0], 1.5, 0.8);
+        if (on('town')) snd.pop(near(b.x, b.z));
+      } else {
+        k.y = 2.2;
+        b.drop = 0;
+        b.rise = undefined;
+      }
     }
-    return;
+    if (b.rise === undefined) return; // digging itself up starts in this picture, or it would be seen for one where it was lost
   }
   if (b.rag || b.old || b.st !== 'stand') b.rod.visible = false;
   if (b.rag) {
@@ -1420,9 +1434,18 @@ function birdDo(b, dt) {
     }
     if (b.how === 'boom' || b.how === 'flame') if (random() < dt * 9) puff(r.x, r.y + 0.2, r.z, r2() * 0.2, 0.8, r2() * 0.2, 0.3, 1.2, SMOKE[1], -0.4, 0.4);
     // knocked down but not out: once it has nearly stopped it gets up from where it lies
+    if (r.sink !== undefined) {
+      // gone under where it lies, not whisked away
+      r.sink += dt;
+      p.tilt.position.y -= (3.4 + 2.8 * max(0, r.y - hAt(r.x, r.z) - 0.3)) * r.sink * r.sink; // all the way, from the top of a crate as well
+      if (random() < dt * 40) puff(r.x + r2() * 0.4, hAt(r.x, r.z) + 0.1, r.z + r2() * 0.4, r2(), 1 + random(), r2(), 0.2, 0.5, ICY[0], 1, 0.8);
+      if (r.sink > 0.6) (b.rag = null), (b.st = 'gone'), (b.t = 0.9), k.show(false);
+      return;
+    }
     if (b.wake && b.t > 0.9 && (r.speed < 0.9 || b.t > 2.4)) {
       if (on('lives') && (r.x < -8.2 || r.x > shoreX(r.z) || r.z < -3.3 || r.z > 5.8)) {
-        // out of town or in the sea: gone in a puff of snow, and dropped back in where it lives
+        // out of town or in the sea: under the snow, and up again where it lives
+        if (on('home')) return void (r.sink = 0);
         for (let i = 0; i < 14; i++) puff(r.x + r2() * 0.4, r.y, r.z + r2() * 0.4, r2(), 1 + random(), r2(), 0.3, 0.6, ICY[0], 1, 0.8);
         b.rag = null;
         b.st = 'gone';
@@ -1524,7 +1547,12 @@ function birdDo(b, dt) {
   b.vz = vz;
   k.x = b.x;
   k.z = b.z;
-  if (b.drop !== undefined) {
+  if (b.drop !== undefined && b.rise !== undefined) {
+    // out of the snow, a little too high, and down on its feet
+    const u = min(1, (b.rise += dt / 0.55));
+    k.y = hAt(b.x, b.z) - 1.5 * (1 - u) ** 2 + 0.28 * sin(PI * u);
+    if (u >= 1) (b.drop = b.rise = undefined), k.bonk(2);
+  } else if (b.drop !== undefined) {
     b.drop -= 14 * dt;
     k.y += b.drop * dt;
     if (k.y < hAt(b.x, b.z)) {
@@ -1808,6 +1836,7 @@ function setView(m) {
   cut.p.copy(range.on ? cam.position : lens.eye);
   cut.q.copy(cam.quaternion);
   cut.k = on('camera') && !calm ? 0 : 1;
+  eye.k = 0; // whatever a shot did to the view stays behind
   if (m === 'follow' && mode !== 'follow') orbit.d = min(orbit.d, 5);
   if (m !== 'follow' && mode === 'follow') Object.assign(orbit, { d: 10.4, el: 0.17, az: -0.3 });
   if (m === 'town' && walk.roam && !first) Object.assign(orbit, { d: 10.4, el: 0.17, az: -0.3 }), (walk.roam = false);
@@ -1890,6 +1919,7 @@ const behindWall = (o, d, far) => {
 };
 function look(dt) {
   if (range.on) {
+    noClear();
     range.look(dt);
     standBack(cam, range.far() || lens.d, on('lens') && range.far() ? 1 : 0, calm ? 0 : dt, innerWidth < innerHeight, behindWall);
     cam.updateProjectionMatrix();
@@ -1956,10 +1986,11 @@ function look(dt) {
       behind(n, n.az, gun, tall, cam.aspect, (o, d, far) => {
         ray.set(o, d);
         ray.far = far + 0.3;
-        return ray.intersectObjects([...walls, ...props.filter(p => !p.dead && p.r >= 0.4 && p.body).map(p => p.m)], false)[0]?.distance ?? 99;
-      }, glide);
-      // with your back to something the camera has nowhere to go. Then you step out of its way, instead of filling the picture
-      me.k.p.g.visible &&= hypot(cam.position.x - me.x, cam.position.z - me.z) > 1.05 + 0.5 * aiming.a || cam.position.y > hAt(me.x, me.z) + 1.9;
+        // what can thin out does not have to push the camera about
+        return ray.intersectObjects(on('clear') ? walls : [...walls, ...props.filter(p => !p.dead && p.r >= 0.4 && p.body).map(p => p.m)], false)[0]?.distance ?? 99;
+      }, glide, on('clear'));
+      // without that: with your back to something the camera has nowhere to go, and you step out of its way
+      if (!on('clear')) me.k.p.g.visible &&= hypot(cam.position.x - me.x, cam.position.z - me.z) > 1.05 + 0.5 * aiming.a || cam.position.y > hAt(me.x, me.z) + 1.9;
     } else {
       cam.position.copy(B).addScaledVector(A, min(n.d, n.wall));
       cam.position.y = max(hAt(cam.position.x, cam.position.z) + 0.4, cam.position.y - (f ? 0 : 0.25));
@@ -2013,7 +2044,7 @@ function look(dt) {
     const L = window.testburg.look,
       play = first || mode === 'shoulder';
     standBack(cam, L ? L[2] : play ? 0 : min(now1.d, now1.wall), on('lens') && (L || !play) ? 1 : 0, calm || L ? 0 : dt, innerWidth < innerHeight, behindWall);
-    if (play && !L) sight(cast, dt, calm, on('lens'), inFront);
+    if (play && !L) sight(cast, dt, calm, on('lens'), inFront, on('gale') ? sky.storm : 0);
     else if (lens.k) {
       // somebody stepping in front of the lens gets the focus, instead of filling the picture as a blur
       const to = inFront(lens.focus, lens.skip + 0.3);
@@ -2023,13 +2054,16 @@ function look(dt) {
   }
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
+  if (!on('clear') || first || window.testburg.look) noClear();
+  else if (mode === 'shoulder') clear(cam, A.set(me.x, hAt(me.x, me.z) + 0.7, me.z), true, cam.position.distanceTo(A));
+  else clear(cam, A.set(now1.x, now1.y, now1.z), false, 0, lens.skip);
   uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
   uLean.value.y = first ? 0.2 : mode === 'shoulder' ? 0.9 : lens.skip + min(2, orbit.d * 0.25); // through its own eyes, the smoke of the gun belongs right in front of you
-  // somebody right beside the camera would only be a piece of a penguin: they step out of the picture
+  // somebody right beside the camera would only be a piece of a penguin: they step out of the picture, unless clear.js thins them out
   for (const b of birds) {
     const g = b.k.p.g.position,
       d = hypot(g.x - cam.position.x, g.z - cam.position.z),
-      close = mode === 'shoulder' && b.st === 'stand' && !b.rag && d < (aimed() ? 1.7 : 1) + (b.near ? 0.15 : 0);
+      close = mode === 'shoulder' && !on('clear') && b.st === 'stand' && !b.rag && d < (aimed() ? 1.7 : 1) + (b.near ? 0.15 : 0);
     if (close !== !!b.near && (close ? !b.k.hidden : true)) b.k.show(!close), (b.near = close);
   }
   crossTick();
@@ -2100,6 +2134,7 @@ function apply() {
   uLean.value.x = n('lean');
   uFit.value = n('costume');
   $('stick').hidden = !on('walk');
+  for (const p of props) if (p.kind === 'glass') p.m.material = on('whole') ? mats.pane : mats.glass;
   for (const p of props) if (p.kind === 'board') p.m.visible = (!p.dead || on('popup')) && on('far');
   for (const m of lane.list) if (m.lane) m.parts.forEach(p => ((p.m.visible = on('lane') && !p.dead), p.body && (p.body.off = !on('lane') || p.dead)));
   if (!on('shoulder') && (mode === 'shoulder' || aiming.want)) setAim(false), setView(first ? 'first' : 'town');
@@ -2160,16 +2195,18 @@ function skySet(u) {
   if (u >= 0.5 || !scene.environment) scene.environment = env(hour);
   base = { i: now.i, haze: now.haze, env: (hour === 'night' ? 1 + 0.3 * e : 1) * (1 - 0.3 * sin(PI * u)) };
   mats.glass.emissiveIntensity = 0.3 + now.lamp * 0.9;
+  mats.pane.emissiveIntensity = 0.35 + now.lamp * 0.75;
   halos.forEach((h, i) => (h.material.opacity = (i === halos.length - 1 ? 0.5 : 0.42) * (0.35 + now.lamp)));
 }
 function skyTick(dt) {
   if (skyT < 1) skySet((skyT = min(1, skyT + dt / 3.5)));
-  weatherTick(dt, on('sky'), { position: lens.eye }, uPt.value, cloths.ease === 0.6);
+  weatherTick(dt, on('sky'), { position: lens.eye }, uPt.value, cloths.ease === 0.6, on('gale') && !range.on && (first || mode === 'shoulder') ? cam : null);
   U.uF3.value.y = on('wind') ? min(2.6, sky.wind / 0.8) : 0;
   sun.intensity = base.i * sky.dim;
   scene.environmentIntensity = base.env * (0.55 + 0.45 * sky.dim);
   U.uHz.value.x = base.haze * sky.fog;
   uSt.value = sky.storm;
+  stormAir(on('gale') ? sky.storm : 0);
   uAir.value = now.shaft * (1 - sky.storm);
   uMist.value = 1 - sky.storm;
   airSeen();
@@ -2220,6 +2257,7 @@ function tidyUp() {
   trails.clear();
   blood.clear();
   queue = null;
+  eye.k = 0;
 }
 // ---- the loop --------------------------------------------------------------------------------------------------------------
 const shapes = [];
@@ -3018,14 +3056,31 @@ async function warm() {
   pr = 0.1;
   size();
   birds[0].k.dizzy = 1; // the stars round a dizzy head
-  // the shadow of plain pieces drawn many at a time: otherwise it is luck whether one falls into the picture here
-  const many = new T.InstancedMesh(new T.SphereGeometry(0.1, 8, 6), KM.steel, 1);
-  many.setMatrixAt(0, new T.Matrix4());
-  many.position.set(0, 1, 0);
-  many.castShadow = true;
-  many.frustumCulled = false;
-  scene.add(many);
-  dress(birds[1], { ...CREW[1][1], e: 'laser' }); // the one outfit with paint of its own
+  // everything a penguin can be made of, drawn many at a time: otherwise it is luck what comes by in here
+  const many = [KM.steel, ...warmMats()].map(m => {
+    const o = new T.InstancedMesh(paint(new T.SphereGeometry(0.1, 8, 6), '#ffffff'), m, 1);
+    o.setMatrixAt(0, new T.Matrix4());
+    o.position.set(0, 1, 0);
+    o.castShadow = true;
+    o.frustumCulled = false;
+    scene.add(o);
+    return o;
+  });
+  // and every kind of shadow. three.js only makes a new one when it goes from a heap to a loose thing or back, so they take turns
+  for (const [heap, thin] of [[1, 0], [0, 1], [1, 1], [0, 0]]) {
+    const g1 = new T.SphereGeometry(0.1, 8, 6).translate(0, 1, 0),
+      m = new T.MeshBasicMaterial({ side: thin ? T.DoubleSide : T.FrontSide }),
+      o = heap ? new T.InstancedMesh(g1, m, 1) : new T.Mesh(g1, m);
+    if (heap) o.setMatrixAt(0, new T.Matrix4());
+    o.castShadow = true;
+    o.frustumCulled = false;
+    o.once = m;
+    scene.add(o);
+    many.push(o);
+  }
+  // the outfits with paint of their own
+  [{ h: 'lights', e: 'laser', p: 'shame' }, { h: 'space', p: 'dots' }, { h: 'none', p: 'none' }].forEach((o, i) => dress(birds[i + 1], o));
+  birds[2].k.effect('coal'); // and soot, on a scarf that sways as well
   for (const [k, n] of [['shotgun', 24], ['flame', 44], ['bazooka', 60]]) {
     arm(k);
     for (const l of loose) l.add(me.x, 1, me.z - 1, 0, 0, 0, 1, 2);
@@ -3039,9 +3094,8 @@ async function warm() {
   size();
   clearAir();
   for (const l of [sparks, tails]) for (let i = 0; i < 90; i++) l.tick(0.1);
-  dress(birds[1], CREW[1][1]);
-  scene.remove(many);
-  many.geometry.dispose();
+  [1, 2, 3].forEach(i => dress(birds[i], CREW[i][1]));
+  for (const o of many) scene.remove(o), o.geometry.dispose(), o.dispose?.(), o.once?.dispose();
   reset();
   arm(g);
   rehearsal = false;
@@ -3057,6 +3111,8 @@ async function start() {
   await Promise.all(L.map(j => Promise.resolve(j).catch(() => {}).then(() => ($('bar').style.width = (++n / L.length) * 100 + '%'))));
   paintSign();
   scene.traverse(o => o.isMesh && (o.castShadow || o.solid) && !o.isInk && !o.isInstancedMesh && o.geometry.attributes.position.count > 8 && o !== flag.m && !cloths.some(c => c.m === o) && !birds.some(b => b.rod === o.parent) && solidsM.push(o));
+  // whatever belongs to the place may thin out when it is in the way
+  for (const o of [...solidsM, ...wash1.map(c => c.m), flag.m, oldFlag, ...scene.children.filter(o => o.isInstancedMesh && o.material.defines?.GRAIN)]) o.traverse(q => q.material && !q.isInk && [q.material].flat().forEach(m => m.isMeshStandardMaterial && !('SCENERY' in m.defines) && scenery(m, !o.isInstancedMesh && !o.prop)));
   walls = solidsM.filter(o => {
     o.geometry.computeBoundingSphere();
     return !o.prop && !trees.includes(o) && o.parent === scene && !shots.length && o.geometry.boundingSphere.radius * o.scale.x > 0.9 && !wash1.some(c => c.m === o);

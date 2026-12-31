@@ -17,7 +17,7 @@ export const STUFF = {
 export const share = (mat, tough, { force, by }) => (force * STUFF[mat].take[by]) / tough;
 // a light thing jumps when it is hit, a heavy one barely stirs. kg are the weights in the impacts plan. What Jolt moves (heavy.js) is thrown for real and does not need this
 export const stir = kg => Math.max(0.35, Math.min(1.8, Math.sqrt(25 / kg)));
-const NAME = new Map(Object.entries({ wood: 'wood', plain: 'wood', indoor: 'wood', metal: 'metal', rock: 'rock', ice: 'ice', tree: 'tree', snow: 'snow', pack: 'snow', iron: 'metal' }).map(([k, v]) => [mats[k], v]));
+const NAME = new Map(Object.entries({ wood: 'wood', plain: 'wood', indoor: 'wood', metal: 'metal', rock: 'rock', ice: 'ice', tree: 'tree', snow: 'snow', pack: 'snow', iron: 'metal', log: 'wood', roof: 'wood', floor: 'wood', drift: 'snow', icicle: 'ice', pane: 'glass' }).map(([k, v]) => [mats[k], v]));
 // what somebody would say it is, looking at the spot that was hit: a roof is wood underneath and snow on top
 export const madeOf = (m, up, capped) => (capped && up > 0.6 && m.defines?.SNOWCAP ? 'snow' : NAME.get(m) || 'wood');
 export const hard = mat => !!STUFF[mat];

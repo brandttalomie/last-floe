@@ -297,6 +297,10 @@ class Hang {
     p.x = m[0] * X + m[4] * y + m[8] * Z + m[12];
     p.y = m[1] * X + m[5] * y + m[9] * Z + m[13];
     p.z = m[2] * X + m[6] * y + m[10] * Z + m[14];
+    // pushed out by the body it rests there, and does not spring off again: that was a twitch in a scarf now and then
+    p.ox += (p.x - p.ox) * 0.4;
+    p.oy += (p.y - p.oy) * 0.4;
+    p.oz += (p.z - p.oz) * 0.4;
   }
   // each knot carries its part of the model: moved with it, and turned the way the net has turned there
   show() {

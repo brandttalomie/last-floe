@@ -31,7 +31,7 @@ export function zoomFirst(gun, tall, dt) {
 }
 // How much slower a finger turns the view, so a far target is as easy to hold as a near one
 export const slow = tall => min(1, tan((cam.fov * PI) / 360) / half(MM.rest, tall));
-export function behind(n, yaw, gun, tall, asp, blocked, dt) {
+export function behind(n, yaw, gun, tall, asp, blocked, dt, roomy) {
   const a = A.a,
     h = glide(half(A.want ? long(gun) : MM.rest, tall), dt),
     w = h * asp,
@@ -49,14 +49,27 @@ export function behind(n, yaw, gun, tall, asp, blocked, dt) {
     room = min(1, max(0.5, blocked(pivot, d.normalize(), D) - 0.25) / D);
   A.b = room < A.b ? room : A.b + (room - A.b) * 0.12;
   cam.position.copy(pivot).addScaledVector(d, D * A.b);
-  cam.position.y += 0.5 * (1 - A.b); // and up, to look over you
+  const near = roomy ? 1 - max(0, min(1, (b * A.b - 0.55) / (min(3.2, b * 0.92) - 0.55))) : 0;
+  if (near) {
+    // no room behind you: up and out over the shoulder instead of into your back, as far as there is room for that
+    const s = near * near * (3 - 2 * near),
+      out = max(0, 0.62 - abs(r) * A.b) * s * (A.swing < 0 ? -1 : 1);
+    d.copy(cam.position);
+    d.x += cos(yaw) * out;
+    d.z -= sin(yaw) * out;
+    d.y += 0.85 * s;
+    d.sub(pivot);
+    const l = d.length() || 1;
+    cam.position.copy(pivot).addScaledVector(d.divideScalar(l), min(l, max(0.15, blocked(pivot, d, l) - 0.25)));
+  }
+  if (!roomy) cam.position.y += 0.5 * (1 - A.b); // and up, to look over you
   cam.position.y = max(cam.position.y, hAt(cam.position.x, cam.position.z) + 0.3);
   cam.fov = (atan(h) * 360) / PI;
   cam.lookAt(Q.copy(cam.position).add(F));
 }
 // After the camera has stopped moving: find what the cross is on, focus there, and see further through the mist
 let turn = 0;
-export function sight(cast, dt, calm, soft, front) {
+export function sight(cast, dt, calm, soft, front, storm = 0) {
   const a = A.a;
   if (turn++ % 3 === 0 || calm) {
     const d = Q.set(0, 0, -1).applyQuaternion(cam.quaternion).clone();
@@ -70,6 +83,6 @@ export function sight(cast, dt, calm, soft, front) {
     // a lens focused far away is sharp all the way out. Only what is close to it goes soft
     lens.blur = (0.007 + 0.022 * a) / lens.focus;
   }
-  U.uHz.value.x *= 1 - 0.15 - 0.5 * a; // long lenses are used to look through haze, and a target you cannot see is not a target
+  U.uHz.value.x *= 1 - 0.15 - 0.5 * a * (1 - 0.35 * storm); // long lenses are used to look through haze, and a target you cannot see is not a target
 }
 export const flip = () => (A.side = -A.side);

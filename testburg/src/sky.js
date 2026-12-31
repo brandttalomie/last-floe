@@ -35,6 +35,7 @@ vec3 skyCol(vec3 d) {
   if (k.x > .5) n = mix(n, vec3(1., .48, .26), smoothstep(.5, 1., dot(normalize(vec3(d.x, 0., d.z) + .0001), normalize(vec3(sd.x, 0., sd.z)))) * smoothstep(.3, .0, y) * .75);
   return mix(c, n, k.w);
 }`;
+export const uGale = { value: 0 }; // the storm's sky and mist are one color
 export const uSt = { value: 0 }; // storm: the sky closes to one flat grey
 export let peaks; // stood further off while the long lens is on, or they would fill the sky
 export const dome = new T.Mesh(
@@ -42,10 +43,10 @@ export const dome = new T.Mesh(
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    uniforms: { ...S, uWarp: U.uWarp, uSt },
+    uniforms: { ...S, uWarp: U.uWarp, uSt, uGale },
     vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:
-      'varying vec3 p;uniform sampler2D uWarp;uniform float uSt;' +
+      'varying vec3 p;uniform sampler2D uWarp;uniform float uSt,uGale;' +
       SKYF +
       `void main(){vec3 d=normalize(p),c=skyCol(d);
       float disc=smoothstep(.9978,.9984,dot(d,sd))*(1.-k.x)*(1.-uSt);
@@ -56,7 +57,7 @@ export const dome = new T.Mesh(
       vec2 g=vec2(atan(d.z,d.x)*60.,d.y*70.),h=floor(g);float r=fract(sin(dot(h,vec2(12.99,78.23)))*43758.5);
       c+=vec3(.9,.95,1.)*step(.985,r)*smoothstep(.16,.02,length(fract(g)-.5))*k.y*smoothstep(.05,.3,d.y)*(.6+.4*sin(k.z*2.+r*90.));
       if(k.y>.6){float a=atan(d.z,d.x),w=sin(a*3.+k.z*.1)*.05+sin(a*7.-k.z*.17)*.03,b=smoothstep(.0,.05,d.y-.2-w)*smoothstep(.42,.05,d.y-.2-w);c+=vec3(.05,.75,.5)*b*(.35+.65*texture2D(uWarp,vec2(a*.9+k.z*.01,.3)).b)*.6*smoothstep(.4,-.7,d.z);}
-      c=mix(c,mix(hor,vec3(dot(hor,vec3(.33))),.5)*.93,uSt*.92);
+      c=mix(c,mix(hor,vec3(dot(hor,vec3(.33))),.5+.2*uGale)*.93,uSt*.92);
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }`,
@@ -148,6 +149,15 @@ export const aimTime = (id, start = now) => {
   from = start;
   to = FULL[id];
 };
+// In a storm the mist takes the color of the sky, so whatever fades into it goes grey the way the sky does, and not pink or purple
+const grey = new T.Color();
+export function stormAir(k) {
+  uGale.value = k > 0 ? 1 : 0;
+  const h = now.hor,
+    l = (h.r + h.g + h.b) * 0.33;
+  grey.setRGB((h.r + (l - h.r) * 0.7) * 0.93, (h.g + (l - h.g) * 0.7) * 0.93, (h.b + (l - h.b) * 0.7) * 0.93, T.LinearSRGBColorSpace);
+  for (const [o, c] of [[U.uHc, now.cool], [U.uHw, now.warm]]) Object.assign(o.value, { x: c.r + (grey.r - c.r) * k * 0.92, y: c.g + (grey.g - c.g) * k * 0.92, z: c.b + (grey.b - c.b) * k * 0.92 });
+}
 // k from 0 to 1: how far from the last time of day to the next
 export function setTime(k, sun) {
   const p = (now = k >= 1 ? to : mix(from, to, k));

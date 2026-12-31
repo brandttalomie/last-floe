@@ -71,6 +71,10 @@ C.color_fragment =
   );
 export const grain = (m, n) => ((m.defines = { ...m.defines, GRAIN: n }), m);
 grain(mats.wood, 1);
+grain(mats.log, 1);
+grain(mats.roof, 4);
+grain(mats.log, 1);
+grain(mats.roof, 4);
 grain(mats.rock, 2);
 grain(mats.tree, 3);
 grain(mats.plain, 4);
