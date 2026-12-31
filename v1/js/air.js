@@ -82,6 +82,7 @@ export const place = {
   haze: 1, // thicker than usual, or thinner
   rise: 0.06, // how fast haze thins out higher up
   shaft: 1,
+  thick: 7, // a storm may close in, but never so far that nobody can play
   skip: 0, // how far the camera stepped back to use a longer lens
   at: [0, 0, -1], // where the shafts of sun fall
   squeeze: 0, // 0 to 1: a game's own whiteout or blackout closing in
@@ -95,7 +96,7 @@ export function airTick(t, dt, cam, px, fog, few) {
   U.uF3.value.y = min(2.9, sky.wind / 0.8 + place.gust);
   U.uLn.value.z = 0.84 * now.expo;
   U.uLn.value.x = place.skip; // a long lens stands further back, but the air it looks through does not get thicker for that
-  U.uHz.value.x = now.haze * sky.fog * place.haze;
+  U.uHz.value.x = now.haze * min(place.thick, sky.fog) * place.haze;
   U.uHz.value.y = place.rise;
   uSt.value = sky.storm;
   S.k.value.z = t % 5000;

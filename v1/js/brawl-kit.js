@@ -799,6 +799,11 @@ function bay(g) {
       toneMapped: false,
     }),
   );
+  // fades out along its length and towards its edges, or from down on the ice it is a solid cone in the sky
+  props.beam.material.onBeforeCompile = q => {
+    q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLong; varying float vEdge;').replace('#include <fog_vertex>', '#include <fog_vertex>\n { vec3 bn = normalize(normalMatrix * normal); vEdge = abs(dot(bn, normalize(mvPosition.xyz))); vLong = uv.y; }');
+    q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLong; varying float vEdge;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a *= smoothstep(0., .6, min(vLong, 1. - vLong) * 2.) * vEdge * vEdge;');
+  };
   props.beam.position.set(-17, 8.8, -11);
   g.add(props.beam);
   // the fishing boat

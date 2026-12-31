@@ -146,6 +146,7 @@ U.uWarp.value = real && (() => {
   return t;
 })();
 export const bump = (x, z) => {
+  if (!H) return 0.47;
   const f = n => ((n % 1) + 1) % 1,
     a = f(x) * N,
     b = f(z) * N,

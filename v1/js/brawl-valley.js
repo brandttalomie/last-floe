@@ -1,5 +1,6 @@
 // Crash Valley on screen: snow, forest, the wreck, loot on the ground, footprints, pedestals and the storm wall.
 import { fir } from './trees.js';
+import * as Air from './air.js';
 import { real as REAL, snowy, windy } from './look.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -749,6 +750,7 @@ function weather(s, t, dt, me, demo) {
   const L = LOOK[look] || LOOK.day,
     want = !demo && twistOn(s, 'whiteout') ? 1 : 0;
   mist += (want - mist) * (1 - Math.exp(-1.6 * dt));
+  if (REAL) Air.sky.kind = want ? 'blizzard' : look === 'dusk' ? 'snow' : 'breezy';
   if (black > 0.004) {
     const d = me ? cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) : 12;
     scene.fog.near = L.near + (max(0.1, d - 2) - L.near) * black;

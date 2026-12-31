@@ -112,6 +112,35 @@ const ADM = /ADMIN = '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'js/shelf.js'
     k.x=x0;k.z=z0;G.reset(); return worst;
   })()`);
   ok('a foot on the ground stays there', slip === 0, String(slip));
+  // a body with nobody holding it up: falls, stays whole, never sinks into the ground, and gets up again
+  const heap = await p.see(`(()=>{
+    const k=__lf.demos[0], at=[k.x,k.y,k.z], land={h:()=>0,ice:()=>false};
+    k.pose(1,.016); const R=k.fall([4,1,2],land); if(!R) return 'no tumble'; R.push(3,4,1,.9);
+    let low=9,long=0,ok=true;
+    for(let i=0;i<240;i++){ k.tumble(i/60,1/60); const P=R.P; low=Math.min(low,...P.map(q=>q.y)); long=Math.max(long,Math.hypot(P[0].x-P[1].x,P[0].y-P[1].y,P[0].z-P[1].z)); ok&&=P.every(q=>Number.isFinite(q.x+q.y+q.z)); }
+    k.rise(); [k.x,k.y,k.z]=at; for(let i=0;i<60;i++){ k.pose(5+i/60,1/60); k.dressed(); }
+    const q=k.p.tilt; return {ok,low,long,moved:Math.hypot(R.x-at[0],R.z-at[2])>.5,up:!k.up&&!k.doll&&Math.abs(q.rotation.x)<.6};
+  })()`);
+  ok('a falling body stays whole and above the ground', heap.ok && heap.low > 0.02 && heap.long < 0.9 && heap.moved, JSON.stringify(heap));
+  // two hundred falls each on ice, on a slope, and beside a wall
+  const many = await p.see(`(()=>{
+    const k=__lf.demos[0], at=[k.x,k.y,k.z], r=n=>(Math.random()-.5)*n, out={};
+    const N=k.p.g.position.clone().set(0,Math.cos(.35),Math.sin(.35)), tilt=(x,z)=>-(z-at[2])*Math.tan(.35);
+    for(const [name,land] of [['ice',{h:()=>0,ice:()=>true}],['slope',{h:tilt,n:(x,z,o)=>o.copy(N),ice:()=>true}],['wall',{h:()=>0,ice:()=>false,solids:[{out(p,r){ const d=at[0]+1.2-p.x; if(d<r){ p.x-=r-d; p.ox=p.x; } }}]}]]){
+      let bad=0;
+      for(let n=0;n<200;n++){
+        [k.x,k.y,k.z]=at; k.doll=null; k.pose(n,.016); const R=k.fall([r(16),0,r(16)],land); R.push(r(14),Math.random()*13,r(14),Math.random(),r(2));
+        let sunk=false; for(let i=0;i<90;i++){ R.tick(1/60); if(R.P.some(q=>!(q.y>land.h(q.x,q.z)-.03)||(name==='wall'&&q.x>at[0]+1.25))) sunk=true; }
+        if(sunk) bad++;
+      }
+      out[name]=bad;
+    }
+    k.doll=null; [k.x,k.y,k.z]=at; k.pose(1,.016); return out;
+  })()`);
+  ok('nobody sinks through ice, slope or wall in 200 falls on each', !(many.ice + many.slope + many.wall), JSON.stringify(many));
+  ok('and it gets up again', heap.up, JSON.stringify(heap));
+  const eyes = await p.see(`__lf.demos.every(k=>k.alive&&k.alive.eyes.length===2&&k.form)`);
+  ok('everybody has living eyes and a build of their own', eyes);
   // the picture is held for an instant and then goes on
   const held = await p.see(`(async()=>{ const v=__lf.view; v.hold=.08; const rest=ms=>new Promise(r=>setTimeout(r,ms)); await rest(1500); return v.hold; })()`);
   ok('a held picture lets go again', held <= 0, String(held));

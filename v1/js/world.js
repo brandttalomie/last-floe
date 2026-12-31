@@ -1760,6 +1760,8 @@ export function frame(t, dt) {
       ? asp < 1
         ? 0.75 - (view.dressUp || 0.5) * 2.35
         : 0.6
+      : view.chase && view.mode === 'slide'
+        ? 0.8
       : close
         ? 0.4
         : home
@@ -1861,6 +1863,7 @@ export function frame(t, dt) {
   R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0;
   U.uF1.value.y = hidden ? 0 : 1; // shade round things that touch the ice: only where the ground is flat
   if (story) tune(skyId, sun.intensity, scene.environmentIntensity / ENV[skyId]);
+  if (real) for (const n of ['x', 'y', 'z']) U.uLkK.value[n] *= Air.sky.dim; // clouds of snow take some of the sun
   // A big hit holds the picture for an instant (js/big.js). What is on screen simply stays there
   if (view.hold > 0 && !view.film) {
     view.hold -= dt || 0.016;

@@ -4270,7 +4270,7 @@ function groundCam(dt, t, p, X, Z, tall) {
     backD = 0.6;
   } else {
     // behind one shoulder, and nearer whenever there is something in the way
-    const want = (nk && nk[2] === 'tree' ? 6.5 : home ? 2.4 : tall ? 5.3 : 3.7) * (1 - 0.45 * aimK),
+    const want = (nk && nk[2] === 'tree' ? 6.5 : home ? 2.4 : tall ? (REAL ? 4.2 : 5.3) : 3.7) * (1 - 0.45 * aimK),
       a = 0.2 - look.pitch * 0.9,
       top = 1.5 + 0.1;
     let d = want;

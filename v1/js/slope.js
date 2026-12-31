@@ -3,6 +3,7 @@
 import * as Shelf from './shelf.js';
 import { fir } from './trees.js';
 import * as Heavy from './heavy.js';
+import * as Air from './air.js';
 import { shed, planks } from './loose.js';
 import { real as REAL, snowy, windy, flown } from './look.js';
 import { bigHit } from './big.js';
@@ -22,7 +23,8 @@ const { spot, head, pitch, wide, relief } = K,
   V = () => new T.Vector3(),
   UP = new T.Vector3(0, 1, 0);
 export const COUNT = 5.6; // seconds from the picture appearing to GO
-let mats = null,
+let air = 'breezy',
+  mats = null,
   G = null,
   C = null;
 const paper = (w, h, f) => {
@@ -859,7 +861,10 @@ let landNow = 0;
 export function openRace(seed, len, land, pl, mine, wears, hooks) {
   closeRace();
   landNow = land;
-  alps(true, L.LOOK[land]);
+  // the same mountain in another light: every phone in the race makes it from the same seed
+  const mood = REAL && land === 0 ? Math.abs(seed | 0) % 4 : 0;
+  alps(true, mood === 2 ? { ...L.LOOK[0], sky: 'dusk' } : L.LOOK[land]);
+  if (REAL) air = Air.sky.kind = land === 1 || land === 2 ? 'clear' : mood === 1 || land === 3 ? 'snow' : 'breezy';
   G = build(K.course(seed, len, land));
   deck.add(G);
   shoal = new T.InstancedMesh(kit().fish, kit().fishM, 70);
@@ -1438,6 +1443,7 @@ export function raceTick(t, dt, u) {
     if (r.fin && drives(o)) fins[o] ??= r.fin;
   });
   if (storm > 0 && (storm -= dt) <= 0) H.storm(0);
+  if (REAL) Air.sky.kind = storm > 0 ? 'blizzard' : air;
   {
     const e = Math.min(1, dt * 2.5),
       F = scene.fog;
