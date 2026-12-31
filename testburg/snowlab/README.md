@@ -8,6 +8,21 @@ Snow you can dig, carry, pile and roll a ball through (Operation SNOWFIELD, #9),
     npm run build          # dist/SnowLab.html, one file that works offline
     npm run look           # builds, then plays it in Chrome at four screen sizes. Run npm ci in the folder above first. Look at out/ after
 
+## S3: penguins and walls, throwing, and snow only where it lies deep (31 December 2026)
+
+Asked for by Brandt: penguins that deal with walls, clean animation for building and tossing, and snow only in the heavy snow areas. Ice has none. The amount stays about what it was.
+
+- **Where the snow is:** two frozen ponds (`PONDS` in `snow.mjs`, 23% of the field) with nothing to dig, and deep banks round them. Walls can stand on the ice. Enough for about seven giant walls of 4 m. Dug right out, the ground is ice too
+- **Meter:** Field shows what is left. Drawing a wall says what it takes and what it leaves. **Knock down**, next to Low, Tall and Giant, gives the snow back. Blizzards fill dug places up again
+- **Walls:** in Walk, tap a low wall to climb it and a tall one to bump into it. With nothing to do, penguins put a flipper on a wall, lean on it, look round its corner, or duck behind a low one. Feet stay on the ground, flippers are laid along what they would go into
+- **Work:** crouch, dig and lift, and the ball forms. A throw is wound up over the head, falls with Testburg 14's gravity, squashes where it lands, and the wall grows there over a third of a second. A pat now and then. Heavy loads make them waddle, and each has a rhythm of its own
+- On ice and down steep banks they go on their bellies
+- `surface.tick` draws the snow catching up with the real heights, which walking and physics use at once
+- Two checks measured the wrong thing and were corrected: the thickness of a wall no longer counts loose snow lying against it, and whether a blizzard covers the ice is compared with before it
+- **Not measured on a phone yet**
+
+Review 3, by another agent: 71 out of 100 (FAIL), from 67. Fixed after it, not reviewed again yet: SL3-01 climbing (30 of 30, was 9 of 30), SL3-02 faces in walls when bumping (0 frames in 24 bumps, was every bump), SL3-03 to SL3-09. `bodies.mjs` measures them in every picture of five minutes of play. **Still open:** a beak goes up to 12 cm into a wall for a moment when walking close past one (22 of 17,560 pictures), feet are off the ground for a moment when getting up from a slide (85), and penguins stand partly in each other 1 to 3% of the time.
+
 ## S2: snow you can build with (30 December 2026)
 
 Asked for by Brandt: scooping and building that work, walls and towers that are much bigger, and snow that does not look flat.
@@ -46,6 +61,6 @@ Asked for by Brandt. Nothing in Testburg, `v1` or the live game was changed.
 
 ## How it works
 
-- `snow.mjs` heights, packing, sliding. `crew.mjs` finding a way, carrying, building. Neither draws anything, so `check.mjs` can build forts in seconds
+- `snow.mjs` heights, packing, sliding, ponds, how much is left. `crew.mjs` finding a way, carrying, building. Neither draws anything, so `check.mjs` can build forts in seconds
 - `field.mjs` the ground in and round the plot. `surface.mjs` how it is drawn. `physics.mjs` Jolt (wasm-compat 1.1.2) for the ball and the barrel. `lab.mjs` penguins, tools, camera, look
 - The ground is a map of heights: no caves, arches or overhangs, and nobody can walk inside a tower

@@ -1,6 +1,6 @@
 {
   "name": "snowlab",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Isolated Testburg S0 snow experiment",
   "scripts": {
     "build": "node build.mjs",

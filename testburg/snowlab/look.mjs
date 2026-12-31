@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { launch } from '../test/browser.mjs';
+import { bodies } from './bodies.mjs';
 const here = new URL('.', import.meta.url),
   page = new URL('dist/SnowLab.html', here).href,
   out = new URL('out/', here).pathname;
@@ -199,6 +200,16 @@ for (const [name, width, height] of [['phone', 390, 844], ['small', 320, 568], [
     assert(B.feet < 0.5, 'a foot is up on the wall: ' + B.feet);
     assert(B.flippers / B.frames < 0.03, 'flippers in the snow: ' + B.flippers);
     assert(B.pop < 0.13, 'the wall pops up: ' + B.pop);
+    await p.click('#reset');
+  }
+  if (name === 'phone') {
+    // SL3-02 to SL3-07
+    const r = await p.evaluate(bodies);
+    delete r.worst;
+    console.log('frame by frame', JSON.stringify(r));
+    assert(!Object.keys(r.hd || {}).some(k => /bump/.test(k)) && r.headFrames < r.frames / 400, 'a head in the wall: ' + r.headIn);
+    assert(r.bothFeetUp < r.frames / 100 && r.footJump < 0.2, `feet: ${r.bothFeetUp} in the air, jump ${r.footJump}`);
+    assert(r.flipUp < r.frames / 500 && r.ballJump < 0.2 && r.turn < 0.2 && !r.overlap, 'flippers, ball or turning');
     await p.click('#reset');
   }
   // knock down, with a finger

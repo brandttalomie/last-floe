@@ -158,6 +158,34 @@ for (const [name, H] of Object.entries(HEIGHTS)) {
   assert(q.s.supply() < 0.08, 'the meter says ' + q.s.supply() + ' and nothing can be dug');
   out.giantWalls = +n.toFixed(1);
 }
+// what review 3 found (71 out of 100). SL3-01: a low wall is climbed whichever way it runs. SL3-08: the price is what it takes
+{
+  let up = 0;
+  for (let n = 0; n < 30; n++) {
+    const q = make(),
+      w = n * 0.41,
+      x = -3 + (n % 5) * 1.4,
+      z = -4 + (n % 4) * 2.2,
+      X = x + Math.cos(w) * ((n % 5) - 2) * 0.3,
+      Z = z + Math.sin(w) * ((n % 5) - 2) * 0.3;
+    q.c.wall(x - Math.cos(w) * 1.3, z - Math.sin(w) * 1.3, x + Math.cos(w) * 1.3, z + Math.sin(w) * 1.3, 1.2);
+    q.run(60, () => !q.c.busy);
+    q.c.order('walk', X, Z);
+    q.run(15, () => !q.c.me.orders.length && !q.c.me.act && !q.c.me.path);
+    up += q.s.pack[q.s.at(q.c.me.x, q.c.me.z)] > 0.5 && Math.hypot(q.c.me.x - X, q.c.me.z - Z) < 0.5;
+  }
+  assert(up >= 29, `climbed ${up} of 30 low walls`);
+  out.climbed = up + ' of 30';
+  for (const [name, f] of [['tall', c => c.wall(-5, -4.5, -2, -4.5, 2.4)], ['giant', c => c.wall(-5, -4.5, -1, -4.5, 3.8)], ['tower', c => c.tower(-4, -4.5, 3.8)], ['ice', c => c.wall(1.6, -1.5, 3.8, -1.5, 2.4)]]) {
+    const q = make(),
+      had = q.s.supply(),
+      j = f(q.c);
+    q.run(100, () => !q.c.busy);
+    const said = q.s.cost(j.price),
+      took = had - q.s.supply();
+    assert(Math.abs(said / took - 1) < 0.1, `${name}: said ${said}, took ${took}`);
+  }
+}
 // up something low, and off something high
 {
   const q = make();

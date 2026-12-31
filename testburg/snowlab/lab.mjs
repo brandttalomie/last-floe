@@ -343,7 +343,8 @@ function setMode(v) {
 }
 // what a finger does now
 const tool = () => ((mode === 'wall' || mode === 'tower') && high === 'smash' ? 'smash' : mode),
-  percent = v => Math.max(1, Math.round(v * 100)) + '%';
+  percent = v => Math.max(1, Math.round(v * 100)) + '%',
+  costs = (c, s) => (c > s ? `Takes ${percent(c)}, and only ${percent(s)} is left. It will stay lower.` : `Takes ${percent(c)} of the snow. Leaves ${percent(s - c)}.`);
 for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => setMode(b.dataset.mode);
 for (const b of document.querySelectorAll('[data-high]'))
   b.onclick = () => {
@@ -360,9 +361,7 @@ function order(x, z, m = mode, more = false) {
 }
 function build(job) {
   if (job) {
-    const c = snow.cost(job.volume),
-      s = snow.supply();
-    say(c > s ? `Only enough snow for part of it.` : `Takes ${percent(c)} of the snow.`);
+    say(costs(snow.cost(crew.jobs.reduce((q, j) => q + (j === job ? j.price : j.missing()), 0)), snow.supply()));
   }
   else say('It already stands that high. Pick a taller one.');
   busyButton();
@@ -480,6 +479,49 @@ function beside(m) {
   best.end = high(0.85) < 0.4 ? 1 : high(-0.85) < 0.4 ? -1 : 0;
   return best;
 }
+// Feet go along with the body while it slides or falls, and stand on the ground otherwise. Between the two they move over in a moment
+const FM = new T.Matrix4(),
+  FP = new T.Vector3();
+function feet(b, mode, dt) {
+  const { gait, k, m } = b,
+    g = k.p.g;
+  if (mode !== b.feetMode) {
+    if (b.feetAt && b.feetMode !== undefined) (b.feetFrom = b.feetAt.map(v => v.clone())), (b.feetT = 0);
+    if (!mode) gait.reset(), g.updateMatrixWorld(true);
+    b.feetMode = mode;
+  }
+  gait.place(mode, true, 0);
+  b.feetT = min(1, (b.feetT ?? 1) + dt / 0.1);
+  b.feetAt ||= gait.feet.map(() => new T.Vector3());
+  gait.feet.forEach((f, i) => {
+    FM.multiplyMatrices(g.matrixWorld, f.o.matrix);
+    FP.setFromMatrixPosition(FM);
+    FP.x -= m.x;
+    FP.y -= m.y;
+    FP.z -= m.z;
+    const over = b.feetT < 1;
+    if (over) FP.lerpVectors(b.feetFrom[i], FP, b.feetT);
+    // a foot is quick, but it is never somewhere else in one picture
+    let held = false;
+    if (b.feetWas) {
+      const q = b.feetWas[i],
+        dx = FP.x + m.x - q.x,
+        dy = FP.y + m.y - q.y,
+        dz = FP.z + m.z - q.z,
+        l = Math.sqrt(dx * dx + dy * dy + dz * dz),
+        most = 8.4 * dt + b.sp * dt;
+      if (l > most && l < 1.6) FP.set(q.x + (dx * most) / l - m.x, q.y + (dy * most) / l - m.y, q.z + (dz * most) / l - m.z), (held = true);
+    }
+    if (over || held) {
+      FM.setPosition(FP.x + m.x, FP.y + m.y, FP.z + m.z);
+      f.o.matrix.copy(g.matrixWorld).invert().multiply(FM);
+      f.o.matrixWorldNeedsUpdate = true;
+    }
+    b.feetAt[i].copy(FP);
+  });
+  b.feetWas ||= gait.feet.map(() => new T.Vector3());
+  b.feetAt.forEach((v, i) => b.feetWas[i].set(v.x + m.x, v.y + m.y, v.z + m.z));
+}
 function pose(b, dt) {
   const { k, m } = b,
     a = m.act,
@@ -510,10 +552,18 @@ function pose(b, dt) {
   b.sp = hypot(m.vx, m.vz);
   const go = m.belly ? 1 : 0.5;
   walker.y = m.y;
-  if (k.lie < 0.12) b.gait.walk(dt, m.vx, m.vz, m.ice);
+  if (!m.belly && !air) b.gait.walk(dt, m.vx, m.vz, m.ice);
   k.pose(clock, dt, m.vx * go, m.vz * go);
   bearing(b, look.after && k.lie < 0.12 ? 1 : 0);
   if (k.lie < 0.12) b.gait.body(clock);
+  p.tilt.position.y -= 0.12 * min(1, k.lie); // the game's sliding pose is made for thick ice: here the belly touches
+  // a wall right in front of its face: it leans back from it instead of putting its beak in
+  if (k.lie < 0.5 && a?.k !== 'climb') {
+    let r = 0.1;
+    while (r < 0.62 && !(snow.pack[snow.at(m.x + sin(m.yaw) * r, m.z + cos(m.yaw) * r)] > 0.5 && snow.sample(m.x + sin(m.yaw) * r, m.z + cos(m.yaw) * r) > m.y + 0.95)) r += 0.04;
+    b.shy = (b.shy || 0) + (max(0, 0.6 - r) - (b.shy || 0)) * min(1, dt * 14);
+    p.tilt.rotation.x -= b.shy * 0.95;
+  }
   const has = (b.n === 0 ? snow.carried : 0) + m.load,
     c = b.cosy;
   if (m.belly && !still) {
@@ -528,6 +578,7 @@ function pose(b, dt) {
     fz = cos(m.yaw);
   let hx = 0.36,
     hy = 0.6,
+    tossed = 0,
     arms = has > 0.002 ? 1 : 0; // where the ball is held: how far in front, how high
   if (a) {
     if (a.k === 'scoop' || a.k === 'fetch') {
@@ -546,14 +597,19 @@ function pose(b, dt) {
         rest = smooth(at + 0.22, 1, u);
       p.tilt.rotation.x += -0.34 * wind + 0.46 * out * (1 - rest);
       p.tilt.position.y -= 0.07 * wind;
-      hx = 0.36 - 0.26 * wind + (u > at ? 0.3 * out * (1 - rest) : 0);
-      hy = 0.6 + 0.68 * smooth(0, at * 0.75, u) * (1 - smooth(at + 0.05, 0.85, u));
-      arms = u < at || has > 0.002 ? 1 : 1 - rest;
+      // out in front of the face and up over it. Once it is gone the flippers follow through, and what is left is gathered up again
+      const rise = smooth(0, at * 0.85, u);
+      hx = u < at ? 0.36 + 0.24 * sin(PI * min(1, rise * 1.15)) - 0.04 * rise : 0.36;
+      hy = u < at ? 0.6 + 0.92 * rise : 0.6;
+      arms = u < at ? 1 : 0;
+      if (u >= at) (tossed = 1 - rest), (b.empty = 0.16);
     } else if (a.k === 'bump') {
       const f = smooth(0, at, u) * (1 - smooth(at, at + 0.25, u)),
         back = smooth(at, at + 0.2, u) * (1 - smooth(at + 0.25, 1, u));
-      p.tilt.rotation.x += 0.4 * f - 0.42 * back;
-      for (const o of p.fl) o.rotation.x += 1.1 * f - 1.5 * back;
+      // chest out and head back, so it is the belly that hits
+      p.tilt.rotation.x += 0.1 * f - 0.36 * back;
+      p.head.rotation.x -= 0.3 * f;
+      for (const o of p.fl) o.rotation.x += 0.9 * f - 1.1 * back;
     } else if (a.k === 'climb') {
       const pull = smooth(0.15, 0.4, u) * (1 - smooth(0.7, 1, u));
       p.tilt.position.y -= 0.12 * smooth(0, 0.14, u) * (1 - smooth(0.14, 0.3, u));
@@ -598,8 +654,8 @@ function pose(b, dt) {
         const o = p.fl[i];
         o.updateWorldMatrix(true, false);
         SH.setFromMatrixPosition(o.matrixWorld);
-        for (const e of [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.48]) {
-          TG.set(ox + sin(w.a) * (r - 0.03), y + e, oz + cos(w.a) * (r - 0.03));
+        for (const e of [0, -0.1, -0.2, -0.3, -0.4]) {
+          TG.set(ox + sin(w.a) * (r - 0.03), min(y, SH.y - 0.04) + e, oz + cos(w.a) * (r - 0.03));
           TV.copy(TG).sub(SH).setLength(0.5).add(SH);
           if (snow.sample(TV.x, TV.z) < TV.y + 0.02) break;
         }
@@ -611,12 +667,19 @@ function pose(b, dt) {
     }
   }
   b.palmOn = c > 0.02 && !a;
-  b.gait.place(k.lie > 0.12 || air ? 1 : 0, true, 0);
+  feet(b, m.belly || air ? 1 : 0, dt);
   walker.y = null;
   // the ball in its flippers
-  const want = has > 0.002 ? 0.5 + Math.cbrt(has) * 0.95 : 0;
+  if (b.empty > 0) (b.empty -= dt), (b.size = 0);
+  const want = has > 0.002 && !(b.empty > 0) ? 0.5 + Math.cbrt(has) * 0.95 : 0;
   b.size += (want - b.size) * min(1, dt * (want > b.size ? 9 : 30));
   const r = 0.24 * b.size;
+  // the ball never jumps: it takes the same way up and down whatever comes next
+  if (b.size < 0.08 || b.hx === undefined) (b.hx = hx), (b.hy = hy);
+  b.hx += clamp(hx - b.hx, -dt * 5, dt * 5);
+  b.hy += clamp(hy - b.hy, -dt * 7, dt * 7);
+  hx = b.hx;
+  hy = b.hy;
   b.hold.visible = b.size > 0.06;
   b.hold.scale.setScalar(max(0.01, b.size));
   b.hold.position.set(m.x + fx * (hx + r * 0.5), p.g.position.y + hy, m.z + fz * (hx + r * 0.5));
@@ -626,6 +689,7 @@ function pose(b, dt) {
     const wide = max(0.15, r * 0.82);
     for (const i of [0, 1]) reach(b, i, b.hold.position.x + (i ? 1 : -1) * fz * wide, b.hold.position.y - r * 0.3, b.hold.position.z - (i ? 1 : -1) * fx * wide, b.arms);
   }
+  if (tossed > 0.01) for (const i of [0, 1]) reach(b, i, m.x + fx * 0.75 + (i ? 1 : -1) * fz * 0.14, m.y + 0.95 - 0.35 * (1 - tossed), m.z + fz * 0.75 - (i ? 1 : -1) * fx * 0.14, tossed);
   // no flipper goes into a wall or a bank: it is laid along it instead
   if (!(a && (a.k === 'scoop' || a.k === 'fetch' || a.k === 'climb' || a.k === 'pat')))
     for (const i of [0, 1]) {
@@ -636,13 +700,16 @@ function pose(b, dt) {
       const deep = snow.sample(TG.x, TG.z) - TG.y;
       if (deep > 0.01) {
         SH.setFromMatrixPosition(o.matrixWorld);
-        const long = SH.distanceTo(TG),
-          side = i ? 1 : -1;
+        const long = SH.distanceTo(TG);
         let ok = false;
-        // closer to the body bit by bit, then up and out over the top
+        // closer to the body bit by bit
         for (let q = 1; q <= 12 && !ok; q++) {
           if (q <= 7) TV.set(TG.x + (m.x - TG.x) * q * 0.13, TG.y, TG.z + (m.z - TG.z) * q * 0.13);
-          else TV.set(SH.x + side * fz * 0.4, SH.y - 0.35 + (q - 7) * 0.17, SH.z - side * fx * 0.4);
+          else {
+            // then along the body, to the front or the back, and at last just folded down against it. Never up in the air
+            const [ahead, down] = [[0.3, 0.4], [-0.3, 0.4], [0.45, 0.2], [-0.45, 0.2], [0.05, 0.5]][q - 8];
+            TV.set(SH.x + fx * ahead, SH.y - down, SH.z + fz * ahead);
+          }
           TV.sub(SH).setLength(long).add(SH);
           ok = snow.sample(TV.x, TV.z) < TV.y + 0.01;
         }
@@ -843,11 +910,11 @@ function sketch(p) {
   ghostBox.scale.set(l + 0.8, H, 0.5 + H * 0.12);
   // what it will cost, while the finger is still down
   if (l > 0.3 && performance.now() - (drawing.told || 0) > 90) {
-    const c = snow.cost(crew.planWall(a.x, a.z, p.x, p.z, H).volume),
+    const c = snow.cost(crew.planWall(a.x, a.z, p.x, p.z, H).price),
       s = snow.supply();
     drawing.told = performance.now();
     ghostM.color.set(c > s ? '#ff4a2e' : '#ffc51f');
-    say(c > s ? `Takes ${percent(c)}. Only ${percent(s)} left.` : `Takes ${percent(c)} of the snow. ${percent(s)} left.`);
+    say(costs(c, s));
   }
 }
 function turn(dx, dy) {

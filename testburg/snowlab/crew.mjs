@@ -12,7 +12,7 @@ const EDGE = SPAN / 2 - 0.9,
   G9 = 15, // how hard a snowball falls: the number Testburg 14 throws with
   CLIMB = 1.5; // what was built higher than this nobody gets up
 // how long each thing takes, and when in it the thing happens
-const DOES = { scoop: [0.66, 0.3], fetch: [0.48, 0.21], pack: [0.62, 0.27], build: [0.48, 0.22], push: [0.4, 0.18], pat: [0.46, 0.14], bump: [0.7, 0.2], climb: [0.9, 2] },
+const DOES = { scoop: [0.66, 0.3], fetch: [0.48, 0.21], pack: [0.62, 0.27], build: [0.48, 0.22], push: [0.4, 0.18], pat: [0.46, 0.14], bump: [0.78, 0.3], climb: [0.9, 2] },
   PACE = [1, 1.1, 0.93]; // everybody has a rhythm of their own
 const px = i => i * STEP - EDGE,
   cell = x => clamp(Math.round((x + EDGE) / STEP), 0, G - 1);
@@ -108,6 +108,8 @@ class Job {
         if (t > 0 && y > snow.h[j * N + i] + 0.02) this.cells.push({ k: j * N + i, x, z, y });
       }
     this.volume = this.left = this.missing();
+    // and what lies under it cannot be dug any more
+    this.price = this.volume + AREA * this.cells.reduce((q, c) => q + (snow.pack[c.k] < 0.4 ? max(0, snow.h[c.k] - snow.low[c.k] - THIN) : 0), 0);
     const n = this.cells.length || 1;
     this.x = this.cells.reduce((q, c) => q + c.x, 0) / n;
     this.z = this.cells.reduce((q, c) => q + c.z, 0) / n;
@@ -257,12 +259,12 @@ export class Crew {
   }
   throwTo(m, x, z, volume, kind, job, site) {
     const y1 = this.snow.sample(x, z),
-      y0 = m.y + 1.2, // let go above the head
+      y0 = m.y + 1.45, // let go above the head
       top = max(y0 + 0.12, y1 + 0.42),
       v = Math.sqrt(2 * G9 * (top - y0)), // up to just over where it goes, and down onto it
       T = v / G9 + Math.sqrt((2 * (top - y1)) / G9);
     this.snow.hold += volume;
-    this.air.push({ x0: m.x + sin(m.yaw) * 0.32, y0, z0: m.z + cos(m.yaw) * 0.32, x1: x, y1, z1: z, x: m.x, y: y0, z: m.z, t: 0, T, v, volume, kind, job, site, n: m.n });
+    this.air.push({ x0: m.x + sin(m.yaw) * 0.42, y0, z0: m.z + cos(m.yaw) * 0.42, x1: x, y1, z1: z, x: m.x, y: y0, z: m.z, t: 0, T, v, volume, kind, job, site, n: m.n });
     this.tell('thrown', m);
   }
   land(q) {
@@ -296,9 +298,14 @@ export class Crew {
         o.tried = (o.tried || 0) + 1;
         if (o.tried > 9 && hypot(o.x - m.x, o.z - m.z) > 0.4) this.tell('say', 'No way through there.');
         if (hypot(o.x - m.x, o.z - m.z) < 0.1 || o.tried > 9) return m.orders.shift();
-        if (o.near) return this.atWall(m, o);
-        if (!this.go(m, o.x, o.z, 0, 0.1)) {
-          if (snow.pack[snow.at(o.x, o.z)] > 0.5 && snow.sample(o.x, o.z) > m.y + 0.35) {
+        if (o.near) {
+          if (o.tried < 8 && hypot(o.x - m.x, o.z - m.z) > 1.1 && (this.go(m, o.x, o.z, 0.45, 0.9), m.path)) return; // held up on the way
+          return this.atWall(m, o);
+        }
+        // on something that stands, and not up there already: no looking for a way up its side
+        const up = snow.pack[snow.at(o.x, o.z)] > 0.5 && snow.sample(o.x, o.z) > m.y + 0.35 && snow.pack[snow.at(m.x, m.z)] < 0.5;
+        if (up || !this.go(m, o.x, o.z, 0, 0.1)) {
+          if (up) {
             // on something that stands: to its foot first, then up it if it is low, or against it
             o.near = true;
             o.tried = 0;
@@ -387,7 +394,7 @@ export class Crew {
         const a = m.act;
         a.t += dt;
         const w = atan2(sin(m.aim - m.yaw), cos(m.aim - m.yaw));
-        m.yaw += w * min(1, dt * 16);
+        m.yaw += clamp(w * min(1, dt * 16), -dt * 10, dt * 10);
         if (a.k === 'push' && a.t < a.at) (m.x = inside(m.x + sin(m.yaw) * dt * 1.4)), (m.z = inside(m.z + cos(m.yaw) * dt * 1.4)); // leans into it
         if (a.t > a.at && !a.done) {
           a.done = true;
@@ -415,7 +422,11 @@ export class Crew {
         }
         if (a.k === 'bump') {
           // belly first, and back off it again
-          const v = a.t < a.at ? 1.5 : a.t < a.at + 0.16 ? -1.5 : 0,
+          let r = 0;
+          while (r < 1.4 && snow.sample(m.x + sin(m.aim) * r, m.z + cos(m.aim) * r) < m.y + 0.5) r += 0.02;
+          // half a step back, then the belly right up to it, no further, and off it again
+          const want = a.t < a.at * 0.45 ? 0.72 : a.t < a.at ? 0.5 : 0.74,
+            v = a.t < a.at + 0.22 ? clamp((r - want) * 16, -2, 3.2) : 0,
             X = inside(m.x + sin(m.aim) * v * dt),
             Z = inside(m.z + cos(m.aim) * v * dt);
           if (snow.sample(X, Z) < m.y + 0.4) (m.x = X), (m.z = Z);
@@ -423,10 +434,10 @@ export class Crew {
         if (a.k === 'climb') {
           const u = min(1, a.t / a.long),
             s = (p, e) => ((e = clamp((u - p) / (e - p), 0, 1)), e * e * (3 - 2 * e)),
-            f = s(0.42, 0.95);
+            f = s(0.52, 0.95);
           m.x = a.sx + (a.x - a.sx) * f;
           m.z = a.sz + (a.z - a.sz) * f;
-          m.y = a.sy + (a.y + 0.12 - a.sy) * s(0.2, 0.62) - 0.12 * s(0.75, 1);
+          m.y = a.sy + (a.y + 0.12 - a.sy) * s(0.18, 0.6) - 0.12 * s(0.75, 1);
           m.vy = 0;
         }
         if (a.t > a.long) (m.act = null), a.then && !m.path && this.act(m, 'pat', a.x, a.z);
@@ -448,7 +459,7 @@ export class Crew {
           if (rise > (snow.pack[snow.at(m.x, m.z)] > 0.5 ? 0.55 : 0.3) && snow.pack[snow.at(m.x + (dx / d) * 0.16, m.z + (dz / d) * 0.16)] > 0.5) m.bad.push([m.x + (dx / d) * 0.2, m.z + (dz / d) * 0.2]), m.bad.length > 6 && m.bad.shift(), (m.path = null), (m.wait = 0.05), (m.x = inside(m.x - (dx / d) * 0.05 + (random() - 0.5) * 0.06)), (m.z = inside(m.z - (dz / d) * 0.05 + (random() - 0.5) * 0.06)); // built up since: a step back, and think again
           else (m.vx = (nx - m.x) / dt), (m.vz = (nz - m.z) / dt), (m.x = nx), (m.z = nz);
           const w = atan2(dx, dz) - m.yaw;
-          m.yaw += atan2(sin(w), cos(w)) * min(1, dt * 11);
+          m.yaw += clamp(atan2(sin(w), cos(w)) * min(1, dt * 11), -dt * 10, dt * 10);
         }
       } else if ((m.wait -= dt) <= 0) this.think(m);
       if (!m.path) m.belly = 0;
@@ -586,7 +597,11 @@ export class Crew {
       free = !m.load && !(m === this.me && snow.carried > 0.01) && left > 0.7,
       ice = snow.onIce(m.x, m.z) && snow.onIce(ax, az) && left > 1.4,
       down = snow.sample(ax, az) < m.y - 0.24 && snow.pack[snow.at(m.x, m.z)] < 0.5;
-    if (free && (ice || down)) m.belly = 0.35;
+    // up in good time before anything that stands: a head goes first
+    let clear = true;
+    for (let r = 0.3; r < 1.5; r += 0.12) for (const w of [-0.25, 0, 0.25]) if (snow.pack[snow.at(m.x + ((a - m.x) / l) * r - ((b - m.z) / l) * w, m.z + ((b - m.z) / l) * r + ((a - m.x) / l) * w)] > 0.5) clear = false;
+    if (!clear) m.belly = 0;
+    else if (free && (ice || down)) m.belly = 0.35;
     else m.belly = free ? max(0, (m.belly || 0) - dt) : 0;
     const want = m.belly ? min(3.3, 1 + left * 1.6) : m === this.me && m.orders.length + this.jobs.length <= 1 ? 1.8 : 2.4;
     m.fast = (m.fast || 1) + (want - (m.fast || 1)) * min(1, dt * (m.belly ? 5 : 9));
