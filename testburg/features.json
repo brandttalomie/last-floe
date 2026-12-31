@@ -13,7 +13,7 @@
    "name": "One look for the whole town",
    "group": "Snow and surfaces",
    "status": "testing",
-   "since": 16,
+   "since": 18,
    "look": "Walk all the way round. The cabin, trees, snowman, posts, campfire and targets should look made by the same hands, with soft snow lying on top, and no part of the ground should be an empty sheet."
   },
   {
@@ -21,7 +21,7 @@
    "name": "One set of rules for hits",
    "group": "Weapons",
    "status": "testing",
-   "since": 16,
+   "since": 18,
    "look": "Hit the same crate, barrel or snowman with different weapons. A sniper round should do more than a snowball, light things should jump more than heavy ones, ice and snow should melt in the flamer, and snowballs and harpoons should be able to break things too."
   },
     { "key": "power", "name": "Tap or hold, for every weapon", "group": "Weapons", "status": "testing", "since": 15, "look": "Every weapon has Fire and Quick. Tap for a quick shot, hold for a stronger one that goes further. The minigun and the flamer build up while you hold." },

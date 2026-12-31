@@ -1,7 +1,7 @@
 # Versions
 
-## 16 (30 December 2026)
-Asked for by Brandt: clean code, one art style and one way of working over the whole map, ready to be planned into Pen Island.
+## 18 (31 December 2026)
+Asked for by Brandt: clean code, one art style and one way of working over the whole map, ready to be planned into Pen Island. Built on 15 and numbered 18, because 16 (the snowman range) is on `testburg-range` and 17 (the camera, the cabin and storms) on `testburg-picture-fixes`. **Neither is in here.** 17 mends some of the same faults in its own way: TB-36, 49, 60, 62, 63, 69 and 70. When they are joined keep one answer for each: its `clear.js` for what stands before the camera, `craft.js` here for the cabin
 - One rulebook for hits (`src/materials.js`). What a thing is made of decides how it takes a blow, how it sounds, what flies off and what mark is left. A weapon only says how hard it hits and in which way. Before, every bullet did the same to a crate, so the sniper needed four shots where the minigun needed a moment, and snowballs and harpoons could never break anything
 - Light things jump, heavy ones barely stir. The flamer melts ice and snow and blackens wood. Blasts break what is close and knock about what is at the edge. Knocked trees, crates and roofs drop their snow
 - One look (`src/craft.js`, with the five habits everything follows). The cabin has walls that meet, a framed door and windows, a stone chimney, icicles and a roof that carries its snow. Trees have boughs that hang. The snowman has arms and a scarf. Posts have caps, campfire stones are stones, and small stones and dry grass lie all over the map. The hills across the sea fade into the air instead of ending in a pattern. Daylight no longer burns out
