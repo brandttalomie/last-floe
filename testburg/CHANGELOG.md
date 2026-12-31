@@ -1,7 +1,7 @@
 # Versions
 
-## 16 (30 December 2026)
-The picture faults of review 4 (66 out of 100), asked for by Brandt. Its shooting and weapon faults are being built in another chat and are left alone: TB-61, 64, 65, 67, 68, 71, 72, and 74, which changes how guns are held. Built on 13 and numbered 16, because 14 and 15 are on the branches `testburg-throws` and `testburg-grips`.
+## 17 (30 December 2026)
+The picture faults of review 4 (66 out of 100), asked for by Brandt. Its shooting and weapon faults are being built in another chat and are left alone: TB-61, 64, 65, 67, 68, 71, 72, and 74, which changes how guns are held. Built on 13 and numbered 17, because 14, 15 and 16 are on the branches `testburg-throws`, `testburg-grips` and `testburg-range`.
 - Nothing in the way (TB-62, TB-66, TB-53), behind the switch `clear`. Whatever stands between the camera and you thins out: penguins and things over the shoulder, only things in Town. With your back to a wall the camera goes up and out over your shoulder, and your own penguin thins out. All in `src/clear.js`
 - The finished cabin (TB-49), switch `cabin`: a plank door and two windows cut to size, in frames, with curtains, gables of logs, and no way to see in beside them. A shot-out window still opens onto the bare inside
 - A storm in every lens (TB-73), switch `gale`: the long lens has snow of its own, and mist and mountains take the color of the storm's sky

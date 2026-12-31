@@ -26,15 +26,16 @@ void thin(vec3 v, vec3 p, float scenery, bool whole) { if (uCl.z + uCm.z > 0. &&
 `;
 C.color_pars_fragment += '\n#if defined(STANDARD) && !defined(GROUND)\n' + DECL + '#endif';
 // a crate, a tree or a penguin goes as one thing, by where it stands. Only what is too large for that opens up in part
-const WHOLE = '#if defined(STANDARD) && !defined(GROUND) && !defined(LARGE) && (defined(SCENERY) || defined(USE_INSTANCING))';
-C.normal_pars_vertex += `\n${WHOLE}\n varying vec3 vWho;\n#endif`;
-C.beginnormal_vertex += `\n${WHOLE}\n { vec4 wO = vec4(0., 0., 0., 1.);\n#ifdef USE_INSTANCING\n wO = instanceMatrix * wO;\n#endif\n vWho = (modelViewMatrix * wO).xyz + (viewMatrix * vec4(0., .45, 0., 0.)).xyz; }\n#endif`;
-C.normal_pars_fragment += `\n${WHOLE}\n varying vec3 vWho;\n#endif`;
+// Only the first half of a shader is told that it draws many at a time, so that half passes it on: vWho.w is 1 for one whole thing
+const WHOLE = '#if defined(STANDARD) && !defined(GROUND) && !defined(LARGE)';
+C.normal_pars_vertex += `\n${WHOLE}\n varying vec4 vWho;\n#endif`;
+C.beginnormal_vertex += `\n${WHOLE}\n { vec4 wO = vec4(0., 0., 0., 1.); vWho.w = 0.;\n#ifdef SCENERY\n vWho.w = 1.;\n#endif\n#ifdef USE_INSTANCING\n wO = instanceMatrix * wO; vWho.w = 1.;\n#endif\n vWho.xyz = (modelViewMatrix * wO).xyz + (viewMatrix * vec4(0., .45, 0., 0.)).xyz; }\n#endif`;
+C.normal_pars_fragment += `\n${WHOLE}\n varying vec4 vWho;\n#endif`;
 C.color_fragment = `#if defined(STANDARD) && !defined(GROUND)
 {
   vec3 cv = vec3(-vViewPosition.xy, vViewPosition.z), cw = cv; bool whole = false;
-#if !defined(LARGE) && (defined(SCENERY) || defined(USE_INSTANCING))
-  cw = vec3(vWho.xy, -vWho.z); whole = true;
+#ifndef LARGE
+  whole = vWho.w > .5; if (whole) cw = vec3(vWho.xy, -vWho.z);
 #endif
 #ifdef SCENERY
   thin(cw, cv, 1., whole);
@@ -51,8 +52,8 @@ export const scenery = (m, large) => ((m.defines = { ...m.defines, SCENERY: '', 
 const was = inkM.onBeforeCompile;
 inkM.onBeforeCompile = s => {
   was(s);
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vInk;').replace('#include <project_vertex>', '#include <project_vertex>\n vInk = mvPosition.xyz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vInk;\n' + DECL).replace('#include <color_fragment>', '#include <color_fragment>\n#ifdef USE_INSTANCING\n thin(vec3(vInk.xy, -vInk.z), vec3(vInk.xy, -vInk.z), 0., false);\n#else\n thin(vec3(vInk.xy, -vInk.z), vec3(vInk.xy, -vInk.z), 1., false);\n#endif');
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vInk;').replace('#include <project_vertex>', '#include <project_vertex>\n vInk = vec4(mvPosition.xyz, 1.);\n#ifdef USE_INSTANCING\n vInk = vec4((modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz + (viewMatrix * vec4(0., .45, 0., 0.)).xyz, 0.);\n#endif');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vInk;\n' + DECL).replace('#include <color_fragment>', '#include <color_fragment>\n thin(vec3(vInk.xy, -vInk.z), vec3(vInk.xy, -vInk.z), vInk.w, vInk.w < .5);');
 };
 const v = new T.Vector3();
 const step = (a, b, x) => ((x = max(0, min(1, (x - a) / (b - a)))), x * x * (3 - 2 * x));

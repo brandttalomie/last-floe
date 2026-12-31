@@ -531,6 +531,29 @@ try {
     return out;
   });
   say(wall[0] + wall[1] === 0, 'with your back to a wall, you do not fill the picture', `over 30%: ${wall[0]} of 60 at rest, ${wall[1]} of 60 aiming; on the cross ${wall[2]} of 120. Version 13: 38, 22`);
+  // and out in the open you are all there: the same picture with the switch off
+  const solid = await Q(() => {
+    const T = testburg, { put, shot, diff } = P4;
+    let worst = 0;
+    T.reset();
+    T.view('shoulder');
+    T.birds.forEach((b, i) => { b.x = 40 + i; b.z = 40; b.think = 1e9; });
+    for (const aim of [false, true]) for (const [x, z, az] of [[0.7, 5.1, 0.1], [0.7, 5.1, -0.6], [-1, 4.6, 0.4], [2.2, 4.8, 0]]) {
+      put(x, z, az, aim);
+      T.scene.traverse(o => o.isInstancedMesh && o.material.defines?.GRAIN && (o.visible = false));
+      T.step(0);
+      const a = shot();
+      T.set('clear', false);
+      T.step(0);
+      const b = shot();
+      T.set('clear', true);
+      worst = Math.max(worst, diff(a, b, aim ? [0, 0.1, 0.3, 0.5] : [0.05, 0.25, 0.55, 0.7]));
+    }
+    T.setAim(false);
+    T.scene.traverse(o => o.isInstancedMesh && o.material.defines?.GRAIN && (o.visible = true));
+    return worst;
+  });
+  say(solid < 0.01, 'in the open you are not see-through', `${(solid * 100).toFixed(1)}% of you differs`);
   const sweep = await Q(() => {
     const T = testburg, { put, shot, diff, from, V } = P4;
     T.reset();
