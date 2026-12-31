@@ -31,7 +31,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { range } from './range.js';
 import { gather, stand, quality } from './game/batch.js';
 import { jobs } from './game/assets.js';
-import { Penguin, wrapAng, girth, front } from './game/penguin.js';
+import { Penguin, wrapAng, girth, front, warmMats } from './game/penguin.js';
 import { GUNS, HOLD, MUZZLE, paint, M as KM, DEBRIS, rocketG } from './game/brawl-kit.js';
 const join = L => mergeGeometries(L.map(g => ((g = g.index ? g.toNonIndexed() : g), Object.keys(g.attributes).forEach(k => ['position', 'normal', 'color'].includes(k) || g.deleteAttribute(k)), g)));
 const { sin, cos, PI, min, max, abs, hypot, atan2, random, round } = Math,
@@ -93,7 +93,9 @@ const CREW = [
 ];
 // Satin outside with a soft sheen, gold inside, and a pale trim round the hem
 const uFit = { value: 1 };
+const capes = new Map(); // one for each color, and kept: made anew it had to be put together again in the middle of play
 const capeM = c => {
+  if (capes.has(c)) return capes.get(c);
   const m = woven(new T.MeshStandardMaterial({ color: c, roughness: 0.5, side: T.DoubleSide }), '118.');
   m.onBeforeCompile = q => {
     q.uniforms.uFit = uFit;
@@ -104,6 +106,7 @@ const capeM = c => {
         o = mix(o, vec3(.96, .93, .84), tr); diffuseColor.rgb = mix(diffuseColor.rgb, o, uFit); }`)
       .replace('#include <opaque_fragment>', `{ float gz = 1. - abs(dot(normal, normalize(vViewPosition))); outgoingLight += (diffuseColor.rgb * .55 + .06) * (pow(gz, 2.2) * .8 + pow(max(0., 1. - abs(gz - .32) * 4.), 2.) * .35) * uFit; }\n#include <opaque_fragment>`);
   };
+  capes.set(c, m);
   return m;
 };
 function capeOn(b) {
@@ -163,7 +166,6 @@ function dress(b, look) {
     if (!c) continue;
     scene.remove(c.m);
     c.g.dispose();
-    if (c === b.cape) c.m.material.dispose();
     cloths.splice(cloths.indexOf(c), 1);
   }
   b.sway.drop();
@@ -3017,14 +3019,31 @@ async function warm() {
   pr = 0.1;
   size();
   birds[0].k.dizzy = 1; // the stars round a dizzy head
-  // the shadow of plain pieces drawn many at a time: otherwise it is luck whether one falls into the picture here
-  const many = new T.InstancedMesh(new T.SphereGeometry(0.1, 8, 6), KM.steel, 1);
-  many.setMatrixAt(0, new T.Matrix4());
-  many.position.set(0, 1, 0);
-  many.castShadow = true;
-  many.frustumCulled = false;
-  scene.add(many);
-  dress(birds[1], { ...CREW[1][1], e: 'laser' }); // the one outfit with paint of its own
+  // everything a penguin can be made of, drawn many at a time: otherwise it is luck what comes by in here
+  const many = [KM.steel, ...warmMats()].map(m => {
+    const o = new T.InstancedMesh(paint(new T.SphereGeometry(0.1, 8, 6), '#ffffff'), m, 1);
+    o.setMatrixAt(0, new T.Matrix4());
+    o.position.set(0, 1, 0);
+    o.castShadow = true;
+    o.frustumCulled = false;
+    scene.add(o);
+    return o;
+  });
+  // and every kind of shadow. three.js only makes a new one when it goes from a heap to a loose thing or back, so they take turns
+  for (const [heap, thin] of [[1, 0], [0, 1], [1, 1], [0, 0]]) {
+    const g1 = new T.SphereGeometry(0.1, 8, 6).translate(0, 1, 0),
+      m = new T.MeshBasicMaterial({ side: thin ? T.DoubleSide : T.FrontSide }),
+      o = heap ? new T.InstancedMesh(g1, m, 1) : new T.Mesh(g1, m);
+    if (heap) o.setMatrixAt(0, new T.Matrix4());
+    o.castShadow = true;
+    o.frustumCulled = false;
+    o.once = m;
+    scene.add(o);
+    many.push(o);
+  }
+  // the outfits with paint of their own
+  [{ h: 'lights', e: 'laser', p: 'shame' }, { h: 'space', p: 'dots' }, { h: 'none', p: 'none' }].forEach((o, i) => dress(birds[i + 1], o));
+  birds[2].k.effect('coal'); // and soot, on a scarf that sways as well
   for (const [k, n] of [['shotgun', 24], ['flame', 44], ['bazooka', 60]]) {
     arm(k);
     for (const l of loose) l.add(me.x, 1, me.z - 1, 0, 0, 0, 1, 2);
@@ -3038,10 +3057,8 @@ async function warm() {
   size();
   clearAir();
   for (const l of [sparks, tails]) for (let i = 0; i < 90; i++) l.tick(0.1);
-  dress(birds[1], CREW[1][1]);
-  scene.remove(many);
-  many.geometry.dispose();
-  many.dispose();
+  [1, 2, 3].forEach(i => dress(birds[i], CREW[i][1]));
+  for (const o of many) scene.remove(o), o.geometry.dispose(), o.dispose?.(), o.once?.dispose();
   reset();
   arm(g);
   rehearsal = false;

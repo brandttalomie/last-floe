@@ -10,7 +10,7 @@ The picture faults of review 4 (66 out of 100), asked for by Brandt. Its shootin
 - Fixed: the picture jumped when the gun changed while aiming, or when letting go of a zoomed-in aim (TB-63). The lens glides, by a sixth at most from one picture to the next at any frame rate
 - Fixed: every change of clothes left two shapes in memory (TB-58): a new pair of feet each time. They are now made once
 - Fixed: Before and After go back to the shoulder view (TB-70). Weapons testing hides the town's cross, and its labels keep below the top row (TB-69)
-- Fixed: the laser glasses, when somebody happened to put them on, stopped the picture for a moment the first time. So could one kind of shadow, by luck
+- Fixed: five outfits (laser glasses, string lights, cone of shame, space helmet, nothing at all), when somebody happened to put them on, stopped the picture for a moment the first time. So could soot, capes and one kind of shadow, by luck
 - Day gets a little less light on the film (TB-36)
 - Each of these has a line in `test/check.mjs`, part `review4`
 - **Not measured on a phone.** `clear` lets every surface leave out dots, which phones may find harder to draw even while it is off, so compare the speed test with version 13
