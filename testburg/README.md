@@ -1,8 +1,10 @@
-# Testburg
+# Testburg v1
+
+This is the one current Testburg, with the newest of every branch, on `testburg-v1`. Start new work from there. Older builds and previews are not called v1. (The folder `../v1` is the game being prepared, not this.)
 
 A small town where Pen Island's graphics, animation and weapons are tried out before the game gets them. It uses the real penguins, clothes, emotes and guns from `../v1/js`, so what you see is what the game has today plus the parts being tested.
 
-Play it: https://claude.ai/artifact/JK8PSBuXTypC451GzkwfDf
+Play it: https://claude.ai/artifact/771q5Pw3eDq6ihvcVm5iz3 (Testburg v1, only its owner can open it). The older page, https://claude.ai/artifact/JK8PSBuXTypC451GzkwfDf, still shows 13.
 
 ## How an upgrade gets into the game
 
@@ -51,6 +53,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/pace.js` how sharp the picture is, so that it keeps moving
 - `src/shoulder.js` the camera behind the shoulder, Aim, and where the focus goes
 - `src/heavy.js` things with weight, moved by Jolt (`site/jolt.js`, `site/jolt.wasm`, fetched after the town is up). `src/lane.js` the snowman range. `lab/` a small page to try Jolt on a phone
+- `snowlab/` the Snow park, a page of its own that opens over the town. `npm run build` makes it too, as `site/snow-park.html`. It takes light, lens, ground shader and penguins from `src`; if a piece it needs has moved, the build stops and says which
 - `src/clear.js` what thins out when it is between the camera and what you look at
 - `src/lens.js` the 85 mm camera, film color, and real light and surfaces. It changes shader pieces from `src/look.js` by name, and stops with an error if they have moved
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself

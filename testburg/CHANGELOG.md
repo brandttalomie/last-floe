@@ -1,5 +1,18 @@
 # Versions
 
+## 22, Testburg v1 (31 December 2026)
+Asked for by Brandt: everything newest from the different branches in one place, called Testburg v1. **Testburg v1 is this line of work, on the branch `testburg-v1`, from build 22 on. No earlier version is called v1.** The build numbers go on counting up; they only tell saved versions apart. The folder `v1/` is something else: the game being prepared.
+- Built on 21, which already joined 14 to 20: throws, grips, the snowman range, Jolt physics, one set of rules, one look, speed work, clear camera, roof snow, the slide and fights
+- New here: the Snow park. SnowLab S3 (`snowlab-testburg-look`) opens with Snow at the top, or Menu, Town, Snow park. It has the town's light, lens, weather and penguins. The town stands still and quiet meanwhile, and Town brings you back to where you stood. Closing it gives the phone its memory back. One switch: Snow park
+- It opens at the time of day and in the weather of the town, what you built still stands when you come back (until the page is closed), and no key or button of the town works underneath. These were the three faults of the independent review of this build (76 out of 100, no P0 or P1)
+- Still open from that review: the trees of the park are the old spiky ones, and in a phone held sideways the last weapons are cut off without a hint
+- It is a page of its own for now, not yet a place you walk to. `npm run build` makes both, so the two can no longer drift apart: SnowLab had stopped building after 18 moved the barrel and 19 changed the order the ground is drawn in
+- The park is 5.3 MB and is fetched only when it is opened. `pageKB` in `budget.json` measures the town's code, not the park and not Jolt
+- On the smallest phones the button is only in the menu: at the top it took the controls over their limit. No limit was raised
+- Not in here, on purpose: `graphics-v11-material-lighting` (#8), made for the look before the 85 mm lens; the maps (#5, #7, #11) and `snowball-throw`, which are the game's and belong in `v1/`
+- Checks: new part `park`, at four screen sizes. Play knows the new button
+- **Not measured on a phone yet**, neither the town nor the park
+
 ## 21 (31 December 2026)
 Asked for by Brandt: loose snow on the roof, a slide to dodge with, and fights against the other penguins.
 - The snow on the cabin is a layer of its own. A snowball leaves a dent. A few hard ones or one good shot and a slab lets go, slides down in blocks, drops off the edge and lands in a heap. It buries whoever stands there. A blast clears a side. It snows back on, faster in snowfall

@@ -138,6 +138,8 @@ import {
 import { table, lay, fly, tableTick, tableMats, face as cardFace, suitSVG, onDeck, picsReady, SEAT, TOP } from './table.js';
 import { asSeen, Penguin, snowball, wrapAng, warmMats, lively } from './penguin.js';
 import { breeze } from './sway.js';
+import { U } from './look.js';
+const breath = (x, y, z, a, b, c, s, l) => puff(x, y, z, a, b, c, s, l, undefined, -0.12, 0.2);
 import { stand, track3, drop3, dulls } from './batch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { teeter, CREEP, SPAN, EXTRA } from './edge.js';
@@ -9503,7 +9505,8 @@ function loop() {
     lively.steps = view.mode !== 'race' && ph !== 'party' && ph !== 'board' && g?.set?.game !== 3 && !(stats.level > 3);
     lively.cloth = !(stats.level > 3);
     breeze.floor = view.mode === 'race' ? -1e9 : 0;
-    breeze.v = view.mode === 'race' ? 1.8 : 0.5;
+    breeze.v = U.uF3.value.y * (view.mode === 'race' ? 1.1 : 0.45);
+    lively.breath = view.mode === 'race' ? null : breath;
   }
   draw(t, dt); // the opening shot never skips ahead
 }

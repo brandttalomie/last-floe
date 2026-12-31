@@ -15,7 +15,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
   QUICK = ['lens', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -1100,7 +1100,7 @@ try {
             return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
           };
         if (testburg.mode() !== 'shoulder') bad.push('starts in ' + testburg.mode());
-        const L = seen().filter(i => !['bTools', 'bLane', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide', 'bSide'].includes(i));
+        const L = seen().filter(i => !['bTools', 'bLane', 'bPark', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide', 'bSide'].includes(i));
         if (L.length) bad.push('still showing ' + L.join());
         for (const i of ['bTools', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide']) if (!$(i).checkVisibility()) bad.push(i + ' is missing');
         const c = covers();
@@ -1115,6 +1115,60 @@ try {
     say(!v.bad.length && !m.errors.length, `playing, ${width} x ${height}`, [`controls cover ${v.c.toFixed(1)}%`, ...v.bad, ...m.errors].join(', '));
     await m.close();
   }
+  });
+  // the snow park opens over the town, the town waits, and Town brings you back to where you stood
+  await part('park', async () => {
+    for (const [width, height] of [[390, 760], [320, 568], [760, 390], [1280, 800]]) {
+      const m = await open(browser, url, { width, height, touch: width < 1000, sharp: 0.35, play: true });
+      await m.evaluate(() => ((testburg.me.x = 1.5), (testburg.me.z = 1)));
+      await m.evaluate(() => (document.getElementById('bPark').checkVisibility() ? document.getElementById('bPark') : document.getElementById('bPark2')).click()); // on the smallest phones it is in the menu
+      const f = await (await m.waitForSelector('#park')).contentFrame();
+      const bad = [];
+      await m.evaluate(() => testburg.startFight('snow'));
+      if (await m.evaluate(() => testburg.fight.F.on)) bad.push('a fight can start underneath');
+      await f.waitForFunction(() => window.snowlab, null, { timeout: 180000, polling: 200 }).catch(() => bad.push('the snow park does not start'));
+      if (!bad.length)
+        bad.push(
+          ...(await m.evaluate(() => {
+            const bad = [],
+              d = document.getElementById('park').contentDocument,
+              t = document.getElementById('bTown').getBoundingClientRect();
+            if (t.width < 43 || t.height < 43) bad.push('Town is small');
+            for (const e of d.querySelectorAll('button,#fps')) {
+              const r = e.getBoundingClientRect();
+              if (!e.checkVisibility()) continue;
+              if (r.left < 0 || r.right > innerWidth + 0.5 || r.top < 0 || r.bottom > innerHeight + 0.5) bad.push((e.id || e.textContent) + ' is off the screen');
+              if (Math.min(r.right, t.right) - Math.max(r.left, t.left) > 1 && Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top) > 1) bad.push('Town lies on ' + (e.id || e.textContent));
+            }
+            return bad;
+          })),
+        );
+      // no key reaches the town, it is the same time of day there, and what is built is still there the next time
+      const gun = await m.evaluate(() => document.querySelector('#guns [aria-pressed=true]').value);
+      for (const k of ['Tab', '5', 'Shift', 'w']) await m.keyboard.press(k);
+      const under = await m.evaluate(() => [document.activeElement.id, document.querySelector('#guns [aria-pressed=true]').value, testburg.me.sl || 0]);
+      if (!['park', 'bTown', ''].includes(under[0]) || under[1] !== gun || under[2]) bad.push('keys reach the town: ' + under);
+      const there = await f.evaluate(() => (snowlab.snow.h.fill(1.23, 9000, 9040), [snowlab.look.hour, snowlab.look.weather])),
+        here = await m.evaluate(() => { const s = document.querySelector('#hours [aria-pressed=true]')?.value, w = document.querySelector('#wx [aria-pressed=true]').value; return [s, w]; });
+      if (there[0] !== here[0] || there[1] !== here[1]) bad.push(`another time of day: ${there}, in town ${here}`);
+      await m.screenshot({ path: path.join(out, `park-${width}.png`), timeout: 180000 }).catch(() => {});
+      await m.click('#bTown');
+      const back = await m.evaluate(() => ({ gone: !document.getElementById('park') && document.getElementById('bTown').hidden, x: testburg.me.x, z: testburg.me.z }));
+      if (!back.gone) bad.push('Town does not close it');
+      if (Math.hypot(back.x - 1.5, back.z - 1) > 0.3) bad.push('you are somewhere else afterwards');
+      if (width === 390) {
+        await m.evaluate(() => (testburg.hour('night'), document.querySelector('#wx [value=blizzard]').click(), document.getElementById('bPark').click()));
+        const g = await (await m.waitForSelector('#park')).contentFrame();
+        await g.waitForFunction(() => window.snowlab, null, { timeout: 180000, polling: 200 });
+        const o = await g.evaluate(() => { for (let i = 0; i < 40; i++) snowlab.simulate(1 / 60), snowlab.commit(); snowlab.render(0.4); return [snowlab.snow.h[9020], snowlab.look.hour, snowlab.look.weather]; });
+        if (!(o[0] > 0.6)) bad.push('what was built is gone: ' + o[0]);
+        if (o[1] !== 'night' || o[2] !== 'blizzard') bad.push('it does not follow the town: ' + o);
+        await m.screenshot({ path: path.join(out, 'park-night.png'), timeout: 180000 }).catch(() => {});
+        await m.click('#bTown');
+      }
+      say(!bad.length && !m.errors.length, `the snow park, ${width} x ${height}`, [...bad, ...m.errors].join(', '));
+      await m.close();
+    }
   });
   await part('roof', () => fights.roof(E, say));
   await part('slide', () => fights.slide(E, say));

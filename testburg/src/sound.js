@@ -18,6 +18,8 @@ export function wake() {
   const d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 }
+// quiet while another page lies over the town
+export const rest = v => ac && (v ? ac.suspend() : ac.resume());
 function noise(f, q, len, vol, f2 = f, type = 'lowpass') {
   if (!ac || !audio.on) return;
   const s = ac.createBufferSource(),

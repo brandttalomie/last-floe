@@ -1,5 +1,7 @@
 import * as T from 'three';
-import { story, real, tune, inkOn, uPx, uWx, madeOf, scenic } from './look.js';
+import { story, real, tune, inkOn, uPx, U, madeOf, scenic } from './look.js';
+import * as Air from './air.js';
+import { develop, lens } from './film.js';
 import { tex, pic, textures } from './assets.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -12,13 +14,13 @@ const SKY = {
   dusk: { sun: [0.8, 0.3, -0.35], c: '#ffb27a', i: 3.8, env: 1.0, lit: 0.64, amb: '#ddd9e4', water: '#0b2434', shelf: '#3a9fb0' },
   night: { sun: [-0.4, 0.75, 0.6], c: '#a9c8ff', i: 1.5, env: 1.5, lit: 0.34, amb: '#93c0f4', water: '#0b3348', shelf: '#27b3a8' },
 };
-const ENV = { day: 1, dusk: 1, night: 1.5 }; // the photographs' own brightness, which scenes set their light against
+const ENV = { day: 1, dusk: 1, night: real ? 1.3 : 1.5 }; // the photographs' own brightness, which scenes set their light against
 if (real)
-  // the photographs' own suns, so shadows agree with the sky
+  // Testburg's times of day: the sun that throws the shadows is the one you see in the sky
   Object.assign(SKY, {
-    day: { sun: [0.55, 0.52, 0.45], c: '#fff2e0', i: 3.8, env: 1, lit: 1.12, amb: '#e4f1fa', water: '#0c5676', shelf: '#38c6d8' },
-    dusk: { sun: [0.8, 0.3, -0.35], c: '#ffc596', i: 4.2, env: 1, lit: 0.72, amb: '#ecd3cf', water: '#274b78', shelf: '#62b2c8' },
-    night: { sun: [-0.4, 0.75, 0.6], c: '#a9c8ff', i: 1.5, env: 1.5, lit: 0.36, amb: '#8fbcf5', water: '#0a3049', shelf: '#2ab4b0' },
+    day: { sun: Air.TIMES.day.sun, c: '#fff3dc', i: 3.7, env: 1, lit: 1, amb: '#e6f4ff', water: '#0a5b8f', shelf: '#38d0e6' },
+    dusk: { sun: Air.TIMES.dusk.sun, c: '#ffc98a', i: 4.7, env: 1, lit: 0.8, amb: '#f0c6b4', water: '#2f4f86', shelf: '#5fb0c8' },
+    night: { sun: Air.TIMES.night.sun, c: '#a9c8ff', i: 1.6, env: 1.3, lit: 0.4, amb: '#8fbcf5', water: '#0a3558', shelf: '#2cc0b8' },
   });
 else if (story)
   Object.assign(SKY, {
@@ -580,6 +582,12 @@ export function setSky(id) {
     if (!foggy) scene.background = view.bg || k.t;
     scene.environment = k.e;
   };
+  if (real) {
+    // no photograph: the sky is painted afresh every picture, with clouds that move
+    scene.background = view.bg || null;
+    scene.environment = Air.hour(id);
+    return;
+  }
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
   return (skyReady = pic(id).then(im => {
@@ -1276,6 +1284,7 @@ export function setWeather(type, w) {
   wx = type;
   windU.value.set(w ? w[0] * 3.2 : type === 2 ? 5 : 0, w ? w[1] * 3.2 : type === 2 ? 2 : 0, type === 2 ? 1 : w ? 0.35 : 0);
   snow.geometry.setDrawRange(0, type === 2 ? NS : type === 1 ? 420 : 240);
+  if (real) Air.setWeather(type === 2 ? 'blizzard' : type === 1 ? 'snow' : 'breezy');
 }
 export const viewAz = () => c.az;
 export function edgeAt(x, z) {
@@ -1426,7 +1435,9 @@ function bob(t, dt) {
     sealO.body.rotation.y ||= 0;
   }
   blz += ((wx === 2 ? 1 : 0) - blz) * Math.min(1, dt * 1.2);
-  if (blz > 0.02) {
+  if (real) {
+    // the air does it (js/air.js)
+  } else if (blz > 0.02) {
     const d = cam.position.length(),
       night = curSky === 'night';
     fogC.set(
@@ -1484,10 +1495,10 @@ pts.frustumCulled = false;
 pts.renderOrder = 5;
 scene.add(pts);
 const SNOWC = new T.Color(0.93, 0.97, 1);
-export function puff(x, y, z, vx, vy, vz, size, life, col = view.dust || SNOWC, g = 7) {
+export function puff(x, y, z, vx, vy, vz, size, life, col = view.dust || SNOWC, g = 7, al = 0.85) {
   const i = (pi = (pi + 1) % NP);
   pp.set([x, y, z], i * 3);
-  pv[i] = [vx, vy, vz, life, life, g];
+  pv[i] = [vx, vy, vz, life, life, g, al];
   col.toArray(pc, i * 3);
   pa[i * 2] = size;
   pa[i * 2 + 1] = 0.8;
@@ -1548,7 +1559,8 @@ const snow = new T.Points(
 snow.frustumCulled = false;
 sg.setDrawRange(0, 240);
 snow.renderOrder = 6;
-scene.add(snow);
+if (real) Air.begin(R, scene);
+else scene.add(snow);
 
 // ---- camera and frame loop ---------------------------------------------------
 const pd = { t: 0, b: 0, r: 0 },
@@ -1776,6 +1788,8 @@ export function frame(t, dt) {
   }
   cam.updateProjectionMatrix();
   if (hidden) {
+    Air.place.squeeze = Math.min(1, Math.max(0, 1 - scene.fog.far / fogRest) * 1.6);
+    Air.place.low = view.sunAt ? view.sunAt[1] : 0;
     deck.position.set(0, view.tilt?.[2] || 0, 0);
     deck.rotation.set(view.tilt?.[0] || 0, 0, view.tilt?.[1] || 0);
     if (view.sunAt) {
@@ -1799,7 +1813,7 @@ export function frame(t, dt) {
     pp[k] += q[0] * pd;
     pp[k + 1] += q[1] * pd;
     pp[k + 2] += q[2] * pd;
-    pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * 0.85;
+    pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * (q[6] ?? 0.85);
     if (q[3] <= 0) pp[k + 1] = -99;
   }
   pg.attributes.position.needsUpdate = pg.attributes.k.needsUpdate = pg.attributes.c.needsUpdate = true;
@@ -1831,8 +1845,7 @@ export function frame(t, dt) {
   quality.near = home || close;
   gather();
   R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0;
-  uWx.value.x = hidden ? 0 : 1;
-  uWx.value.z = lvl < 3 ? 1 : 0;
+  U.uF1.value.y = hidden ? 0 : 1; // shade round things that touch the ice: only where the ground is flat
   if (story) tune(skyId, sun.intensity, scene.environmentIntensity / ENV[skyId]);
   // A big hit holds the picture for an instant (js/big.js). What is on screen simply stays there
   if (view.hold > 0 && !view.film) {
@@ -1840,7 +1853,11 @@ export function frame(t, dt) {
     return pace(dt);
   }
   R.info.render.frame++;
-  R.render(scene, cam);
+  if (real) {
+    if (!hidden) Air.place.skip = home || view.mode === 'dress' ? Math.max(0, c.d - 9) : 0;
+    Air.airTick(t, dt, cam, scale.value, scene.fog, lvl > 4);
+    develop(R, scene, cam, t);
+  } else R.render(scene, cam);
   if (view.pip) window2(view.pip); // the extra count matters: without it three.js skips moving shadow-casters on frames that reuse the old shadow, and bodies trail a frame behind
   // keep the frame rate up: drop internal resolution when a phone can't keep pace
   pace(dt);
@@ -1865,7 +1882,8 @@ canvas.addEventListener('webglcontextlost', e => {
 });
 
 // Downhill Dash swaps the sea for a mountain: everything of the floe is put away, then brought back exactly as it was.
-let hidden = null;
+let hidden = null,
+  fogRest = 0;
 const mist = new T.Color();
 export function alps(on, look) {
   if (on === !!hidden) return;
@@ -1903,12 +1921,15 @@ export function alps(on, look) {
     scene.fog.color.set(look.fog);
     scene.fog.near = look.near;
     scene.fog.far = look.far;
+    Object.assign(Air.place, { sky: !look.bg, far: look.far > 180 ? 2.6 : 1, haze: look.far > 180 ? 1.5 : 1, rise: look.far > 180 ? 0.012 : 0.06, squeeze: 0, at: null, skip: 0 });
+    fogRest = look.far;
     view.mode = 'race';
   } else {
     hidden.forEach(o => {
       o.visible = true;
     });
     hidden = null;
+    Object.assign(Air.place, { sky: true, far: 1, haze: 1, rise: 0.06, squeeze: 0, low: 0, at: [0, 0, -1] });
     view.tilt = null;
     water.position.y = -0.42;
     view.bg = view.dust = null;

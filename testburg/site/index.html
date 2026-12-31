@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="data:,"><title>Testburg</title>
-<meta name="claude:search" content="Testburg is a small 3D snow town for testing Pen Island's graphics and animation. Tap to shoot penguins, crates, barrels and windows with eight weapons, see every outfit and emote, change the weather, watch ragdolls, cloth, casings and blood, and switch each upgrade on or off or compare before and after. Weapons testing is a range in the street with eleven friendly snow contraptions, such as a slingshot, an icicle crossbow and a fish boomerang, tried out on a snowman or used in town. Look test scene, effects sandbox.">
+<link rel="icon" href="data:,"><title>Testburg v1</title>
+<meta name="claude:search" content="Testburg is a small 3D snow town for testing Pen Island's graphics and animation. Tap to shoot penguins, crates, barrels and windows with nine weapons, see every outfit and emote, change the weather, watch ragdolls, cloth, casings and blood, and switch each upgrade on or off or compare before and after. Weapons testing is a range in the street with eleven friendly snow contraptions, such as a slingshot, an icicle crossbow and a fish boomerang, tried out on a snowman or used in town. The snow park is a field of deep snow to dig, pile and build walls and towers with. Look test scene, effects sandbox.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 @font-face{font-family:Bagel;src:url(font/bagel.woff2) format("woff2")}
@@ -39,14 +39,14 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 #crossT{position:absolute;top:24px;left:0;transform:translateX(-50%);white-space:nowrap;color:#fff;font-size:14px;font-variant-numeric:tabular-nums;text-shadow:0 0 3px var(--ink),0 0 3px var(--ink),0 1px 2px var(--ink)}
 #bot #bAim{position:absolute;right:max(12px,env(safe-area-inset-right));top:20px;width:76px;height:76px;padding:0;border-radius:50%;border:3px solid var(--ink)}#bot #bAim[aria-pressed=true]{background:var(--sun);color:var(--ink)}#bot #bSide{position:absolute;right:calc(max(12px,env(safe-area-inset-right)) + 84px);top:52px;padding:0 11px;font-size:14px}
 @media(max-width:350px){#bot #bAim{width:66px;height:66px;font-size:14px}#bot #bSide{right:82px;top:42px}}
-@media(max-width:350px){.over #bRange{display:none}}
+@media(max-width:350px){.over #bRange,.play #top #bPark,#bPark{display:none}}/* there it is in Menu, Town */
 #bot #bThrow{position:absolute;right:max(12px,env(safe-area-inset-right));top:10px;width:90px;height:90px;padding:0;border-radius:50%;background:radial-gradient(circle closest-side,var(--sun) 84%,transparent 85%),conic-gradient(var(--ink) calc(var(--u,0)*360deg),rgba(244,249,253,.75) 0);font:400 21px/1 Bagel,sans-serif;touch-action:none;display:grid;place-content:center;gap:5px}#bot #bThrow span{font:700 12px/1 Archivo,sans-serif;letter-spacing:3px;text-indent:3px}#bot #bThrow.gold{background:radial-gradient(circle closest-side,#fff 84%,transparent 85%),#ff8a1f}#bot #bThrow.dn{transform:scale(.96)}
 #bot #bFast{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 20px);top:-66px;width:60px;height:60px;padding:0;border-radius:50%;border:3px solid var(--ink);font-size:14px;touch-action:none}#bot #bFast.dn{background:var(--sun)}
 .snow #bot #bAim{top:-56px;width:58px;height:58px;right:calc(max(12px,env(safe-area-inset-right)) + 16px)}.snow #bRange{display:none}.snow #bot #bSide{right:calc(max(12px,env(safe-area-inset-right)) + 98px);top:56px}
 @media(max-width:350px){#bot #bThrow{width:70px;height:70px;font-size:16px}.snow #bot #bAim{top:-46px;width:47px;height:47px}#bot #bFast{top:-53px;width:47px;height:47px}.snow #bot #bSide,#bNote{display:none}body:not(.play) #bot #bThrow{width:72px;height:72px}body:not(.play) #bot :is(#bAim,#bFast){width:44px;height:44px;font-size:12px}#top #bTools,#top #ba button{padding:0 7px}}
 /* playing: everything for testing is folded into one small button */
-body:not(.play) :is(#bLane,#bFight),.fight #bLane,.sf #arms{display:none}#bTools,#bLane,#bFight{padding:0 12px;font-size:14px;background:rgba(244,249,253,.82)}#bTools[aria-expanded=true]{background:var(--ink);color:#fff}
-.play #top>:not(#bTools,#bLane,#bFight,#duel),.play #tools{display:none}@media(max-width:899px){h1{display:none}}
+body:not(.play) :is(#bLane,#bPark,#bFight),.fight #bLane,.fight #bPark,.sf #arms{display:none}#bTools,#bLane,#bPark,#bFight{padding:0 12px;font-size:14px;background:rgba(244,249,253,.82)}#bTools[aria-expanded=true]{background:var(--ink);color:#fff}
+.play #top>:not(#bTools,#bLane,#bPark,#bFight,#duel),.play #tools{display:none}@media(max-width:899px){h1{display:none}}
 #bot #bSlide{position:absolute;right:calc(max(12px,env(safe-area-inset-right)) + 98px);top:-10px;width:60px;height:60px;padding:0;border-radius:50%;border:3px solid var(--ink);font-size:14px;touch-action:none}#bot #bSlide:active{background:var(--sun)}
 @media(max-width:350px){#bot #bSlide{width:47px;height:47px;top:14px;right:84px}}
 body:not(.play) #bot #bSlide{display:none}
@@ -74,7 +74,7 @@ body:not(.play) #bot #bSlide{display:none}
 <div id="words" aria-hidden="true"></div><div id="ouch" hidden></div><div id="cry" role="status" hidden></div>
 <div id="pick" role="group" aria-labelledby="pickT" hidden><b id="pickT"></b><button id="fSnow">Snowball fight</button><button id="fArms">Weapons battle</button><button id="fNo">Not now</button></div>
 <header class="hud" id="top">
-  <button id="bTools" aria-expanded="false">Tools</button><button id="bLane">Range</button><button id="bFight">Fight</button><div id="duel" hidden><b id="duelN"></b><i><span id="duelB"></span></i></div>
+  <button id="bTools" aria-expanded="false">Tools</button><button id="bLane">Range</button><button id="bPark" aria-label="Snow park">Snow</button><button id="bFight">Fight</button><div id="duel" hidden><b id="duelN"></b><i><span id="duelB"></span></i></div>
   <h1>Testburg</h1><button id="fps" aria-label="Pictures a second. Press for a quick speed test">-- fps</button>
   <button id="bNote">Report</button>
   <div class="seg" id="ba" role="group" aria-label="Compare"><button value="before">Before</button><button value="after">After</button></div>
@@ -115,7 +115,7 @@ label small{display:block;font-weight:500;font-size:13.5px;line-height:1.35;marg
 <div id="town" class="panel" hidden>
 <h3>Time of day</h3><div class="seg" id="hours" role="group" aria-label="Time of day"><button value="day">Day</button><button value="dusk">Dusk</button><button value="alpen">Alpenglow</button><button value="night">Night</button></div>
 <h3>Weather</h3><div class="seg" id="wx" role="group" aria-label="Weather"><button value="clear" aria-pressed="true">Clear</button><button value="snow" aria-pressed="false">Snowfall</button><button value="blizzard" aria-pressed="false">Blizzard</button></div>
-<h3>Play</h3><div class="acts"><button id="bToss">Toss everyone</button><button id="bSlow" aria-pressed="false">Slow motion</button><button id="bReset">Reset town</button><button id="bSnd" aria-pressed="true">Sound</button><button id="bBare">Hide the buttons</button><button id="bRange2">Weapons testing</button></div></div>
+<h3>Play</h3><div class="acts"><button id="bToss">Toss everyone</button><button id="bSlow" aria-pressed="false">Slow motion</button><button id="bReset">Reset town</button><button id="bSnd" aria-pressed="true">Sound</button><button id="bBare">Hide the buttons</button><button id="bRange2">Weapons testing</button><button id="bPark2">Snow park</button></div></div>
 <div id="style" class="panel" hidden>
 <h3>Everybody</h3><div class="acts"><button id="bDress">New outfits</button><button id="bPlain">Usual outfits</button><button id="bDance">Dance together</button><button id="bMix">Mix of emotes</button></div>
 <h3>Show me every one</h3><div id="walk"></div><p>One penguin goes through the whole list from the game, with the name on screen.</p></div>
@@ -142,6 +142,8 @@ label small{display:block;font-weight:500;font-size:13.5px;line-height:1.35;marg
 <div id="rPick" role="group" aria-label="Pick a snow weapon"></div>
 <div id="rAct"><button id="rUse">Use it</button><button id="rSlow" aria-pressed="false">Slow</button><button id="rWalk" aria-pressed="false">Waddle</button><button id="rCam">View: Side</button><button id="rTag" aria-pressed="true">Labels</button><button id="rTake">Use in town</button></div></section>
 <div id="res" hidden><b id="resV" hidden></b><textarea id="note" aria-label="What went wrong" placeholder="What went wrong, or could be better?" hidden></textarea><span id="resT" role="status"></span><button id="copy">Copy result</button><button id="resX">Close</button></div>
+<style>#park{position:fixed;z-index:8;inset:0;width:100%;height:100%;border:0;background:#8fb2dd}#bTown{position:fixed;z-index:9;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));background:var(--sun)}</style>
+<button id="bTown" hidden>Town</button>
 <div id="load">Testburg<i><span id="bar"></span></i></div>
 <script type="module" src="testburg.js"></script>
 </body>

@@ -44,6 +44,7 @@ import { real, role } from './access.js';
 import * as F from './brawl-valley.js';
 import { Penguin, wrapAng, asSeen, lively } from './penguin.js';
 import { breeze } from './sway.js';
+import { U } from './look.js';
 import * as Grip from './grips.js';
 import { bigHit } from './big.js';
 import * as Speed from './speedtest.js';
@@ -6983,6 +6984,8 @@ export function tickBy(dt, t) {
   moveTags();
   view.film = Clip.filming();
   lively.cloth = !(stats.level > 2);
+  breeze.v = U.uF3.value.y * 0.6;
+  lively.breath = (x, y, z, a, b, c, s, l) => puff(x, y, z, a, b, c, s, l, undefined, -0.12, 0.2);
   breeze.floor = -1e9; // these maps have hills and stairs
   frame(t, paused && !room ? 0 : dt * pace * (slow > 0 && !calm && !sync ? 0.4 : 1));
   Clip.frame(renderer.domElement);

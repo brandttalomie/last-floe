@@ -15,7 +15,7 @@ const { sin, cos, min, max, abs, PI, hypot, atan2 } = Math,
   E = new T.Euler(),
   M = new T.Matrix4();
 // The body's outline comes from penguin.js, which uses this file: handed over once, or the two would each wait for the other.
-let girth, front, home;
+export let girth, front, home;
 export const breeze = { v: 0.5, floor: 0 }; // how windy it is here, and how low cloth can fall
 export function outfit(o) {
   ({ girth, front, home } = o);
@@ -553,7 +553,7 @@ export class Sway {
   }
   // once a frame, after the pose. Costs nothing for somebody who wears nothing loose
   tick(dt, t, on) {
-    if (!this.L.length) return;
+    if (!this.L.length) return null;
     this.k.p.g.updateMatrixWorld(true);
     this.carry(dt, t, on);
     this.k.p.g.updateMatrixWorld(true);

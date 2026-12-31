@@ -1,4 +1,6 @@
 // Crash Valley on screen: snow, forest, the wreck, loot on the ground, footprints, pedestals and the storm wall.
+import { fir } from './trees.js';
+import { real as REAL, snowy, windy } from './look.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { story, unink, madeOf, lying } from './look.js';
@@ -51,7 +53,7 @@ const peek = m => {
   };
   return m;
 };
-const treeM = peek(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), .7)),
+const treeM = windy(peek(snowy(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), 0.7), '.28'))),
   wreckM = peek(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: T.DoubleSide }), .7));
 const groundM = lying(new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.92 }));
 groundM.onBeforeCompile = q => {
@@ -398,7 +400,7 @@ function build() {
   ground.receiveShadow = true;
   ground.frustumCulled = false;
   G.add(ground);
-  const A = [pine(1), pine(4)],
+  const A = REAL ? [fir(1, 6, 18), fir(4, 6, 18)] : [pine(1), pine(4)],
     out = [];
   let q = 991;
   const r = () => (q = (q * 16807) % 2147483647) / 2147483647;

@@ -1,6 +1,8 @@
 // Downhill Dash on screen: the snow, the trees and everything on the piste, and the race as this phone sees it. Each
 // phone rides its own penguin and tells the others where it is about eight times a second; whoever runs the room rides the bots.
 import * as Shelf from './shelf.js';
+import { fir } from './trees.js';
+import { real as REAL, snowy, windy, flown } from './look.js';
 import { bigHit } from './big.js';
 import { madeOf, lying } from './look.js';
 import * as T from 'three';
@@ -49,9 +51,10 @@ function kit() {
     }
   });
   const snow = lying(new T.MeshStandardMaterial({ map: groom, normalMap: N, normalScale: new T.Vector2(0.35, 0.35), vertexColors: true, roughness: 0.78 })),
-    tree = madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), .7),
+    tree = windy(snowy(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), 0.7), '.28')),
+    pole = flown(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: T.DoubleSide }))),
     prop = madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), 1),
-    rock = madeOf(new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.85 }), .5);
+    rock = snowy(madeOf(new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.85 }), 0.5));
   const ice = new T.MeshStandardMaterial({
     color: '#8fd4ea',
     normalMap: N,
@@ -215,7 +218,7 @@ function kit() {
   const flag = c =>
     mergeGeometries([
       col(new T.CylinderGeometry(0.04, 0.04, 1.9, 6).translate(0, 0.95, 0), q => q.set('#d8dee2')),
-      col(new T.BoxGeometry(0.7, 0.42, 0.03).translate(0.36, 1.62, 0), q => q.set(c)),
+      col(new T.BoxGeometry(0.7, 0.42, 0.03, 10, 4, 1).translate(0.36, 1.62, 0), q => q.set(c)),
     ]);
   // a fat little golden fish, and a snowmobile
   const fin = (w, h, x, y, z, rx, ry) => {
@@ -349,7 +352,8 @@ function kit() {
     pad,
     banner,
     check,
-    pines: [pine(1), pine(4.2)],
+    pines: REAL ? [fir(1, 6, 18), fir(4.2, 6, 18)].map(g => g.clone().scale(1.32, 1.45, 1.32)) : [pine(1), pine(4.2)],
+    pole,
     stone,
     man,
     flags: [flag('#e8413c'), flag('#2f7df0')],
@@ -361,7 +365,7 @@ function kit() {
 }
 export const slopeMats = () => {
   const k = kit();
-  return [k.snow, k.tree, k.prop, k.rock, k.ice, k.pad, k.check, k.ballM, k.ringM, k.fishM, k.slickM, k.sledM, k.ropeM, ...L.landMats()];
+  return [k.snow, k.pole, k.tree, k.prop, k.rock, k.ice, k.pad, k.check, k.ballM, k.ringM, k.fishM, k.slickM, k.sledM, k.ropeM, ...L.landMats()];
 };
 // ---- the mountain ------------------------------------------------------------------
 const hills = (s, x) => L.hills(C.land, s, x, C.land === 2 ? wide(C, s) : 0);
@@ -479,7 +483,7 @@ function build(c) {
   const by = (a, b) => a.s - b.s;
   woods.forEach((w, i) => group(k.pines[i], k.tree, w.sort(by), 1));
   group(k.stone, k.rock, stones.sort(by), 1);
-  poles.forEach((p, i) => group(k.flags[i], k.prop, p, 0));
+  poles.forEach((p, i) => group(k.flags[i], k.pole || k.prop, p, 0));
   group(
     k.man,
     k.prop,

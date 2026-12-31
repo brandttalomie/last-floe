@@ -78,7 +78,9 @@ function put(x, mirror) {
   }
   for (const c of x.children) put(c, mirror);
 }
+export const before = []; // what has to be done once everything stands where it will be drawn
 export function gather() {
+  for (const f of before) f();
   for (const p of pools.values()) p.count = 0;
   for (const r of all) {
     if (!r.visible) continue;
