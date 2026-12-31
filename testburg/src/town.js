@@ -504,7 +504,7 @@ export function aimAir(d) {
 }
 // ---- things to shoot -------------------------------------------------------------------------------------------------------
 export const props = [];
-const chunkOf = { wood: ['#a8703f', '#875433', '#c08a52'], metal: ['#8f9aa3', '#5d6870'], ice: ['#a5e6fa', '#dff6fd'], snow: ['#f4f9fd', '#dcebf7'], glass: ['#ffe9b8', '#ffffff'], barrel: ['#3d8fc0', '#875433'] };
+const chunkOf = { wood: ['#a8703f', '#875433', '#c08a52'], metal: ['#8f9aa3', '#5d6870'], ice: ['#a5e6fa', '#dff6fd'], snow: ['#f4f9fd', '#dcebf7'], glass: ['#ffe9b8', '#ffffff'], ball: ['#e5392b', '#ffffff', '#ffc51f', '#2f86d6'], barrel: ['#3d8fc0', '#875433'] };
 function prop(kind, name, mat, g, x, z, o = {}) {
   const m = add(g, o.m || mats[mat] || mats.wood, x, (o.y ?? hAt(x, z)) + 0, z, o.a || 0, o.line !== false),
     p = { kind, name, mat, m, hp: o.hp || 3, max: o.hp || 3, x, z, y: m.position.y, a: o.a || 0, h: o.h || 1, r: o.r || 0.4, chips: chunkOf[o.c || mat], body: o.body, v: null, wob: 0, dead: false };

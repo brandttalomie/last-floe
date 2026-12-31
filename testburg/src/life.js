@@ -18,7 +18,7 @@ export function blocked(x, z, r = 0.4) {
   if (x > shoreX(z) - 0.75 || x < X0 || z < Z0 || z > 5.7 || abs(hAt(x, z)) > 0.55) return true;
   if (hypot(x - FIRE[0], z - FIRE[1]) < 0.95) return true;
   for (const s of solids) {
-    if (s.off) continue;
+    if (s.off || s.light) continue; // light things are kicked aside, not walked round
     Object.assign(probe, { x, y: 0.4, z, ox: x, oy: 0.4, oz: z });
     s.out(probe, r);
     if (probe.x !== x || probe.z !== z) return true;
@@ -26,7 +26,7 @@ export function blocked(x, z, r = 0.4) {
   return false;
 }
 function map() {
-  const k = solids.map(s => (s.off ? 0 : s.id)).join();
+  const k = solids.map(s => (s.off || s.light ? 0 : s.id + (s.stamp || ''))).join();
   if (k !== key) {
     key = k;
     grid = new Uint8Array(NX * NZ);

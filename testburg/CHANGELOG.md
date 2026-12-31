@@ -1,5 +1,17 @@
 # Versions
 
+## 17 (30 December 2026)
+Asked for by Brandt: the Jolt physics engine in Testburg, for the common things people push and throw at.
+- Crates, barrels, beach balls and two sizes of snow box have weight now. The same push sends a beach ball 6 meters, a small snow box 4 and a half, and a barrel a few centimeters
+- Snowballs, shots, harpoons, blasts and the mackerel push them where they hit. Penguins do too: walk into a ball or a small box to kick it, lean on a crate to shove it. Whoever tumbles into something knocks it
+- New: four beach balls, two big snow boxes and eight small ones across the town and the range, and a shelf at the range with a stack to knock down
+- Things slide further on ice, roll downhill, and float in the sea. Whatever drifts away is back at home later. Bullet marks go along with what they are on
+- A bullet pops a beach ball. A blast throws what stands near it, and breaks only what is right in the middle
+- Jolt is fetched after the town is up, about 750 KB. Where a page does not allow it, crates and barrels stand still the way they did before
+- Two penguins who meet in a narrow place no longer both give up: one stands still and lets the other through
+- One switch: Things with weight. Broken pieces and snow lumps are not in it yet
+- **Not measured on a phone yet**
+
 ## 16 (30 December 2026)
 Asked for by Brandt: heads that look cut off, a range of snowmen so that he does not have to shoot penguins, and targets that come back.
 - **Heads.** Every time somebody was put back on their feet, their body went back to a standard height while the head stayed at its own. The tall one had no neck, the two small ones had their heads sunk in. All of them fit again, and a check measures it

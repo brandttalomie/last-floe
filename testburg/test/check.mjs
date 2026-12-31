@@ -13,7 +13,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'grips', 'power', 'play', 'range', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'throws', 'grips', 'power', 'play', 'range', 'jolt', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
   QUICK = ['lens', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -127,6 +127,7 @@ try {
     T.tick(1 / 60);
     T.walk.y = 0;
     out.view = T.mode();
+    T.set('popup', false); // one that has swung up again would stand in front of the ones behind it
     const clear = () => T.birds.forEach((b, i) => { b.plan = null; b.think = 1e9; b.x = b.k.x = -9; b.z = b.k.z = -1 + i; });
     const at = (p, y) => {
       // turn until the cross is on it, as a player would
@@ -191,6 +192,7 @@ try {
       if (T.cabin(c.x, c.y, c.z) || c.y < T.ground(c.x, c.z) + 0.2) out.inside++;
     }
     T.setAim(false);
+    T.set('popup', true);
     T.set('shoulder', false);
     out.off = T.mode();
     T.set('shoulder', true);
@@ -549,6 +551,8 @@ try {
       P = (x, y, z) => T.cam.position.clone().set(x, y, z),
       ground = (x, z) => T.cast(P(x, 12, z), P(0, -1, 0), 30).p, // what can be seen there: the snow, or the sea
       still = () => T.birds.forEach((b, i) => ((b.x = -30 + i), (b.z = -30), (b.vx = b.vz = 0), b.k.p.g.position.set(b.x, 0, b.z), (b.k.hidden = true)));
+    T.set('jolt', false); // the shelf at the range stands in this line of fire
+    T.tick(1 / 60);
     T.reset();
     T.view('shoulder');
     const N = [0.05, 0.2, 0.3, 0.4, 0.5, 0.59].map(s => power(s));
@@ -613,9 +617,9 @@ try {
       T.me.x = 0;
       T.me.z = 14;
       const at = line(6);
-      Object.assign(b, { x: at.x, z: at.z, rag: null, st: 'stand', cold });
+      Object.assign(b, { x: at.x, z: at.z, rag: null, st: 'stand', cold, plan: null, think: 1e9 }); // stands still, or it may stroll out of the way
       b.k.p.g.position.copy(at);
-      T.tick(1 / 60);
+      for (let i = 0; i < 60; i++) T.tick(1 / 60); // it may still be in the middle of a hop
       T.throwAt(P(b.x, b.k.p.g.position.y + 0.8, b.z), s);
       for (let i = 0; i < 50 && b.cold === cold; i++) T.tick(1 / 60);
       const c = b.cold;
@@ -645,6 +649,7 @@ try {
     ok(!T.meet(P(at.x, at.y + 0.8, at.z), power(0)), 'and can be switched off');
     T.set('ahead', true);
     T.birds.forEach(b => (b.k.hidden = false));
+    T.set('jolt', true);
     T.reset();
     return out;
   });
@@ -861,6 +866,8 @@ try {
     ok(Object.values(rate).every(([a, b]) => b > a * 1.5), 'the minigun and the flamer start at once and build up', Object.entries(rate).map(([w, r]) => w + ' ' + r.map(x => x.toFixed(1)).join(' to ')).join(', '));
     // what falls, falls where the dots say
     const miss = [];
+    T.set('jolt', false); // the shelf at the range stands in this line of fire
+    T.tick(1 / 60);
     for (const w of Object.keys(LOB)) for (const [d, s] of [[7, 0], [12, 0.4], [18, 0.7]]) {
       T.reset();
       T.view('shoulder');
@@ -884,6 +891,7 @@ try {
       if (!end || last.distanceTo(end) > 0.8) miss.push(`${w} ${d} m: ${end ? last.distanceTo(end).toFixed(2) : 'no end'}`);
       if (last.distanceTo(to) > 1.1) miss.push(`${w} ${d} m: ${last.distanceTo(to).toFixed(2)} m from where it was aimed`);
     }
+    T.set('jolt', true);
     ok(!miss.length, 'rockets and harpoons come down where the dots end', miss.join(', '));
     T.birds.forEach(b => (b.k.hidden = false));
     T.reset();
@@ -988,8 +996,9 @@ try {
     const early = c.filter(p => !p.dead).length;
     run(60 * 40); // longer than twenty, because somebody may be standing on the spot
     const late = c.filter(p => p.dead).length;
-    ok(!early && !late, 'crates, barrels and windows come back after twenty seconds', `${early} too early, ${late} missing`);
+    ok(!early && !late, 'crates, barrels and windows come back after twenty seconds', `${early} too early, ${late} missing ` + c.filter(p => p.dead).map(p => `${p.kind} ${p.x},${p.z}: ${T.heavy.taken(p)?.kind || ''} ${Math.min(...T.birds.map(b => Math.hypot(b.x - p.x, b.z - p.z))).toFixed(1)} m from somebody`).join());
     const near = c[0];
+    near.dead && T.reset();
     T.smash(near, P(0, 0, -1));
     T.me.x = near.x + 1;
     T.me.z = near.z + 1;
@@ -1011,6 +1020,150 @@ try {
     return out;
   });
   for (const [a, n, d] of v) say(a, n, d);
+  });
+  await part('jolt', async () => {
+  // ---- things with weight
+  const v = await E(() => {
+    const T = testburg,
+      H = T.heavy,
+      out = [],
+      ok = (a, n, d = '') => out.push([!!a, n, d]),
+      run = n => { for (let i = 0; i < n; i++) T.tick(1 / 60); },
+      P = (x, y, z) => T.cam.position.clone().set(x, y, z),
+      one = k => H.list.find(p => p.kind === k),
+      gone = p => Math.hypot(p.x - p.w.x, p.z - p.w.z),
+      calm = () => T.birds.forEach((b, i) => { b.x = -7.5; b.z = -1.5 + i * 0.9; b.plan = null; b.think = 1e9; });
+    ok(H.state === 'ready', 'Jolt runs', H.state);
+    T.reset();
+    calm();
+    T.birds.forEach(b => b.k.show(false)); // nobody about to kick anything
+    run(240);
+    const rest = H.list.filter(p => !(p.kind === 'ball' && p.w.z > 11)),
+      moved = rest.filter(p => gone(p) > 0.12 || Math.abs(p.m.position.y - p.w.y) > 0.12); // on the slope a box settles by a hand's breadth
+    ok(!moved.length, 'nothing sinks, slides or topples by itself, stacks included', moved.map(p => `${p.kind} ${gone(p).toFixed(2)}`).join(', '));
+    const p0 = rest.map(p => p.m.position.clone());
+    run(300);
+    ok(rest.every((p, i) => p.m.position.distanceTo(p0[i]) < 0.002) && H.awake() === 0, 'and at rest it does not shake, and costs nothing', H.awake() + ' awake: ' + H.list.filter(p => p.w.v.length() > 0).map(p => p.kind + ' ' + p.w.v.length().toFixed(3)).join(', '));
+    T.birds.forEach(b => b.k.show(true));
+    // the same push
+    const push = (k, n) => { T.reset(); calm(); run(60); const p = k === 'crate' ? H.list.find(p => p.kind === 'crate' && p.x < -5) : one(k); H.hit(p, P(-0.5, 0, 0.87), n, null); run(90); return gone(p); },
+      far = ['ball', 'boxS', 'crate', 'boxL', 'fish'].map(k => [k, push(k, 30)]),
+      by = Object.fromEntries(far);
+    ok(by.ball > by.boxS && by.boxS > Math.max(by.crate, by.boxL) * 2 && by.fish < by.boxS, 'the same push sends light things further', far.map(([k, d]) => `${k} ${d.toFixed(2)} m`).join(', '));
+    // walking into them
+    const walk = (k, secs) => {
+      T.reset();
+      calm();
+      const p = k === 'crate' ? H.list.find(p => p.kind === 'crate' && p.x < -5) : one(k);
+      T.view('town');
+      T.me.x = T.me.x0 = p.x + 1.1;
+      T.me.z = T.me.z0 = p.z;
+      run(20);
+      T.view('shoulder');
+      T.orbit.az = Math.PI / 2;
+      T.walk.y = 1;
+      let deep = 9;
+      for (let i = 0; i < secs * 60; i++) { T.orbit.az = Math.PI / 2; T.tick(1 / 60); deep = Math.min(deep, Math.hypot(T.me.x - p.x, T.me.z - p.z)); }
+      T.walk.y = 0;
+      return [gone(p), deep];
+    };
+    const w = ['ball', 'crate'].map(k => [k, ...walk(k, 1.6)]);
+    ok(w[0][1] > 1 && w[1][1] > 0.15 && w[1][1] < w[0][1], 'walking kicks a ball away and shoves a crate', w.map(([k, d]) => `${k} ${d.toFixed(2)} m`).join(', '));
+    ok(w[1][2] > 0.5, 'and never walks through it', w[1][2].toFixed(2));
+    // a snowball, a blast
+    const throw1 = (k, s) => { T.reset(); calm(); run(30); const p = one(k); T.me.x = p.x - 2.5; T.me.z = p.z + 1; document.querySelector('#guns [value=snowball]').click(); T.tick(1 / 60); T.throwAt(p.m.position.clone().setY(p.m.position.y + p.w.K.half[1]), s); run(100); return p.dead ? 99 : gone(p); };
+    const t = [throw1('ball', 0), throw1('ball', 0.7), throw1('boxL', 0.7)];
+    ok(t[0] > 0.8 && t[1] > t[0] && t[2] < t[0], 'a snowball sends a beach ball off, a harder one further, and only nudges a big box', t.map(x => x.toFixed(2)).join(', '));
+    T.reset();
+    calm();
+    run(30);
+    const c = H.list.filter(p => p.kind === 'crate' && p.x > 0);
+    T.quietBoom(4.1, 0.3, -1.6);
+    let up = 0;
+    for (let i = 0; i < 40; i++) T.tick(1 / 60), (up = Math.max(up, ...c.map(p => p.m.position.y - p.w.y)));
+    ok(up > 0.3 && c.some(p => !p.dead && gone(p) > 0.5), 'a blast throws crates about', `${up.toFixed(1)} m up`);
+    // bullet marks stay on what they are on
+    T.reset();
+    calm();
+    run(20);
+    const q = one('boxL');
+    T.mark(q);
+    const a = T.marks(q)[0].sub(q.m.position).applyQuaternion(q.m.quaternion.clone().invert());
+    H.hit(q, P(-1, 0, 0), 120, null);
+    run(90);
+    const b = T.marks(q)[0].sub(q.m.position).applyQuaternion(q.m.quaternion.clone().invert());
+    ok(gone(q) > 0.2 && a.distanceTo(b) < 0.01, 'marks go along with what they are on', a.distanceTo(b).toFixed(3));
+    // the sea
+    T.reset();
+    calm();
+    run(10);
+    const f = ['ball', 'boxL'].map(one);
+    f.forEach(p => H.hit(p, P(1, 0.5, 0), p.w.K.kg * 9, null));
+    let wet = 0;
+    for (let i = 0; i < 60 * 9; i++) { T.tick(1 / 60); if (i % 120 === 60) f.forEach(p => p.x < 11 && H.hit(p, P(1, 0.4, 0), p.w.K.kg * 5, null)); }
+    f.forEach(p => { if (p.x > 9 && Math.abs(p.m.position.y + p.w.K.half[1] + 0.38) < p.w.K.half[1] + 0.12) wet++; });
+    ok(wet === 2, 'they float', f.map(p => `${p.kind} ${p.x.toFixed(1)} ${p.m.position.y.toFixed(2)}`).join(', '));
+    T.me.x = T.me.x0 = -6;
+    T.me.z = T.me.z0 = 4.5; // nobody stands where they belong
+    run(60 * 50);
+    ok(f.every(p => !p.dead && gone(p) < 0.3), 'and turn up at home again', f.map(p => p.dead).join());
+    // a rough minute
+    T.reset();
+    let low = 9,
+      odd = 0,
+      fast = 0;
+    const G = ['snowball', 'shotgun', 'bazooka', 'mackerel', 'rifle', 'harpoon'];
+    for (let k = 0; k < 40; k++) {
+      const L = H.list.filter(p => !p.dead),
+        p = L[(k * 7) % L.length];
+      document.querySelector(`#guns [value=${G[k % 6]}]`).click();
+      T.me.dash = 0;
+      T.me.x = T.me.x0 = Math.max(-7, Math.min(6, p.x - 2));
+      T.me.z = T.me.z0 = p.z + 1.5;
+      T.fireAt(p.m.position.clone().setY(p.m.position.y + 0.3), (k % 3) * 0.33);
+      if (k % 9 === 4) T.birds.forEach(b => T.toss(b));
+      for (let i = 0; i < 90; i++) {
+        T.tick(1 / 60);
+        for (const o of H.list) {
+          if (o.dead || !o.w.on) continue;
+          const m = o.m.position;
+          if (![m.x, m.y, m.z].every(Number.isFinite)) odd++;
+          if (m.x < 7) low = Math.min(low, m.y + o.w.K.half[1] - T.ground(m.x, m.z));
+          fast = Math.max(fast, o.w.v.length());
+        }
+      }
+    }
+    ok(!odd && low > 0.1 && fast < 30, 'a rough minute: nothing falls through the snow or flies apart', `lowest middle ${low.toFixed(2)} m, fastest ${fast.toFixed(0)} m/s`);
+    // the switch
+    T.set('jolt', false);
+    T.reset();
+    run(10);
+    const off = H.list.every(p => (p.extra ? !p.m.visible : p.m.visible && !p.body.off && gone(p) < 0.01));
+    T.set('jolt', true);
+    run(30);
+    ok(off && H.list.every(p => !p.dead && p.m.visible), 'the switch puts back what stood there before', off);
+    T.reset();
+    return out;
+  });
+  for (const [a, n, d] of v) say(a, n, d);
+  // where a page does not allow it, the town goes on without
+  const m = await browser.newPage({ viewport: { width: 400, height: 700 }, deviceScaleFactor: 0.35 }),
+    err = [];
+  m.on('pageerror', e => err.push(e.message));
+  await m.route('**/jolt.wasm', r => r.abort());
+  await m.addInitScript(() => (window.testbench = true));
+  await m.goto(url);
+  await m.waitForFunction(() => document.getElementById('load').hidden, null, { timeout: 120000, polling: 200 });
+  const w = await m.evaluate(() => {
+    const T = testburg;
+    T.reset();
+    for (let i = 0; i < 60; i++) T.tick(1 / 60);
+    const c = T.props.find(p => p.kind === 'crate');
+    for (let i = 0; i < 4; i++) T.damage(c, 1, T.cam.position.clone().set(0, 0, -1));
+    return { state: T.heavy.state, broke: c.dead, hidden: T.heavy.list.filter(p => p.extra).every(p => !p.m.visible) };
+  });
+  say(/blocked/.test(w.state) && w.broke && w.hidden && !err.length, 'where Jolt is blocked, the town works as it did', JSON.stringify(w) + err.join());
+  await m.close();
   });
   await part('pace', async () => {
   // ---- keeping the picture moving, on made-up phones: pictures a second for a given sharpness
@@ -1085,7 +1238,7 @@ try {
       }
       T.tick(1 / 60);
       const o = { x: m.x, y: 0.4, z: m.z, ox: m.x, oy: 0.4, oz: m.z };
-      for (const s of T.solids) s.off || s.out(o, 0.2);
+      for (const s of T.solids) s.off || s.light || s.out(o, 0.2); // light things get kicked, and may touch
       if (o.x !== m.x || o.z !== m.z) inside++;
       if (Math.hypot(m.x - px, m.z - pz) > 0.2) jump++;
       px = m.x;

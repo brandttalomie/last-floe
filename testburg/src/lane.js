@@ -5,6 +5,7 @@ import { scene, hAt, norm, puff } from './world.js';
 import { mats, prop, props, all, up, ob, rb, V } from './town.js';
 import { paint } from './game/brawl-kit.js';
 import { drum } from './solids.js';
+import { wall } from './heavy.js';
 const { sin, cos, min, max, hypot, PI, random } = Math,
   r2 = () => random() * 2 - 1,
   ICE = new T.Color('#ffffff');
@@ -75,6 +76,7 @@ export function build(town) {
     const x = LINE.x + i * 0.82,
       z = LINE.z + 1.75 - i * i * 0.05;
     P.push(rb('#ffffff', 0.76, 0.42, 0.42, x, hAt(x, z) + 0.12 + (i % 2) * 0.02, z, 0.09));
+    wall(x, hAt(x, z) + 0.12, z, [0.38, 0.21, 0.21]);
   }
   const m = new T.Mesh(all(P), mats.indoor);
   m.castShadow = m.receiveShadow = true;

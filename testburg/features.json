@@ -8,6 +8,7 @@
   "Weapons"
  ],
  "features": [
+    { "key": "jolt", "name": "Things with weight", "group": "Movement", "status": "testing", "since": 17, "look": "Beach balls, snow boxes, crates and barrels are pushed by snowballs, shots, blasts and by walking into them. Light ones fly, heavy ones slide. Try the shelf at the range." },
     { "key": "lane", "name": "Snowman range", "group": "Weapons", "status": "testing", "since": 16, "look": "Press Range at the top. Nine snowmen up the hill, 6 to 30 meters out, three of them sliding. Heads and hats come off, bodies crumble and roll downhill." },
     { "key": "popup", "name": "Targets that come back", "group": "Weapons", "status": "testing", "since": 16, "look": "Snowmen, round targets and penguins are back after 4 seconds. Crates, barrels and windows after 20, when nobody is close." },
     { "key": "power", "name": "Tap or hold, for every weapon", "group": "Weapons", "status": "testing", "since": 15, "look": "Every weapon has Fire and Quick. Tap for a quick shot, hold for a stronger one that goes further. The minigun and the flamer build up while you hold." },

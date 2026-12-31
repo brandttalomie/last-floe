@@ -238,8 +238,22 @@ export function hole(p, n, size, col, k, owner) {
   holes.setColorAt(i, c1.set(col));
   kind.setX(i, k);
   own[i] = owner;
+  if (owner) owner.marked = true;
   kind.needsUpdate = holes.instanceMatrix.needsUpdate = holes.instanceColor.needsUpdate = true;
 }
+// what the marks are on has moved: they go along. D: from where it was to where it is
+export function carry(owner, D) {
+  let n = 0;
+  own.forEach((o, i) => {
+    if (o !== owner) return;
+    holes.getMatrixAt(i, M);
+    holes.setMatrixAt(i, M.premultiply(D));
+    n++;
+  });
+  if (n) holes.instanceMatrix.needsUpdate = true;
+  else owner.marked = false;
+}
+export const marksOf = owner => own.map((o, i) => (o === owner ? i : -1)).filter(i => i >= 0).map(i => (holes.getMatrixAt(i, M), new T.Vector3().setFromMatrixPosition(M))); // for the checks
 export function unhole(owner) {
   own.forEach((o, i) => {
     if (owner && o !== owner) return;

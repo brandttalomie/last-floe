@@ -7,6 +7,7 @@ import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, fl
 import * as throws from './throws.js';
 import * as grips from './grips.js';
 import * as lane from './lane.js';
+import * as heavy from './heavy.js';
 import { route, SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
 import { sky, setWeather, weatherTick } from './weather.js';
 import { perf, costs } from './perf.js';
@@ -26,7 +27,7 @@ import { shape, bearing } from './bodies.js';
 import { Sway, MOVES } from './sway.js';
 import { Actor } from './actor.js';
 import { solids, box, drum } from './solids.js';
-import { brass, shells, chunks, lumps, shards, fish, loose, sparks, tails, spark, hole, unhole } from './fx.js';
+import { brass, shells, chunks, lumps, shards, fish, loose, sparks, tails, spark, hole, unhole, marksOf } from './fx.js';
 import { snd, wake, audio, hum } from './sound.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -455,7 +456,7 @@ function land(hit, d, w) {
   const { p, n, mat } = hit;
   if (mat === 'sky') return;
   if (hit.bird) return hurt(hit.bird, w.dmg, d, hit, w);
-  if (hit.prop) return damage(hit.prop, 1, d, p, n);
+  if (hit.prop) return heavy.hit(hit.prop, d, w.push * (w.pel > 1 ? 1.7 : 4.5), p), damage(hit.prop, 1, d, p, n);
   surface(mat, p, n, d);
 }
 function surface(mat, p, n, d, owner) {
@@ -492,7 +493,7 @@ function surface(mat, p, n, d, owner) {
 // ---- things break ----------------------------------------------------------------------------------------------------------
 function damage(p, n, d, at, nrm) {
   if (p.dead) return;
-  if (at) surface(p.mat === 'barrel' ? 'wood' : p.mat, at, nrm, d, p);
+  if (at && p.mat !== 'ball') surface(p.mat === 'barrel' ? 'wood' : p.mat, at, nrm, d, p);
   if (!on('smash')) return;
   p.hp -= n;
   p.wob = 1;
@@ -513,6 +514,8 @@ function smash(p, d, big = 1) {
   }
   p.dead = true;
   p.back = 0;
+  if (heavy.live(p)) heavy.gone(p);
+  if (p.kind === 'ball') snd.pop(1), say('Pop!', p.m.position.x, p.m.position.y + 0.9, p.m.position.z, '#ffd83d');
   const folds = p.kind === 'board' && on('popup');
   p.m.visible = folds;
   if (p.body) p.body.off = true;
@@ -532,7 +535,7 @@ function smash(p, d, big = 1) {
   if (p.kind === 'snowhead') say(p.man?.lane ? `Headshot! ${round(hypot(x - me.x, z - me.z))} m` : 'Headshot!', x, y + 0.6, z, '#ffd83d');
   if (p.kind === 'glass') halos[0].material.opacity *= 0.5;
   // whatever stood on it comes down
-  for (const q of props) if (!q.dead && q !== p && !['glass', 'sign'].includes(q.kind) && q.m.position.y > p.m.position.y + 0.2 && q.man === p.man && hypot(q.x - p.x, q.z - p.z) < 0.75) q.fall = 0;
+  for (const q of props) if (!q.dead && q !== p && !['glass', 'sign'].includes(q.kind) && q.m.position.y > p.m.position.y + 0.2 && q.man === p.man && !heavy.live(q) && hypot(q.x - p.x, q.z - p.z) < 0.75) q.fall = 0;
 }
 // one thing whole again, as it stood
 function mend(p) {
@@ -542,12 +545,20 @@ function mend(p) {
   p.m.rotation.set(0, p.a, 0);
   if (p.body0) solids.splice(solids.indexOf(p.body), 1), (p.body = p.body0), (p.body0 = null);
   if (p.body) p.body.off = false;
+  if (p.w) heavy.home(p);
 }
 // what broke in the town comes back too, later, and never under anybody's feet
 function mending(p, dt) {
-  if (!on('popup') || p.man || (p.back = (p.back || 0) + dt) < lane.MEND) return;
+  if (!on('popup') || p.man || (p.extra && !heavy.running()) || (p.back = (p.back || 0) + dt) < lane.MEND) return;
   if (hypot(p.x - me.x, p.z - me.z) < 3 || birds.some(b => hypot((b.rag?.x ?? b.x) - p.x, (b.rag?.z ?? b.z) - p.z) < 1.1)) return;
-  if (p.kind === 'crate' && p.y > hAt(p.x, p.z) + 0.5 && props.some(q => q.kind === 'crate' && q !== p && q.dead && hypot(q.x - p.x, q.z - p.z) < 0.8)) return; // first what it stands on
+  if (p.w && heavy.running()) {
+    const q = heavy.taken(p);
+    if (q) {
+      // something else has rolled there. After a while that goes back where it belongs, too
+      if (p.back > lane.MEND + 12 && hypot(q.w.x - me.x, q.w.z - me.z) > 2) heavy.home(q);
+      return;
+    }
+  } else if (p.kind === 'crate' && p.y > hAt(p.x, p.z) + 0.5 && props.some(q => q.kind === 'crate' && q !== p && q.dead && hypot(q.x - p.x, q.z - p.z) < 0.8)) return; // first what it stands on
   mend(p);
   p.s0 ??= p.m.scale.x;
   p.pop = 0;
@@ -579,6 +590,7 @@ function propTick(dt) {
       p.m.scale.setScalar(p.s0 * (1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2));
       if (u >= 1) p.pop = undefined;
     }
+    if (heavy.live(p)) continue; // Jolt has it
     const m = p.m;
     if (p.v) {
       p.v.t -= dt;
@@ -816,9 +828,10 @@ function boom(x, y, z, R1 = 3.2, own) {
     }
     b.rag?.blast(x, y - 0.3, z, 7, R1 * 1.5);
   }
+  heavy.blast(x, y, z, R1);
   for (const p of props) {
     const D = hypot(p.m.position.x - x, p.m.position.z - z);
-    if (p.dead || p.v || D > R1 * 1.15) continue;
+    if (p.dead || p.v || D > R1 * (heavy.live(p) ? 0.5 : 1.15)) continue; // what has weight is thrown, unless it is right in the middle
     if (on('smash')) smash(p, V((p.m.position.x - x) / (D || 1), 0.4, (p.m.position.z - z) / (D || 1)), 1.4);
   }
 }
@@ -1028,6 +1041,8 @@ function push2(h, d, s) {
     const p = h.prop;
     p.wob = 1;
     p.wd = [d.x, d.z];
+    heavy.hit(p, d, 14 + 30 * s, h.p);
+    if (heavy.live(p)) return p.kind !== 'ball' && damage(p, s > 0.8 ? 2 : s > 0.4 ? 1 : 0, d);
     p.hp -= s * 45;
     if (p.hp <= 0 && !p.dead && on('smash')) smash(p, d);
   } else if (h.mat === 'ground' && on('trails')) trails.add(h.p.x, h.p.z, 0.12 + s * 0.12, 0, [1, 1, 1], 0.5);
@@ -1057,6 +1072,7 @@ function snowTick(q, dt) {
   else if (hit.prop) {
     hit.prop.wob = 1;
     hit.prop.wd = [d.x, d.z];
+    if (q.w) heavy.hit(hit.prop, d, 9 + 17 * q.w.k * (q.w.best ? 1.2 : 1), hit.p);
     if (q.w && (hit.prop.mat === 'snow' || ['board', 'glass'].includes(hit.prop.kind))) damage(hit.prop, q.w.best ? 3 : q.w.k > 0.45 ? 2 : 1, d);
     if (hit.prop.mat !== 'glass') hole(hit.p, hit.n, 0.3, '#f4f9fd', 3, hit.prop);
   } else if (hit.mat === 'wood' || hit.mat === 'rock') hole(hit.p, hit.n, 0.3, '#f4f9fd', 3);
@@ -1135,6 +1151,10 @@ function dashTick(dt) {
       G.wake = G.hp > 0 && on('rag');
       say(pick(['Slapped!', 'Fresh catch!', 'Thwack!']), x, 1.9, z, '#9fe8ff');
       if (!G.wake) bleed(at, side, 10);
+    } else if (heavy.live(G)) {
+      // a slap sends it flying. Only what is already cracked breaks
+      heavy.hit(G, V(ux, 0.35, uz).normalize(), 55 + 14 * (me.load?.push || 5.4), V(x, G.m.position.y + 0.4, z));
+      if (G.kind !== 'ball') damage(G, 1, V(ux, 0, uz), V(x, G.m.position.y + 0.5, z), V(-ux, 0, -uz));
     } else damage(G, 3, side, V(x, G.m.position.y + 0.5, z), V(-ux, 0, -uz));
   }
   if (me.dash > 1.6) {
@@ -1193,7 +1213,7 @@ function shotTick(dt) {
         q.stuck = 0;
         snd.wood();
         jolt(0.15);
-        if (hit.prop) hit.prop.wob = 1;
+        if (hit.prop) (hit.prop.wob = 1), heavy.hit(hit.prop, q.d, 60, hit.p), hit.prop.kind === 'ball' && damage(hit.prop, 1, q.d);
         q.p.copy(hit.p).addScaledVector(q.d, 0.1);
         if (hit.mat === 'ground') surface('ground', hit.p, hit.n, q.d);
         if (q.b?.rag) say('Pinned!', q.p.x, q.p.y + 0.9, q.p.z, '#ffd83d');
@@ -1309,6 +1329,14 @@ function live(b, dt) {
     }
     if (P.stuck > 1.2) {
       // somebody is in the way. Near enough is good enough by the fire; otherwise look for a way round, and only then give up
+      const meets = birds.find(o => o !== b && o !== P.mate && o.st === 'stand' && !o.rag && o.plan?.path.length && hypot(o.x - b.x, o.z - b.z) < 1.15);
+      if (meets && meets.i < b.i && (P.waits = (P.waits || 0) + 1) < 4) {
+        // two in a narrow place: one stands still and lets the other through
+        P.stuck = 0;
+        b.busy = 0.9;
+        b.with = meets;
+        return [0, 0];
+      }
       P.tries = (P.tries || 0) + 1;
       P.stuck = 0;
       P.near = undefined;
@@ -1420,7 +1448,7 @@ function live(b, dt) {
   b.z += vz * dt;
   // never inside anything, nor inside each other
   const q = { x: b.x, y: 0.4, z: b.z, ox: b.x, oy: 0.4, oz: b.z };
-  for (const s of solids) s.off || s.out(q, 0.3);
+  for (const s of solids) s.off || s.light || press2(s, q, 0.3, 90, dt, vx, vz);
   const far = hypot(q.x - b.x, q.z - b.z),
     m = far > 3 * dt ? (3 * dt) / far : 1;
   b.x += (q.x - b.x) * m;
@@ -1754,6 +1782,16 @@ me.z0 = me.z;
 // ---- walking about: a stick on the glass or W A S D. x is right, y is forwards, as seen by the camera
 const START = { x: me.x, z: me.z },
   walk = { x: 0, y: 0, keys: {}, vx: 0, vz: 0, roam: false };
+// walking into something: it stops you, and if it can move, you push it
+function press2(s, q, r, F, dt, vx, vz) {
+  const x = q.x,
+    z = q.z;
+  s.out(q, r);
+  if (!s.thing || (q.x === x && q.z === z)) return;
+  const nx = x - q.x,
+    nz = z - q.z;
+  if (vx * nx + vz * nz > 0.2 * hypot(nx, nz)) heavy.lean(s, nx, nz, F, dt);
+}
 function walkTick(dt) {
   const K = walk.keys,
     kx = (K.d ? 1 : 0) - (K.a ? 1 : 0),
@@ -1784,12 +1822,13 @@ function walkTick(dt) {
   if (me.dash) return void (walk.vx = walk.vz = 0);
   if (mode === 'shoulder' && !queue && !snow.on && snow.swing > 0.25 && (aiming.want || l <= 0.08)) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 12);
   const v = hypot(walk.vx, walk.vz);
-  if (v < 0.02) return;
+  // standing still, something heavy that slides into you moves you along
+  if (v < 0.02 && !heavy.list.some(p => p.w.on && !p.w.K.light && hypot(p.x - me.x, p.z - me.z) < 1.2)) return;
   const q = { x: me.x + walk.vx * dt, y: 0.4, z: me.z + walk.vz * dt };
   q.ox = q.x;
   q.oy = 0.4;
   q.oz = q.z;
-  for (const o of solids) o.off || o.out(q, 0.32);
+  for (const o of solids) o.off || o.light || press2(o, q, 0.32, 175, dt, walk.vx, walk.vz);
   if (hypot(q.x - FIRE[0], q.z - FIRE[1]) < 0.85) {
     const d = hypot(q.x - FIRE[0], q.z - FIRE[1]) || 0.01;
     q.x = FIRE[0] + ((q.x - FIRE[0]) / d) * 0.85;
@@ -2460,6 +2499,25 @@ function tick(dt) {
   }
   birds.forEach(b => birdTick(b, dt));
   propTick(dt);
+  heavy.tick(
+    dt,
+    on,
+    [range.on || me.k.hidden ? null : { x: me.x, y: hAt(me.x, me.z), z: me.z }, ...birds.map(b => (b.k.hidden || b.rag || b.old || b.st !== 'stand' ? null : { x: b.x, y: hAt(b.x, b.z), z: b.z }))],
+    (p, v) => {
+      const n = near(p.x, p.z) * min(1, v / 7);
+      p.kind === 'ball' ? snd.pop(0.25 * n) : p.mat === 'snow' ? snd.snow() : snd.thud(0.25 + 0.7 * n);
+      if (p.kind !== 'ball' && v > 2.5) for (let i = 0; i < 4; i++) puff(p.x + r2() * 0.4, p.m.position.y + 0.05, p.z + r2() * 0.4, r2(), 0.5 + random(), r2(), 0.12, 0.4, ICY[0]);
+    },
+    p => {
+      // out at sea, or over the hills: it turns up at home again later
+      for (let i = 0; i < 8; i++) puff(p.x + r2() * 0.3, p.m.position.y + 0.3, p.z + r2() * 0.3, r2(), 1 + random(), r2(), 0.2, 0.5, ICY[0]);
+      p.dead = true;
+      p.back = 0;
+      p.m.visible = false;
+      unhole(p);
+      heavy.gone(p);
+    },
+  );
   lane.tick(dt, t, on);
   shotTick(dt);
   for (const l of loose) l.tick(dt, l === brass || l === shells ? b => b.clink++ < 2 && on('brass') && snd.clink(l === shells ? 0.55 : 1) : l === chunks ? null : null);
@@ -3418,6 +3476,8 @@ async function warm() {
 async function start() {
   furnish();
   lane.build(props.filter(p => p.kind.startsWith('snow')));
+  heavy.build(props);
+  for (const p of heavy.list) p.w.solid.kick = (q, x, y, z, a, b, c) => heavy.bump(q, x, y, z, a * 260, b * 260, c * 260); // how far in one step, times steps a second and a weight of about two kilos
   for (const b of birds) if (b.look.x === 'cape') b.k.p.g.updateMatrixWorld(true), b.k.pose(0, 0.01), b.k.p.g.updateMatrixWorld(true), capeOn(b);
   let n = 0;
   const L = [...jobs, document.fonts.load('40px Bagel'), document.fonts.load('700 16px Archivo')];
@@ -3472,12 +3532,14 @@ async function start() {
   if (!window.testbench && on('shoulder') && on('walk')) go(!keep1.town), (cut.k = 1), draw(0.016);
   const code = /[#&]s=([\w-]+)/.exec(location.hash)?.[1];
   if (code) tools(true), restore(code), draw(0.016);
+  if (window.testbench) await heavy.load();
   $('load').hidden = true;
   requestAnimationFrame(frame);
+  if (!window.testbench) setTimeout(() => heavy.load().then(() => heavy.state !== 'ready' && faults.push('Jolt ' + heavy.state)), 900);
 }
 start().catch(e => {
   $('load').textContent = 'Testburg could not start: ' + e.message;
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { lane, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

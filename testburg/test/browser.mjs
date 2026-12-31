@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { chromium } from 'playwright-core';
 export const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const site = path.join(root, 'site'),
-  TYPE = { html: 'text/html', js: 'text/javascript', webp: 'image/webp', woff2: 'font/woff2' };
+  TYPE = { html: 'text/html', js: 'text/javascript', webp: 'image/webp', woff2: 'font/woff2', wasm: 'application/wasm' };
 export const serve = (port = 0) =>
   new Promise(done => {
     const s = http.createServer((q, r) => {
