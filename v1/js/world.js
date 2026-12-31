@@ -66,14 +66,14 @@ const iceC = tex('ice_c', 1),
   watN = tex('water_n');
 
 // ---- materials ------------------------------------------------------------
-const topMat = (new T.MeshStandardMaterial({
+const topMat = new T.MeshStandardMaterial({
   map: iceC,
   roughnessMap: iceD,
   normalMap: iceN,
   normalScale: new T.Vector2(0.7, 0.7),
   roughness: 1,
   transparent: true,
-}));
+});
 const trk = document.createElement('canvas');
 trk.width = trk.height = 512;
 const tk = trk.getContext('2d');
@@ -122,7 +122,7 @@ topMat.onBeforeCompile = s => {
       '#include <map_fragment>',
       `#include <map_fragment>
       float sn = texture2D(roughnessMap, vRoughnessMapUv).b, scuff = texture2D(uTrk, vMapUv).r; vec4 fine = texture2D(map, vMapUv * 7.3);
-      diffuseColor.rgb *= .86 + .32 * fine.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .83, .89), scuff * .8);
+      diffuseColor.rgb *= .86 + .32 * fine.g;${real ? ' diffuseColor.rgb = mix(vec3(.72, 1.02, 1.12) * diffuseColor.rgb, diffuseColor.rgb, smoothstep(.45, .9, sn));' : ''} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .83, .89), scuff * .8);
       diffuseColor.a = mix(.72, 1., max(max(sn, scuff), smoothstep(0., .75, vRim)));`,
     )
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .62, scuff);')
@@ -1832,6 +1832,7 @@ export function frame(t, dt) {
   gather();
   R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0;
   uWx.value.x = hidden ? 0 : 1;
+  uWx.value.z = lvl < 3 ? 1 : 0;
   if (story) tune(skyId, sun.intensity, scene.environmentIntensity / ENV[skyId]);
   // A big hit holds the picture for an instant (js/big.js). What is on screen simply stays there
   if (view.hold > 0 && !view.film) {

@@ -42,7 +42,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { range } from './range.js';
 import { gather, stand, quality } from './game/batch.js';
 import { jobs } from './game/assets.js';
-import { Penguin, girth, front, warmMats } from './game/penguin.js';
+import { Penguin, girth, front, warmMats, lively } from './game/penguin.js';
 import { GUNS, HOLD, MUZZLE, paint, M as KM, DEBRIS, rocketG } from './game/brawl-kit.js';
 const join = L => mergeGeometries(L.map(g => ((g = g.index ? g.toNonIndexed() : g), Object.keys(g.attributes).forEach(k => ['position', 'normal', 'color'].includes(k) || g.deleteAttribute(k)), g)));
 const { sin, cos, PI, min, max, abs, hypot, atan2, random, round } = Math,
@@ -51,6 +51,7 @@ const { sin, cos, PI, min, max, abs, hypot, atan2, random, round } = Math,
   phone = matchMedia('(pointer:coarse)').matches;
 quality.mirror = false;
 // ---- picture ------------------------------------------------------------------------------------------------------------
+lively.off = true; // steps, hits and loose clothes are Testburg's own here, not the copies the game now has
 const R = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 R.toneMapping = T.NoToneMapping;
 R.shadowMap.enabled = true;

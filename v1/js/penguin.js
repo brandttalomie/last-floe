@@ -1531,7 +1531,9 @@ function dance(m, d) {
 export const asSeen = m => (taste.dirty ? m : m === HOT ? COLD : m >= TACO && m <= SHAME ? m + CLEAN : m);
 export const hatOf = (h, ci) => (!h || h === 'none' ? null : (kit().hats[h + ci] ||= hat(h, ci)));
 // What moves by itself on a penguin, and where. main.js and brawl.js set these for the game that is on.
-export const lively = { steps: false, cloth: true }; // steps: feet that are put down and stay there, for flat ice. cloth: loose clothes swing
+// steps: feet that are put down and stay there, for flat ice. cloth: loose clothes swing. off: none of it, which is what Testburg
+// asks for, because it tries out newer versions of the same things on these very penguins
+export const lively = { steps: false, cloth: true, off: false };
 export class Penguin {
   constructor(ci, look = {}) {
     if (COLORS[look.c]) ci = look.c;
@@ -1539,7 +1541,7 @@ export class Penguin {
     this.wear = { ci, ...look };
     this.dye = look.f === 0 ? COLORS[ci] : null;
     track3(this.p.g);
-    this.loose = new Sway(this, look);
+    this.loose = lively.off ? null : new Sway(this, look);
     Object.assign(this, {
       x: 0,
       y: 0,
@@ -1632,7 +1634,7 @@ export class Penguin {
       dx = Math.cos(a);
       dz = Math.sin(a);
     }
-    if (f > 1.4 && !this.spook && !this.floating && this.fx !== 'stone') {
+    if (f > 1.4 && !lively.off && !this.spook && !this.floating && this.fx !== 'stone') {
       if (this.lie > 0.4) this.twirl = (Math.random() < 0.5 ? -1 : 1) * Math.min(9, f * 0.9); // on its belly it spins instead
       else if (!(this.dk > 0.5 && f < 4)) takeHit(this, { x: dx, z: dz }, h, Math.min(1, f / 9));
     }
@@ -1831,6 +1833,7 @@ export class Penguin {
   }
   // On top of the pose: what a hit does to it, the steps it takes, and the clothes that arrive a moment later.
   after(t, dt, vx, vz) {
+    if (lively.off) return;
     const p = this.p,
       flat = this.lie < 0.12,
       go = hitTick(this, dt);
@@ -1915,7 +1918,7 @@ export class Penguin {
     this.p.g.visible = v;
   }
   dispose() {
-    this.loose.drop();
+    this.loose?.drop();
     drop3(this.p.g);
   }
 }

@@ -81,9 +81,9 @@ if (story && !real) {
 // ---- the Real look ----------------------------------------------------------------------------------
 // From Testburg (testburg/src/look.js, lens.js), with every switch it was tried out behind settled, and with nothing left in that
 // needs the picture drawn twice: phones pay for the light once, in the material itself.
-// uWx: x how far shade gathers where things meet the ground (off on a mountain, where the ground is anywhere), y wetness spare
+// uWx: x how far shade gathers where things meet the ground (off on a mountain, where the ground is anywhere), z whether things show their grain
 // uFire: a fire somewhere on the ice, and how brightly it burns
-export const uWx = { value: { x: 1, y: 0, z: 0, w: 0 } },
+export const uWx = { value: { x: 1, y: 0, z: 1, w: 0 } },
   uFire = { value: { x: 0, y: 0, z: 0, w: 0 } };
 // One repeating picture of noise that has been bent by more noise. Everything rough in this look is read from it.
 export const uWarp = { value: null };
@@ -127,7 +127,7 @@ if (real) {
 
   const C = T.ShaderChunk;
   for (const n of ['physical', 'standard']) Object.assign(T.ShaderLib[n].uniforms, { uLkK: uK, uLkS: uS, uLkL: uL, uWx, uFire, uWarp });
-  C.lights_pars_begin = 'uniform vec3 uLkK, uLkS, uLkL; uniform vec4 uWx, uFire;\n' + C.lights_pars_begin;
+  C.lights_pars_begin = 'uniform vec3 uLkK, uLkS, uLkL; uniform vec4 uFire;\n#ifndef LKWX\n#define LKWX\nuniform vec4 uWx;\n#endif\n' + C.lights_pars_begin;
   C.normal_fragment_maps = C.normal_fragment_maps.replace(
     'mapN.xy *= normalScale;',
     '#ifdef LKSOFT\n mapN.xy *= normalScale * 1.05;\n#else\n mapN.xy *= normalScale * .5;\n#endif',
@@ -141,10 +141,10 @@ if (real) {
   // Measured on the thing itself, so the grain goes along when a crate flies.
   C.normal_pars_vertex += '\n#ifdef CRAFT\n varying vec3 vGP, vGN;\n#endif';
   C.beginnormal_vertex += '\n#ifdef CRAFT\n vGP = position; vGN = normal;\n#endif';
-  C.normal_pars_fragment += '\n#ifdef CRAFT\n varying vec3 vGP, vGN; uniform sampler2D uWarp;\n#endif';
+  C.normal_pars_fragment += '\n#ifdef CRAFT\n varying vec3 vGP, vGN; uniform sampler2D uWarp;\n#ifndef LKWX\n#define LKWX\n uniform vec4 uWx;\n#endif\n#endif';
   C.color_fragment += `
 #ifdef CRAFT
-{
+if (uWx.z > .5) { // the first thing a slow phone goes without
   vec3 gn = abs(normalize(vGN)), gc = diffuseColor.rgb, gp = vGP * CRAFT;
   vec2 gq = gn.x > gn.z && gn.x > gn.y ? gp.zy : gn.y > gn.z ? gp.xz : gp.xy;
   float mx = max(gc.r, max(gc.g, gc.b)), mn = min(gc.r, min(gc.g, gc.b)), sat = (mx - mn) / max(mx, .02);
