@@ -1,10 +1,13 @@
 import * as T from 'three';
 import { soft } from './look.js';
+import { takeHit, hitTick, hitPose } from './react.js';
+import { Gait } from './gait.js';
+import { Sway, outfit } from './sway.js';
 import { tex } from './assets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { COLORS } from './config.js';
-import { stand, track3, drop3 } from './batch.js';
+import { stand, track3, drop3, getHome } from './batch.js';
 import { taste } from './taste.js';
 import { HOT, COLD, LONG, moves, ride } from './hotbox.js';
 import { ACT, moves2, props2 } from './acts.js';
@@ -1527,6 +1530,8 @@ function dance(m, d) {
 // Some emotes have a clean twin, for rooms without ultra violence and phones that are kept clean. Which one shows is up to each phone.
 export const asSeen = m => (taste.dirty ? m : m === HOT ? COLD : m >= TACO && m <= SHAME ? m + CLEAN : m);
 export const hatOf = (h, ci) => (!h || h === 'none' ? null : (kit().hats[h + ci] ||= hat(h, ci)));
+// What moves by itself on a penguin, and where. main.js and brawl.js set these for the game that is on.
+export const lively = { steps: false, cloth: true }; // steps: feet that are put down and stay there, for flat ice. cloth: loose clothes swing
 export class Penguin {
   constructor(ci, look = {}) {
     if (COLORS[look.c]) ci = look.c;
@@ -1534,6 +1539,7 @@ export class Penguin {
     this.wear = { ci, ...look };
     this.dye = look.f === 0 ? COLORS[ci] : null;
     track3(this.p.g);
+    this.loose = new Sway(this, look);
     Object.assign(this, {
       x: 0,
       y: 0,
@@ -1619,7 +1625,17 @@ export class Penguin {
       } else if (f.g0) f.geo = f.g0;
     }
   }
-  bonk(f) {
+  // f: how hard. dx, dz: which way it is pushed. h: 0 at the feet, 1 at the crown. Without a direction, luck decides
+  bonk(f, dx, dz, h = 0.5) {
+    if (dx === undefined) {
+      const a = Math.random() * 6.283;
+      dx = Math.cos(a);
+      dz = Math.sin(a);
+    }
+    if (f > 1.4 && !this.spook && !this.floating && this.fx !== 'stone') {
+      if (this.lie > 0.4) this.twirl = (Math.random() < 0.5 ? -1 : 1) * Math.min(9, f * 0.9); // on its belly it spins instead
+      else if (!(this.dk > 0.5 && f < 4)) takeHit(this, { x: dx, z: dz }, h, Math.min(1, f / 9));
+    }
     this.sv -= Math.min(9, f * 1.5);
     if (f > 4) this.dizzy = Math.min(2.2, f * 0.22);
   }
@@ -1811,6 +1827,53 @@ export class Penguin {
           x.rotation.y = t * 4 + n;
         });
     }
+    this.after(t, dt, vx, vz);
+  }
+  // On top of the pose: what a hit does to it, the steps it takes, and the clothes that arrive a moment later.
+  after(t, dt, vx, vz) {
+    const p = this.p,
+      flat = this.lie < 0.12,
+      go = hitTick(this, dt);
+    // shoved a little way, and back again: where it really stands is the game's to say
+    const back = Math.exp(-4 * dt);
+    this.kx = ((this.kx || 0) + (go ? go[0] * dt : 0)) * back;
+    this.kz = ((this.kz || 0) + (go ? go[1] * dt : 0)) * back;
+    if (this.twirl) {
+      this.turned = (this.turned || 0) + this.twirl * dt;
+      this.twirl *= Math.exp(-2.2 * dt);
+      if (Math.abs(this.twirl) < 0.25) {
+        // it comes to rest facing the way it should
+        this.twirl = 0;
+        this.turned = wrapAng(this.turned);
+      }
+    } else if (this.turned) this.turned = Math.abs(this.turned) < 0.01 ? 0 : this.turned * Math.exp(-5 * dt);
+    if (this.turned) p.g.rotation.y += this.turned;
+    p.g.position.x += this.kx;
+    p.g.position.z += this.kz;
+    const still = this.dk < 0.05 && !this.floating && !this.nap && !this.roll && !this.spin && !this.spook && !this.bones && this.fx !== 'stone',
+      steps = lively.steps && !p.steps && still && p.g.visible;
+    if (steps && !this.gait) this.gait = new Gait(this);
+    const G = this.gait;
+    if (steps) {
+      G.ox = this.kx;
+      G.oz = this.kz;
+      if (!this.stepping) G.reset();
+      if (flat && dt > 0) {
+        G.leash = this.hitR ? 0.22 : 0;
+        G.walk(dt, vx, vz);
+        G.body(t);
+      }
+    }
+    const o = flat ? hitPose(this, t) : ((this.hitR = null), null);
+    if (steps) {
+      G.sit = o?.sit || 0;
+      G.lift = o?.lift || 0;
+      G.hop = this.hitR?.K.foot && o ? o.up * this.hitR.a : 0;
+      G.liftS = this.hitR?.m || 1;
+      G.place(!flat || this.hitR?.K.air || this.leap > 0 || this.y > 0.02 || this.y < -0.02 ? 1 : 0, true);
+    } else if (this.stepping) G.hide(this.bones);
+    this.stepping = steps;
+    this.loose.tick(dt, t, lively.cloth && !this.spook && !this.bones && this.fx !== 'ghost');
   }
   // What the dance is throwing off right now, if anything.
   bits() {
@@ -1852,6 +1915,7 @@ export class Penguin {
     this.p.g.visible = v;
   }
   dispose() {
+    this.loose.drop();
     drop3(this.p.g);
   }
 }
@@ -1882,3 +1946,4 @@ export const warmMats = () => {
     scarfMat(0, 'solid'),
   ];
 };
+outfit({ girth, front, home: getHome });

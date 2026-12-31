@@ -37,11 +37,16 @@ import {
   sunReach,
   burst,
   phone,
+  stats,
 } from './world.js';
 import { MAPS, COLORS, HUES, HATS, FACES, SCARVES, GEAR as PACKS, SHOES, BRAWLS, EMOTES, newLook } from './config.js';
 import { real, role } from './access.js';
 import * as F from './brawl-valley.js';
-import { Penguin, wrapAng, asSeen } from './penguin.js';
+import { Penguin, wrapAng, asSeen, lively } from './penguin.js';
+import { breeze } from './sway.js';
+import * as Grip from './grips.js';
+import { bigHit } from './big.js';
+import * as Speed from './speedtest.js';
 import { EGG } from './acts2.js';
 import { HOT, COLD } from './hotbox.js';
 import { gore, bones, feathers, beastTick, clearBeasts, readyBeasts } from './beasts.js';
@@ -1270,7 +1275,8 @@ function happened(e) {
       executing(e, L);
       break;
     case 'hit':
-      v.k.bonk(4 + e.n * 0.16);
+      v.k.bonk(4 + e.n * 0.16, e.ux || 0.01, e.uz || 0, e.head ? 0.95 : 0.5);
+      if (mine || (e.by === me && !demo)) bigHit({ x: p.x, y: e.head ? 1.3 : 0.8, z: p.z, dx: e.ux || 0, dz: e.uz || 0, s: min(1, 0.2 + e.n / 60 + (e.head || e.perfect ? 0.3 : 0)), near: mine ? 0.8 : 0.6 });
       v.pain = 0.12;
       {
         const q = 2.4 + e.n * 0.1;
@@ -1358,6 +1364,7 @@ function happened(e) {
       v.k.bonk(12);
       v.tum = 0.001;
       snowPop(p.x, 0.6, p.z, 14, 3);
+      if (e.by === me || mine) bigHit({ x: p.x, z: p.z, s: 0.8, mine });
       jolt(0.25, p.x, p.z);
       if (e.by === me || mine) pop(pick(['Strike!', 'Timber!', 'Bowled!']), p.x, 1.9, p.z, '#ffd83d', 32);
       if (mine) buzz(50);
@@ -1546,6 +1553,7 @@ function happened(e) {
         hitMark('ko');
         snd.down();
       }
+      if (!demo && L > 0.15) bigHit({ x: p.x, z: p.z, dx: (e.kx || 0) * 0.1, dz: (e.kz || 0) * 0.1, s: 1, near: mine || e.by === me ? 1 : 0.35 * L, hold: mine || e.by === me });
       death(e, p, v, L, mine);
       break;
     case 'spawn':
@@ -2962,6 +2970,32 @@ function draw1(v, p, a, t, dt) {
   }
   for (const g in v.guns) v.guns[g].visible = g === gun;
   if (gun) v.guns[gun].mat = Q.RARM[p.gunR || 0];
+  // Both flippers on the weapon, where there is a way to hold it (js/grips.js). Laid on last of all, so nothing moves them off it
+  if (v.rec > 0.7) v.shotT = t;
+  const held = gun && busy && v.hand.visible && Grip.GRIP[gun] && (v.held ||= {});
+  for (const g in v.held || 0) v.held[g].hand.visible = !!held && g === gun;
+  if (held) {
+    const q = (held[gun] ||= Grip.give(gun));
+    if (!q.on) {
+      q.on = true;
+      P.g.add(q.hand);
+      q.hand.visible = true;
+    }
+    v.guns[gun].visible = false;
+    q.kick.add(v.flash);
+    for (const o of [q.H.body, q.H.move]) if (o) o.mat = Q.RARM[p.gunR || 0];
+    q.kick.position.z = -v.rec * 0.22;
+    q.kick.rotation.x = -v.rec * 0.3;
+    const near = t - (v.shotT ?? -9),
+      want = near < 1.6 || p.firing > 0 || p.chg > 0 || p.zoom ? 1 : 0;
+    v.up = (v.up || 0) + (want - (v.up || 0)) * min(1, dt * (want ? 22 : 5));
+    v.spun = (v.spun || 0) + (v.spinB || 0) * dt;
+    v.gripNow = { q, m: { gun, H: q.H, t: t + v.ph, up: v.up, wind: 0, since: near, pitch: 0, at: null, snap: !dt, ease: 1, spin: v.spun, swing: v.sw, walk: w, rec: v.rec } };
+  } else {
+    v.gripNow = null;
+    v.kick.add(v.flash);
+  }
+  if (v.gripNow) Grip.pose(P, v.gripNow.q.hand, v.gripNow.q.kick, v.gripNow.m);
   if (v.ex) strike(v, k, P, x, z, t, dt);
   else {
     v.bx = (v.bx || 0) * Math.exp(-9 * dt);
@@ -6947,6 +6981,9 @@ export function tickBy(dt, t) {
   crosshair();
   drawSays(dt);
   moveTags();
+  view.film = Clip.filming();
+  lively.cloth = !(stats.level > 2);
+  breeze.floor = -1e9; // these maps have hills and stairs
   frame(t, paused && !room ? 0 : dt * pace * (slow > 0 && !calm && !sync ? 0.4 : 1));
   Clip.frame(renderer.domElement);
 }
@@ -7073,6 +7110,7 @@ async function boot() {
   Count.begin();
   setTimeout(() => $('load').classList.add('go'), 60);
   setTimeout(() => $('load').remove(), 700);
+  Speed.brawlSide(() => s && !demo && s.t > 0);
   {
     const c = (location.hash.slice(1) || ss('pi-brawl-room') || '').toUpperCase();
     const Q = new URLSearchParams(location.search),

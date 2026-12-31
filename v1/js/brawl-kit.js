@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ink } from './look.js';
+import { ink, madeOf } from './look.js';
+export { feetOf } from './gait.js';
 import { deck, snowM } from './world.js';
 import { stand } from './batch.js';
 import { tex } from './assets.js';
@@ -37,10 +38,10 @@ const cyl = (c, r, l, x, y, z, r2 = r, n = 12) => paint(new T.CylinderGeometry(r
   box = (c, w, h, d, x, y, z, rx = 0) => paint(new T.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), c),
   orb = (c, r, x, y, z, a = 1, b = 1, d = 1) => paint(new T.SphereGeometry(r, 16, 12).scale(a, b, d).translate(x, y, z), c);
 export const M = {
-  steel: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.35 }),
-  prop: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
+  steel: madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.35 }), 1.4),
+  prop: madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 1),
   snow: snowM,
-  brick: new T.MeshStandardMaterial({ color: '#eef6fa', roughness: 0.85, normalMap: N, normalScale: new T.Vector2(0.5, 0.5) }),
+  brick: madeOf(new T.MeshStandardMaterial({ color: '#eef6fa', roughness: 0.85, normalMap: N, normalScale: new T.Vector2(0.5, 0.5) }), .9),
   char: new T.MeshStandardMaterial({ color: '#17130f', roughness: 1, emissive: '#3a1204', emissiveIntensity: 0.5 }),
   basic: c => new T.MeshBasicMaterial({ color: c, transparent: true, toneMapped: false, depthWrite: false, side: T.DoubleSide }),
   iron: new T.MeshStandardMaterial({ color: '#2b3138', roughness: 0.4, metalness: 0.5 }),
@@ -529,40 +530,6 @@ export function flutter(t) {
     }
 }
 
-// ---- walking feet: the penguin's one-piece feet cut into left, right and tail ----------------------
-const feetK = new Map();
-export function feetOf(g) {
-  if (feetK.has(g)) return feetK.get(g); // bare feet, and one for each kind of shoe
-  const src = g.index ? g.toNonIndexed() : g,
-    P = src.attributes.position,
-    C0 = src.attributes.color,
-    Nn = src.attributes.normal,
-    L = [[], [], []];
-  for (let i = 0; i < P.count; i += 3) {
-    const x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 3,
-      z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 3;
-    L[z < -0.12 ? 2 : x < 0 ? 0 : 1].push(i, i + 1, i + 2);
-  }
-  const out = L.map(I => {
-    const q = new T.BufferGeometry();
-    for (const [k, a] of [
-      ['position', P],
-      ['color', C0],
-      ['normal', Nn],
-    ]) {
-      const f = new Float32Array(I.length * 3);
-      I.forEach((n, j) => {
-        f[j * 3] = a.getX(n);
-        f[j * 3 + 1] = a.getY(n);
-        f[j * 3 + 2] = a.getZ(n);
-      });
-      q.setAttribute(k, new T.BufferAttribute(f, 3));
-    }
-    return q;
-  });
-  feetK.set(g, out);
-  return out;
-}
 export const fishG = mergeGeometries([
   orb('#ff9a3d', 0.15, 0, 0, 0.02, 0.62, 0.95, 1.7),
   orb('#ffe1b8', 0.11, 0, -0.05, 0.05, 0.6, 0.7, 1.7),
@@ -889,7 +856,7 @@ function bay(g) {
   props.hole.visible = false;
   g.add(props.hole);
 }
-const bergM = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
+const bergM = madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), .2);
 function rink(g, shape = 'rink') {
   const floor = new T.Mesh(
     sheet(shape, null, 0.35, 0, 0),
@@ -1059,7 +1026,7 @@ export const gunG = mergeGeometries([
       [-0.34, 0.3].map(b => paint(new T.CylinderGeometry(0.21, 0.21, 0.12, 14).rotateZ(PI / 2).translate(a * 0.36, 0.21, b), '#8a623d')),
     ),
   ]);
-const hullM = new T.MeshStandardMaterial({ vertexColors: true, color: new T.Color(2.3, 2.1, 1.9), roughness: 0.85 });
+const hullM = madeOf(new T.MeshStandardMaterial({ vertexColors: true, color: new T.Color(2.3, 2.1, 1.9), roughness: 0.85 }), .5);
 const OWNLAMPS = [
   [-5.6, 1.95, -5.2],
   [-1.8, 1.95, -3.4],

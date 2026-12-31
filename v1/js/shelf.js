@@ -42,7 +42,7 @@ export const record = () => json('lf-record', {});
 export const TROPHIES = [
   ['first', 'First waddle', 'Finish any game', r => sum(r, 'p') >= 1],
   ['win', 'Top bird', 'Win any game', r => sum(r, 'w') >= 1],
-  ['five', 'All-rounder', 'Play all three games', r => ['slide', 'dash', 'brawl'].every(k => r[k]?.p)],
+  ['five', 'All-rounder', 'Play Penguin Slide, Downhill Dash and Snowbrawl', r => ['slide', 'dash', 'brawl'].every(k => r[k]?.p)],
   ['ten', 'Regular', 'Finish 10 games', r => sum(r, 'p') >= 10],
   ['fifty', 'Part of the ice', 'Finish 50 games', r => sum(r, 'p') >= 50],
   ['w10', 'Show-off', 'Win 10 games', r => sum(r, 'w') >= 10],

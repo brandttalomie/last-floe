@@ -2,6 +2,7 @@
 // beach ball and warm up by the fire. Every phone moves everybody the same way from the same few short messages: where
 // somebody is heading, who shoved whom, who kicked the ball. Each phone has the last word on its own penguin.
 import * as T from 'three';
+import { madeOf, uFire } from './look.js';
 import { deck, cam, scene, puff, spray, splash } from './world.js';
 import { snowball, DANCE } from './penguin.js';
 import { HOT } from './hotbox.js';
@@ -208,8 +209,8 @@ function props() {
   m.castShadow = true;
   ball = { m, x: 2.2, z: -1, y: 0, vx: 0, vz: 0, vy: 0, away: 0 };
   fire = new T.Group();
-  const wood = new T.MeshStandardMaterial({ color: '#6d4a2c', roughness: 0.9 }),
-    stone = new T.MeshStandardMaterial({ color: '#8d99a3', roughness: 0.95 });
+  const wood = madeOf(new T.MeshStandardMaterial({ color: '#6d4a2c', roughness: 0.9 }), 1.6),
+    stone = madeOf(new T.MeshStandardMaterial({ color: '#8d99a3', roughness: 0.95 }), 1.6);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * PI * 2,
       s = new T.Mesh(new T.DodecahedronGeometry(0.15 + (i % 3) * 0.02), stone);
@@ -260,6 +261,7 @@ function props() {
     return f;
   });
   fire.add(glow);
+  camp(wood);
   fire.position.set(FIRE[0], 0, FIRE[1]);
   red = new T.Mesh(
     new T.RingGeometry(1, 2, 72, 1).rotateX(-PI / 2),
@@ -283,6 +285,32 @@ function props() {
     return h;
   });
 }
+// Behind the fire: two logs to sit on and a stack of crates, all under the same thick snow.
+function camp(wood) {
+  const out = Math.atan2(FIRE[1], FIRE[0]), // away from the middle, by the edge, where nobody has to walk
+    snow = madeOf(new T.MeshStandardMaterial({ color: '#f2f7fc', roughness: 0.92 }), 1.4),
+    put = (geo, m, a, r, y, turn = 0, tip = 0) => {
+      const o = new T.Mesh(geo, m);
+      o.position.set(cos(out + a) * r - FIRE[0], y, sin(out + a) * r - FIRE[1]);
+      o.rotation.set(tip, -(out + a) + turn, 0, 'YXZ');
+      o.castShadow = o.receiveShadow = true;
+      fire.add(o);
+      return o;
+    },
+    heap = (w, h, d) => new T.SphereGeometry(1, 22, 12, 0, PI * 2, 0, PI / 2).scale(w, h, d),
+    log = new T.CylinderGeometry(0.17, 0.19, 1.25, 14).rotateX(PI / 2),
+    box = s => new T.BoxGeometry(s, s, s);
+  for (const a of [-0.33, 0.3]) {
+    put(log, wood, a, 4.75, 0.17, a);
+    put(heap(0.15, 0.09, 0.56), snow, a, 4.75, 0.31, a);
+    put(heap(0.42, 0.12, 0.8), snow, a, 4.86, 0, a);
+  }
+  put(box(0.52), wood, 0.02, 5.02, 0.26, 0.2);
+  put(heap(0.29, 0.12, 0.29), snow, 0.02, 5.02, 0.51, 0.2);
+  put(box(0.38), wood, 0.12, 4.86, 0.19, -0.5);
+  put(heap(0.21, 0.09, 0.21), snow, 0.12, 4.86, 0.37, -0.5);
+  put(heap(0.8, 0.2, 0.7), snow, 0.06, 5.1, 0);
+}
 let up = false;
 export function open(on) {
   if (on === up) return;
@@ -291,6 +319,7 @@ export function open(on) {
   const all = [ball?.m, fire, red, mark, ...(halves || [])].filter(Boolean);
   for (const o of all) on ? deck.add(o) : deck.remove(o);
   if (!on) {
+    uFire.value.w = 0;
     balls.forEach(b => deck.remove(b.m));
     balls = [];
     H.clear();
@@ -589,6 +618,7 @@ export function crowd(t, dt, demos, folk, o) {
     f.rotation.y = t * (1 + i);
   });
   fire.glow.material.opacity = 0.55 + 0.08 * sin(t * 13) + 0.06 * sin(t * 7.3);
+  Object.assign(uFire.value, { x: FIRE[0], y: 0.75, z: FIRE[1], w: 1.5 + 0.2 * sin(t * 13) + 0.16 * sin(t * 7.3) }); // it lights whoever stands by it
   flames += dt;
   if (!o.still && flames > 0.16) {
     flames = 0;

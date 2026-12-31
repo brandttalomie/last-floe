@@ -1,6 +1,7 @@
 // The four mountains as they look: snow, ash or ice underfoot, what grows beside the piste, the sky, and the things that
 // move. What any of it does to a racer is in course.js; here it is only drawn, from the same clock.
 import * as T from 'three';
+import { madeOf } from './look.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tex } from './assets.js';
 import { puff, view, phone } from './world.js';
@@ -287,7 +288,7 @@ function make() {
     col(new T.CircleGeometry(0.72, 18).rotateX(-Math.PI / 2).translate(0, 0.3, 0), '#120b0b'),
   ]);
   // ---- northern lights
-  k.wood = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  k.wood = madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
   k.lit = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: true });
   const lampPost = [
     cyl(0.07, 0.11, 2.9, 0, 1.45, 0, '#20262c', 10),
@@ -459,7 +460,7 @@ function make() {
     }),
   });
   k.shaftG = new T.CylinderGeometry(1.1, 3.4, 11, 18, 1, true);
-  k.big = new T.MeshStandardMaterial({ color: '#f4f9fc', roughness: 0.92, normalMap: N, normalScale: new T.Vector2(1.1, 1.1) });
+  k.big = madeOf(new T.MeshStandardMaterial({ color: '#f4f9fc', roughness: 0.92, normalMap: N, normalScale: new T.Vector2(1.1, 1.1) }), .4);
   k.bigG = new T.IcosahedronGeometry(1, 4);
   k.cloud = new T.MeshStandardMaterial({ color: '#f3f8fb', roughness: 1 });
   k.aurora = new T.ShaderMaterial({

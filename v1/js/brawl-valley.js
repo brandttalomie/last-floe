@@ -1,7 +1,7 @@
 // Crash Valley on screen: snow, forest, the wreck, loot on the ground, footprints, pedestals and the storm wall.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { story, unink } from './look.js';
+import { story, unink, madeOf, lying } from './look.js';
 import { deck, scene, cam, view, renderer, alps, puff, snowM } from './world.js';
 import { stand, track3, drop3, quality } from './batch.js';
 import { tex } from './assets.js';
@@ -51,9 +51,9 @@ const peek = m => {
   };
   return m;
 };
-const treeM = peek(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide })),
-  wreckM = peek(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: T.DoubleSide }));
-const groundM = new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.92 });
+const treeM = peek(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), .7)),
+  wreckM = peek(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: T.DoubleSide }), .7));
+const groundM = lying(new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.92 }));
 groundM.onBeforeCompile = q => {
   Object.assign(q.uniforms, { uZ, uT });
   q.vertexShader = q.vertexShader

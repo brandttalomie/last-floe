@@ -1,6 +1,8 @@
 // Downhill Dash on screen: the snow, the trees and everything on the piste, and the race as this phone sees it. Each
 // phone rides its own penguin and tells the others where it is about eight times a second; whoever runs the room rides the bots.
 import * as Shelf from './shelf.js';
+import { bigHit } from './big.js';
+import { madeOf, lying } from './look.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { deck, scene, sparkle, puff, splash, view, alps, crateM, blob, unblob, burst } from './world.js';
@@ -46,10 +48,10 @@ function kit() {
       x.fillRect(Math.random() * w, Math.random() * w, s, s * 1.6);
     }
   });
-  const snow = new T.MeshStandardMaterial({ map: groom, normalMap: N, normalScale: new T.Vector2(0.35, 0.35), vertexColors: true, roughness: 0.78 }),
-    tree = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }),
-    prop = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }),
-    rock = new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.85 });
+  const snow = lying(new T.MeshStandardMaterial({ map: groom, normalMap: N, normalScale: new T.Vector2(0.35, 0.35), vertexColors: true, roughness: 0.78 })),
+    tree = madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), .7),
+    prop = madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), 1),
+    rock = madeOf(new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.85 }), .5);
   const ice = new T.MeshStandardMaterial({
     color: '#8fd4ea',
     normalMap: N,
@@ -1904,13 +1906,15 @@ function happened(r, o, e) {
       for (let i = 0; i < (e.n || 0) * 5; i++) puff(p.x, p.y, p.z, rn() * 9, 3 + Math.random() * 4, rn() * 9, 0.2, 1, FIRE);
     }
     k.dizzy = 1.4;
-    mineOnly(o, () => {
-      snd.thud(9);
-      view.shake = 0.3;
-      try {
-        Shelf.buzz(60);
-      } catch {}
-    });
+    {
+      // the wipeout, felt hardest by whoever it happens to and a little by anybody riding close
+      const p = ground(r.s, r.x, 0.8),
+        q = Rc[me],
+        far = q ? Math.hypot(q.s - r.s, q.x - r.x) : 99;
+      k.bonk(9);
+      if (o === me || far < 14) bigHit({ x: p.x, y: p.y, z: p.z, s: 1, mine: o === me, near: o === me ? 1 : 0.4 * (1 - far / 14), hold: o === me });
+      if (o === me) snd.thud(9);
+    }
   }
   if (e.k === 'crate') {
     const b = C.things[e.id].box;

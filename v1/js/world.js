@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { story, tune, inkOn, uPx } from './look.js';
+import { story, real, tune, inkOn, uPx, uWx, madeOf, scenic } from './look.js';
 import { tex, pic, textures } from './assets.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -13,7 +13,14 @@ const SKY = {
   night: { sun: [-0.4, 0.75, 0.6], c: '#a9c8ff', i: 1.5, env: 1.5, lit: 0.34, amb: '#93c0f4', water: '#0b3348', shelf: '#27b3a8' },
 };
 const ENV = { day: 1, dusk: 1, night: 1.5 }; // the photographs' own brightness, which scenes set their light against
-if (story)
+if (real)
+  // the photographs' own suns, so shadows agree with the sky
+  Object.assign(SKY, {
+    day: { sun: [0.55, 0.52, 0.45], c: '#fff2e0', i: 3.8, env: 1, lit: 1.12, amb: '#e4f1fa', water: '#0c5676', shelf: '#38c6d8' },
+    dusk: { sun: [0.8, 0.3, -0.35], c: '#ffc596', i: 4.2, env: 1, lit: 0.72, amb: '#ecd3cf', water: '#274b78', shelf: '#62b2c8' },
+    night: { sun: [-0.4, 0.75, 0.6], c: '#a9c8ff', i: 1.5, env: 1.5, lit: 0.36, amb: '#8fbcf5', water: '#0a3049', shelf: '#2ab4b0' },
+  });
+else if (story)
   Object.assign(SKY, {
     day: { sun: [-0.5, 0.62, 0.5], c: '#fff3dc', i: 3.7, env: 1, lit: 0.95, amb: '#e6f4ff', water: '#0a5b8f', shelf: '#38d0e6' },
     dusk: { sun: [-0.85, 0.46, 0.38], c: '#ffd49c', i: 4.6, env: 1, lit: 0.8, amb: '#ffd0ae', water: '#41539a', shelf: '#7ab4cc' },
@@ -59,14 +66,14 @@ const iceC = tex('ice_c', 1),
   watN = tex('water_n');
 
 // ---- materials ------------------------------------------------------------
-const topMat = new T.MeshStandardMaterial({
+const topMat = (new T.MeshStandardMaterial({
   map: iceC,
   roughnessMap: iceD,
   normalMap: iceN,
   normalScale: new T.Vector2(0.7, 0.7),
   roughness: 1,
   transparent: true,
-});
+}));
 const trk = document.createElement('canvas');
 trk.width = trk.height = 512;
 const tk = trk.getContext('2d');
@@ -147,7 +154,7 @@ topMat.onBeforeCompile = s => {
 };
 const deepMat = new T.MeshBasicMaterial({ map: iceC }),
   DEEP = new T.Color('#4c8ea0'); // the dark layer far down in the ice: seen dimly, so it needs no lighting of its own
-const sideMat = new T.MeshStandardMaterial({
+const sideMat = madeOf(new T.MeshStandardMaterial({
   vertexColors: true,
   normalMap: iceN,
   normalScale: new T.Vector2(1.6, 1.6),
@@ -155,8 +162,8 @@ const sideMat = new T.MeshStandardMaterial({
   emissive: '#0a4a5c',
   emissiveIntensity: 0.5,
   side: T.DoubleSide,
-});
-const rockMat = new T.MeshStandardMaterial({
+}));
+const rockMat = madeOf(new T.MeshStandardMaterial({
   color: '#a9dbe8',
   normalMap: iceN,
   normalScale: new T.Vector2(1.4, 1.4),
@@ -164,7 +171,7 @@ const rockMat = new T.MeshStandardMaterial({
   emissive: '#0d5468',
   emissiveIntensity: 0.35,
   flatShading: false,
-});
+}));
 const wu = {
   amb: { value: new T.Color() },
   t: { value: 0 },
@@ -176,13 +183,13 @@ const wu = {
   on: { value: 0 },
   rip: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, -99, 0)) },
 };
-const waterMat = new T.MeshStandardMaterial({
+const waterMat = scenic(new T.MeshStandardMaterial({
   roughness: 0.07,
   metalness: 0,
   normalMap: watN,
   transparent: true,
   normalScale: new T.Vector2(0.55, 0.55),
-});
+}));
 waterMat.onBeforeCompile = s => {
   s.fragmentShader = s.fragmentShader.replace(
     '#include <roughnessmap_fragment>',
@@ -601,14 +608,14 @@ const seedR = (() => {
     p.setXYZ(i, x * s, Math.min(y * 0.5, 0.34) * s, z * s);
   }
   g.computeVertexNormals();
-  const m = new T.MeshStandardMaterial({
+  const m = madeOf(new T.MeshStandardMaterial({
     color: '#dff0f6',
     normalMap: iceN,
     normalScale: new T.Vector2(1.2, 1.2),
     roughness: 0.4,
     emissive: '#1b6a7c',
     emissiveIntensity: 0.22,
-  });
+  }), .8);
   m.onBeforeCompile = s => {
     s.uniforms.uT = wu.t;
     s.vertexShader = s.vertexShader
@@ -635,7 +642,7 @@ const seedR = (() => {
   scene.add(im);
 }
 {
-  const m = new T.MeshStandardMaterial({ vertexColors: true, normalMap: iceN, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.5 }),
+  const m = madeOf(new T.MeshStandardMaterial({ vertexColors: true, normalMap: iceN, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.5 }), 3),
     cA = new T.Color('#1f8ea0'),
     cB = new T.Color('#9fd3e6'),
     cC = new T.Color('#f3f8fb'),
@@ -797,7 +804,7 @@ const qM = new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false,
 paintCrate();
 document.fonts?.load?.('400 176px Bagel', '?').then(paintCrate, () => {});
 export const crateM = new T.MeshStandardMaterial({ map: crateT, roughness: 0.72 }),
-  snowM = new T.MeshStandardMaterial({ color: '#f4f9fc', roughness: 0.85, normalMap: iceN, normalScale: new T.Vector2(0.5, 0.5) });
+  snowM = madeOf(new T.MeshStandardMaterial({ color: '#f4f9fc', roughness: 0.85, normalMap: iceN, normalScale: new T.Vector2(0.5, 0.5) }));
 const lump = (r, sx, sy, sz, x, y, z) => {
   const g = new T.SphereGeometry(r, 14, 10),
     p = g.attributes.position;
@@ -1583,7 +1590,7 @@ function level(n) {
     sun.shadow.map = null;
   }
   stats.level = lvl;
-  quality.ink = lvl < 3;
+  quality.ink = lvl < 3 && !real;
   inkOn(quality.ink);
 }
 export function setGraphics(m, start) {
@@ -1682,11 +1689,11 @@ export function frame(t, dt) {
       view.mode === 'replay'
         ? { p: 0.34, fov: asp < 1 ? 58 : 40 }
         : view.mode === 'dress'
-          ? { p: 0.16, fov: asp < 1 ? 50 : 36 }
+          ? { p: 0.16, fov: real ? (asp < 1 ? 30 : 22) : asp < 1 ? 50 : 36 }
           : view.mode === 'cards'
             ? { p: asp < 1 ? 0.92 : 0.8, fov: asp < 1 ? 46 : 38 }
             : home
-              ? { p: lobby ? 0.47 : 0.315, fov: asp < 1 ? 56 : 42 }
+              ? { p: real ? (lobby ? 0.4 : 0.085) : lobby ? 0.47 : 0.315, fov: real ? (asp < 1 ? 30 : 22) : asp < 1 ? 56 : 42 } // a long lens, as in Testburg
               : view.mode === 'aim'
                 ? { p: 0.92, fov: asp < 1 ? 50 : 38 }
                 : { p: asp < 1 ? 0.5 : 0.42, fov: asp < 1 ? 58 : 42 };
@@ -1705,11 +1712,13 @@ export function frame(t, dt) {
           ? 8.5
           : 7
         : view.mode === 'dress'
-          ? 4.6
+          ? real
+            ? (4.6 * Math.tan(((asp < 1 ? 50 : 36) * Math.PI) / 360)) / tv
+            : 4.6
           : home
             ? lobby
-              ? Math.max(8.6 / (2 * tv * asp) + 1.5, asp < 1 ? 12 : 14)
-              : Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2
+              ? Math.max(8.6 / (2 * tv * asp) + 1.5, asp < 1 ? 12 : 14) * (real ? 1.1 : 1)
+              : (Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2) * (real ? 1.16 : 1)
             : Math.max(
                 (hw * W) / (W - pd.r) / (tv * asp),
                 (hw * Math.sin(c.p) * (view.pad ? (1.2 * Hh) / Math.max(120, Hh - pd.t - pd.b) : 1.42)) / tv,
@@ -1822,7 +1831,13 @@ export function frame(t, dt) {
   quality.near = home || close;
   gather();
   R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0;
+  uWx.value.x = hidden ? 0 : 1;
   if (story) tune(skyId, sun.intensity, scene.environmentIntensity / ENV[skyId]);
+  // A big hit holds the picture for an instant (js/big.js). What is on screen simply stays there
+  if (view.hold > 0 && !view.film) {
+    view.hold -= dt || 0.016;
+    return pace(dt);
+  }
   R.info.render.frame++;
   R.render(scene, cam);
   if (view.pip) window2(view.pip); // the extra count matters: without it three.js skips moving shadow-casters on frames that reuse the old shadow, and bodies trail a frame behind
