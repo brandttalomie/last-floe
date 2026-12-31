@@ -2,6 +2,7 @@
 // This file knows how to make a place; the places themselves are described in brawl-lands.js.
 // Everything is worked out the same way on every phone, so none of it has to be sent.
 import { SPOTS } from './brawl-lands.js';
+import { plansOf, DOOR, PANE } from './brawl-build.js';
 const hyp = Math.hypot,
   r2 = v => Math.round(v * 100) / 100;
 export const dice = q => () => (q = (q * 16807) % 2147483647) / 2147483647;
@@ -46,9 +47,11 @@ export const turn = (h, u, w) => [h.x + u * h.co + w * h.si, h.z - u * h.si + w 
     return [X * h.co - Z * h.si, X * h.si + Z * h.co];
   };
 export const WALLH = 2.1,
-  THICK = 0.13;
-const D = 0.95, // half a doorway
-  W = 0.75; // half a window
+  THICK = 0.13,
+  SILL = 0.64, // a window is open from here...
+  HEAD = 1.66; // ...up to here. The pictures use the same two
+const D = DOOR,
+  W = PANE;
 // Each side: [doors at, windows at]. in: walls inside [u, w, half long, turned]. hide and loot: spots inside.
 const PLANS = {
   cabin: {
@@ -126,6 +129,11 @@ const PLANS = {
     left: [[], []],
     right: [[], []],
     in: [[-1, -1.7, 1.1, 1]],
+    masts: [
+      [-2.2, 5.4],
+      [3.4, 4.4],
+    ], // where along the deck, how tall
+    bow: 1,
     hide: [
       [-7.2, -2, 'barrel'],
       [7.2, 2, 'crate'],
@@ -142,7 +150,7 @@ const PLANS = {
     hu: 5,
     hw: 3.6,
     front: [[0], [-3, 3]],
-    back: [[-2.6], [1.6]],
+    back: [[-2.6], [0.2]], // clear of the wall inside
     left: [[0], []],
     right: [[0], []],
     in: [[1.5, -2.3, 1.1, 1]],
@@ -202,33 +210,46 @@ const PLANS = {
   },
 };
 export const RH = 2.32; // how high a flat roof is
+// kind: one of the plans above, or a plan of its own from brawl-build.js
 export function house(kind, x, z, a) {
-  const P = PLANS[kind],
-    h = { kind, flat: !!P.flat, x, z, a, co: Math.cos(a), si: Math.sin(a), hu: P.hu, hw: P.hw, walls: [], doors: [], P };
+  const P = PLANS[kind] || kind,
+    h = { kind: P.kind || kind, flat: !!P.flat, x, z, a, co: Math.cos(a), si: Math.sin(a), hu: P.hu, hw: P.hw, walls: [], doors: [], P };
   const put = (u, w, half, t, open) => {
     const [X, Z] = turn(h, u, w);
     h.walls.push({ x: X, z: Z, a: a + (t ? Math.PI / 2 : 0), u, w, t, hu: half, hw: THICK, open: !!open });
   };
-  const side = ([doors, wins], L, at, t, nu, nw) => {
-    const gaps = [...doors.map(c => [c, D, 0]), ...wins.map(c => [c, W, 1])].sort((p, q) => p[0] - q[0]);
+  // what is in a wall, as [middle, half, kind, half of the way through if that is less]. none: the building next door has the wall
+  const side = (S, L, at, t, nu, nw) => {
+    const gaps = P.sides ? S : [...S[0].map(c => [c, D, 'door']), ...S[1].map(c => [c, W, 'pane'])].sort((p, q) => p[0] - q[0]);
     let from = -L;
     const piece = (p, q, open) => q - p > 0.05 && put(...(t ? [at, (p + q) / 2] : [(p + q) / 2, at]), (q - p) / 2, t, open);
-    for (const [c, half, win] of gaps) {
+    for (const [c, half, k, way = half] of gaps) {
       piece(from, c - half);
-      if (win) piece(c - half, c + half, true);
+      if (k === 'pane') piece(c - half, c + half, true);
       else {
         const on = t ? [at, c] : [c, at];
-        h.doors.push([...turn(h, on[0] + nu * 1.1, on[1] + nw * 1.1), ...turn(h, on[0] - nu * 1.1, on[1] - nw * 1.1), ...on, t]);
+        h.doors.push([...turn(h, on[0] + nu * 1.1, on[1] + nw * 1.1), ...turn(h, on[0] - nu * 1.1, on[1] - nw * 1.1), ...on, t, way, k]);
       }
       from = c + half;
     }
     piece(from, L);
   };
-  side(P.front, P.hu, P.hw, 0, 0, 1);
-  side(P.back, P.hu, -P.hw, 0, 0, -1);
-  side(P.left, P.hw, -P.hu, 1, -1, 0);
-  side(P.right, P.hw, P.hu, 1, 1, 0);
+  const S = P.sides || P;
+  side(S.front, P.hu, P.hw, 0, 0, 1);
+  side(S.back, P.hu, -P.hw, 0, 0, -1);
+  side(S.left, P.hw, -P.hu, 1, -1, 0);
+  side(S.right, P.hw, P.hu, 1, 1, 0);
   for (const [u, w, half, t] of P.in) put(u, w, half, t);
+  // the low part of a ship's bow, for feet and for finding the way: further out there is room to walk underneath
+  h.extra = [];
+  if (P.bow)
+    for (const [u, half] of [
+      [0.5, 2.3],
+      [1.2, 1.7],
+    ]) {
+      const [X, Z] = turn(h, P.hu + u, 0);
+      h.extra.push({ x: X, z: Z, a: a + Math.PI / 2, u: P.hu + u, w: 0, t: 1, hu: half, hw: 0.4, open: false });
+    }
   h.r = hyp(P.hu, P.hw);
   return h;
 }
@@ -248,22 +269,45 @@ const pairs = L =>
 const FLOOR = ['hole', 'vent', 'chimney']; // hiding places that nothing bumps into
 export function grow(o) {
   const reach = outline(o.out),
-    HOUSES = o.houses.map(q => house(...q)),
+    HOUSES = [
+      ...o.houses.map(q => house(...q)),
+      ...(o.buildings || []).flatMap(b => plansOf(b).map(q => Object.assign(house(q.P, q.x, q.z, q.a), { of: b.name }))),
+    ],
+    GROUPS = [], // the parts of one building belong together
     DRIFTS = o.drifts,
     WALLS = o.walls || [],
     W = o.w,
     H = o.h,
+    LANE = o.lane || null,
+    PILES = o.piles || [],
     // ladders go up the first long enough stretch of plain wall
     rides = [...(o.rides || [])],
     tops = HOUSES.filter(h => h.flat).map(h => ({ x: h.x, z: h.z, a: h.a, hu: h.hu + 0.12, hw: h.hw + 0.12, y: RH, h }));
   for (const h of HOUSES) {
-    if (!h.flat) continue;
+    const g = h.of && GROUPS.find(q => q.of === h.of);
+    if (g) g.L.push(h);
+    else GROUPS.push({ of: h.of, L: [h] });
+    h.g = g || GROUPS[GROUPS.length - 1];
+  }
+  for (const g of GROUPS) {
+    // a circle around all of it
+    g.x = g.L.reduce((n, h) => n + h.x, 0) / g.L.length;
+    g.z = g.L.reduce((n, h) => n + h.z, 0) / g.L.length;
+    g.r = Math.max(...g.L.map(h => hyp(h.x - g.x, h.z - g.z) + h.r));
+    g.walls = g.L.flatMap(h => [...h.walls, ...h.extra]);
+  }
+  for (const h of HOUSES) {
+    if (!h.flat || h.g.L.some(q => q.ladder)) continue;
     const w = h.walls
       .filter(w => !w.open && w.hu > 0.75 && (Math.abs(Math.abs(w.w) - h.hw) < 0.01 || Math.abs(Math.abs(w.u) - h.hu) < 0.01))
       .filter(w => {
         const out = w.t ? [w.u + Math.sign(w.u) * 1.05, w.w] : [w.u, w.w + Math.sign(w.w) * 1.05],
           [X, Z] = turn(h, ...out);
-        return hyp(X, Z) < reach(X, Z) - 1.4 && HOUSES.every(q => q === h || insideOf(q, X, Z, 0.7) === false);
+        return (
+          hyp(X, Z) < reach(X, Z) - 1.4 &&
+          HOUSES.every(q => q === h || insideOf(q, X, Z, 0.7) === false) &&
+          !(h.P.chimney && hyp(w.u - h.P.chimney[0], w.w - h.P.chimney[1]) < 2.4)
+        );
       })
       .sort((a, b) => b.hu - a.hu)[0];
     if (!w) continue;
@@ -310,7 +354,9 @@ export function grow(o) {
     DRIFTS.every(([X, Z, r]) => hyp(X - x, Z - z) > r + 0.7) &&
     o.core.every(([X, Z, r]) => hyp(X - x, Z - z) > r + 1.3) &&
     pairs(WALLS).every(([X, Z]) => hyp(X - x, Z - z) > 2.2) &&
-    keep.every(([X, Z, r]) => hyp(X - x, Z - z) > r + 0.7);
+    keep.every(([X, Z, r]) => hyp(X - x, Z - z) > r + 0.7) &&
+    PILES.every(([X, Z]) => hyp(X - x, Z - z) > 2.6) &&
+    !(LANE && offPath(LANE.pts, x, z) < LANE.half + 1);
   // Places to climb into: [x, z, kind, building or -1, height, group]. Those in one group are joined underneath: swim holes, vents,
   // and a chimney with its own hearth. The ones in trees stand on a tree of their own.
   const HIDES = [];
@@ -376,6 +422,7 @@ export function grow(o) {
       if (r() > 0.14 + Math.max(0, thick)) continue;
       if (
         !free(x, z, { edge: 0.9 }) ||
+        (o.roads || []).some(q => offPath(q, x, z) < 1.7) ||
         LOOT.some(q => hyp(q[0] - x, q[1] - z) < 1.2) ||
         HIDES.some(q => hyp(q[0] - x, q[1] - z) < 1.8) ||
         TREES.some(q => hyp(q[0] - x, q[1] - z) < 2.35)
@@ -384,6 +431,7 @@ export function grow(o) {
       TREES.push([x, z, 0.42, 0.85 + r() * 0.35]);
     }
   }
+  const boxes = HOUSES.flatMap(h => [...h.walls, ...h.extra]);
   return {
     id: o.id,
     name: o.name,
@@ -396,6 +444,10 @@ export function grow(o) {
     core: o.core,
     wreck: o.wreck,
     houses: HOUSES,
+    groups: GROUPS,
+    lane: LANE,
+    roads: o.roads || [],
+    piles: PILES,
     trees: TREES,
     hides: HIDES,
     loot: LOOT,
@@ -404,21 +456,46 @@ export function grow(o) {
     tops,
     thin: o.thin || [],
     button: o.button || null,
-    solid: [...o.core, ...TREES, ...HIDES.filter(q => q[2] !== 'tree' && !FLOOR.includes(q[2])).map(([x, z]) => [x, z, 0.46])],
-    boxes: HOUSES.flatMap(h => h.walls),
+    solid: [
+      ...o.core,
+      ...PILES.flatMap(stack).map(([x, z]) => [x, z, 0.62, 1, 1.15]),
+      ...TREES,
+      ...HIDES.filter(q => q[2] !== 'tree' && !FLOOR.includes(q[2])).map(([x, z]) => [x, z, 0.46, 1, 1.75]),
+    ] /* the last: how high it is, if things can go over it */,
+    boxes,
+    way: [...boxes, ...PILES.map(([x, z, a, n]) => ({ x, z, a, hu: n * 0.57 + 0.05, hw: 0.62 }))], // what bots have to walk round
     drifts: DRIFTS,
     walls: WALLS,
     banks: [],
     nodig: (x, z) => hyp(x, z) < 6 || (o.hard || []).some(([X, Z, r]) => hyp(x - X, z - Z) < r),
   };
 }
+// How far a spot is from a path of [x, z]
+export function offPath(pts, x, z) {
+  let m = 1e9;
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = pts[i - 1],
+      dx = pts[i][0] - a,
+      dz = pts[i][1] - b,
+      u = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1)));
+    m = Math.min(m, hyp(a + dx * u - x, b + dz * u - z));
+  }
+  return m;
+}
+// Is this spot on the frozen canal?
+export const onLane = (M, x, z) => !!M.lane && offPath(M.lane.pts, x, z) < M.lane.half;
+// A row of n crates: where each one is
+export const stack = ([x, z, a, n]) =>
+  Array.from({ length: n }, (_, i) => [x + Math.cos(a) * (i - (n - 1) / 2) * 1.14, z - Math.sin(a) * (i - (n - 1) / 2) * 1.14]);
 function insideOf(h, x, z, pad = 0) {
   const [u, w] = into(h, x, z);
   return Math.abs(u) < h.hu + pad && Math.abs(w) < h.hw + pad;
 }
 // ---- the four places -----------------------------------------------------------------------------------
 const grown = new Map();
-export const LANDS = Object.keys(SPOTS);
+export const LANDS = Object.keys(SPOTS).filter(k => !SPOTS[k].trial);
+// Places still being built: never in the vote or the surprise, only for the owner to pick.
+export const TRIALS = Object.keys(SPOTS).filter(k => SPOTS[k].trial);
 export const landOf = id => {
   const k = SPOTS[id] ? id : 'valley';
   if (!grown.has(k)) grown.set(k, grow(SPOTS[k]));
@@ -452,6 +529,20 @@ export function along(pts, u) {
     b = pts[i];
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, Math.atan2(b[0] - a[0], b[1] - a[1])];
 }
+// A spot somebody can stand on: moved off any wall it is in or up against. Nobody can walk to the middle of a wall.
+export function offWall(M, x, z, gap = 0.6) {
+  for (const b of M.way) {
+    if (Math.abs(x - b.x) + Math.abs(z - b.z) > 2 * (b.hu + b.hw + gap)) continue;
+    const [u, w] = into({ x: b.x, z: b.z, co: Math.cos(b.a), si: Math.sin(b.a) }, x, z);
+    if (Math.abs(u) > b.hu + gap * 0.5 || Math.abs(w) > b.hw + gap) continue;
+    const k = (w < 0 ? -1 : 1) * (b.hw + gap) - w;
+    x += k * Math.sin(b.a);
+    z += k * Math.cos(b.a);
+  }
+  return [x, z];
+}
+// Are these two, by number, parts of one building?
+export const together = (M, a, b) => a === b || (a >= 0 && b >= 0 && M.houses[a].g === M.houses[b].g);
 // Which building a spot is inside, or -1.
 export const inside = (M, x, z) =>
   M.houses.findIndex(h => {
@@ -464,7 +555,7 @@ export const inside = (M, x, z) =>
 function open(M, x, z, X, Z, pad = 0.47) {
   const dx = X - x,
     dz = Z - z;
-  for (const b of M.boxes) {
+  for (const b of M.way) {
     const R = b.hu + 1;
     if (Math.min(x, X) > b.x + R || Math.max(x, X) < b.x - R || Math.min(z, Z) > b.z + R || Math.max(z, Z) < b.z - R) continue;
     const co = Math.cos(b.a),
@@ -493,77 +584,79 @@ function open(M, x, z, X, Z, pad = 0.47) {
   }
   return true;
 }
-const webs = new Map();
+// One net over the whole place: a step outside and inside every door, both ends of every inside opening, and a step off every corner.
+const webs = new Map(),
+  FAR = 24; // threads no longer than this
 function web(M) {
   let N = webs.get(M);
   if (N) return N;
-  N = M.houses.map(h => {
-    const L = [];
+  const L = [];
+  for (const h of M.houses) {
     for (const d of h.doors) L.push([d[0], d[1]], [d[2], d[3]]);
-    for (const [u, w] of h.P.gaps || []) L.push(turn(h, u - 0.95, w), turn(h, u + 0.95, w));
+    for (const [u, w, t] of h.P.gaps || [])
+      L.push(...(t ? [turn(h, u, w - 0.95), turn(h, u, w + 0.95)] : [turn(h, u - 0.95, w), turn(h, u + 0.95, w)]));
     for (const a of [-1, 1]) for (const b of [-1, 1]) L.push(turn(h, a * (h.hu + 1), b * (h.hw + 1)));
-    return L.map(([x, z]) => ({ x, z, to: [] }));
+    if (h.P.bow) for (const b of [-1, 1]) L.push(turn(h, h.hu + 2.5, b * 1.5)); // round the bow
+  }
+  // round a row of crates
+  for (const b of M.way.slice(M.boxes.length))
+    for (const i of [-1, 1])
+      for (const j of [-1, 1]) L.push(turn({ x: b.x, z: b.z, co: Math.cos(b.a), si: Math.sin(b.a) }, i * (b.hu + 0.7), j * (b.hw + 0.7)));
+  const free = ([x, z]) =>
+    hyp(x, z) < M.reach(x, z) - 0.8 &&
+    M.way.every(b => {
+      const [u, w] = into({ x: b.x, z: b.z, co: Math.cos(b.a), si: Math.sin(b.a) }, x, z);
+      return Math.abs(u) > b.hu + 0.38 || Math.abs(w) > b.hw + 0.38;
+    });
+  N = { at: L.filter(free).map(([x, z]) => ({ x, z, to: [] })), field: new Map() };
+  N.at.forEach((a, i) => {
+    for (const b of N.at.slice(i + 1)) {
+      const d = hyp(a.x - b.x, a.z - b.z);
+      if (d < FAR && open(M, a.x, a.z, b.x, b.z, 0.4)) (a.to.push([b, d]), b.to.push([a, d]));
+    }
   });
-  for (const L of N) for (const a of L) for (const b of L) if (a !== b && open(M, a.x, a.z, b.x, b.z, 0.4)) a.to.push([b, hyp(a.x - b.x, a.z - b.z)]);
   webs.set(M, N);
   return N;
 }
-// The next place to walk to on the way from one spot to another.
-export function route(M, x, z, X, Z) {
-  if (open(M, x, z, X, Z)) return null;
+// How far every knot of the net is from a spot, and which knot comes next on the way there. Kept, because a goal lasts a while.
+function field(M, X, Z) {
   const N = web(M),
-    a = inside(M, x, z),
-    b = inside(M, X, Z),
-    l = hyp(X - x, Z - z) || 1,
-    H = M.houses.filter((h, i) => {
-      const u = ((h.x - x) * (X - x) + (h.z - z) * (Z - z)) / l;
-      return i === a || i === b || (u > -h.r && u < l + h.r && Math.abs((h.x - x) * (Z - z) - (h.z - z) * (X - x)) / l < h.r + 1);
-    });
-  // the building in the way that is nearest, unless we are in one: get past it first
-  const first = a >= 0 ? M.houses[a] : H.sort((p, q) => hyp(p.x - x, p.z - z) - hyp(q.x - x, q.z - z))[0];
-  if (!first) return null;
-  const same = first === M.houses[b],
-    L = N[M.houses.indexOf(first)],
-    D = new Map(),
-    from = new Map(),
+    key = Math.round(X) * 1000 + Math.round(Z);
+  let F = N.field.get(key);
+  if (F) return F;
+  F = new Map();
+  const D = N.at.map(n => [n, hyp(n.x - X, n.z - Z)]),
     todo = new Set();
-  for (const n of L)
-    if (open(M, x, z, n.x, n.z, 0.38)) {
-      D.set(n, hyp(n.x - x, n.z - z));
+  for (const [n, d] of D)
+    if (d < FAR && open(M, n.x, n.z, X, Z, 0.38)) {
+      F.set(n, { d, next: null });
       todo.add(n);
     }
-  let best = null,
-    bd = 1e9;
   while (todo.size) {
     let n = null;
-    for (const q of todo) if (!n || D.get(q) < D.get(n)) n = q;
+    for (const q of todo) if (!n || F.get(q).d < F.get(n).d) n = q;
     todo.delete(n);
-    const d = D.get(n);
-    if (d >= bd) break;
-    const far = hyp(X - n.x, Z - n.z),
-      out = !same && inside(M, n.x, n.z) < 0;
-    if (d + far < bd && (same ? open(M, n.x, n.z, X, Z, 0.38) : out && clearOf(first, n, X, Z))) {
-      best = n;
-      bd = d + far;
-    }
+    const { d } = F.get(n);
     for (const [q, w] of n.to)
-      if (d + w < (D.get(q) ?? 1e9)) {
-        D.set(q, d + w);
-        from.set(q, n);
+      if (d + w < (F.get(q)?.d ?? 1e9)) {
+        F.set(q, { d: d + w, next: n });
         todo.add(q);
       }
   }
-  if (!best) return null;
-  while (from.has(best) && hyp(best.x - x, best.z - z) > 0) {
-    const q = from.get(best);
-    if (hyp(q.x - x, q.z - z) < 0.45) break; // already there: on to the next
-    best = q;
-  }
-  return best;
+  if (N.field.size > 120) N.field.delete(N.field.keys().next().value);
+  N.field.set(key, F);
+  return F;
 }
-// Does the straight line from here miss this one building?
-function clearOf(h, n, X, Z) {
-  return open({ boxes: h.walls }, n.x, n.z, X, Z, 0.4);
+// The next place to walk to on the way from one spot to another.
+// null: walk straight there.
+export function route(M, x, z, X, Z) {
+  if (open(M, x, z, X, Z)) return null;
+  const L = [...field(M, X, Z)].map(([n, f]) => [n, f, hyp(n.x - x, n.z - z) + f.d]).sort((a, b) => a[2] - b[2]);
+  for (const [n, f] of L) {
+    if (!open(M, x, z, n.x, n.z, 0.38)) continue;
+    return hyp(n.x - x, n.z - z) < 0.45 ? f.next : n; // already there: on to the next
+  }
+  return null;
 }
 // ---- the vote for a map -----------------------------------------------------------------------------------
 // tally: { choice: votes }. The most votes win; a tie, or a win for the surprise, is settled by lot.

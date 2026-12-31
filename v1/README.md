@@ -45,19 +45,36 @@ The Flipper Games, in more detail: the ground, buildings, hiding places, loot an
 
 The twelve-penguin maps and what is on them:
 - `js/brawl-lands.js`: the four places as plain lists (outline, buildings, holes, rides). Add a map there; `js/brawl-maps.js` grows it, and `DYE` in `js/brawl-town.js` colours its ground
+- Buildings with corners (L, T, U, stepped): give a place `buildings`, each a list of rectangles and doors. `js/brawl-build.js` makes one plan per rectangle, with a wide opening between them, and adds windows, inside walls, hiding places and loot. `together()` says whether two of them are one building
+- A place marked `trial` is still being built: only the owner gets a button for it, and it is not in the vote or the surprise. `village2`, `harbor2`, `station2` and `valley2` are new versions of the four places and borrow their look (`like`). To let everybody in, take `trial` out. Test: `tools/tests/newmaps.mjs`
+- `bay2`, `rink2` and `ship2` (`MAPS` in `js/brawl-sim.js`) are new versions of the three small maps, also `trial`. Nothing on them is mirrored: `once` lists walls that stand on one side only, and with `swap` the teams change ends every round (`homeOf()`). Their outlines are `OWN` in `js/sim.js`, which the water in `js/world.js` reads too. Test: `tools/tests/newsmall.mjs`
+- `lane` is a strip of ice (quicker, harder to stop on), `piles` are rows of crates, `roads` colour the ground
+- Bots find their way over one net for the whole place (`route()` in `js/brawl-maps.js`). `offWall()` keeps their goals out of walls
 - `js/brawl-ride.js`: lifts, crane, zip lines, ladders, the snowcat, swim holes, vents, thin ice and the light switch
 - `js/brawl-gear.js`: two weapons at a time, rare and golden ones, the harpoon, mines, walls, decoys and the sled
 - `js/brawl-yeti.js`: the Yeti and its chest, and coming back as a wolf. `js/brawl-seek.js`: Hide and Seek
 - `js/brawl-town.js` and `js/brawl-den.js` draw all of it, except decoys: `decoys()` in `js/brawl.js` draws those as a full copy of their owner. Test: `tools/tests/decoy.mjs` `js/brawl-show.js`: the replay and the podium
 - Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
 
+### What stops what
+`js/brawl-solid.js` knows every wall, window, floor, roof, chimney, mast and bow at its real height. `ray()` finds the first of them on a line, and everything in the Flipper Games asks it: bullets and the harpoon (`barrier()` in `js/brawl-sim.js`), snowballs, rockets and grenades (`balls()`), blades, blasts (`bare()`), the aim mark, aim help and the bots (`clearShot()`). `aside()` keeps bodies out of chimneys, masts and bows, `roofAt()` slides them off pitched roofs. The three small maps still use the simpler `sight()`.
+- A new kind of building needs a plan in `PLANS` (`js/brawl-maps.js`) and nothing else, unless it has parts of its own: add those in `partsOf()` with the numbers the picture uses
+- A window is open from `SILL` to `HEAD`, in the rules and in the picture alike
+- Test: `node --experimental-default-type=module tools/tests/solid.mjs` (about a minute) tries every building on every map
+
 ### Two thumbs, and looking out of a hiding place
 - The left thumb walks, the right one looks. The fire button also turns the view while it is held, so does any button on the right (`drag()` in `js/brawl.js`). `#fire2` is a second trigger for the left thumb. Guns go off on the press (`atOnce()`), snowballs and grenades on the release. `aimHelp()` is the aim help, with a switch in the pause menu (`lf-aimhelp`)
 - Hidden indoors, both low views look out from the hiding place itself (`gapAt`, heights in `GAP`); outside, the close view circles it. `room4()` is what the camera may not pass through. Test: `tools/tests/thumbs.mjs`
 - What the first playtest of the Close view asked for (SB-01 to SB-13) is measured by `tools/tests/close.mjs`
 - What the first playtest of the Flipper Games asked for (FG-01 to FG-13, all but FG-05) is measured by `tools/tests/flipfix.mjs` (rules) and `tools/tests/flipsee.mjs` (picture). Weapon strength is `EVEN` in `js/brawl-sim.js`: a full load of anything must finish an unhurt rival. `KIND` there makes bots go easier on each other than on people, which is what keeps matches near four minutes; check with `balance.mjs` after touching either
-- `offer()` and `grabGun()` in `js/brawl-sim.js` are the Take button; `stung()` in `js/brawl-games.js` is what bots do when hit from far away; `walled()` is what blades and blasts may not go through
+- `offer()` and `grabGun()` in `js/brawl-sim.js` are the Take button; `stung()` in `js/brawl-games.js` is what bots do when hit from far away. What blades and blasts may not go through is under What stops what
 - Tilt steering in Downhill Dash is offered on the start line (`tilts()` in `js/main.js`). Test: `tools/tests/tilt.mjs`
+
+### Throwing snowballs
+- Tap Throw (shorter than `TUNE.tap`): the quick one. Hold: `power()` makes it go further, faster and colder until `TUNE.charge`, and inside `TUNE.win` it is perfect. Chill is the damage: 20 for a tap, up to 38, 54 for a perfect one
+- `arc()` in `js/brawl-sim.js` is the way a snowball flies, `toss()` throws along it and `flight()` hands the same line to the dots on screen, so change it in one place only. Under a roof it is thrown flatter
+- `#fire2` is the left thumb's button: a quick throw on the press, or it calls off a throw the right thumb is winding up. The penguin walks on for a moment when the left thumb leaves the stick (`coast` in `js/brawl.js`). With a gun it is a second trigger
+- `snowAim()` helps the aim, `leadMark()` draws the spot to aim at in front of somebody who is walking. Tests: `tools/tests/throws.mjs` (rules) and `tools/tests/quick.mjs` (two thumbs)
 
 ### Guns, sights and moving (stage 1 of the bigger Flipper Games)
 - Aiming up and down: `eyeLine()` in `js/brawl.js` turns what the mark rests on into `pit`; without it (from above, or a bot) shots stay flat. `bullet()` in `js/brawl-sim.js` decides body, head or miss
@@ -87,7 +104,7 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
-    for t in emotes brawl-emotes brawl brawl-net flipper lands cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
+    for t in emotes brawl-emotes brawl brawl-net flipper lands solid cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
     for p in host name rules manners eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.

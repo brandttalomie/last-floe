@@ -3,7 +3,7 @@ import { story, tune, inkOn, uPx } from './look.js';
 import { tex, pic, textures } from './assets.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { reach, rocksOf } from './sim.js';
+import { reach, rocksOf, OWN } from './sim.js';
 import { MAPS, RULES } from './config.js';
 import { stand, track3, drop3, setHome, gather, quality, dim } from './batch.js';
 
@@ -172,6 +172,7 @@ const wu = {
   R: { value: 7 },
   hole: { value: 0 },
   sq: { value: 0 },
+  own: { value: Array.from({ length: 8 }, () => new T.Vector2()) },
   on: { value: 0 },
   rip: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, -99, 0)) },
 };
@@ -187,19 +188,30 @@ waterMat.onBeforeCompile = s => {
     '#include <roughnessmap_fragment>',
     '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor + clamp(foam, 0., 1.) * .6, .3, smoothstep(14., 110., r));',
   );
-  Object.assign(s.uniforms, { uT: wu.t, uShelf: wu.shelf, uR: wu.R, uHole: wu.hole, uSq: wu.sq, uRip: wu.rip, uRipOn: wu.on, uAmb: wu.amb });
+  Object.assign(s.uniforms, {
+    uT: wu.t,
+    uShelf: wu.shelf,
+    uR: wu.R,
+    uHole: wu.hole,
+    uSq: wu.sq,
+    uOwn: wu.own,
+    uRip: wu.rip,
+    uRipOn: wu.on,
+    uAmb: wu.amb,
+  });
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position.xz;');
   s.fragmentShader = s.fragmentShader
     .replace(
       '#include <common>',
-      '#include <common>\nvarying vec2 vW; uniform float uT,uR,uHole,uSq; uniform vec3 uShelf; uniform vec4 uRip[4]; uniform float uRipOn; uniform vec3 uAmb;',
+      '#include <common>\nvarying vec2 vW; uniform float uT,uR,uHole,uSq; uniform vec2 uOwn[8]; uniform vec3 uShelf; uniform vec4 uRip[4]; uniform float uRipOn; uniform vec3 uAmb;',
     )
     .replace(
       '#include <map_fragment>',
       `float r = length(vW); vec2 d = vW / max(r, .001);
       float e = uSq > 4.5 ? 1.02 + .06 * ((d.y*d.y-d.x*d.x)*(d.y*d.y-d.x*d.x) - 4.*d.x*d.x*d.y*d.y) + .32 * (d.y*d.y-d.x*d.x)*d.x*d.y + .05 * (d.y*d.y-d.x*d.x) : uSq > 3.5 ? 1. / sqrt(sqrt(d.x*d.x*d.x*d.x / .4096 + d.y*d.y*d.y*d.y / 2.0736)) : uSq > 2.5 ? 1. + .2 * (d.y*d.y-d.x*d.x) : uSq > 1.5 ? .98 + .13 * (4.*d.y*d.y*d.y - 3.*d.y) : uSq > .5 ? min(.88 / max(abs(d.x), abs(d.y)), 1.12) : 1.;
+      if (uSq > 5.5) { e = 0.; vec2 cs = vec2(1., 0.); for (int i = 0; i < 8; i++) { e += dot(uOwn[i], cs); cs = vec2(cs.x*d.x - cs.y*d.y, cs.y*d.x + cs.x*d.y); } }
       float q = max(r - uR * e, uHole > .01 ? uHole - r : -1.); if (q < -.22) discard;
       diffuseColor.rgb = mix(diffuseColor.rgb, uShelf, exp(-max(q, 0.) * 2.3) * .46 + exp(-max(q, 0.) * .5) * .05);
       vec2 fo = texture2D(normalMap, vW * .55 + uT * vec2(.02, -.014)).xy + texture2D(normalMap, vW * 1.3 - uT * vec2(.03, .02)).xy; float lap = .5 + .5 * sin(uT * .9 + d.x * 3. + d.y * 5.);
@@ -421,11 +433,19 @@ export function buildFloe(mapIx, R0, r, breaking) {
   }
   wu.R.value = r;
   wu.hole.value = map.hole;
-  wu.sq.value = { circle: 0, square: 1, trefoil: 2, waist: 3, rink: 4, claw: 5 }[map.shape];
+  wu.sq.value = { circle: 0, square: 1, trefoil: 2, waist: 3, rink: 4, claw: 5 }[map.shape] ?? 6;
+  OWN[map.shape]?.forEach(([a, b], i) => wu.own.value[i].set(a, b));
   if (!hidden) setSky(map.sky);
 }
 // The ice that goes next: cracks creep in from the edge while the clock runs, and the strip reddens as time runs out.
-const crackMat = new T.MeshBasicMaterial({ color: '#0d5279', transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false, side: T.DoubleSide }),
+const crackMat = new T.MeshBasicMaterial({
+    color: '#0d5279',
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false,
+    toneMapped: false,
+    side: T.DoubleSide,
+  }),
   bandMat = new T.MeshBasicMaterial({ color: '#ff4a2e', transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: T.DoubleSide });
 let cracks = null,
   band = null,
@@ -1726,7 +1746,8 @@ export function frame(t, dt) {
     if (cam.view?.enabled) cam.clearViewOffset();
   } else if (home && wide) cam.setViewOffset(W, Hh, W * 0.2, 0, W, Hh);
   else if (view.mode === 'cards') cam.setViewOffset(W, Hh, 0, Hh * (asp < 1 ? 0.075 : 0.1), W, Hh);
-  else if (view.mode === 'home' && tight > 1) cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1), W, Hh); // short phones: the name clears the top bar
+  else if (view.mode === 'home' && tight > 1)
+    cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1), W, Hh); // short phones: the name clears the top bar
   else if (view.pad) cam.setViewOffset(W, Hh, pd.r / 2, (pd.b - pd.t) / 2, W, Hh);
   else if (cam.view?.enabled) cam.clearViewOffset();
   cam.position.set(

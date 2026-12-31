@@ -2,7 +2,7 @@
 // Run: node --experimental-default-type=module tools/tests/flipfix.mjs   (V=1 prints every weapon)
 import { makeBrawl, step, WEAPONS, TUNE, sight, offer, label } from '../../js/brawl-sim.js';
 import { LAND } from '../../js/brawl-games.js';
-import { inside, LANDS } from '../../js/brawl-maps.js';
+import { inside, LANDS, TRIALS } from '../../js/brawl-maps.js';
 const hyp = Math.hypot,
   all = [...Array(12).keys()],
   rng = s => () => ((s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x6d2b79f5) | 0), ((s ^ (s >>> 14)) >>> 0) / 4294967296);
@@ -74,7 +74,7 @@ for (const uv of [true, false]) {
   const slow = {};
   let tries = 0,
     stuck = 0;
-  for (const map of LANDS) {
+  for (const map of [...LANDS, ...TRIALS]) {
     set({ map });
     const D = LAND.houses.flatMap(h => h.doors);
     slow[map] = [0, 0];
@@ -163,7 +163,7 @@ for (const D of [24, 32, 40]) {
     m = 0,
     boom = 0,
     bn = 0;
-  for (const map of LANDS) {
+  for (const map of [...LANDS, ...TRIALS]) {
     set({ map });
     const walls = LAND.houses.flatMap(h => (h.walls || []).filter(w => !w.open && !w.low && w.hu > 1).slice(0, 2)).slice(0, 5),
       doors = LAND.houses.flatMap(h => h.doors).slice(0, 6);
