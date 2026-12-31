@@ -2,7 +2,7 @@
 // Town life goes on behind it. main.js hands over the camera and the taps while it is open.
 import { T, V, C, sin, cos, PI, min, max, hypot, clamp, rod, orb, ringAt, part, group, ball, cube, paint } from './parts.js';
 import { deck, cam, puff, hAt, trails } from './world.js';
-import { track3, drop3 } from './game/batch.js';
+import { track3 } from './game/batch.js';
 import { box } from './solids.js';
 import { Actor } from './actor.js';
 import { snd } from './sound.js';

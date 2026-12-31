@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { U, uPx, snowy, woven, ink } from './look.js';
-import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
+import { U, uPx, woven, ink } from './look.js';
+import { scene, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
 import { setTime, aimTime, S, now, dome, uSt } from './sky.js';
 import { Gait } from './gait.js';
 import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip, away as aimAway } from './shoulder.js';
@@ -13,32 +13,33 @@ import { Pace } from './pace.js';
 import { takeHit, hitTick, hitPose, tier } from './hits.js';
 import { HATS, FACES, SCARVES, GEAR, SHOES, EMOTES } from './game/config.js';
 import FEATURES from '../features.json';
-import RESULTS from '../results.json';
-import BUDGET from '../budget.json';
 import { store, steps, did, faults, onFault, said, judge, pack, unpack } from './note.js';
 import { version } from '../package.json';
-import { uG, uW, water, falls, fire, FIRE, halos, halo, air, uAir, aimAir, props, trees, furnish, paintSign, mats, V, lamps } from './town.js';
-import { lens, lean, stand as standBack, off as noLens, develop, choose as develops } from './lens.js';
+import { uG, uW, falls, fire, FIRE, halos, air, uAir, aimAir, trees, mats } from './town.js';
+import { props, furnish, paintSign, surface, damage, smash, propTick, wire as wireProps } from './props.js';
+import { flag, oldFlag, wash1 } from './linen.js';
+import { V, r2, pick } from './util.js';
+import { SMOKE, HOT, RED, ICY, PARTY, DOWN } from './palette.js';
+import { speed, quick, hunt, verdict, past, wire as wireSpeed } from './speed.js';
+import { lens, lean, stand as standBack, develop, choose as develops } from './lens.js';
 import { Ragdoll, crowd } from './ragdoll.js';
 import { Cloth, cloths, shapeOf } from './cloth.js';
 import { shape, bearing } from './bodies.js';
 import { Sway, MOVES } from './sway.js';
 import { Actor } from './actor.js';
-import { solids, box, drum } from './solids.js';
-import { brass, shells, chunks, lumps, shards, fish, loose, sparks, tails, spark, hole, unhole } from './fx.js';
+import { solids } from './solids.js';
+import { brass, shells, chunks, lumps, fish, loose, sparks, tails, spark, hole, unhole } from './fx.js';
 import { snd, wake, audio, hum } from './sound.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { range } from './range.js';
 import { gather, stand, quality } from './game/batch.js';
 import { jobs } from './game/assets.js';
-import { Penguin, wrapAng, girth, front } from './game/penguin.js';
+import { Penguin, girth, front } from './game/penguin.js';
 import { GUNS, HOLD, MUZZLE, paint, M as KM, DEBRIS, rocketG } from './game/brawl-kit.js';
 const join = L => mergeGeometries(L.map(g => ((g = g.index ? g.toNonIndexed() : g), Object.keys(g.attributes).forEach(k => ['position', 'normal', 'color'].includes(k) || g.deleteAttribute(k)), g)));
 const { sin, cos, PI, min, max, abs, hypot, atan2, random, round } = Math,
   $ = id => document.getElementById(id),
-  r2 = () => random() * 2 - 1,
-  pick = a => a[(random() * a.length) | 0],
   calm = matchMedia('(prefers-reduced-motion:reduce)').matches,
   phone = matchMedia('(pointer:coarse)').matches;
 quality.mirror = false;
@@ -219,7 +220,7 @@ function restyle(b, look = on('own') ? own(b) : luck()) {
 function near(x, z) {
   return min(1, 3.2 / (1 + hypot(lens.eye.x - x, lens.eye.y - 1, lens.eye.z - z)));
 }
-function rodOf(g) {
+function rodOf() {
   const o = new T.Group(),
     m = new T.Mesh(new T.CylinderGeometry(0.008, 0.02, 1.9, 6).translate(0, 0.95, 0).rotateX(0.95), new T.MeshStandardMaterial({ color: '#8f5b31', roughness: 0.7 })),
     l = new T.Line(new T.BufferGeometry().setFromPoints([V(0, 0, 0), V(0, -1, 0)]), new T.LineBasicMaterial({ color: '#f7f3ea' })),
@@ -307,14 +308,6 @@ const W = {
   harpoon: { name: 'Harpoon', n: 1, gap: 0, kick: 0.9, jolt: 0.12 },
   mackerel: { name: 'Mackerel', n: 1, gap: 0 },
 };
-const SMOKE = ['#dfe6ec', '#aab4bd', '#5b636b'].map(c => new T.Color(c)),
-  HOT = ['#fff0a8', '#ffb52b', '#ff7a1c', '#e8411c'].map(c => new T.Color(c)),
-  RED = ['#d0121b', '#a50d16', '#e8303a'].map(c => new T.Color(c)),
-  ICY = ['#eaf6ff', '#cfe9fb', '#ffffff'].map(c => new T.Color(c)),
-  PARTY = ['#ff5fa8', '#ffd83d', '#3fc7f0', '#5fd36a', '#b25be8', '#ff8a2f'].map(c => new T.Color(c)),
-  DOWN = ['#ffffff', '#23303d', '#e9eef2'].map(c => new T.Color(c));
-// which shape each of these is drawn as
-[SMOKE, HOT, DOWN, RED].forEach((L, i) => L.forEach(c => (c.kind = i + 1)));
 let gun = 'shotgun',
   queue = null,
   aim = V(0, 0.8, 0),
@@ -456,127 +449,6 @@ function land(hit, d, w) {
   if (hit.bird) return hurt(hit.bird, w.dmg, d, hit, w);
   if (hit.prop) return damage(hit.prop, 1, d, p, n);
   surface(mat, p, n, d);
-}
-function surface(mat, p, n, d, owner) {
-  const T1 = on('tail'),
-    back = [n.x * 2.2 - d.x, n.y * 2.2 + 0.6, n.z * 2.2 - d.z];
-  if (mat === 'water') {
-    for (let i = 0; i < 9; i++) puff(p.x, p.y + 0.05, p.z, r2() * 0.8, 1.6 + random() * 3, r2() * 0.8, 0.12, 0.5, pick(ICY));
-    return;
-  }
-  if (!T1) {
-    for (let i = 0; i < 4; i++) puff(p.x, p.y, p.z, back[0] + r2(), random() * 2, back[2] + r2(), 0.14, 0.35, ICY[0]);
-    return;
-  }
-  if (mat === 'ground' || mat === 'snow') {
-    snd.snow();
-    for (let i = 0; i < 8; i++) puff(p.x, p.y + 0.03, p.z, back[0] * 0.5 + r2(), 1.4 + random() * 2.6, back[2] * 0.5 + r2(), 0.09 + random() * 0.14, 0.45, pick(ICY));
-    if (mat === 'ground' && on('trails')) trails.add(p.x, p.z, 0.13, 0, [1, 1, 1], 0.7);
-    if (mat === 'snow') hole(p, n, 0.16, '#a9c4dc', 1, owner);
-  } else if (mat === 'metal' || mat === 'rock') {
-    mat === 'metal' ? snd.metal() : snd.ice();
-    spark(p.x, p.y, p.z, 9, back);
-    hole(p, n, 0.13, '#1d242b', 0, owner);
-  } else if (mat === 'ice' || mat === 'glass') {
-    snd.ice();
-    for (let i = 0; i < 4; i++) shards.add(p.x, p.y, p.z, back[0] + r2() * 2, 1 + random() * 2.6, back[2] + r2() * 2, 0.35 + random() * 0.5, 2, pick(['#a5e6fa', '#dff6fd']));
-    hole(p, n, 0.42, '#f4fcff', 2, owner);
-  } else {
-    snd.wood();
-    for (let i = 0; i < 4; i++) chunks.add(p.x, p.y, p.z, back[0] + r2() * 1.6, 1 + random() * 2.4, back[2] + r2() * 1.6, 0.22 + random() * 0.25, 3, pick(['#c99a63', '#8f5b31', '#e0b985']));
-    spark(p.x, p.y, p.z, 2, back);
-    hole(p, n, 0.13, '#2c1a10', 0, owner);
-  }
-}
-// ---- things break ----------------------------------------------------------------------------------------------------------
-function damage(p, n, d, at, nrm) {
-  if (p.dead) return;
-  if (at) surface(p.mat === 'barrel' ? 'wood' : p.mat, at, nrm, d, p);
-  if (!on('smash')) return;
-  p.hp -= n;
-  p.wob = 1;
-  p.wd = [d.x, d.z];
-  if (p.kind === 'sign' && p.hp <= p.max * 0.6) p.loose = 1; // one chain gives way first
-  if (p.hp <= 0) smash(p, d);
-}
-function smash(p, d, big = 1) {
-  if (p.dead) return;
-  if (p.kind === 'board') say(`${round(hypot(p.x - me.x, p.z - me.z))} m!`, p.x, p.y + 1.9, p.z, '#ffd83d');
-  if (p.kind === 'tank' && !p.v) {
-    // the valve goes first: it flies about, then it goes up
-    p.v = { x: d.x * 3 + r2() * 2, y: 7 + random() * 2, z: d.z * 3 + r2() * 2, t: 0.85, r: r2() * 9 };
-    if (p.body) p.body.off = true;
-    unhole(p);
-    return;
-  }
-  p.dead = true;
-  p.m.visible = false;
-  if (p.body) p.body.off = true;
-  unhole(p);
-  const { x, z } = p.m.position,
-    y = p.m.position.y + (['window', 'sign'].includes(p.name) || p.kind.startsWith('snowh') ? 0 : 0.4);
-  const L = p.mat === 'ice' || p.mat === 'glass' ? shards : p.mat === 'snow' ? lumps : chunks;
-  p.mat === 'glass' ? snd.glass() : p.mat === 'snow' ? snd.snow() : p.mat === 'ice' ? (snd.ice(), snd.smash()) : snd.smash();
-  const n = p.mat === 'glass' ? 18 : p.kind === 'ice' ? 22 : 13;
-  for (let i = 0; i < n; i++) L.add(x + r2() * p.r * 0.7, y + r2() * 0.35, z + r2() * p.r * 0.6, d.x * (2 + random() * 3) * big + r2() * 2.4, 1.6 + random() * 3.6 * big, d.z * (2 + random() * 3) * big + r2() * 2.4, 0.7 + random() * 1.3, 14 + random() * 8, pick(p.chips));
-  for (let i = 0; i < 8; i++) puff(x + r2() * 0.4, y, z + r2() * 0.4, r2() * 1.5, random() * 1.6, r2() * 1.5, 0.35, 0.6, p.mat === 'wood' ? new T.Color('#c9b08e') : ICY[0], 0, 0.5);
-  if (p.kind === 'fish') {
-    for (let i = 0; i < 12; i++) fish.add(x, 0.8, z, r2() * 3 + d.x * 2, 4 + random() * 4, r2() * 3 + d.z * 2, 1, 26);
-    say('Herring!', x, 1.7, z, '#ffd83d');
-  }
-  if (p.kind === 'snowhead') say('Headshot!', x, 2, z, '#ffd83d');
-  if (p.kind === 'glass') halos[0].material.opacity *= 0.5;
-  // whatever stood on it comes down
-  for (const q of props) if (!q.dead && q !== p && !['glass', 'sign'].includes(q.kind) && q.m.position.y > p.m.position.y + 0.2 && hypot(q.x - p.x, q.z - p.z) < 0.75) q.fall = 0;
-}
-function propTick(dt) {
-  for (const p of props) {
-    if (p.dead) continue;
-    const m = p.m;
-    if (p.v) {
-      p.v.t -= dt;
-      p.v.y -= 9 * dt;
-      m.position.x += p.v.x * dt;
-      m.position.y = max(hAt(m.position.x, m.position.z), m.position.y + p.v.y * dt);
-      m.position.z += p.v.z * dt;
-      m.rotation.x += p.v.r * dt;
-      m.rotation.z += 11 * dt;
-      A.set(0, 0.95, 0).applyMatrix4(m.matrixWorld);
-      for (let i = 0; i < 2; i++) puff(A.x, A.y, A.z, r2() * 2, r2() * 2, r2() * 2, 0.3, 0.3, pick(HOT), 0, 0.9);
-      if (p.v.t < 0) {
-        p.dead = true;
-        m.visible = false;
-        boom(m.position.x, m.position.y + 0.4, m.position.z, 3);
-      }
-      continue;
-    }
-    if (p.fall !== undefined) {
-      p.fall -= 14 * dt;
-      m.position.y += p.fall * dt;
-      let g = hAt(p.x, p.z) + (p.kind.startsWith('snow') ? 0.22 : 0);
-      for (const q of props) if (!q.dead && q !== p && q.fall === undefined && q.m.position.y < m.position.y - 0.3 && hypot(q.x - p.x, q.z - p.z) < 0.6 && q.kind === 'crate') g = max(g, q.m.position.y + 0.9);
-      if (m.position.y < g) {
-        m.position.y = g;
-        snd.thud(0.7);
-        if (p.fall < -4 && p.kind === 'snowhead') smash(p, V(0, 0, 0.3));
-        p.fall = undefined;
-        if (p.kind === 'crate' && p.body) {
-          p.body0 ||= p.body;
-          p.body.off = true;
-          p.body = box(p.x, p.z, 0.44, 0.44, -1, g + 0.9, p.a);
-        }
-      }
-    }
-    p.wob *= Math.exp(-6 * dt);
-    const q = p.wob * sin(t * 38) * 0.09,
-      lean = 1 - p.hp / p.max;
-    if (p.kind === 'sign') {
-      const L = p.loose ? 0.42 + 0.05 * sin(t * 2.1) + q * 2 : q + 0.02 * sin(t * 1.4) * U.uF3.value.y;
-      m.rotation.z += (L - m.rotation.z) * min(1, dt * 7);
-      m.position.y = p.home.y - (p.loose ? 0.28 : 0);
-      m.rotation.x = q * 2;
-    } else if (p.kind !== 'glass') m.rotation.set(q * (p.wd?.[1] || 0) + lean * 0.05, p.a, -q * (p.wd?.[0] || 0) + lean * 0.06);
-  }
 }
 // ---- somebody is hit -------------------------------------------------------------------------------------------------------
 const wetRed = [0.36, 0.006, 0.012];
@@ -1650,7 +1522,6 @@ function birdDo(b, dt) {
     const q = hitTick(b, dt);
     if (q) (b.x += q[0] * dt), (b.z += q[1] * dt);
   }
-  const was = b.hitR?.w;
   if (b.st === 'stand') hitPose(b, t);
   if (b.po && on('lives')) posed(b, dt);
   else b.rod.visible = false;
@@ -2117,99 +1988,6 @@ function setAim(v) {
   aiming.want = v;
   $('bAim').setAttribute('aria-pressed', String(v));
 }
-// ---- the flag ---------------------------------------------------------------------------------------------------------------
-const POLE = [-7.3, 1.4];
-const flagC = '#d8321e';
-{
-  const m = new T.Mesh(new T.CylinderGeometry(0.045, 0.06, 4.4, 10).translate(0, 2.2, 0), new T.MeshStandardMaterial({ color: '#c9d2d9', roughness: 0.4, metalness: 0.4 }));
-  m.position.set(POLE[0], hAt(...POLE) - 0.1, POLE[1]);
-  m.castShadow = true;
-  ink(m);
-  scene.add(m);
-}
-const FY = hAt(...POLE) + 4.2;
-const flag = new Cloth(
-  10,
-  6,
-  woven(new T.MeshStandardMaterial({ color: flagC, roughness: 0.8, side: T.DoubleSide }), '52.'),
-  (i, j, v) => v.set(POLE[0] + 0.05 + i * 0.17, FY - j * 0.17, POLE[1] + 0.02 * i),
-  i => i === 0,
-);
-flag.air = 2.1;
-const oldFlag = new T.Mesh(new T.PlaneGeometry(1.7, 1.02).translate(0.9, 0, 0), new T.MeshStandardMaterial({ color: flagC, roughness: 0.8, side: T.DoubleSide }));
-oldFlag.position.set(POLE[0], FY - 0.51, POLE[1]);
-oldFlag.castShadow = true;
-scene.add(flag.m, oldFlag);
-// ---- washing on a line over the street, for penguins to slide through ---------------------------------------------------------
-const LINE = [
-  [4.95, 1.75],
-  [5.55, 4.5],
-];
-const quilt = (a, b, c, spots) => {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 256;
-  const x = cv.getContext('2d');
-  for (let i = 0; i < 4; i++)
-    for (let j = 0; j < 4; j++) {
-      x.fillStyle = [a, b, c][(i * 2 + j) % 3];
-      x.fillRect(i * 64, j * 64, 64, 64);
-      x.fillStyle = [b, c, a][(i * 2 + j) % 3];
-      x.beginPath();
-      if (spots) x.arc(i * 64 + 32, j * 64 + 32, 15, 0, 7);
-      else x.moveTo(i * 64 + 32, j * 64 + 10), x.lineTo(i * 64 + 54, j * 64 + 32), x.lineTo(i * 64 + 32, j * 64 + 54), x.lineTo(i * 64 + 10, j * 64 + 32);
-      x.fill();
-      x.strokeStyle = 'rgba(255,255,255,.75)';
-      x.setLineDash([5, 4]);
-      x.lineWidth = 2;
-      x.strokeRect(i * 64 + 4, j * 64 + 4, 56, 56);
-    }
-  const t = new T.CanvasTexture(cv);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 4;
-  return new T.MeshStandardMaterial({ map: t, roughness: 0.95, side: T.DoubleSide });
-};
-const wash1 = [];
-{
-  const [[ax, az], [bx, bz]] = LINE,
-    y = 1.78,
-    pm1 = snowy(new T.MeshStandardMaterial({ color: '#7a4a2a', roughness: 0.8 }));
-  for (const [x, z] of LINE) {
-    const m = new T.Mesh(new T.CylinderGeometry(0.055, 0.075, 2.1, 9).translate(0, 0.95, 0), pm1);
-    m.position.set(x, hAt(x, z), z);
-    m.castShadow = true;
-    ink(m);
-    scene.add(m);
-    drum(x, z, 0.07, -1, 2);
-  }
-  const sag = u => y - 0.14 * sin(u * PI),
-    pts1 = Array.from({ length: 17 }, (_, i) => V(ax + ((bx - ax) * i) / 16, sag(i / 16), az + ((bz - az) * i) / 16));
-  scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts1), 24, 0.012, 5), new T.MeshStandardMaterial({ color: '#e8e2d2', roughness: 0.9 })));
-  [
-    [0.07, 0.48, quilt('#d8432f', '#f4e3c1', '#2f7db8', false)],
-    [0.53, 0.93, quilt('#2a9d6f', '#f7f3ea', '#f2b61f', true)],
-  ].forEach(([u0, u1, m]) => {
-    const n = 9,
-      c = new Cloth(
-        n,
-        n,
-        m,
-        (i, j, v) => {
-          const u = u0 + ((u1 - u0) * i) / n;
-          v.set(ax + (bx - ax) * u, sag(u) - (j / n) * 1.32, az + (bz - az) * u);
-        },
-        (i, j) => j === 0 && i % 3 === 0,
-        { air: 0.45, gap: 0.05, turns: 4, fall: 11 },
-      );
-    wash1.push(c);
-    scene.add(c.m);
-    for (let i = 0; i <= 3; i++) {
-      const u = u0 + ((u1 - u0) * i) / 3,
-        g = new T.Mesh(new T.BoxGeometry(0.03, 0.12, 0.045), new T.MeshStandardMaterial({ color: '#f2b61f', roughness: 0.7 }));
-      g.position.set(ax + (bx - ax) * u, sag(u), az + (bz - az) * u);
-      scene.add(g);
-    }
-  });
-}
 // ---- words that pop up ---------------------------------------------------------------------------------------------------
 const words = [];
 function say(s, x, y, z, c) {
@@ -2498,7 +2276,6 @@ export function draw(dt, real = dt) {
       g = first ? held[gun] : kickG;
     for (const f of [flash, oldFlash]) {
       f.position.copy(p);
-      const z = f.rotation.z;
       g.getWorldQuaternion(f.quaternion);
       f.rotateZ(flashM.uniforms.s.value);
       f.scale.setScalar((W[gun].size || 1) * (first ? 0.42 : 0.95) * (f === flash ? 0.7 + 0.5 * (me.fl / me.fl0) : 0.7));
@@ -2701,17 +2478,13 @@ if ($('nOn')) $('nOn').onclick = () => {
 $('list').onchange = e => {
   F[e.target.name] = e.target.checked;
   after = true;
-  try {
-    localStorage.setItem('testburg-on', JSON.stringify(F));
-  } catch {}
+  save();
   apply();
 };
 const every = v => {
   for (const f of FEATURES.features) F[f.key] = v && !f.off;
   after = true;
-  try {
-    localStorage.setItem('testburg-on', JSON.stringify(F));
-  } catch {}
+  save();
   apply();
 };
 press('allOn', () => every(true));
@@ -2869,149 +2642,8 @@ function weather(k) {
   setWeather(k);
   $('wx').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.value === k)));
 }
-// ---- speed test: the same quiet town three ways, so the numbers can be compared -----------------------------------------------
-const rest = s => new Promise(f => setTimeout(f, s * 1000));
-// Always the same: dusk, clear, the usual view, full sharpness and full cloth, whatever the town had been set to
-async function speed(k1 = 1) {
-  if (testing) return;
-  range.leave();
-  pane();
-  testing = true;
-  const keep = { ...F },
-    was = after,
-    out = [],
-    pr0 = pr,
-    ease0 = cloths.ease,
-    wx = sky.kind,
-    hour0 = hour,
-    mode0 = mode,
-    g0 = gun;
-  pr = PR;
-  cloths.ease = 1;
-  size();
-  weather('clear');
-  setHour('dusk', true);
-  setView('town');
-  reset();
-  const full = `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)}`;
-  report('Speed test', '');
-  $('copy').hidden = true;
-  for (const [n, f, rough] of [
-    ['Everything on', () => (after = true)],
-    ['Without the new parts', () => ((after = true), NEW.forEach(f => (F[f.key] = false)))],
-    ['Before', () => (after = false)],
-    ['Blizzard', () => ((after = true), weather('blizzard'))],
-    ['Rough (blizzard and explosions)', () => (after = true), 12],
-  ]) {
-    Object.assign(F, keep);
-    f();
-    apply();
-    $('resT').textContent = `Testing: ${n}. Please leave the phone alone for a moment.`;
-    await rest(k1 * (n === 'Blizzard' ? 4 : 1.2)); // a storm takes a few seconds to blow up
-    perf.clear();
-    if (!rough) await rest(5 * k1);
-    else {
-      // everybody thrown about, bullets and blasts, over and over
-      for (let i = 0; i < rough; i++) {
-        const k = ['minigun', 'bazooka', 'shotgun'][i % 3];
-        arm(k);
-        perf.now = W[k].name;
-        aim = V(r2() * 4 + 1, 0.7, r2() * 2);
-        queue = { n: W[gun].n, t: 0 };
-        if (i % 4 === 1) toss();
-        await rest(k1);
-      }
-      perf.now = '';
-      arm(g0);
-    }
-    const q = perf.read(),
-      i = R.info.render;
-    out.push({ n, fps: q && Math.round(q.fps), low: q && Math.round(q.low), cpu: q?.cpu, calls: i.calls, tris: i.triangles, each: rough ? perf.each() : [] });
-  }
-  Object.assign(F, keep);
-  after = was;
-  apply();
-  weather(wx);
-  setHour(hour0, true);
-  setView(mode0);
-  reset();
-  pr = pr0;
-  cloths.ease = ease0;
-  size();
-  testing = false;
-  const by = n => out.find(o => o.n.startsWith(n)),
-    run = { v: +VER, on: [by('Every').fps, by('Every').low], rough: [by('Rough').fps, by('Rough').low], px: full },
-    old = [...RESULTS.runs, ...store.get('runs', [])].filter(r => r.v !== run.v).at(-1),
-    each = by('Rough').each;
-  if (run.on[0] && run.rough[0]) store.set('runs', [...store.get('runs', []), run].slice(-6));
-  const text = [
-    ...out.map(o => `${o.n}: ${o.fps ? `${o.fps} fps, slowest ${o.low}, code ${o.cpu.toFixed(1)} ms` : 'too slow to measure'} (${o.calls} draws, ${Math.round(o.tris / 1000)}k triangles)`),
-    ...(each.length ? ['Slowest with each: ' + each.map(q => `${q.k} ${Math.round(q.low)}`).join(', ')] : []),
-    ...(old && old.px !== full ? [`Version ${old.v} was measured at ${old.px} pixels, so it is not a fair comparison`] : []),
-    `${full} pixels, Testburg v${VER}${pr0 < PR ? '. This phone had been running at lower sharpness before the test' : ''}`,
-  ].join('\n');
-  report('Testburg speed test', text, verdict(out, old));
-  return text;
-}
-// one line anybody can read: does it pass, and is it better than last time?
-function verdict(out, old) {
-  const L = BUDGET.slowestFps,
-    by = n => out.find(o => o.n.startsWith(n));
-  if (out.some(o => !o.fps)) return 'Too slow to measure on this device';
-  const bad = ['Everything', 'Blizzard', 'Rough'].map(by).filter(o => o.low < L),
-    head = bad.length ? `Below ${L} at times: ${bad.map(o => o.n.split(' ')[0].toLowerCase().replace('everything', 'calm town')).join(' and ')}` : `Pass. It never dropped below ${min(...['Everything', 'Blizzard', 'Rough'].map(n => by(n).low))}`;
-  return head + (old ? `. In fights: ${by('Rough').low} at the slowest, version ${old.v} had ${old.rough[1]}` : '');
-}
-function past() {
-  $('past').innerHTML = [...RESULTS.runs, ...store.get('runs', [])]
-    .slice(-6)
-    .reverse()
-    .map(r => `<span><b>v${+r.v}</b> Calm ${+r.on[0]}, slowest ${+r.on[1]}. Fights ${+r.rough[0]}, slowest ${+r.rough[1]}</span>`)
-    .join('');
-}
 press('bTest', () => speed());
 press('bQuick', () => quick());
-// ---- the quick test: tap the number at the top. Ten seconds, the town as it is now
-async function quick() {
-  if (testing) return;
-  report('', '');
-  wake();
-  range.leave();
-  pane();
-  testing = true;
-  const was = after,
-    pr0 = pr;
-  $('res').hidden = false;
-  $('copy').hidden = true;
-  const round = async (s, n = 3) => {
-    $('resT').textContent = `Quick test: ${s}`;
-    await rest(0.8);
-    perf.clear();
-    await rest(n);
-    const q = perf.read();
-    return q ? { fps: Math.round(q.fps), low: Math.round(q.low) } : { fps: 0, low: 0 };
-  };
-  const now = await round('the town as you see it', 4);
-  pr = 1;
-  after = false;
-  apply();
-  size();
-  const least = await round('the least it can draw');
-  after = was;
-  pr = pr0;
-  apply();
-  size();
-  testing = false;
-  const text = [
-    `Now: ${now.fps ? `${now.fps} fps, slowest ${now.low}` : 'too slow to measure'}`,
-    `With almost nothing on: ${least.fps ? `${least.fps} fps, slowest ${least.low}` : 'too slow to measure'}`,
-    `First seconds after loading: ${pace.opening.join(', ') || 'not measured'}`,
-    `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)} pixels (${Math.round((pr / PR) * 100)}% sharpness), Testburg v${version.split('.')[0]}`,
-    ...(least.fps && least.fps < 33 ? ['This phone is being held at 30. Turn off Low Power Mode and try again'] : []),
-  ].join('\n');
-  report('Testburg quick test', text);
-  return text;
-}
 $('fps').onclick = () => quick();
 function report(title, text, head = '', ask = false) {
   $('res').hidden = false;
@@ -3096,111 +2728,6 @@ press('bSaid', () => {
   pane();
   report('Testburg verdicts, version ' + VER, [...list('good', 'Good'), ...list('work', 'Needs work'), ...list('drop', 'Drop'), rest1 ? `No verdict yet: ${rest1} new part${rest1 === 1 ? '' : 's'}` : 'Every new part has a verdict'].join('\n'));
 });
-// ---- find what is slow: one group switched off at a time, then the parts of the groups that cost the most ---------------------
-// It draws sharper than usual on purpose. A phone never shows more than 60 pictures a second, so unless it is kept busy every
-// round would read 60 and nothing would seem to cost anything.
-async function hunt(sec = 2.4) {
-  if (testing) return;
-  report('', '');
-  range.leave();
-  pane();
-  testing = true;
-  const keep = { ...F },
-    was = after,
-    pr0 = pr,
-    ease0 = cloths.ease,
-    wx = sky.kind,
-    top = min(devicePixelRatio || 1, 3),
-    name = Object.fromEntries(FEATURES.features.map(f => [f.key, f.name]));
-  let hidden = false,
-    step = 0;
-  const away = () => (hidden ||= document.hidden);
-  document.addEventListener('visibilitychange', away);
-  $('res').hidden = false;
-  $('copy').hidden = true;
-  const tell = s => ($('resT').textContent = `${s}\nPlease leave the phone alone. This takes about a minute and a half.`),
-    round = async (k, off, what) => {
-      Object.assign(F, keep);
-      for (const o of off) F[o] = false;
-      apply();
-      tell(`Round ${++step}: ${what}`);
-      await rest(sec / 3);
-      perf.clear();
-      await rest(sec);
-      for (let i = 0; i < 8 && (perf.read()?.n ?? 0) < 15; i++) await rest(sec / 2); // a slow phone needs longer for a fair number of pictures
-      const q = perf.read();
-      if (!q) throw new Error('slow');
-      return { k, ms: q.ms };
-    },
-    // everything on, then two or three with something off, then everything on again, and so on
-    run = async L => {
-      const out = [await round(null, [], 'everything on')];
-      for (let i = 0; i < L.length; i++) {
-        out.push(await round(L[i].k, L[i].off, 'without ' + L[i].n));
-        if (i % 3 === 2 || i === L.length - 1) out.push(await round(null, [], 'everything on'));
-      }
-      return out;
-    },
-    pc = (c, q) => (q.share < c.noise ? 'too little to measure' : Math.round(q.share * 100) + '%');
-  let text = '';
-  try {
-    cloths.ease = 1;
-    setWeather('clear');
-    // held at 30 whatever it is asked to draw?
-    after = false;
-    pr = 1;
-    size();
-    const easy = await round(null, [], 'the least it can draw');
-    after = true;
-    pr = PR;
-    size();
-    let busy = await round(null, [], 'everything on');
-    while (busy.ms < 23 && pr < top) {
-      pr = min(top, pr + 0.5);
-      size();
-      busy = await round(null, [], 'sharper, to keep the phone busy');
-    }
-    const live = g => FEATURES.features.filter(f => f.group === g && f.key !== 'gore' && keep[f.key]).map(f => f.key),
-      G = FEATURES.groups.map(g => ({ k: g, n: g.toLowerCase(), off: live(g) })).filter(g => g.off.length),
-      a = await run(G),
-      A = costs(a),
-      worst = A.saved.filter(q => q.share > max(0.04, A.noise)).slice(0, 2),
-      parts = [];
-    for (const q of worst) {
-      const keys = G.find(g => g.k === q.k).off;
-      if (keys.length > 1) parts.push([q.k, costs(await run(keys.map(k => ({ k, n: name[k].toLowerCase(), off: [k] }))))]);
-    }
-    const base = a.filter(r => r.k === null).map(r => r.ms);
-    text = [
-      `${Math.round(innerWidth * pr)} x ${Math.round(innerHeight * pr)} pixels, sharper than normal so the cost shows. Everything on: ${(base.reduce((x, y) => x + y, 0) / base.length).toFixed(1)} ms a picture`,
-      'Time saved by switching off:',
-      ...A.saved.map(q => `${q.k}: ${pc(A, q)}`),
-      ...parts.flatMap(([g, c]) => ['', `Inside ${g}:`, ...c.saved.map(q => `${name[q.k]}: ${pc(c, q)}`)]),
-      '',
-      `Testburg v${version.split('.')[0]}. Calm town, everything else left on. Under ${Math.ceil(max(A.noise, ...parts.map(p => p[1].noise)) * 100)}% is noise`,
-      ...(easy.ms > 30 ? ['This phone was held near 30 fps even when it had little to draw. Turn off Low Power Mode and run it again'] : []),
-      ...(busy.ms < 17.5 ? ['This phone kept up with everything, so the differences above may be hidden'] : []),
-      ...(base.at(-1) > base[0] * 1.15 ? ['It slowed down as it warmed up. A cool phone gives a cleaner answer'] : []),
-      ...(hidden ? ['The page was covered or left during the test, so do not trust these numbers'] : []),
-    ].join('\n');
-  } catch (e) {
-    if (e.message !== 'slow') throw e;
-    text = 'This device draws too slowly to compare anything';
-  } finally {
-    document.removeEventListener('visibilitychange', away);
-    Object.assign(F, keep);
-    after = was;
-    apply();
-    setWeather(wx);
-    reset();
-    pr = pr0;
-    cloths.ease = ease0;
-    size();
-    testing = false;
-  }
-  report('Testburg: what costs the most', text);
-  return text;
-}
 press('bHunt', () => hunt());
 press('resX', () => ($('res').hidden = true));
 const slower = v => {
@@ -3297,6 +2824,22 @@ for (const n of ['keydown', 'keyup'])
   });
 addEventListener('blur', () => ((walk.keys = {}), thumb === null || letGo()));
 addEventListener('resize', size);
+// ---- what the other files need from this one ----------------------------------------------------------------------------------
+wireProps({ on, say, me, boom, clock: () => t });
+wireSpeed({
+  app: {
+    get pr() { return pr; }, set pr(v) { pr = v; },
+    get PR() { return PR; },
+    get after() { return after; }, set after(v) { after = v; },
+    get testing() { return testing; }, set testing(v) { testing = v; },
+    get gun() { return gun; },
+    get hour() { return hour; },
+    get mode() { return mode; },
+    set aim(v) { aim = v; },
+    set queue(v) { queue = v; },
+  },
+  R, F, W, pace, size, apply, reset, report, pane, arm, toss, setHour, setView, weather,
+});
 // ---- go ---------------------------------------------------------------------------------------------------------------------
 // Gets every shader ready behind the loading screen. Otherwise the first shot, the first blast and the first flame each stop the
 // picture while the phone puts theirs together

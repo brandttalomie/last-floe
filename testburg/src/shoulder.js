@@ -1,11 +1,10 @@
 // Over the shoulder, for a shooter: the camera stands behind one shoulder, and Aim swaps the lens. The camera stays where the
 // player is, so a longer lens does what it does in real life: it brings far things close. Focus is wherever the cross points.
-import * as T from 'three';
 import { cam, hAt } from './world.js';
 import { U } from './look.js';
 import { lens } from './lens.js';
-const { sin, cos, tan, atan, exp, log, max, min, abs, hypot, PI } = Math;
-const V = (x, y, z) => new T.Vector3(x, y, z);
+import { V } from './util.js';
+const { sin, cos, tan, atan, exp, log, max, min, abs, PI } = Math;
 export const MM = { rest: 35, aim: 85, scope: 200 };
 export const aiming = { want: false, a: 0, zoom: 1, side: 1, swing: 1, pitch: -0.07, dist: 12, focus: 12, hit: null, b: 4 };
 const half = (mm, tall) => (tall ? 18 : 12) / mm; // tan of half the height a lens takes in, on a full frame camera

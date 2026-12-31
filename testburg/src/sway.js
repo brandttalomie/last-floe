@@ -8,13 +8,12 @@ import { girth, front } from './game/penguin.js';
 import { scene, hAt } from './world.js';
 import { U, corners, inkM } from './look.js';
 import { cloths } from './cloth.js';
-const { sin, cos, min, max, abs, PI, hypot, atan2, sqrt, exp } = Math,
+const { sin, cos, min, max, abs, PI, hypot, atan2 } = Math,
   clamp = (v, a, b) => max(a, min(b, v)),
   A = new T.Vector3(),
   B = new T.Vector3(),
   C = new T.Vector3(),
   Q = new T.Quaternion(),
-  Q2 = new T.Quaternion(),
   E = new T.Euler(),
   M = new T.Matrix4();
 // ---- what hangs, and how. rest(u, w): where the net lies on the model, u across and w down, both 0 to 1. bind: the way back

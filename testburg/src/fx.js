@@ -4,6 +4,7 @@ import { scene, hAt } from './world.js';
 import { paint, fishG } from './game/brawl-kit.js';
 import { mats } from './town.js';
 import { solids } from './solids.js';
+import { r2 } from './util.js';
 const M = new T.Matrix4(),
   Q = new T.Quaternion(),
   E = new T.Euler(),
@@ -13,7 +14,6 @@ const M = new T.Matrix4(),
   D = new T.Vector3(),
   NONE = new T.Matrix4().makeScale(0, 0, 0),
   c1 = new T.Color();
-const r2 = () => Math.random() * 2 - 1;
 function many(g, m, n, shadow) {
   const o = new T.InstancedMesh(g, m, n);
   o.frustumCulled = false;

@@ -1,7 +1,7 @@
 // The snow side's weapons, built from simple machines. Each one says how it is worn (build), how it is carried (idle) and how it is worked (use).
 // Places are on the body: x to the side, y up, z forward, in metres. The shoulder is at (±0.34, 0.81, 0) and a flipper reaches 0.58.
 // on(t) is true once, at that moment of a use. fx is what happens in the world: see main.js.
-import { V, C, PI, sin, cos, min, max, abs, st, arc, lerp, clamp, box, rod, orb, tube, ringAt, wrap, coil, part, group, ball, cube, bar, setBar, Rope, belt, braces, paint, T } from './parts.js';
+import { V, C, PI, sin, cos, min, max, abs, st, lerp, clamp, box, rod, orb, tube, ringAt, wrap, coil, part, group, ball, cube, bar, setBar, Rope, belt, braces, paint, T } from './parts.js';
 import { hAt } from './world.js';
 const TAU = PI * 2,
   X1 = V(1, 0, 0),
