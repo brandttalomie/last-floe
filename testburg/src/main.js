@@ -36,7 +36,7 @@ import { Sway, MOVES } from './sway.js';
 import { Actor } from './actor.js';
 import { solids } from './solids.js';
 import { brass, shells, chunks, lumps, fish, loose, sparks, tails, spark, hole, unhole, marksOf } from './fx.js';
-import { snd, wake, audio, hum } from './sound.js';
+import { snd, wake, audio, hum, rest } from './sound.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { range } from './range.js';
@@ -2229,6 +2229,7 @@ function apply() {
   uLean.value.x = n('lean');
   uFit.value = n('costume');
   $('stick').hidden = !on('walk');
+  $('bPark').hidden = $('bPark2').hidden = !on('park');
   for (const p of props) if (p.kind === 'glass') p.m.material = on('whole') ? mats.pane : mats.glass;
   for (const p of props) if (p.kind === 'board') p.m.visible = (!p.dead || on('popup')) && on('far');
   for (const m of lane.list) if (m.lane) m.parts.forEach(p => ((p.m.visible = on('lane') && !p.dead), p.body && (p.body.off = !on('lane') || p.dead)));
@@ -2492,6 +2493,7 @@ function tick(dt) {
 let testing = false;
 function frame(ms) {
   requestAnimationFrame(frame);
+  if (park) return void (last = ms); // the snow park is open: the town stands still
   const took = min(1000, ms - last || 16),
     real = min(0.1, took / 1000);
   last = ms;
@@ -2712,7 +2714,7 @@ $('list').innerHTML = LIST.filter(g => g[1].length)
   })
   .join('');
 const VER = version.split('.')[0];
-$('ver').textContent = 'Version ' + VER;
+$('ver').textContent = 'Testburg v1, build ' + VER;
 // the number on the menu is what still waits for a verdict
 const waiting = () => {
   const n = NEW.filter(f => !said[f.key]).length;
@@ -2994,6 +2996,30 @@ function go(v) {
   setView('shoulder');
   $('bLane').textContent = there ? 'Town' : 'Range';
 }
+// ---- the snow park: SnowLab, a page of its own (snowlab/), opened over the town. The town waits meanwhile, just as you left it ----
+let park = null;
+function setPark(v) {
+  if (v === !!park || (v && (!on('park') || fight.F.on))) return;
+  if (v) {
+    park = document.createElement('iframe');
+    Object.assign(park, { id: 'park', title: 'Snow park', src: 'snow-park.html' });
+    walk.x = walk.y = 0;
+    walk.keys = {};
+    $('bTown').before(park);
+  } else {
+    try {
+      park.contentWindow.snowlab.R.forceContextLoss(); // a phone gets its memory back at once
+    } catch {} // it was closed while still loading
+    park.remove();
+    park = null;
+  }
+  rest(v);
+  $('bTown').hidden = !v;
+  $(v ? 'bTown' : 'bPark').focus({ preventScroll: true });
+}
+press('bPark', () => setPark(true));
+press('bPark2', () => setPark(true));
+press('bTown', () => setPark(false));
 press('bLane', () => {
   go(!there);
   remember({ town: !there });

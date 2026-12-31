@@ -23,9 +23,12 @@ function world(s) {
 // From the town: its materials, its snow shader, its trees, and how it makes a barrel. Not its sea, cabin or streets.
 function town(s) {
   const part = (a, b) => s.slice(...cut(s, a, b, 'town.js')),
-    ground = part('// ---- ground', '// ---- sea').replace(/const o = new T\.Mesh\(g, m\);\s*o\.receiveShadow = true;\s*scene\.add\(o\);\s*\}\s*$/, 'groundM = m;\n}\n');
+    ground = part('// ---- ground', '// ---- sea').replace(/const o = new T\.Mesh\(g, m\);\s*o\.receiveShadow = true;\s*(?:o\.renderOrder = 1;[^\n]*\s*)?scene\.add\(o\);\s*\}\s*$/, 'groundM = m;\n}\n');
+  // the barrel lives with the things that break
+  const props = fs.readFileSync(path.join(src, 'props.js'), 'utf8'),
+    barrel = props.slice(...cut(props, 'const barrelG =', '\n};', 'props.js')) + '\n};';
   if (!ground.includes('groundM = m')) throw new Error('town.js has changed: SnowLab could not take the ground');
-  return [s.slice(0, s.indexOf('// ---- ground')), 'export let groundM;', ground, part('// ---- trees', 'for (const [x, z, k] of ['), part('const barrelG =', '\n};') + '\n};', part('export const air =', '// ---- things to shoot'), 'export { PINE, barrelG, all, rb, up, ob, add, paint };'].join('\n');
+  return [s.slice(0, s.indexOf('// ---- ground')), 'export let groundM;', ground, part('// ---- trees', 'for (const [x, z, k] of ['), barrel, part('export const air =', '\nexport { all, rb'), 'export { PINE, barrelG, all, rb, up, ob, add, paint };'].join('\n');
 }
 const plugin = {
   name: 'testburg-look',

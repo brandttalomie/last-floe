@@ -44,9 +44,11 @@ h1{font:400 28px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 @media(max-width:350px){.load{font-size:11px;padding:6px 7px;gap:5px}.tools{gap:3px!important}.tools button{flex:1 1 44px;min-width:44px;padding:0 2px;font-size:12.5px;letter-spacing:-.2px}.turn #message{font-size:13px}}
 @media(max-height:480px) and (min-width:640px){#bot{display:flex;flex-wrap:wrap;gap:6px}#bot>div{width:auto;flex:1 1 auto}#bot>.turn{flex-basis:100%}.tools button{min-height:44px}#look{max-height:calc(100% - 70px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.inside h1{visibility:hidden;width:58px}
 </style>
 </head>
 <body>
+<script>if(parent!==self)document.body.className='inside'</script>
 <canvas id="view" aria-label="A snowfield with three penguins"></canvas>
 <div id="top"><h1>SnowLab</h1><span id="fps">0 fps</span><button id="bLook" aria-expanded="false" aria-controls="look">Look</button></div>
 <div id="look" hidden>
