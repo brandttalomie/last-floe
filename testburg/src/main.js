@@ -3003,17 +3003,23 @@ function go(v) {
   $('bLane').textContent = there ? 'Town' : 'Range';
 }
 // ---- the snow park: SnowLab, a page of its own (snowlab/), opened over the town. The town waits meanwhile, just as you left it ----
-let park = null;
+let park = null,
+  parkFrom = null, // the button that opened it
+  parkSnow = null; // what was built there, for the next time
 function setPark(v) {
   if (v === !!park || (v && (!on('park') || fight.F.on))) return;
   if (v) {
     park = document.createElement('iframe');
-    Object.assign(park, { id: 'park', title: 'Snow park', src: 'snow-park.html' });
+    Object.assign(park, { id: 'park', title: 'Snow park', src: `snow-park.html#${hour}-${sky.kind}` });
+    parkFrom = document.activeElement;
+    window.parkSnow = parkSnow;
     walk.x = walk.y = 0;
     walk.keys = {};
     $('bTown').before(park);
   } else {
     try {
+      const { h, pack } = park.contentWindow.snowlab.snow;
+      parkSnow = { h: h.slice(), pack: pack.slice() };
       park.contentWindow.snowlab.R.forceContextLoss(); // a phone gets its memory back at once
     } catch {} // it was closed while still loading
     park.remove();
@@ -3021,7 +3027,8 @@ function setPark(v) {
   }
   rest(v);
   $('bTown').hidden = !v;
-  $(v ? 'bTown' : 'bPark').focus({ preventScroll: true });
+  for (const e of document.body.children) if (e !== park && e.id !== 'bTown') e.inert = v; // the buttons underneath cannot be reached
+  (v ? $('bTown') : parkFrom)?.focus({ preventScroll: true });
 }
 press('bPark', () => setPark(true));
 press('bPark2', () => setPark(true));
@@ -3185,6 +3192,7 @@ function cheer(b) {
   if (b.plan?.k !== 'yay') b.plan = { k: 'yay', path: [], secs: 9 }, b.k.emote((random() * EMOTES.length) | 0, b.yaw);
 }
 function startFight(kind) {
+  if (park) return;
   if (there) go(false);
   reset();
   if (mode !== 'shoulder' && !first) go(false);
@@ -3303,6 +3311,7 @@ press('bSnd', () => {
   $('bSnd').setAttribute('aria-pressed', String(audio.on));
 });
 addEventListener('keydown', e => {
+  if (park) return;
   if (e.key === 'Escape') pane();
   if (!e.repeat && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') e.key === 'Shift' ? glide() : e.key === 'q' ? setAim(!aiming.want) : e.key === 'e' && mode === 'shoulder' && flip();
   const n = +e.key;
@@ -3364,7 +3373,7 @@ for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEve
 for (const n of ['keydown', 'keyup'])
   addEventListener(n, e => {
     const k = e.key.toLowerCase();
-    if ('wasd'.includes(k) && k.length === 1 && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') walk.keys[k] = n === 'keydown';
+    if (!park && 'wasd'.includes(k) && k.length === 1 && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') walk.keys[k] = n === 'keydown';
   });
 addEventListener('blur', () => ((walk.keys = {}), thumb === null || letGo()));
 addEventListener('resize', size);

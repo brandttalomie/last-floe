@@ -4,7 +4,7 @@ This is the one current Testburg, with the newest of every branch, on `testburg-
 
 A small town where Pen Island's graphics, animation and weapons are tried out before the game gets them. It uses the real penguins, clothes, emotes and guns from `../v1/js`, so what you see is what the game has today plus the parts being tested.
 
-Play it: https://claude.ai/artifact/JK8PSBuXTypC451GzkwfDf
+Play it: https://claude.ai/artifact/771q5Pw3eDq6ihvcVm5iz3 (Testburg v1, only its owner can open it). The older page, https://claude.ai/artifact/JK8PSBuXTypC451GzkwfDf, still shows 13.
 
 ## How an upgrade gets into the game
 

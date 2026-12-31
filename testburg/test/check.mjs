@@ -1124,6 +1124,8 @@ try {
       await m.evaluate(() => (document.getElementById('bPark').checkVisibility() ? document.getElementById('bPark') : document.getElementById('bPark2')).click()); // on the smallest phones it is in the menu
       const f = await (await m.waitForSelector('#park')).contentFrame();
       const bad = [];
+      await m.evaluate(() => testburg.startFight('snow'));
+      if (await m.evaluate(() => testburg.fight.F.on)) bad.push('a fight can start underneath');
       await f.waitForFunction(() => window.snowlab, null, { timeout: 180000, polling: 200 }).catch(() => bad.push('the snow park does not start'));
       if (!bad.length)
         bad.push(
@@ -1141,11 +1143,29 @@ try {
             return bad;
           })),
         );
+      // no key reaches the town, it is the same time of day there, and what is built is still there the next time
+      const gun = await m.evaluate(() => document.querySelector('#guns [aria-pressed=true]').value);
+      for (const k of ['Tab', '5', 'Shift', 'w']) await m.keyboard.press(k);
+      const under = await m.evaluate(() => [document.activeElement.id, document.querySelector('#guns [aria-pressed=true]').value, testburg.me.sl || 0]);
+      if (!['park', 'bTown', ''].includes(under[0]) || under[1] !== gun || under[2]) bad.push('keys reach the town: ' + under);
+      const there = await f.evaluate(() => (snowlab.snow.h.fill(1.23, 9000, 9040), [snowlab.look.hour, snowlab.look.weather])),
+        here = await m.evaluate(() => { const s = document.querySelector('#hours [aria-pressed=true]')?.value, w = document.querySelector('#wx [aria-pressed=true]').value; return [s, w]; });
+      if (there[0] !== here[0] || there[1] !== here[1]) bad.push(`another time of day: ${there}, in town ${here}`);
       await m.screenshot({ path: path.join(out, `park-${width}.png`), timeout: 180000 }).catch(() => {});
       await m.click('#bTown');
       const back = await m.evaluate(() => ({ gone: !document.getElementById('park') && document.getElementById('bTown').hidden, x: testburg.me.x, z: testburg.me.z }));
       if (!back.gone) bad.push('Town does not close it');
       if (Math.hypot(back.x - 1.5, back.z - 1) > 0.3) bad.push('you are somewhere else afterwards');
+      if (width === 390) {
+        await m.evaluate(() => (testburg.hour('night'), document.querySelector('#wx [value=blizzard]').click(), document.getElementById('bPark').click()));
+        const g = await (await m.waitForSelector('#park')).contentFrame();
+        await g.waitForFunction(() => window.snowlab, null, { timeout: 180000, polling: 200 });
+        const o = await g.evaluate(() => { for (let i = 0; i < 40; i++) snowlab.simulate(1 / 60), snowlab.commit(); snowlab.render(0.4); return [snowlab.snow.h[9020], snowlab.look.hour, snowlab.look.weather]; });
+        if (!(o[0] > 0.6)) bad.push('what was built is gone: ' + o[0]);
+        if (o[1] !== 'night' || o[2] !== 'blizzard') bad.push('it does not follow the town: ' + o);
+        await m.screenshot({ path: path.join(out, 'park-night.png'), timeout: 180000 }).catch(() => {});
+        await m.click('#bTown');
+      }
       say(!bad.length && !m.errors.length, `the snow park, ${width} x ${height}`, [...bad, ...m.errors].join(', '));
       await m.close();
     }

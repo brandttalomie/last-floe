@@ -165,7 +165,8 @@ const ghostM = new T.MeshBasicMaterial({ color: '#ffc51f', transparent: true, op
 ghostBox.visible = ghostTube.visible = false;
 scene.add(ghostBox, ghostTube);
 // ---- the look: Now is everything Testburg has, Before is the light and ink the game has today -----------------------------------
-const look = { after: true, ink: false, hour: 'dusk', weather: 'clear' }, // dusk, as Testburg opens
+const [, hour0 = 'dusk', weather0 = 'clear'] = /^#(day|dusk|alpen|night)-(clear|snow|blizzard)$/.exec(location.hash) || []; // Testburg opens it with its own
+const look = { after: true, ink: false, hour: hour0, weather: weather0 }, // dusk, as Testburg opens
   on = () => look.after;
 let base = { i: 1, haze: 0.0045, env: 1 },
   skyT = 1;
@@ -1070,6 +1071,11 @@ function frame(ms) {
 }
 async function start() {
   resize();
+  if (parent !== self)
+    try {
+      const was = parent.parkSnow; // opened from Testburg before: what was built then still stands
+      if (was) snow.h.set(was.h), snow.pack.set(was.pack), (snow.dirty = [0, 0, N - 1, N - 1]), snow.revision++;
+    } catch {} // a page that may not look at the other starts with fresh snow
   commit();
   P = await makePhysics(N, SPAN, snow.h);
   colliderRev = lastRev;
@@ -1081,6 +1087,7 @@ async function start() {
   };
   await Promise.all(jobs);
   setHour(look.hour, true);
+  setWeather(look.weather);
   apply();
   setMode('walk');
   busyButton();
