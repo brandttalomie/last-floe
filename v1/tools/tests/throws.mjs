@@ -113,6 +113,7 @@ console.log(
     cold.every((c, i) => !i || c > cold[i - 1] + 3),
     cold.map(c => c.toFixed(0)).join(', '),
   );
+  // no faster than this: somebody 6 m away with their back turned has to get 0.3 s of warning (SB-03 in close.mjs)
   ok('a tap hits somebody 8 m away within 0.45 s of the press', slow && slow <= 0.45, slow.toFixed(2) + ' s');
 }
 // under a roof

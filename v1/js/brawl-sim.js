@@ -65,7 +65,7 @@ export const TUNE = {
   charge: 0.6,
   win: [0.6, 0.8],
   hold: 0.72,
-  quick: { v: 18, r: 10, chill: 20 },
+  quick: { v: 16.2, r: 10, chill: 20 },
   full: { v: 22, r: 17, chill: 38 },
   perfect: { v: 24, r: 20, chill: 54 },
   perfectDodge: 0.24,
