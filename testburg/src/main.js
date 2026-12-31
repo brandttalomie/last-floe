@@ -1353,6 +1353,12 @@ function live(b, dt) {
       b.z += (dz / d) * m;
     }
   }
+  if (fight.F.on && !b.out) {
+    // the street is the ring for them as well: shoved over the edge, they are back in at once, but not in one jump
+    const back = v => max(-5 * dt, min(5 * dt, v));
+    b.x += back(max(-7.8, min(shoreX(b.z) - 0.45, b.x)) - b.x);
+    b.z += back(max(-3.1, min(5.6, b.z)) - b.z);
+  }
   b.go = go;
   return [vx, vz];
 }
