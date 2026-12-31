@@ -32,6 +32,7 @@ const r = await esbuild.build({
   legalComments: 'eof',
   nodePaths: [path.join(here, 'node_modules')],
   plugins: [shared],
+  external: ['./jolt.js'], // the physics engine stays a file of its own, fetched once the town is up
   metafile: true,
   outfile: 'site/testburg.js',
 });
@@ -39,4 +40,5 @@ for (const f of ['font/archivo.woff2', 'font/bagel.woff2', 'tex/ice_c2_s.webp', 
   fs.mkdirSync(path.dirname(path.join(here, 'site', f)), { recursive: true });
   fs.copyFileSync(path.join(here, '../v1', f), path.join(here, 'site', f));
 }
+for (const [a, b] of [['jolt-physics.wasm.js', 'jolt.js'], ['jolt-physics.wasm.wasm', 'jolt.wasm']]) fs.copyFileSync(path.join(here, 'node_modules/jolt-physics/dist', a), path.join(here, 'site', b));
 console.log(`Built site/testburg.js, ${Math.round(Object.values(r.metafile.outputs)[0].bytes / 1024)} KB`);

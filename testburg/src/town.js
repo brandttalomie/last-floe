@@ -1,27 +1,33 @@
-// The place itself: ground, sea, waterfall, cabin, trees, fire, and the things that can be broken.
+// The place itself: ground, sea, waterfall, cabin, trees and fire. What can be broken is in props.js.
 import * as T from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { U, bump, snowy, worn, icy, woven, ink, HAZE, DECL } from './look.js';
+import { U, bump, snowy, worn, icy, ink, HAZE, DECL } from './look.js';
 import { scene, hAt, shoreX, SEA, SPAN, trails, blood } from './world.js';
 import { S, SKYF } from './sky.js';
+import { V } from './util.js';
 import { box, drum } from './solids.js';
-import { paint, fishG } from './game/brawl-kit.js';
-const { sin, cos, PI, hypot, max, min, abs, atan2 } = Math,
-  V = (x, y, z) => new T.Vector3(x, y, z);
+import { paint } from './game/brawl-kit.js';
+const { sin, cos, PI, hypot, max, min, abs } = Math;
 let sd = 77;
 export const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 const std = o => new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
 export const mats = {
   wood: worn(snowy(std())),
+  log: worn(snowy(std())), // the cabin is too large to thin out as one thing (clear.js), so it has its own of each
+  roof: snowy(std()),
+  floor: std(),
+  drift: std({ roughness: 0.95 }),
+  icicle: icy(std({ roughness: 0.12, color: '#ffffff' })),
   metal: worn(snowy(std({ roughness: 0.4, metalness: 0.35 }), '.7')),
   plain: snowy(std()),
   indoor: std(),
   rock: snowy(std({ roughness: 0.9 })),
   ice: icy(std({ roughness: 0.12, color: '#ffffff' })),
-  tree: snowy(std({ side: T.DoubleSide }), '.6'),
+  tree: snowy(std({ side: T.DoubleSide }), '(.6 - .32 * uOne)'),
   snow: new T.MeshStandardMaterial({ color: '#f4f9fd', roughness: 0.95 }),
+  pack: std({ roughness: 0.95 }), // snow that somebody or the wind has pressed: heaps, roofs, snowmen
   glass: new T.MeshStandardMaterial({ color: '#ffe2a0', roughness: 0.1, transparent: true, opacity: 0.85, emissive: '#ffb648', emissiveIntensity: 0.5 }),
 };
 const add = (g, m, x = 0, y = 0, z = 0, ry = 0, line = true) => {
@@ -75,7 +81,9 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .73, .85) * (.86 + .3 * a3.b), lane * .62 * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30, .62, .78), vec3(.62, .86, .94), smoothstep(.4, .62, a2.b)), gIce * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .33, .40) * (.6 + a3.b), gRock * uGk.x);
-        if (uGw.x > 0.) { float ck = smoothstep(.016, .0, abs(texture2D(uWarp, q * .16 + .3).b - .5)) + .7 * smoothstep(.012, .0, abs(texture2D(uWarp, q.yx * .31).b - .46)), sc = smoothstep(.62, .75, texture2D(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7)).b);
+        // its cracks and scratches are looked up on the pond only. How fine they are is worked out before the branch, or its edge would shimmer
+        vec2 qx = dFdx(q), qy = dFdy(q);
+        if (pond > 0. || rim > 0.) { float ck = smoothstep(.016, .0, abs(textureGrad(uWarp, q * .16 + .3, qx * .16, qy * .16).b - .5)) + .7 * smoothstep(.012, .0, abs(textureGrad(uWarp, q.yx * .31, qx.yx * .31, qy.yx * .31).b - .46)), sc = smoothstep(.62, .75, textureGrad(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7), vec2(qx.x * .9 + qx.y * .5, qx.y * 3.1 - qx.x * .7), vec2(qy.x * .9 + qy.y * .5, qy.y * 3.1 - qy.x * .7)).b);
           vec3 ic = mix(vec3(.55, .84, .95), vec3(.16, .46, .68), smoothstep(1., .25, pd)); ic = mix(ic, vec3(.93, .98, 1.), min(1., ck * .65 + sc * .3)); diffuseColor.rgb = mix(diffuseColor.rgb, ic, pond); diffuseColor.rgb *= 1. + rim * .1; }
         gSl *= 1. - .6 * max(lane, gIce) * uGk.x; gSl *= 1. - .9 * pond;
         vec2 u = vec2(q.x, -q.y) / ${SPAN.toFixed(1)} + .5, e = vec2(1. / 1024., 0.); float inside = step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
@@ -104,6 +112,7 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
   };
   const o = new T.Mesh(g, m);
   o.receiveShadow = true;
+  o.renderOrder = 1; // after whatever stands on it: what is hidden behind a penguin is never worked out
   scene.add(o);
 }
 // ---- sea ------------------------------------------------------------------------------------------------------------------
@@ -180,7 +189,7 @@ export let water;
   scene.add(water);
 }
 // ---- cliff and waterfall ------------------------------------------------------------------------------------------------
-export const falls = { m: null, u: { value: 1 } };
+export const falls = { m: null, u: { value: 1 }, k: { value: 1 } }; // k: how much of it is left when it is in the way
 {
   const g0 = new T.IcosahedronGeometry(1, 12);
   g0.deleteAttribute('uv');
@@ -234,16 +243,16 @@ export const falls = { m: null, u: { value: 1 } };
       transparent: true,
       side: T.DoubleSide,
       depthWrite: false,
-      uniforms: { ...U, hor: S.hor, sunC: S.sunC, on: falls.u },
+      uniforms: { ...U, hor: S.hor, sunC: S.sunC, on: falls.u, left: falls.k },
       vertexShader: 'varying vec2 u;varying vec3 w;void main(){u=uv;vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}',
       fragmentShader:
-        'varying vec2 u;varying vec3 w;uniform vec3 hor,sunC;uniform float on;' +
+        'varying vec2 u;varying vec3 w;uniform vec3 hor,sunC;uniform float on,left;' +
         DECL +
         HAZE +
         `void main(){float t=uF3.z,y=1.-u.y,L=dot(hor,vec3(.33));vec2 q=vec2(u.x*.55,u.y*.3+t*.36*on+y*y*-.12);float a=texture2D(uWarp,q).b,b=texture2D(uWarp,q*vec2(2.3,1.4)+vec2(.3,t*.22*on)).b,n=a*.6+b*.45;
         float edge=smoothstep(0.,.12,u.x+(b-.5)*.12)*smoothstep(1.,.88,u.x+(b-.5)*.12);
         vec3 c=mix(vec3(.10,.50,.62),vec3(.55,.87,.95),smoothstep(.42,.6,n));float fo=max(smoothstep(.56,.64,n),max(smoothstep(.14,.0,y)*.7,smoothstep(.66,1.,y+(n-.5)*.7)));
-        c=mix(c,vec3(.95,.99,1.),fo)*(.22+L*.85)*mix(vec3(1.),hor/max(L,.05),.45);gl_FragColor=vec4(hazed(c,w-cameraPosition),edge*mix(.82,1.,fo));
+        c=mix(c,vec3(.95,.99,1.),fo)*(.22+L*.85)*mix(vec3(1.),hor/max(L,.05),.45);gl_FragColor=vec4(hazed(c,w-cameraPosition),edge*mix(.82,1.,fo)*left);
         #include <colorspace_fragment>
         }`,
     }),
@@ -265,7 +274,8 @@ export const falls = { m: null, u: { value: 1 } };
   add(lump(0.8, 0.8, 0.9, 0.7, '#9fdff2', '#dff6fd'), mats.ice, 11.3, -0.55, 6.6, 1.2);
 }
 // ---- cabin -----------------------------------------------------------------------------------------------------------------
-export const lamps = [];
+export const lamps = [],
+  CABIN = {}; // where it stands and how big it is, for craft.js
 {
   const L = [],
     W = 2.3,
@@ -283,18 +293,47 @@ export const lamps = [];
     }
   }
   for (const s of [-1, 1]) L.push(paint(new T.CylinderGeometry(0.02, D + 0.1, 1.25, 4, 1).rotateY(PI / 4).scale(0.1, 1, 1.38).translate(s * W * 0.97, 2.75, 0), '#6d4124'));
-  add(all(L), mats.wood, X, 0, Z);
-  const R = [];
+  const was = [add(all(L), mats.log, X, 0, Z)],
+    R = [];
   for (const s of [-1, 1]) R.push(paint(new RoundedBoxGeometry(W * 2 + 0.9, 0.17, 2.55, 2, 0.05).rotateX(s * 0.62).translate(0, 2.78, s * 1.02), '#a8402c'));
   R.push(rb('#6b7683', 0.55, 1.3, 0.55, 1.35, 3.3, -0.55, 0.07));
-  add(all(R), mats.plain, X, 0, Z);
-  add(all([rb('#c24b2f', 1.0, 1.68, 0.12, -0.96, 0.86, D - 0.02, 0.04), ob('#ffc53a', 0.05, -0.62, 0.85, D + 0.07)]), mats.wood, X, 0, Z);
-  add(rb('#3b2a22', W * 2 - 0.2, 0.1, D * 2 - 0.2, 0, 0.06, 0), mats.indoor, X, 0, Z, 0, false);
+  was.push(add(all(R), mats.roof, X, 0, Z));
+  was.push(add(all([rb('#c24b2f', 1.0, 1.68, 0.12, -0.96, 0.86, D - 0.02, 0.04), ob('#ffc53a', 0.05, -0.62, 0.85, D + 0.07)]), mats.log, X, 0, Z));
+  was.push(add(rb('#3b2a22', W * 2 - 0.2, 0.1, D * 2 - 0.2, 0, 0.06, 0), mats.floor, X, 0, Z, 0, false));
   box(X, Z, W + 0.14, D + 0.14, -1, 2.2);
   box(X, Z, W + 0.3, 1, 2, 3.1);
   lamps.push([X + 1.2, 1.35, Z + D + 0.1, 2.6], [X - 0.1, 2.0, Z + D + 0.35, 1.7]);
-  add(all([up('#30373d', 0.03, 0.4, 0, 2.15, D + 0.3), ob('#ffd98a', 0.11, 0, 1.95, D + 0.35), up('#30373d', 0.15, 0.08, 0, 2.05, D + 0.35, 0.06)]), mats.indoor, X - 0.1, 0, Z);
+  was.push(add(all([up('#30373d', 0.03, 0.4, 0, 2.15, D + 0.3), ob('#ffd98a', 0.11, 0, 1.95, D + 0.35), up('#30373d', 0.15, 0.08, 0, 2.05, D + 0.35, 0.06)]), mats.floor, X - 0.1, 0, Z));
+  Object.assign(CABIN, { X, Z, W, D, old: was });
 }
+// lamplight through old glass: warm low down in the middle, curtains at the sides, dim at the top
+const paneT = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d'),
+    r = x.createRadialGradient(64, 82, 6, 64, 74, 92);
+  r.addColorStop(0, '#ffd98c');
+  r.addColorStop(0.45, '#d98a35');
+  r.addColorStop(1, '#5a2c12');
+  x.fillStyle = r;
+  x.fillRect(0, 0, 128, 128);
+  for (const s of [0, 1])
+    for (let i = 0; i < 4; i++) {
+      const at = i * 8,
+        w = 9;
+      x.fillStyle = i % 2 ? 'rgba(122,40,24,.92)' : 'rgba(150,54,32,.92)';
+      x.beginPath();
+      x.moveTo(s ? 128 - at : at, 0);
+      x.lineTo(s ? 128 - at - w : at + w, 0);
+      x.quadraticCurveTo(s ? 128 - at * 0.7 - w : at * 0.7 + w, 70, s ? 128 - at * 0.35 - w * 0.6 : at * 0.35 + w * 0.6, 128);
+      x.lineTo(s ? 128 - at * 0.35 : at * 0.35, 128);
+      x.fill();
+    }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+})();
+mats.pane = new T.MeshStandardMaterial({ color: '#2a1a12', roughness: 0.12, emissive: '#ffffff', emissiveMap: paneT, emissiveIntensity: 0.5 });
 // ---- trees that lean with the wind ----------------------------------------------------------------------------------------
 function pine(s0) {
   const P = [up('#4a3524', 0.17, 0.9, 0, 0.4, 0, 0.12, 7)],
@@ -339,6 +378,7 @@ mats.tree.onBeforeCompile = s => {
   );
 };
 const PINE = [pine(1), pine(4)];
+export let wood2; // the wood behind the town, one draw
 export const trees = [];
 export const tree = (x, z, k, i = 0, solid = true) => {
   const o = add(PINE[i % 2], mats.tree, x, hAt(x, z) - 0.05, z, i * 2.1, false);
@@ -369,14 +409,14 @@ for (const [x, z, k] of [
     if (x - shoreX(z) > -3.5 || (z > 9 && abs(x) < 9) || (z < -7 && x > -8.5 - abs(z) * 0.12)) continue;
     L.push([x, z]);
   }
-  const o = new T.InstancedMesh(PINE[0], snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '.6'), L.length),
+  const o = new T.InstancedMesh(PINE[0], snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '(.6 - .32 * uOne)'), L.length),
     m = new T.Matrix4();
   L.forEach(([x, z], i) => o.setMatrixAt(i, m.compose(V(x, hAt(x, z) - 0.1, z), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), i), V(1, 1, 1).multiplyScalar(1.1 + (i % 7) * 0.13))));
-  scene.add(o);
+  scene.add((wood2 = o));
 }
 // ---- fire -----------------------------------------------------------------------------------------------------------------
 export const FIRE = [1.5, -2.6];
-export const fire = { now: null, was: null };
+export const fire = { now: null, was: null, k: { value: 1 } };
 {
   const [x, z] = FIRE,
     L = [];
@@ -388,9 +428,9 @@ export const fire = { now: null, was: null };
     const a = (i / 5) * 6.283;
     L.push(paint(new T.CylinderGeometry(0.055, 0.07, 0.75, 8).rotateZ(0.8).rotateY(a).translate(cos(a) * 0.14, 0.2, -sin(a) * 0.14), '#5d3d24'));
   }
-  add(all(L), mats.indoor, x, 0, z);
+  FIRE.old = add(all(L), mats.indoor, x, 0, z);
   drum(x, z, 0.55, -1, 0.3);
-  const u = { ...U, uSeed: { value: 0 } };
+  const u = { ...U, uSeed: { value: 0 }, left: fire.k };
   const m = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -398,12 +438,12 @@ export const fire = { now: null, was: null };
     uniforms: u,
     vertexShader: 'varying vec2 q;void main(){q=uv;vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);vec3 up=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;p.xyz+=vec3(1.,0.,0.)*position.x+up*position.y;gl_Position=projectionMatrix*p;}',
     fragmentShader:
-      'varying vec2 q;' +
+      'varying vec2 q;uniform float left;' +
       DECL +
       `void main(){float t=uF3.z;vec2 p=vec2((q.x-.5)*2.,q.y);vec2 w=(texture2D(uWarp,vec2(p.x*.16,p.y*.22-t*.34)).rg-.5)*vec2(1.5,.7)*p.y+(texture2D(uWarp,vec2(p.x*.34+.4,p.y*.4-t*.62)).rg-.5)*.9*p.y;p+=w+vec2(uF3.y*p.y*p.y*-.22,0.);
       float b=texture2D(uWarp,vec2(p.x*.24+.2,p.y*.28-t*.5)).b;float d=1.-abs(p.x)*(1.35+p.y*2.1)-p.y*.95+(b-.5)*1.5*smoothstep(0.,.35,p.y);d*=smoothstep(0.,.09,q.y);
       vec3 c=mix(vec3(.95,.14,.02),vec3(1.,.42,.04),smoothstep(.12,.17,d));c=mix(c,vec3(1.,.75,.18),smoothstep(.36,.41,d));c=mix(c,vec3(1.,.97,.72),smoothstep(.62,.67,d));
-      gl_FragColor=vec4(c,smoothstep(.02,.07,d));
+      gl_FragColor=vec4(c,smoothstep(.02,.07,d)*left);
       #include <colorspace_fragment>
       }`,
   });
@@ -447,7 +487,12 @@ export const halos = lamps.map(([x, y, z, s]) => {
 halos.push(halo('#ff7a22', 3.6));
 halos[halos.length - 1].position.set(FIRE[0], 0.8, FIRE[1]);
 export const air = new T.Group();
-export const uAir = { value: 1 };
+export const uAir = { value: 1 },
+  uMist = { value: 1 };
+// what a storm swallows is not drawn at all
+export const airSeen = () => {
+  for (const o of air.children) o.visible = (o.shaft ? uAir : uMist).value > 0.02;
+};
 {
   const m = new T.ShaderMaterial({
     transparent: true,
@@ -474,12 +519,12 @@ export const uAir = { value: 1 };
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
-    uniforms: { ...U, k: uAir },
+    uniforms: { ...U, k: uMist },
     vertexShader: 'varying vec2 u;varying vec3 w,v;void main(){u=uv;vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;q=viewMatrix*q;v=q.xyz;gl_Position=projectionMatrix*q;}',
     fragmentShader:
       'varying vec2 u;varying vec3 w,v;uniform float k;' +
       DECL +
-      'void main(){float t=uF3.z,n=texture2D(uWarp,w.xz*.035+vec2(t*.006,0.)).b,b=texture2D(uWarp,w.xz*.09-vec2(t*.009,t*.004)).b,e=smoothstep(.5,.2,length(u-.5));gl_FragColor=vec4(mix(uHc,uHw,.3),smoothstep(.4,.75,n*.6+b*.45)*e*.55*smoothstep(1.,6.,length(v)));\n#include <colorspace_fragment>\n}',
+      'void main(){float t=uF3.z,n=texture2D(uWarp,w.xz*.035+vec2(t*.006,0.)).b,b=texture2D(uWarp,w.xz*.09-vec2(t*.009,t*.004)).b,e=smoothstep(.5,.2,length(u-.5));gl_FragColor=vec4(mix(uHc,uHw,.3),smoothstep(.4,.75,n*.6+b*.45)*e*.55*k*smoothstep(1.,6.,length(v)));\n#include <colorspace_fragment>\n}',
   });
   for (const [x, y, z, s] of [
     [-5, 0.5, -9, 17],
@@ -502,89 +547,4 @@ export function aimAir(d) {
       o.rotateY(r);
     }
 }
-// ---- things to shoot -------------------------------------------------------------------------------------------------------
-export const props = [];
-const chunkOf = { wood: ['#a8703f', '#875433', '#c08a52'], metal: ['#8f9aa3', '#5d6870'], ice: ['#a5e6fa', '#dff6fd'], snow: ['#f4f9fd', '#dcebf7'], glass: ['#ffe9b8', '#ffffff'], barrel: ['#3d8fc0', '#875433'] };
-function prop(kind, name, mat, g, x, z, o = {}) {
-  const m = add(g, o.m || mats[mat] || mats.wood, x, (o.y ?? hAt(x, z)) + 0, z, o.a || 0, o.line !== false),
-    p = { kind, name, mat, m, hp: o.hp || 3, max: o.hp || 3, x, z, y: m.position.y, a: o.a || 0, h: o.h || 1, r: o.r || 0.4, chips: chunkOf[o.c || mat], body: o.body, v: null, wob: 0, dead: false };
-  if (p.body) p.body.owner = p;
-  m.prop = p;
-  props.push(p);
-  return p;
-}
-const crateG = (() => {
-  const L = [rb('#b57b45', 0.84, 0.84, 0.84, 0, 0.45, 0, 0.03)];
-  for (const s of [-1, 1])
-    for (const q of [-1, 1]) L.push(rb('#8f5b31', 0.92, 0.13, 0.13, 0, 0.45 + s * 0.4, q * 0.4, 0.03), rb('#8f5b31', 0.13, 0.92, 0.13, s * 0.4, 0.46, q * 0.4, 0.03), rb('#8f5b31', 0.13, 0.13, 0.92, s * 0.4, 0.45 + q * 0.4, 0, 0.03));
-  return all(L);
-})();
-const barrelG = (c, b) => {
-  const L = [paint(new T.LatheGeometry([0, 0.3, 0.36, 0.385, 0.36, 0.3, 0].map((r, i) => new T.Vector2(r, [0.02, 0.02, 0.24, 0.48, 0.72, 0.94, 0.94][i])), 18), c)];
-  for (const y of [0.18, 0.78]) L.push(paint(new T.TorusGeometry(0.348, 0.024, 6, 22).rotateX(PI / 2).translate(0, y, 0), b));
-  return all(L);
-};
-const ballG = (r, y) => ob('#ffffff', r, 0, y, 0, 1, 0.94, 1);
-const signT = (() => {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 256;
-  const t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace;
-  t.paint = () => {
-    const x = c.getContext('2d');
-    x.fillStyle = '#f0dcb4';
-    x.fillRect(0, 0, 1024, 256);
-    x.fillStyle = '#d8b987';
-    for (let i = 0; i < 4; i++) x.fillRect(0, 62 + i * 64, 1024, 3);
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.font = '168px Bagel, Arial Black, sans-serif';
-    x.fillStyle = '#c23a22';
-    x.fillText('Testburg', 512, 136);
-    t.needsUpdate = true;
-  };
-  return t;
-})();
-export const paintSign = () => signT.paint();
-export function furnish() {
-  const B = (x, z, h, r = 0.45, a = 0) => box(x, z, r, r, -1, h, a);
-  for (const [x, z, a, y] of [
-    [3.6, -3.7, 0.3],
-    [4.5, -3.35, -0.2],
-    [4.0, -3.5, 0.1, 0.9],
-    [-6.2, 0.6, 0.5],
-  ])
-    prop('crate', 'crate', 'wood', crateG, x, z, { hp: 4, a, y: y ? y + 0.01 : 0, body: y ? box(x, z, 0.44, 0.44, y, y + 0.9, a) : B(x, z, 0.9, 0.44, a), r: 0.6, h: 0.9 });
-  prop('fish', 'fish barrel', 'wood', barrelG('#3d8fc0', '#30373d'), 3.1, -1.2, { hp: 3, c: 'barrel', body: drum(3.1, -1.2, 0.36, -1, 0.95), r: 0.5 });
-  prop('fish', 'fish barrel', 'wood', barrelG('#a9683a', '#30373d'), -5.6, -1.9, { hp: 3, c: 'barrel', body: drum(-5.6, -1.9, 0.36, -1, 0.95), r: 0.5 });
-  const tank = all([up('#d8321e', 0.24, 0.62, 0, 0.4, 0, 0.24, 18), ob('#d8321e', 0.24, 0, 0.71, 0, 1, 0.5, 1), ob('#d8321e', 0.24, 0, 0.09, 0, 1, 0.4, 1), up('#ffc53a', 0.07, 0.14, 0, 0.88), paint(new T.TorusGeometry(0.13, 0.025, 6, 18).rotateX(PI / 2).translate(0, 0.96, 0), '#30373d'), up('#f7f3e6', 0.245, 0.12, 0, 0.42, 0, 0.245, 18)]);
-  prop('tank', 'gas tank', 'metal', tank, 5.6, -2.0, { hp: 2, body: drum(5.6, -2, 0.25, -1, 0.95), r: 0.45 });
-  prop('tank', 'gas tank', 'metal', tank, -6.9, -2.6, { hp: 2, body: drum(-6.9, -2.6, 0.25, -1, 0.95), r: 0.45 });
-  const sx = -4.9,
-    sz = 2.4;
-  prop('snowman', 'snowman', 'snow', ballG(0.46, 0.38), sx, sz, { hp: 3, m: mats.snow, body: drum(sx, sz, 0.42, -1, 0.8), r: 0.5 });
-  prop('snowman', 'snowman', 'snow', ballG(0.33, 0), sx, sz, { hp: 2, m: mats.snow, y: 0.98, r: 0.4 });
-  prop('snowhead', 'snowman', 'snow', all([ballG(0.24, 0), paint(new T.ConeGeometry(0.045, 0.26, 8).rotateX(PI / 2).translate(0, 0, 0.32), '#ff8a2f'), ...[-1, 1].map(s => ob('#16202b', 0.032, s * 0.085, 0.07, 0.205)), up('#22303c', 0.25, 0.04, 0, 0.19), up('#22303c', 0.16, 0.26, 0, 0.33), up('#d8321e', 0.165, 0.06, 0, 0.23)]), sx, sz, { hp: 1, y: 1.5, r: 0.3, m: mats.indoor });
-  prop('ice', 'ice block', 'ice', all([paint(new RoundedBoxGeometry(0.9, 1.3, 0.7, 3, 0.1).translate(0, 0.64, 0), '#b9ebfa')]), 6.4, 1.6, { hp: 4, a: 0.4, body: box(6.4, 1.6, 0.45, 0.35, -1, 1.3, 0.4), r: 0.7 });
-  // two window panes in the cabin wall
-  for (const x of [-2.42, -1.38]) prop('glass', 'window', 'glass', paint(new T.BoxGeometry(0.92, 0.84, 0.05), '#ffffff'), x, -2.99, { hp: 1, y: 1.3, r: 0.5, line: false });
-  // targets far out, for the long lens: four behind the town and two behind you
-  for (const [x, z] of [[3.6, -14.5], [2, -21], [4.6, -27.5], [1.2, -38], [-2.6, 19.8], [1.8, 25.9]]) {
-    const disc = (c, r, d) => paint(new T.CylinderGeometry(r, r, 0.05, 28).rotateX(PI / 2).translate(0, 1.45, d), c);
-    prop('board', 'target', 'wood', all([up('#6d4124', 0.06, 1.5, 0, 0.6, -0.06, 0.05), disc('#f4efe2', 0.62, 0), disc('#c23a22', 0.5, 0.02), disc('#f4efe2', 0.34, 0.04), disc('#c23a22', 0.17, 0.06)]), x, z, { hp: 1, a: atan2(0.7 - x, 3 - z), r: 0.6, h: 2, m: mats.indoor, line: false });
-  }
-  // the town sign, on two posts over the street
-  for (const s of [-1, 1]) {
-    add(up('#6d4124', 0.09, 2.5, 0, 1.2, 0, 0.08), mats.wood, -0.6 + s * 1.5, 0, -1.9 - s * 0.1);
-    drum(-0.6 + s * 1.5, -1.9 - s * 0.1, 0.1, -1, 2.4);
-  }
-  const bd = new T.BoxGeometry(2.7, 0.66, 0.09),
-    sg = prop('sign', 'sign', 'wood', all([rb('#8f5b31', 2.84, 0.8, 0.07, 0, 0, -0.03, 0.03)]), -0.6, -1.9, { hp: 5, y: 2.05, a: 0.066, r: 1 });
-  const face = new T.Mesh(bd, [0, 1, 2, 3, 4, 5].map(i => new T.MeshStandardMaterial(i === 4 ? { map: signT, roughness: 0.8 } : { color: '#d8b987', roughness: 0.8 })));
-  sg.m.add(face);
-  sg.home = sg.m.position.clone();
-  prop('tree', 'young tree', 'wood', PINE[1], 0.9, -5.6, { hp: 4, m: mats.tree, line: false, body: drum(0.9, -5.6, 0.2, -1, 1.6), r: 0.4 });
-  props[props.length - 1].m.scale.setScalar(0.72);
-}
-export { all, rb, up, ob, add, fishG, V };
+export { all, rb, up, ob, add, PINE };

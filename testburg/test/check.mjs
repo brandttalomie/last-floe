@@ -4,6 +4,7 @@ import path from 'path';
 import { root, serve, launch, open } from './browser.mjs';
 import { BLAST } from './blasts.js';
 import { TOOLS } from './tools.js';
+import { RULES, SIGHT, LOOK } from './whole.js';
 const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
   { features, groups } = read('features.json'),
   limit = read('budget.json'),
@@ -13,8 +14,8 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
-  QUICK = ['lens', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+  QUICK = ['lens', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
   took = [];
@@ -58,6 +59,8 @@ try {
   const p = await open(browser, url),
     E = (f, a) => p.evaluate(f, a);
   say(!p.errors.length, 'loads without errors', p.errors.join(' | '));
+  const twice = await E(() => [...document.querySelectorAll('[id]')].map(e => e.id).filter((id, i, L) => L.indexOf(id) !== i));
+  say(!twice.length, 'no two controls share a name', twice.join());
   // ---- finding what is slow: made-up rounds from a phone that slows down as it warms up
   const hunt = await E(() => {
     const cost = { sky: 0.2, snow: 0.1, birds: 0 },
@@ -125,6 +128,7 @@ try {
     T.tick(1 / 60);
     T.walk.y = 0;
     out.view = T.mode();
+    T.set('popup', false); // one that has swung up again would stand in front of the ones behind it
     const clear = () => T.birds.forEach((b, i) => { b.plan = null; b.think = 1e9; b.x = b.k.x = -9; b.z = b.k.z = -1 + i; });
     const at = (p, y) => {
       // turn until the cross is on it, as a player would
@@ -189,6 +193,7 @@ try {
       if (T.cabin(c.x, c.y, c.z) || c.y < T.ground(c.x, c.z) + 0.2) out.inside++;
     }
     T.setAim(false);
+    T.set('popup', true);
     T.set('shoulder', false);
     out.off = T.mode();
     T.set('shoulder', true);
@@ -486,6 +491,145 @@ try {
   say(!second.alike, 'no two bodies are alike', second.alike);
   say(!second.still.length && !second.wild.length, `clothes swing when they walk and settle when they stop (${second.n} kinds)`, [...second.still.map(k => k + ' never moved'), ...second.wild.map(k => k + ' never settled')].join(', '));
   });
+  await part('review4', async () => {
+  // ---- what the fourth review found about the picture (66 out of 100). The shooting faults of that review are built, and checked, elsewhere
+  const q = await open(browser, url, { width: 390, height: 844, sharp: 0.35 }),
+    Q = (f, a) => q.evaluate(f, a);
+  await Q(() => {
+    const T = testburg, gl = T.R.getContext(), V = T.T.Vector3, hide = [];
+    T.scene.traverse(o => {
+      if (o.isDirectionalLight) o.castShadow = false; // a shadow is not something in the way
+      if (o.isSprite || o.isPoints || o.shaft || (o.material?.isShaderMaterial && o.material.transparent && o.renderOrder >= 4 && !o.material.uniforms.uSeed)) o.layers.set(9); // nor is light, or snow in the air
+      if (o.material?.defines && 'GROUND' in o.material.defines) window.ground = o;
+    });
+    for (const k of ['lives', 'outfits', 'sway']) T.set(k, false);
+    // the part of the picture that changes when something is taken out of it
+    const shot = () => { T.R.setRenderTarget(null); T.R.render(T.scene, T.cam); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return { w, h, a }; };
+    const diff = (p, q, [x0, y0, x1, y1] = [0, 0, 1, 1]) => { let n = 0, m = 0; for (let y = (p.h * y0) | 0; y < p.h * y1; y++) for (let x = (p.w * x0) | 0; x < p.w * x1; x++) { const i = (y * p.w + x) * 4; m++; if (Math.abs(p.a[i] - q.a[i]) + Math.abs(p.a[i + 1] - q.a[i + 1]) + Math.abs(p.a[i + 2] - q.a[i + 2]) > 30) n++; } return n / m; };
+    const from = near => { const n = T.cam.near; T.cam.near = near; T.cam.updateProjectionMatrix(); const s = shot(); T.cam.near = n; T.cam.updateProjectionMatrix(); return s; };
+    const without = (L, f) => { for (const b of L) Object.defineProperty(b.k.p.g, 'visible', { get: () => false, set() {}, configurable: true }); T.step(0); const r = f(); for (const b of L) delete b.k.p.g.visible, (b.k.p.g.visible = true); return r; };
+    const put = (x, z, az, aim) => { T.me.x = x; T.me.z = z; T.walk.vx = T.walk.vz = 0; T.walk.roam = true; T.orbit.az = az; T.me.yaw = az + Math.PI; T.aiming.pitch = -0.07; T.setAim(aim); T.step(1 / 60, 80); T.me.x = x; T.me.z = z; T.step(1 / 60); };
+    window.P4 = { shot, diff, from, without, put, V };
+  });
+  const wall = await Q(() => {
+    const T = testburg, { put, shot, diff, without, V } = P4, ray = new T.T.Raycaster(), L = [];
+    let sd = 5;
+    const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    T.reset();
+    T.view('shoulder');
+    T.birds.forEach((b, i) => { b.x = 40 + i; b.z = 40; b.think = 1e9; });
+    while (L.length < 60) {
+      const x = -9 + rnd() * 17, z = -7 + rnd() * 13;
+      if (T.blocked(x, z, 0.35)) continue;
+      let hit = null, best = 1.3;
+      for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283; ray.set(new V(x, T.ground(x, z) + 0.5, z), new V(Math.sin(a), 0, Math.cos(a))); ray.far = best; const h = ray.intersectObjects(T.walls(), false)[0]; if (h) (best = h.distance), (hit = a); }
+      if (hit !== null) L.push([x, z, hit]);
+    }
+    const out = [0, 0, 0];
+    for (const aim of [false, true]) for (const [x, z, a] of L) {
+      put(x, z, a, aim);
+      const all = shot(), none = without([T.me], shot);
+      if (diff(all, none) > 0.3) out[aim ? 1 : 0]++;
+      if (diff(all, none, [0.47, 0.57, 0.53, 0.67]) > 0.3) out[2]++;
+    }
+    T.setAim(false);
+    return out;
+  });
+  say(wall[0] + wall[1] === 0, 'with your back to a wall, you do not fill the picture', `over 30%: ${wall[0]} of 60 at rest, ${wall[1]} of 60 aiming; on the cross ${wall[2]} of 120. Version 13: 38, 22`);
+  // and out in the open you are all there: the same picture with the switch off
+  const solid = await Q(() => {
+    const T = testburg, { put, shot, diff, without } = P4;
+    let worst = 0;
+    T.reset();
+    T.view('shoulder');
+    T.birds.forEach((b, i) => { b.x = 40 + i; b.z = 40; b.think = 1e9; });
+    for (const aim of [false, true]) for (const [x, z, az] of [[0.7, 5.1, 0.1], [0.7, 5.1, -0.6], [-1, 4.6, 0.4], [2.2, 4.8, 0]]) {
+      put(x, z, az, aim);
+      // how much of the picture is you, with and without
+      const you = () => diff(shot(), without([T.me], shot));
+      T.step(0);
+      const a = you();
+      T.set('clear', false);
+      T.step(0);
+      const b = you();
+      T.set('clear', true);
+      worst = Math.max(worst, Math.abs(a - b) / b);
+    }
+    T.setAim(false);
+    return worst;
+  });
+  say(solid < 0.03, 'in the open you are not see-through', `${(solid * 100).toFixed(1)}% of you is missing`);
+  const sweep = await Q(() => {
+    const T = testburg, { put, shot, diff, from, V } = P4;
+    T.reset();
+    T.view('shoulder');
+    ground.visible = false;
+    let n = 0, over = 0;
+    for (const x of [-6, -4, -2, 0, 2, 4, 6]) for (const z of [-2, -0.5, 1, 2.5, 4, 5.5]) {
+      if (T.blocked(x, z, 0.35) || T.birds.some(b => Math.hypot(b.home[0] - x, b.home[1] - z) < 0.75)) continue;
+      for (let i = 0; i < 8; i++) {
+        put(x, z, (i * Math.PI) / 4, false);
+        const g = T.me.k.p.g.position, d = new V(g.x, g.y + 0.6, g.z).sub(T.cam.position).dot(T.cam.getWorldDirection(new V()));
+        n++;
+        if (d > 0.9 && diff(shot(), from(d - 0.62)) > 0.25) over++;
+      }
+    }
+    ground.visible = true;
+    return { n, over };
+  });
+  say(sweep.over === 0, 'nothing stands between the shoulder camera and you', `${sweep.over} of ${sweep.n} views with over a quarter covered. Version 13: 53`);
+  const round = await Q(() => {
+    const T = testburg, { shot, diff, from, without, V } = P4;
+    T.reset();
+    T.view('town');
+    ground.visible = false;
+    T.scene.traverse(o => o.material?.uniforms?.uSeed && o.layers.set(9)); // the fire is something to look at
+    let bad = 0;
+    for (let i = 0; i < 12; i++) for (const d of [6, 10.4, 15]) {
+      Object.assign(T.orbit, { az: (i * Math.PI) / 6, d, el: 0.17 });
+      T.step(1 / 30, 90);
+      const m = new V(1, 0.9, 0.1).sub(T.cam.position).dot(T.cam.getWorldDirection(new V()));
+      if (without([...T.birds, T.me], () => diff(shot(), from(m - 1.5), [0.3, 0.4, 0.7, 0.68])) > 0.15) bad++;
+    }
+    ground.visible = true;
+    return bad;
+  });
+  say(round === 0, 'the middle of the town is in view from every side', `${round} of 36 upright. Version 13: 20`);
+  // tossed out of town: under the snow, and up again at home. Where the body itself is, whatever it hangs from
+  const toss = await Q(() => {
+    const T = testburg, B = T.birds, v = new P4.V();
+    T.set('lives', true); T.reset();
+    const at = b => { b.k.p.g.updateMatrixWorld(true); v.setFromMatrixPosition(b.k.p.torso.matrixWorld); return [v.x, v.y, v.z]; };
+    let jumps = 0, gone = 0, n = 0;
+    for (let r = 0; r < 40; r++) {
+      document.getElementById('bToss').click(); n += 6;
+      for (let j = 0; j < 420; j++) {
+        const was = B.map(b => (b.k.hidden ? null : at(b)));
+        T.tick(1 / 60);
+        B.forEach((b, i) => { if (b.k.hidden) return void (was[i] && (gone++, was[i][1] > T.ground(was[i][0], was[i][2]) - 0.1 && jumps++)); const p = at(b); if (was[i] ? Math.hypot(p[0] - was[i][0], p[1] - was[i][1], p[2] - was[i][2]) > 1 : p[1] > T.ground(p[0], p[2]) + 0.3) jumps++; });
+      }
+    }
+    T.set('lives', false);
+    return { jumps, gone, n };
+  });
+  say(toss.jumps === 0 && toss.gone > 5, 'tossed penguins do not blink home', `${toss.jumps} jumps in ${toss.n} tosses, ${toss.gone} dug themselves home`);
+  // a wardrobe's worth of changes, twice: the second time there is nothing new to make
+  const kept = await Q(() => {
+    const T = testburg, M = T.R.info.memory, go = () => { for (const [s, L] of Object.entries(T.WARDROBE)) for (const w of L) T.dress(T.birds[2], { p: 'none', h: 'none', [s]: w[0] }), T.step(1 / 60, 2); };
+    T.reset(); go(); go(); const a = M.geometries; go(); return M.geometries - a;
+  });
+  say(kept <= 2, 'changing clothes leaves nothing behind in memory', `${kept} shapes after 83 changes. Version 13: 2 for every change`);
+  const labels = await Q(() => {
+    const T = testburg;
+    T.reset(); T.range.open(true); T.step(1 / 60, 3);
+    const top = Math.max(...['ba', 'bNote'].map(i => document.getElementById(i).getBoundingClientRect().bottom)), n = [...document.getElementById('rTags').children].filter(b => b.offsetWidth && b.getBoundingClientRect().top < top).length;
+    T.range.open(false);
+    return n;
+  });
+  say(!labels, 'the labels in Weapons testing keep clear of the top row', labels);
+  say(!q.errors.length, 'and no errors on the way', q.errors.join(' | '));
+  await q.close();
+  });
   await part('weapons', async () => {
   // ---- Weapons testing: every weapon used from start to finish on the snowman, then on somebody in town
   const arms = await E(() => {
@@ -535,6 +679,671 @@ try {
   });
   say(!arms.bad.length, `all ${arms.n} weapons in Weapons testing work to the end, on the range and in town`, arms.bad.join(', '));
   say(!arms.miss.length, 'each of them reaches a penguin in town', arms.miss.length ? 'missed: ' + arms.miss.join(', ') : '');
+  });
+  await part('throws', async () => {
+  // ---- snowballs: quick on a tap, further and harder the longer they are held, and always where the dots say
+  const v = await E(() => {
+    const T = testburg,
+      { power, NEW, WAS } = T.throws,
+      out = [],
+      ok = (a, n, d = '') => out.push([!!a, n, d]),
+      f1 = x => x.toFixed(1),
+      P = (x, y, z) => T.cam.position.clone().set(x, y, z),
+      ground = (x, z) => T.cast(P(x, 12, z), P(0, -1, 0), 30).p, // what can be seen there: the snow, or the sea
+      still = () => T.birds.forEach((b, i) => ((b.x = -30 + i), (b.z = -30), (b.vx = b.vz = 0), b.k.p.g.position.set(b.x, 0, b.z), (b.k.hidden = true)));
+    T.set('jolt', false); // the shelf at the range stands in this line of fire
+    T.tick(1 / 60);
+    T.reset();
+    T.view('shoulder');
+    const N = [0.05, 0.2, 0.3, 0.4, 0.5, 0.59].map(s => power(s));
+    ok(N.every((w, i) => !i || (w.v > N[i - 1].v && w.r > N[i - 1].r && w.cold > N[i - 1].cold)), 'the longer the hold, the faster, further and colder', N.map(w => `${f1(w.v)} m/s ${f1(w.r)} m ${Math.round(w.cold)}`).join(', '));
+    ok(power(0.7).best && !power(0.5).best && !power(1).best && power(0.7).cold > power(1).cold, 'the best throw is let go at the right moment');
+    // the flight, against the dots
+    const fly = (to, s) => {
+      T.snow.ammo = 3;
+      T.snow.cool = 0;
+      for (let i = 0; i < 90 && T.shots().length; i++) T.tick(1 / 60);
+      still();
+      const w = power(s, T.F.throws ? NEW : WAS),
+        g = (T.F.throws ? NEW : WAS).g;
+      T.throwAt(to, s);
+      const q = T.shots().find(q => q.w),
+        a = q.p.clone(),
+        told = T.throws.path(a, q.vel, g, (o, d, l) => { const h = T.cast(o, d, l + 0.05); return h.mat === 'sky' ? null : h; }).end?.p;
+      let top = 0,
+        n = 0,
+        end = null;
+      while (T.shots().includes(q) && n++ < 200) (end = T.cast(q.p, q.vel.clone().normalize(), q.vel.length() / 60 + 0.1)), (end = end.mat === 'sky' ? q.p.clone() : end.p.clone()), T.tick(1 / 60), (top = Math.max(top, q.p.y));
+      return { w, t: n / 60, up: top - a.y, end, told, d: Math.hypot(end.x - a.x, end.z - a.z) };
+    };
+    T.me.x = 0;
+    T.me.z = 14;
+    const line = d => ground(0, 14 - d); // up the middle of the town, where nothing stands in the way
+    const miss = [];
+    for (const [d, s] of [[6, 0], [10, 0], [12, 0.4], [16, 0.6], [22, 0.7]]) {
+      const to = line(d),
+        r = fly(to, s);
+      if (r.end.distanceTo(to) > 0.75) miss.push(`${d} m: ${r.end.distanceTo(to).toFixed(2)} m off`);
+      if (!r.told || r.told.distanceTo(r.end) > 0.75) miss.push(`${d} m: the dots end ${r.told ? r.told.distanceTo(r.end).toFixed(2) + ' m away' : 'nowhere'}`);
+    }
+    ok(!miss.length, 'a snowball comes down where it was aimed and where the dots end', miss.join(', '));
+    const far = line(40),
+      Q = fly(far, 0),
+      H = fly(far, 0.59),
+      B = fly(far, 0.7);
+    ok(Q.d < H.d - 4 && H.d < B.d, 'a tap falls short of what a hold reaches', [Q, H, B].map(r => f1(r.d) + ' m').join(', '));
+    ok(B.up > 1.2 && H.up > 0.9, 'long throws go up and over', [Q, H, B].map(r => `${r.up.toFixed(2)} m up`).join(', '));
+    const ten = fly(line(8), 0).t;
+    T.set('throws', false);
+    const was = fly(line(8), 0).t;
+    T.set('throws', true);
+    ok(ten < was * 0.8, 'a quick one is there sooner than the way the game throws now', `8 m in ${ten.toFixed(2)} s, was ${was.toFixed(2)} s`);
+    // three, and then a wait
+    T.reset();
+    still();
+    T.snow.ammo = 3;
+    let n = 0;
+    for (let i = 0; i < 60; i++) T.throwAt(line(8), 0) && n++, T.tick(1 / 60);
+    ok(n === 3 && !T.throwAt(line(8), 0), 'three snowballs, then none', n + ' in a second');
+    for (let i = 0; i < 66; i++) T.tick(1 / 60);
+    ok(T.throwAt(line(8), 0), 'a new one a second later');
+    // hits
+    T.reset();
+    const hit = (s, cold = 0) => {
+      T.reset();
+      const b = T.birds[1];
+      still();
+      b.k.hidden = false;
+      T.me.x = 0;
+      T.me.z = 14;
+      const at = line(6);
+      Object.assign(b, { x: at.x, z: at.z, rag: null, st: 'stand', cold, plan: null, think: 1e9 }); // stands still, or it may stroll out of the way
+      b.k.p.g.position.copy(at);
+      for (let i = 0; i < 60; i++) T.tick(1 / 60); // it may still be in the middle of a hop
+      T.throwAt(P(b.x, b.k.p.g.position.y + 0.8, b.z), s);
+      for (let i = 0; i < 50 && b.cold === cold; i++) T.tick(1 / 60);
+      const c = b.cold;
+      T.tick(1 / 60);
+      return { cold: c - cold, down: !!b.rag || b.st !== 'stand' };
+    };
+    const a = hit(0),
+      b = hit(0.59),
+      c = hit(0.7),
+      z = hit(0, 90);
+    ok(a.cold > 15 && b.cold > a.cold + 10 && c.cold > b.cold + 10, 'a harder throw makes somebody colder', [a, b, c].map(r => r.cold).join(', '));
+    ok(!a.down && c.down && z.down && z.cold < 0, 'a tap only shakes them, a perfect throw and a full hundred knock them down', JSON.stringify([a, b, c, z]));
+    // aim help: close counts, wide does not
+    T.reset();
+    still();
+    const w = T.birds[1];
+    w.k.hidden = false;
+    T.me.x = 0;
+    T.me.z = 14;
+    const at = line(9);
+    Object.assign(w, { x: at.x, z: at.z, rag: null, st: 'stand', vx: 1.2, vz: -0.8 });
+    w.k.p.g.position.copy(at);
+    const near = T.meet(P(at.x + 0.3, at.y + 0.8, at.z - 0.2), power(0)),
+      wide = T.meet(P(at.x + 2.2, at.y + 0.8, at.z - 1.5), power(0));
+    ok(near && near.p.x > at.x + 0.3 && near.p.z < at.z - 0.2 && !wide, 'aim help goes ahead of somebody walking, only from close by');
+    T.set('ahead', false);
+    ok(!T.meet(P(at.x, at.y + 0.8, at.z), power(0)), 'and can be switched off');
+    T.set('ahead', true);
+    T.birds.forEach(b => (b.k.hidden = false));
+    T.set('jolt', true);
+    T.reset();
+    return out;
+  });
+  for (const [a, n, d] of v) say(a, n, d);
+  // two thumbs, with real fingers
+  for (const [width, height] of [[390, 760], [320, 568], [760, 390]]) {
+    const m = await open(browser, url, { width, height, touch: true, sharp: 0.35 }),
+      M = (f, a) => m.evaluate(f, a),
+      cdp = await m.context().newCDPSession(m),
+      bad = [],
+      down = {},
+      send = (type, L) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: L }),
+      press = async (id, [x, y]) => ((down[id] = { x, y, id }), await send('touchStart', [down[id]])),
+      move = async (id, dx, dy) => ((down[id].x += dx), (down[id].y += dy), await send('touchMove', [down[id]])),
+      lift = async id => { const f = down[id]; delete down[id]; await send('touchEnd', [f]); },
+      step = n => M(n => { for (let i = 0; i < n; i++) testburg.tick(1 / 60); }, n),
+      mid = s => M(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, s),
+      S = () => M(() => ({ n: testburg.snow.n, on: testburg.snow.on, s: testburg.snow.s, ammo: testburg.snow.ammo, k: testburg.snow.last?.k, best: !!testburg.snow.last?.best, az: testburg.orbit.az, x: testburg.me.x, z: testburg.me.z })),
+      want = (ok, what, d) => ok || bad.push(what + (d ? ` (${JSON.stringify(d)})` : ''));
+    await M(() => document.querySelector('#guns [value=snowball]').click());
+    await step(60);
+    want((await M(() => testburg.mode())) === 'shoulder', 'picking Snowball does not go over the shoulder');
+    bad.push(...(await M(() => {
+      const L = ['bThrow', 'bFast', 'bAim', 'bSide', 'stick'].map(i => document.getElementById(i)).filter(e => e.checkVisibility()),
+        R = L.map(e => e.getBoundingClientRect()),
+        bad = [];
+      R.forEach((r, i) => {
+        const x = r.left + r.width / 2,
+          y = r.top + r.height / 2,
+          e = document.elementFromPoint(x, y);
+        if (!e || !(L[i] === e || L[i].contains(e))) bad.push(L[i].id + ' is covered');
+        if (r.width < 43 || r.height < 43 || r.left < 0 || r.right > innerWidth) bad.push(L[i].id + ' is too small or off the screen');
+        R.forEach((q, j) => j > i && r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1 && bad.push(`${L[i].id} touches ${L[j].id}`));
+      });
+      return bad;
+    })));
+    const T = await mid('#bThrow'),
+      Q = await mid('#bFast'),
+      pad = await mid('#stick');
+    let a = await S();
+    await press(1, T);
+    await step(4);
+    await lift(1);
+    let b = await S();
+    want(b.n === a.n + 1 && b.k === 0, 'a tap is not a quick throw');
+    await step(12);
+    // walk and wind up together, turn by dragging, let go in the good moment
+    await press(2, pad);
+    await move(2, 0, -40);
+    await press(1, T);
+    await step(20);
+    await move(1, -30, 0);
+    await step(20);
+    const c = await S();
+    await lift(1);
+    const d = await S();
+    want(c.on && Math.hypot(c.x - b.x, c.z - b.z) > 0.4, 'no walking while winding up');
+    want(c.az !== b.az, 'dragging on Throw does not turn');
+    want(d.n === c.n + 1 && d.best, 'letting go after two thirds of a second is not a perfect throw');
+    await step(15);
+    // the left thumb hops from the pad to Quick
+    await lift(2);
+    await step(4);
+    a = await S();
+    await press(2, Q);
+    b = await S();
+    want(b.n === a.n + 1, 'Quick does not throw on the press');
+    await step(18);
+    const e = await S();
+    want(Math.hypot(e.x - a.x, e.z - a.z) > 0.25, 'walking stops while the thumb is on Quick');
+    await lift(2);
+    await step(150);
+    // calling it off
+    a = await S();
+    await press(1, T);
+    await step(20);
+    await press(2, Q);
+    await step(3);
+    b = await S();
+    await lift(2);
+    await lift(1);
+    const g = await S();
+    want(!b.on && g.n === a.n && g.ammo >= a.ammo, 'Quick does not call off a throw');
+    // on the picture itself: a tap, and a hold
+    await step(60);
+    const spot = [width * 0.5, height * 0.3];
+    a = await S();
+    await press(1, spot);
+    await step(2);
+    await lift(1);
+    b = await S();
+    want(b.n === a.n + 1 && b.k === 0, 'a tap on the picture does not throw', [b, await M(([x, y]) => { const e = document.elementFromPoint(x, y); return e.id + '.' + e.className + ' ' + e.textContent.slice(0, 40) + testburg.range.on; }, spot)]);
+    await press(1, spot);
+    await m.waitForTimeout(330);
+    await step(40);
+    await lift(1);
+    const h = await S();
+    want(h.n === b.n + 1 && h.k > 0.3, 'holding on the picture does not throw harder', h);
+    await M(() => (testburg.set('quick', false), document.querySelector('#guns [value=snowball]').click()));
+    want(await M(() => document.getElementById('bFast').hidden), 'Quick stays with its switch off');
+    await M(() => (testburg.set('power', false), document.querySelector('#guns [value=rifle]').click()));
+    want(await M(() => document.getElementById('bThrow').hidden), 'the big button stays with a rifle and Tap or hold switched off');
+    say(!bad.length && !m.errors.length, `two thumbs, ${width} x ${height}`, [...bad, ...m.errors].join(', '));
+    await m.close();
+  }
+  });
+  await part('grips', async () => {
+  // ---- both flippers stay on every weapon: carried, raised, shooting, reloading and walking
+  const v = await E(() => {
+    const T = testburg,
+      out = [],
+      D = 180 / Math.PI;
+    for (const w of Object.keys(T.W)) {
+      if (w === 'snowball') continue;
+      T.reset();
+      T.view('shoulder');
+      document.querySelector(`#guns [value=${w}]`).click();
+      let gap = 0,
+        long = 0,
+        at = '';
+      const see = n => {
+        const g = Math.max(...T.grips.gap);
+        if (g > gap) (gap = g), (at = n);
+        long = Math.max(long, ...T.grips.stretch);
+      };
+      const run = (n, s) => { for (let i = 0; i < n; i++) T.tick(1 / 60), see(s); };
+      T.birds.forEach((b, i) => ((b.x = -30 + i), (b.z = -30), b.k.p.g.position.set(b.x, 0, b.z), (b.k.hidden = true))); // nobody walks into the cross
+      run(30, 'carried');
+      T.walk.y = 1;
+      run(40, 'walking');
+      T.walk.y = 0;
+      T.wind();
+      run(45, 'raised');
+      for (const a of [0.45, -0.55, -0.07]) (T.aiming.pitch = a), run(25, 'aimed ' + (a > 0 ? 'up' : 'down'));
+      const H = T.grips.HELD[w],
+        q = T.cam.position.clone().set(0, 0, 1).transformDirection(H.root.matrixWorld),
+        to = T.pick(null).sub(T.cam.position.clone().setFromMatrixPosition(H.root.matrixWorld)).normalize(),
+        off = Math.acos(Math.min(1, q.dot(to))) * D;
+      T.unwind(true);
+      let empty = false,
+        moved = 0;
+      for (let i = 0; i < 70; i++) T.tick(1 / 60), see('after the shot'), (empty ||= !!H.move && !H.move.visible), (moved = Math.max(moved, H.move ? Math.abs(H.move.position.z) : 0));
+      out.push({ w, gap, long, at, off, empty, moved, back: !H.move || H.move.visible, only: Object.keys(T.grips.HELD).filter(g => T.grips.HELD[g].root.visible).join() === w });
+    }
+    T.birds.forEach(b => (b.k.hidden = false));
+    T.set('grips', false);
+    T.tick(1 / 60);
+    const old = Object.values(T.grips.HELD).every(h => !h.root.visible);
+    T.set('grips', true);
+    T.reset();
+    return { out, old };
+  });
+  const L = v.out,
+    list = (f, d) => L.filter(f).map(d).join(', ');
+  say(!L.some(o => o.gap > 0.06), 'both flippers stay on the grips of every weapon', L.map(o => `${o.w} ${(o.gap * 100).toFixed(0)} cm${o.gap > 0.03 ? ' ' + o.at : ''}`).join(', '));
+  say(!L.some(o => o.long > 1.34), 'no flipper is pulled longer than a third', list(o => o.long > 1.34, o => `${o.w} ${o.long.toFixed(2)}`));
+  say(!L.some(o => o.w !== 'mackerel' && o.off > 6), 'raised, every weapon points at the cross', L.map(o => `${o.w} ${o.off.toFixed(0)}`).join(', ') + ' degrees off');
+  say(['bazooka', 'harpoon'].every(w => L.find(o => o.w === w).empty && L.find(o => o.w === w).back), 'a rocket and a harpoon leave, and the next one is put in');
+  say(['shotgun', 'sniper'].every(w => L.find(o => o.w === w).moved > 0.08), 'the pump and the bolt are worked after a shot');
+  say(L.every(o => o.only) && v.old, 'only one weapon at a time, and the old way with the switch off');
+  });
+  // ---- one set of rules, one look, and the faults of review 4
+  await part('rules', async () => {
+    const small = await open(browser, url, { width: 390, height: 844, sharp: 0.2 }), // nobody looks at these pictures
+      r = await small.evaluate(RULES),
+      c = r.crate;
+    say(c.bazooka === 1 && c.sniper <= c.shotgun && c.sniper <= c.rifle && c.rifle < c.snowball && c.harpoon <= 3 && c.snowball <= 9, 'every weapon can break a crate, and the strong ones do it sooner', Object.entries(c).map(q => q.join(' ')).join(', ') + ' taps');
+    say(r.glass === 1 && r.ice < 9, 'a snowball breaks a window, and the flamer melts ice', `${r.glass} and ${r.ice} taps`);
+    say(r.light, 'light things jump more than heavy ones');
+    say(r.board, 'a harpoon counts on a target'); // TB-71
+    say(!r.bad.length, 'every weapon in every view, and the camera stays in one piece', r.bad.join(', ')); // TB-60
+    const s = await small.evaluate(SIGHT);
+    await small.close();
+    say(s.jump <= 1.22, 'no lens ever snaps', `at most ${s.jump.toFixed(2)} times from one frame to the next`); // TB-63
+    say(s.red > 40 && s.wrong / s.red < 0.02, 'a red cross means the shot gets there', `${s.wrong} wrong of ${s.red}`); // TB-64
+    say(s.wide === 0, 'the cross is never red beside somebody', `${s.wide} of ${s.red} more than 25 dots off`); // TB-65
+    say(s.spots === 60 && s.back === 0, 'with your back to a wall you can still see', `your own penguin fills over a third in ${s.back} of ${s.spots} places`); // TB-62
+    say(s.view === 'shoulder' && s.button, 'Before and After keep the view, and the Aim button tells the truth', s.view); // TB-68, 70
+    const l = await E(LOOK);
+    say(l.bright < 0.1, 'daylight does not burn out', `${(l.bright * 100).toFixed(1)}% is close to white, under 10% wanted`); // TB-36
+    say(l.back && l.grew <= 0, 'the look goes off and on and leaves nothing behind', `${l.grew} shapes more`);
+    say(l.gaps === 0, 'no gaps in the front of the cabin', l.gaps); // TB-49
+    // two thumbs: real touches, one on the pad and one on a button
+    const q = await open(browser, url, { width: 390, height: 844, touch: true, sharp: 0.5, play: true }),
+      cdp = await q.context().newCDPSession(q),
+      mid = id => q.evaluate(i => { const r = document.querySelector(i).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, id),
+      touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points }),
+      pad = { ...(await mid('#stick')), id: 1 };
+    let worked = 0;
+    const state = () => q.evaluate(() => [testburg.aiming.want, testburg.aiming.side, [...document.querySelectorAll('#guns button')].findIndex(b => b.getAttribute('aria-pressed') === 'true')].join());
+    for (const b of ['#bAim', '#bSide', '#guns button:nth-child(3)', '#bAim', '#bSide', '#guns button:nth-child(2)']) {
+      const was = await state(), p2 = { ...(await mid(b)), id: 2 }, on1 = { ...pad, y: pad.y - 30 };
+      await touch('touchStart', [pad]);
+      await touch('touchMove', [on1]);
+      await touch('touchStart', [on1, p2]); // the second finger, for which a browser sends no click
+      await touch('touchEnd', []);
+      if ((await state()) !== was) worked++;
+    }
+    say(worked === 6, 'Aim, Swap and the weapons work while the other thumb walks', `${worked} of 6`); // TB-61
+    await q.close();
+  });
+  await part('power', async () => {
+  // ---- a tap is quick, a hold is stronger, on every weapon
+  const v = await E(() => {
+    const T = testburg,
+      { load, POUR, LOB, path } = T.throws,
+      out = [],
+      ok = (a, n, d = '') => out.push([!!a, n, d]),
+      G = Object.keys(T.W).filter(w => w !== 'snowball'),
+      worth = (w, o) => (w === 'shotgun' ? o.dmg / o.spread : w === 'rifle' ? (o.dmg * o.n) / o.spread : w === 'sniper' ? o.dmg : w === 'bazooka' ? o.R * o.r : w === 'harpoon' ? o.push * o.r : w === 'mackerel' ? o.push * o.dmg : w === 'minigun' ? o.dmg / o.gap : o.dmg * o.far),
+      bad = G.filter(w => [0, 0.25, 0.4, 0.55].map(s => worth(w, load(w, s))).some((x, i, a) => i && !(x > a[i - 1])));
+    ok(!bad.length, 'the longer the hold, the stronger, on every weapon', bad.join() || G.map(w => `${w} x${(worth(w, load(w, 0.59)) / worth(w, load(w, 0))).toFixed(1)}`).join(', '));
+    const flat = G.filter(w => !POUR.includes(w) && !(worth(w, load(w, 0.7)) > worth(w, load(w, 1.2))));
+    ok(!flat.length, 'and strongest let go at the right moment', flat.join());
+    const count = w => {
+      T.reset();
+      T.view('shoulder');
+      document.querySelector(`#guns [value=${w}]`).click();
+      for (let i = 0; i < 40; i++) T.tick(1 / 60);
+      const n0 = T.snow.n,
+        at0 = T.me.shotAt;
+      T.fireAt(T.pick(null), 0);
+      T.tick(1 / 60);
+      const quick = T.snow.n === n0 + 1 && T.me.shotAt !== at0 && T.snow.last.k === 0;
+      for (let i = 0; i < 150; i++) T.tick(1 / 60);
+      const n1 = T.snow.n;
+      T.wind();
+      for (let i = 0; i < 30; i++) T.tick(1 / 60);
+      const wound = T.snow.s > 0.4;
+      T.unwind(false);
+      for (let i = 0; i < 20; i++) T.tick(1 / 60);
+      const off = T.snow.n === n1 && !T.snow.on;
+      T.wind();
+      for (let i = 0; i < 42; i++) T.tick(1 / 60);
+      T.unwind(true);
+      T.tick(1 / 60);
+      return { w, quick, wound, off, strong: T.snow.n === n1 + 1 && T.snow.last.k === 1 };
+    };
+    const c = G.map(count),
+      no = c.filter(o => !(o.quick && o.wound && o.off && o.strong));
+    ok(!no.length, 'every weapon shoots on a tap, winds up on a hold, and can be called off', JSON.stringify(no));
+    // the ones that pour
+    const rate = {};
+    for (const w of POUR) {
+      T.reset();
+      T.view('shoulder');
+      document.querySelector(`#guns [value=${w}]`).click();
+      T.wind();
+      const a = [];
+      for (let i = 0; i < 60; i++) T.tick(1 / 60), a.push(T.me.load);
+      rate[w] = [a[2], a[59]].map(o => (w === 'flame' ? o.far : 1 / o.gap));
+      T.unwind(true);
+    }
+    ok(Object.values(rate).every(([a, b]) => b > a * 1.5), 'the minigun and the flamer start at once and build up', Object.entries(rate).map(([w, r]) => w + ' ' + r.map(x => x.toFixed(1)).join(' to ')).join(', '));
+    // what falls, falls where the dots say
+    const miss = [];
+    T.set('jolt', false); // the shelf at the range stands in this line of fire
+    T.tick(1 / 60);
+    for (const w of Object.keys(LOB)) for (const [d, s] of [[7, 0], [12, 0.4], [18, 0.7]]) {
+      T.reset();
+      T.view('shoulder');
+      document.querySelector(`#guns [value=${w}]`).click();
+      T.birds.forEach((b, i) => ((b.x = -30 + i), (b.z = -30), b.k.p.g.position.set(b.x, 0, b.z), (b.k.hidden = true)));
+      T.me.x = 0;
+      T.me.z = 14;
+      const P = (x, y, z) => T.cam.position.clone().set(x, y, z),
+        to = T.cast(P(0, 12, 14 - d), P(0, -1, 0), 30).p;
+      T.fireAt(to, s);
+      T.tick(1 / 60);
+      const q = T.shots().find(q => q.vel);
+      if (!q) { miss.push(w + ' did not leave'); continue; }
+      const end = path(q.p.clone(), q.vel.clone(), q.g, (o, k, l) => { const h = T.cast(o, k, l + 0.05); return h.mat === 'sky' ? null : h; }).end?.p;
+      let last = null;
+      for (let i = 0; i < 200 && T.shots().includes(q) && q.stuck === undefined; i++) {
+        const h = T.cast(q.p, q.d, q.v / 60 + 0.35);
+        last = h.mat === 'sky' ? q.p.clone() : h.p.clone();
+        T.tick(1 / 60);
+      }
+      if (!end || last.distanceTo(end) > 0.8) miss.push(`${w} ${d} m: ${end ? last.distanceTo(end).toFixed(2) : 'no end'}`);
+      if (last.distanceTo(to) > 1.1) miss.push(`${w} ${d} m: ${last.distanceTo(to).toFixed(2)} m from where it was aimed`);
+    }
+    T.set('jolt', true);
+    ok(!miss.length, 'rockets and harpoons come down where the dots end', miss.join(', '));
+    T.birds.forEach(b => (b.k.hidden = false));
+    T.reset();
+    return out;
+  });
+  for (const [a, n, d] of v) say(a, n, d);
+  });
+  await part('play', async () => {
+  // ---- what a visitor gets: the game. The testing tools are one small button
+  for (const [width, height] of [[390, 760], [320, 568], [760, 390], [1280, 800]]) {
+    const m = await open(browser, url, { width, height, touch: width < 1000, sharp: 0.35, play: true }),
+      v = await m.evaluate(() => {
+        const bad = [],
+          $ = i => document.getElementById(i),
+          seen = () => [...document.querySelectorAll('.hud button')].filter(e => e.checkVisibility() && !e.closest('#guns')).map(e => e.id),
+          covers = () => {
+            const g = new Uint8Array(innerWidth * innerHeight),
+              row = $('guns').getBoundingClientRect();
+            for (const e of document.querySelectorAll('.hud button,h1,#fps,#stick')) {
+              if (!e.checkVisibility()) continue;
+              const r = e.getBoundingClientRect(),
+                [a, b] = e.closest('#guns') ? [Math.max(r.left, row.left), Math.min(r.right, row.right)] : [r.left, r.right];
+              for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (!['stick', 'bAim', 'bThrow', 'bFast'].includes(e.id) || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1;
+            }
+            return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
+          };
+        if (testburg.mode() !== 'shoulder') bad.push('starts in ' + testburg.mode());
+        const L = seen().filter(i => !['bTools', 'bLane', 'bAim', 'bThrow', 'bFast', 'bSide'].includes(i));
+        if (L.length) bad.push('still showing ' + L.join());
+        for (const i of ['bTools', 'bAim', 'bThrow', 'bFast']) if (!$(i).checkVisibility()) bad.push(i + ' is missing');
+        const c = covers();
+        $('bTools').click();
+        for (const i of ['bMenu', 'bView', 'ba']) if (!$(i).checkVisibility()) bad.push('Tools does not show ' + i);
+        $('bMenu').click();
+        $('bTools').click();
+        if (!$('menu').hidden || $('bMenu').checkVisibility()) bad.push('Hide leaves the menu open');
+        return { bad, c };
+      });
+    if (v.c > 18) v.bad.push('too much covered');
+    say(!v.bad.length && !m.errors.length, `playing, ${width} x ${height}`, [`controls cover ${v.c.toFixed(0)}%`, ...v.bad, ...m.errors].join(', '));
+    await m.close();
+  }
+  });
+  await part('range', async () => {
+  // ---- heads sit on their bodies, and what is shot comes back by itself
+  const v = await E(() => {
+    const T = testburg,
+      out = [],
+      ok = (a, n, d = '') => out.push([!!a, n, d]),
+      run = n => { for (let i = 0; i < n; i++) T.tick(1 / 60); },
+      P = (x, y, z) => T.cam.position.clone().set(x, y, z);
+    T.reset();
+    const edge = (o, f) => { const a = (o.geo?.hi || o.geo || o.geometry).attributes.position; let m = -f * 9; for (let i = 0; i < a.count; i++) m = f > 0 ? Math.max(m, a.getY(i)) : Math.min(m, a.getY(i)); return m; };
+    const neck = () => Math.min(...[...T.birds, T.me].map(b => { const p = b.k.p, h = p.all.find(q => q.parent === p.head); return edge(p.all[0], 1) * p.torso.scale.y - (p.head.position.y + edge(h, -1) * p.head.scale.y); }));
+    const n0 = neck();
+    T.birds.forEach(b => T.toss(b));
+    run(500);
+    const n1 = neck();
+    ok(n0 > 0.05 && n1 > 0.05, 'every head sits on its body, also after a tumble', [n0, n1].map(x => (x * 100).toFixed(0) + ' cm').join(', '));
+    T.go(true);
+    run(30);
+    // from the line, the middle of each one can be hit
+    const L = T.lane.list.filter(m => m.lane),
+      eye = P(T.me.x, T.ground(T.me.x, T.me.z) + 1.5, T.me.z),
+      hidden = L.filter(m => { const q = m.parts[1].m.position, d = q.clone().sub(eye), D = d.length(); return T.cast(eye, d.normalize(), D + 1).prop?.man !== m; });
+    ok(!hidden.length, 'every snowman can be hit from where you stand', hidden.map(m => m.z).join());
+    const bad = [];
+    let low = 0;
+    for (let k = 0; k < 6; k++) for (const m of L) {
+      const j = k % 3,
+        p = m.parts[j],
+        w = ['snowball', 'shotgun', 'rifle', 'bazooka', 'sniper', 'harpoon'][k];
+      document.querySelector(`#guns [value=${w}]`).click();
+      T.me.up = 1;
+      for (let i = 0; i < 3 && !p.dead; i++) T.smash(p, P(0, 0, 1));
+      if (!p.dead) bad.push('stands');
+    }
+    run(30);
+    T.lane.loose.forEach(q => (low = Math.min(low, q.y - T.ground(q.x, q.z))));
+    ok(low > -0.05, 'lumps and heads roll on the hill, not through it', low.toFixed(2));
+    run(60 * 5);
+    let back = 0;
+    for (let k = 0; k < 6; k++) {
+      for (const m of L) T.smash(m.parts[k % 3], P(0.2, 0, 1).normalize());
+      run(20);
+      if (!L.every(m => m.parts[k % 3].dead)) bad.push('not down in round ' + k);
+      run(60 * 5 + 10);
+      for (const m of L) m.parts.every((p, i) => !p.dead && p.m.visible && p.hp === p.max && p.fall === undefined && Math.abs(p.m.position.y - T.ground(p.x, m.z) + 0.04 - p.dy) < 0.02 && (i || !p.body.off)) ? back++ : bad.push('snowman at ' + m.z);
+    }
+    ok(back === 54 && !bad.length, 'snowmen come back whole, every time', back + ' of 54 ' + [...new Set(bad)].join(', '));
+    ok(T.lane.count() === 0, 'the hill is clean again', T.lane.count());
+    const B = T.props.filter(p => p.kind === 'board');
+    B.forEach(p => T.smash(p, P(0, 0, 1)));
+    run(30);
+    const flat = B.every(p => p.dead && p.m.visible && p.m.rotation.x < -1.3);
+    run(60 * 5 + 20);
+    ok(flat && B.every(p => !p.dead && Math.abs(p.m.rotation.x) < 0.01), 'round targets fold back and swing up again');
+    // the town mends itself, later, and not under your feet
+    const c = T.props.filter(p => ['crate', 'glass', 'fish'].includes(p.kind));
+    c.forEach(p => T.smash(p, P(0, 0, -1)));
+    run(60 * 15);
+    const early = c.filter(p => !p.dead).length;
+    run(60 * 40); // longer than twenty, because somebody may be standing on the spot
+    const late = c.filter(p => p.dead).length;
+    ok(!early && !late, 'crates, barrels and windows come back after twenty seconds', `${early} too early, ${late} missing ` + c.filter(p => p.dead).map(p => `${p.kind} ${p.x},${p.z}: ${T.heavy.taken(p)?.kind || ''} ${Math.min(...T.birds.map(b => Math.hypot(b.x - p.x, b.z - p.z))).toFixed(1)} m from somebody`).join());
+    const near = c[0];
+    near.dead && T.reset();
+    T.smash(near, P(0, 0, -1));
+    T.me.x = near.x + 1;
+    T.me.z = near.z + 1;
+    run(60 * 25);
+    ok(near.dead, 'but not while you stand there');
+    T.set('popup', false);
+    T.reset();
+    T.smash(L[0].parts[2], P(0, 0, 1));
+    run(60 * 6);
+    const stays = L[0].parts[2].dead;
+    T.set('lane', false);
+    const off = L.every(m => m.parts.every(p => !p.m.visible));
+    T.set('lane', true);
+    T.set('popup', true);
+    T.go(false);
+    T.view('town');
+    T.reset();
+    ok(stays && off, 'both have a switch');
+    return out;
+  });
+  for (const [a, n, d] of v) say(a, n, d);
+  });
+  await part('jolt', async () => {
+  // ---- things with weight
+  const v = await E(() => {
+    const T = testburg,
+      H = T.heavy,
+      out = [],
+      ok = (a, n, d = '') => out.push([!!a, n, d]),
+      run = n => { for (let i = 0; i < n; i++) T.tick(1 / 60); },
+      P = (x, y, z) => T.cam.position.clone().set(x, y, z),
+      one = k => H.list.find(p => p.kind === k),
+      gone = p => Math.hypot(p.x - p.w.x, p.z - p.w.z),
+      calm = () => T.birds.forEach((b, i) => { b.x = -7.5; b.z = -1.5 + i * 0.9; b.plan = null; b.think = 1e9; });
+    ok(H.state === 'ready', 'Jolt runs', H.state);
+    T.reset();
+    calm();
+    T.birds.forEach(b => b.k.show(false)); // nobody about to kick anything
+    run(240);
+    const rest = H.list.filter(p => !(p.kind === 'ball' && p.w.z > 11)),
+      moved = rest.filter(p => gone(p) > 0.12 || Math.abs(p.m.position.y - p.w.y) > 0.12); // on the slope a box settles by a hand's breadth
+    ok(!moved.length, 'nothing sinks, slides or topples by itself, stacks included', moved.map(p => `${p.kind} ${gone(p).toFixed(2)}`).join(', '));
+    const p0 = rest.map(p => p.m.position.clone());
+    run(300);
+    ok(rest.every((p, i) => p.m.position.distanceTo(p0[i]) < 0.002) && H.awake() === 0, 'and at rest it does not shake, and costs nothing', H.awake() + ' awake: ' + H.list.filter(p => p.w.v.length() > 0).map(p => p.kind + ' ' + p.w.v.length().toFixed(3)).join(', '));
+    T.birds.forEach(b => b.k.show(true));
+    // the same push
+    const push = (k, n) => { T.reset(); calm(); run(60); const p = k === 'crate' ? H.list.find(p => p.kind === 'crate' && p.x < -5) : one(k); H.hit(p, P(-0.5, 0, 0.87), n, null); run(90); return gone(p); },
+      far = ['ball', 'boxS', 'crate', 'boxL', 'fish'].map(k => [k, push(k, 30)]),
+      by = Object.fromEntries(far);
+    ok(by.ball > by.boxS && by.boxS > Math.max(by.crate, by.boxL) * 2 && by.fish < by.boxS, 'the same push sends light things further', far.map(([k, d]) => `${k} ${d.toFixed(2)} m`).join(', '));
+    // walking into them
+    const walk = (k, secs) => {
+      T.reset();
+      calm();
+      const p = k === 'crate' ? H.list.find(p => p.kind === 'crate' && p.x < -5) : one(k);
+      T.view('town');
+      T.me.x = T.me.x0 = p.x + 1.1;
+      T.me.z = T.me.z0 = p.z;
+      run(20);
+      T.view('shoulder');
+      T.orbit.az = Math.PI / 2;
+      T.walk.y = 1;
+      let deep = 9;
+      for (let i = 0; i < secs * 60; i++) { T.orbit.az = Math.PI / 2; T.tick(1 / 60); deep = Math.min(deep, Math.hypot(T.me.x - p.x, T.me.z - p.z)); }
+      T.walk.y = 0;
+      return [gone(p), deep];
+    };
+    const w = ['ball', 'crate'].map(k => [k, ...walk(k, 1.6)]);
+    ok(w[0][1] > 1 && w[1][1] > 0.15 && w[1][1] < w[0][1], 'walking kicks a ball away and shoves a crate', w.map(([k, d]) => `${k} ${d.toFixed(2)} m`).join(', '));
+    ok(w[1][2] > 0.5, 'and never walks through it', w[1][2].toFixed(2));
+    // a snowball, a blast
+    const throw1 = (k, s) => { T.reset(); calm(); run(30); const p = one(k); T.me.x = p.x - 2.5; T.me.z = p.z + 1; document.querySelector('#guns [value=snowball]').click(); T.tick(1 / 60); T.throwAt(p.m.position.clone().setY(p.m.position.y + p.w.K.half[1]), s); run(100); return p.dead ? 99 : gone(p); };
+    const t = [throw1('ball', 0), throw1('ball', 0.7), throw1('boxL', 0.7)];
+    ok(t[0] > 0.8 && t[1] > t[0] && t[2] < t[0], 'a snowball sends a beach ball off, a harder one further, and only nudges a big box', t.map(x => x.toFixed(2)).join(', '));
+    T.reset();
+    calm();
+    run(30);
+    const c = H.list.filter(p => p.kind === 'crate' && p.x > 0);
+    T.quietBoom(4.1, 0.3, -1.6);
+    let up = 0;
+    for (let i = 0; i < 40; i++) T.tick(1 / 60), (up = Math.max(up, ...c.map(p => p.m.position.y - p.w.y)));
+    ok(up > 0.3 && c.some(p => !p.dead && gone(p) > 0.5), 'a blast throws crates about', `${up.toFixed(1)} m up`);
+    // bullet marks stay on what they are on
+    T.reset();
+    calm();
+    run(20);
+    const q = one('boxL');
+    T.mark(q);
+    const a = T.marks(q)[0].sub(q.m.position).applyQuaternion(q.m.quaternion.clone().invert());
+    H.hit(q, P(-1, 0, 0), 120, null);
+    run(90);
+    const b = T.marks(q)[0].sub(q.m.position).applyQuaternion(q.m.quaternion.clone().invert());
+    ok(gone(q) > 0.2 && a.distanceTo(b) < 0.01, 'marks go along with what they are on', a.distanceTo(b).toFixed(3));
+    // the sea
+    T.reset();
+    calm();
+    run(10);
+    const f = ['ball', 'boxL'].map(one);
+    f.forEach(p => H.hit(p, P(1, 0.5, 0), p.w.K.kg * 9, null));
+    let wet = 0;
+    for (let i = 0; i < 60 * 9; i++) { T.tick(1 / 60); if (i % 120 === 60) f.forEach(p => p.x < 11 && H.hit(p, P(1, 0.4, 0), p.w.K.kg * 5, null)); }
+    f.forEach(p => { if (p.x > 9 && Math.abs(p.m.position.y + p.w.K.half[1] + 0.38) < p.w.K.half[1] + 0.12) wet++; });
+    ok(wet === 2, 'they float', f.map(p => `${p.kind} ${p.x.toFixed(1)} ${p.m.position.y.toFixed(2)}`).join(', '));
+    T.me.x = T.me.x0 = -6;
+    T.me.z = T.me.z0 = 4.5; // nobody stands where they belong
+    run(60 * 50);
+    ok(f.every(p => !p.dead && gone(p) < 0.3), 'and turn up at home again', f.map(p => p.dead).join());
+    // a rough minute
+    T.reset();
+    let low = 9,
+      odd = 0,
+      fast = 0;
+    const G = ['snowball', 'shotgun', 'bazooka', 'mackerel', 'rifle', 'harpoon'];
+    for (let k = 0; k < 40; k++) {
+      const L = H.list.filter(p => !p.dead),
+        p = L[(k * 7) % L.length];
+      document.querySelector(`#guns [value=${G[k % 6]}]`).click();
+      T.me.dash = 0;
+      T.me.x = T.me.x0 = Math.max(-7, Math.min(6, p.x - 2));
+      T.me.z = T.me.z0 = p.z + 1.5;
+      T.fireAt(p.m.position.clone().setY(p.m.position.y + 0.3), (k % 3) * 0.33);
+      if (k % 9 === 4) T.birds.forEach(b => T.toss(b));
+      for (let i = 0; i < 90; i++) {
+        T.tick(1 / 60);
+        for (const o of H.list) {
+          if (o.dead || !o.w.on) continue;
+          const m = o.m.position;
+          if (![m.x, m.y, m.z].every(Number.isFinite)) odd++;
+          if (m.x < 7) low = Math.min(low, m.y + o.w.K.half[1] - T.ground(m.x, m.z));
+          fast = Math.max(fast, o.w.v.length());
+        }
+      }
+    }
+    ok(!odd && low > 0.1 && fast < 30, 'a rough minute: nothing falls through the snow or flies apart', `lowest middle ${low.toFixed(2)} m, fastest ${fast.toFixed(0)} m/s`);
+    // the switch
+    T.set('jolt', false);
+    T.reset();
+    run(10);
+    const off = H.list.every(p => (p.extra ? !p.m.visible : p.m.visible && !p.body.off && gone(p) < 0.01));
+    T.set('jolt', true);
+    run(30);
+    ok(off && H.list.every(p => !p.dead && p.m.visible), 'the switch puts back what stood there before', off);
+    T.reset();
+    return out;
+  });
+  for (const [a, n, d] of v) say(a, n, d);
+  // where a page does not allow it, the town goes on without
+  const m = await browser.newPage({ viewport: { width: 400, height: 700 }, deviceScaleFactor: 0.35 }),
+    err = [];
+  m.on('pageerror', e => err.push(e.message));
+  await m.route('**/jolt.wasm', r => r.abort());
+  await m.addInitScript(() => (window.testbench = true));
+  await m.goto(url);
+  await m.waitForFunction(() => document.getElementById('load').hidden, null, { timeout: 120000, polling: 200 });
+  const w = await m.evaluate(() => {
+    const T = testburg;
+    T.reset();
+    for (let i = 0; i < 60; i++) T.tick(1 / 60);
+    const c = T.props.find(p => p.kind === 'crate');
+    for (let i = 0; i < 4; i++) T.damage(c, 1, T.cam.position.clone().set(0, 0, -1));
+    return { state: T.heavy.state, broke: c.dead, hidden: T.heavy.list.filter(p => p.extra).every(p => !p.m.visible) };
+  });
+  say(/blocked/.test(w.state) && w.broke && w.hidden && !err.length, 'where Jolt is blocked, the town works as it did', JSON.stringify(w) + err.join());
+  await m.close();
   });
   await part('pace', async () => {
   // ---- keeping the picture moving, on made-up phones: pictures a second for a given sharpness
@@ -609,7 +1418,7 @@ try {
       }
       T.tick(1 / 60);
       const o = { x: m.x, y: 0.4, z: m.z, ox: m.x, oy: 0.4, oz: m.z };
-      for (const s of T.solids) s.off || s.out(o, 0.2);
+      for (const s of T.solids) s.off || s.light || s.out(o, 0.2); // light things get kicked, and may touch
       if (o.x !== m.x || o.z !== m.z) inside++;
       if (Math.hypot(m.x - px, m.z - pz) > 0.2) jump++;
       px = m.x;
@@ -772,7 +1581,10 @@ try {
   });
   // ---- blasts: as big as ever, with fewer layers to draw
   await part('blasts', async () => {
-    const b = await E(BLAST);
+    // a page of its own: this is about the first shot after loading, and other checks have been firing on the first page
+    const own = await open(browser, url),
+      b = await own.evaluate(BLAST);
+    await own.close();
     say(b.size >= 0.88, 'a lean blast is as big as the old one', `${Math.round(b.size * 100)}% of it, at least 88% wanted`);
     say(Math.max(b.layers, b.far) <= limit.smokeLayers && b.layers < b.old * 0.8, 'smoke does not pile up over the screen', `${b.layers.toFixed(1)} layers in the closest blast, limit ${limit.smokeLayers}; the old way ${b.old.toFixed(1)}. Through the long lens ${b.far.toFixed(1)}`);
     say(!b.fresh.length, 'nothing is left to get ready when the first shot is fired', b.fresh.join(', '));
@@ -883,7 +1695,8 @@ try {
       }
       for (const g of [...document.querySelectorAll('#guns button')].map(b => b.value)) press(`#guns button[value=${g}]`, () => lit(`#guns button[value=${g}]`));
       press('#ba button[value=before]', () => lit('#ba button[value=before]'));
-      press('#ba button[value=after]', () => lit('#ba button[value=after]'));
+      press('#ba button[value=after]', () => lit('#ba button[value=after]') && T.mode() === 'shoulder'); // back where you were (TB-70)
+      for (const v of ['First', 'Follow', 'Town']) press('#bView', () => $('#bView').textContent.includes(v)); // Weapons testing steps aside over the shoulder
       press('#bRange', () => !$('#range').hidden);
       for (let i = 0; i < T.range.WEAPONS.length; i++) press(`#rPick button[value="${i}"]`, () => T.range.S.i === i);
       for (const b of ['#rUse', '#rSlow', '#rSlow', '#rWalk', '#rWalk', '#rCam', '#rTag', '#rTag']) press(b);
@@ -933,13 +1746,16 @@ try {
         if (!e.checkVisibility()) continue;
         const r = e.getBoundingClientRect(),
           [a, b] = e.closest('#guns') ? [Math.max(r.left, row.left), Math.min(r.right, row.right)] : [r.left, r.right];
-        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (!['stick', 'bAim'].includes(e.id) || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1; // the pad is round
+        for (let y = Math.max(0, r.top | 0); y < Math.min(innerHeight, r.bottom); y++) for (let x = Math.max(0, a | 0); x < Math.min(innerWidth, b); x++) if (!['stick', 'bAim', 'bThrow', 'bFast'].includes(e.id) || Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2) g[y * innerWidth + x] = 1; // the pad is round
       }
       return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
     });
     const cover = await covers();
     await m.click('#bView');
     const over = await covers();
+    await m.evaluate(() => document.querySelector('#guns [value=snowball]').click());
+    const snow = await covers();
+    await m.evaluate(() => (document.querySelector('#guns [value=rifle]').click(), document.getElementById('guns').scrollTo(0, 0)));
     for (let i = 0; i < 3; i++) await m.click('#bView');
     await m.click('#bMenu');
     // hold to fire, and the keyboard
@@ -972,7 +1788,7 @@ try {
     });
     await m.click('#close');
     for (let i = 0; i < 4; i++) await m.click('#bView');
-    if (Math.max(cover, over) > limit.controlsPercent) v.push('too much covered');
+    if (Math.max(cover, over, snow) > limit.controlsPercent) v.push('too much covered');
     // a finger must be able to reach every button: straight away in the small menu, by swiping in the weapon row
     const touch = await m.context().newCDPSession(m),
       row = await m.evaluate(() => { const r = document.getElementById('guns').getBoundingClientRect(); return [r.right - 60, r.top + r.height / 2]; });
@@ -998,7 +1814,7 @@ try {
     await m.mouse.up();
     if (!went) v.push('the pad does not walk');
     if (await m.evaluate(() => { const g = document.getElementById('guns'); return g.scrollWidth - g.clientWidth > 3 && g.scrollLeft < 40; })) v.push('the weapon row does not swipe');
-    say(!v.length && !m.errors.length, `phone ${width} x ${height}`, [`controls cover ${cover.toFixed(0)}%, over the shoulder ${over.toFixed(0)}%`, ...v, ...m.errors].join(', '));
+    say(!v.length && !m.errors.length, `phone ${width} x ${height}`, [`controls cover ${cover.toFixed(0)}%, over the shoulder ${over.toFixed(0)}%, with snowballs ${snow.toFixed(0)}%`, ...v, ...m.errors].join(', '));
     await m.close();
   }
   });

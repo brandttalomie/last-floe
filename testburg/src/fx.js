@@ -4,6 +4,7 @@ import { scene, hAt } from './world.js';
 import { paint, fishG } from './game/brawl-kit.js';
 import { mats } from './town.js';
 import { solids } from './solids.js';
+import { r2 } from './util.js';
 const M = new T.Matrix4(),
   Q = new T.Quaternion(),
   E = new T.Euler(),
@@ -13,7 +14,6 @@ const M = new T.Matrix4(),
   D = new T.Vector3(),
   NONE = new T.Matrix4().makeScale(0, 0, 0),
   c1 = new T.Color();
-const r2 = () => Math.random() * 2 - 1;
 function many(g, m, n, shadow) {
   const o = new T.InstancedMesh(g, m, n);
   o.frustumCulled = false;
@@ -41,6 +41,8 @@ export class Loose {
     return this.L[i];
   }
   tick(dt, clink) {
+    // nothing of this kind lying about: nothing to draw, and no shadow of it either
+    if (!(this.o.visible = this.L.some(Boolean))) return;
     this.L.forEach((b, i) => {
       if (!b) return;
       b.t += dt;
@@ -152,6 +154,7 @@ class Lines {
     this.L[(this.i = (this.i + 1) % this.n)] = { t: 0, ...l };
   }
   tick(dt) {
+    if (!(this.o.visible = this.L.some(Boolean))) return;
     this.L.forEach((l, i) => {
       if (!l) return;
       l.t += dt;
@@ -238,8 +241,22 @@ export function hole(p, n, size, col, k, owner) {
   holes.setColorAt(i, c1.set(col));
   kind.setX(i, k);
   own[i] = owner;
+  if (owner) owner.marked = true;
   kind.needsUpdate = holes.instanceMatrix.needsUpdate = holes.instanceColor.needsUpdate = true;
 }
+// what the marks are on has moved: they go along. D: from where it was to where it is
+export function carry(owner, D) {
+  let n = 0;
+  own.forEach((o, i) => {
+    if (o !== owner) return;
+    holes.getMatrixAt(i, M);
+    holes.setMatrixAt(i, M.premultiply(D));
+    n++;
+  });
+  if (n) holes.instanceMatrix.needsUpdate = true;
+  else owner.marked = false;
+}
+export const marksOf = owner => own.map((o, i) => (o === owner ? i : -1)).filter(i => i >= 0).map(i => (holes.getMatrixAt(i, M), new T.Vector3().setFromMatrixPosition(M))); // for the checks
 export function unhole(owner) {
   own.forEach((o, i) => {
     if (owner && o !== owner) return;

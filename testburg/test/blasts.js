@@ -12,10 +12,11 @@ export const BLAST = async () => {
   T.R.setPixelRatio(0.1); // only what gets drawn matters here, not how it looks
   for (const g of Object.keys(T.W)) {
     T.reset();
-    const n = T.R.info.programs.length;
+    const n = T.R.info.programs.length,
+      had = new Set(T.R.info.programs.map(q => q.cacheKey));
     T.shoot(g, T.birds[1].x, 0.7, T.birds[1].z);
     for (let i = 0; i < 90; i++) T.tick(1 / 60), i % 3 || T.step(0.0001, 1);
-    if (T.R.info.programs.length > n) fresh.push(g);
+    if (T.R.info.programs.length > n) fresh.push(g + ': ' + T.R.info.programs.filter(q => !had.has(q.cacheKey)).map(q => q.name + ' ' + q.cacheKey.slice(-150)).join(' / '));
   }
   T.R.setPixelRatio(sharp);
   T.R.render = () => {}; // from here on it is counted, not drawn

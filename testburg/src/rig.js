@@ -1,7 +1,7 @@
 // How a penguin moves its body to work something. It has no hands and its flippers do not bend, so everything comes from:
 // the shoulders (a flipper is one stiff paddle that swings), the neck and beak, leaning from the feet, and the weight of the belly.
 // Every joint is on a spring: a weapon says where a joint should go, and it gets there with some weight, a little late and a little too far.
-import { T, V, clamp, wear, sin, cos, PI, max, min } from './parts.js';
+import { T, V, clamp, wear, sin, cos, max, min } from './parts.js';
 import { Penguin } from './game/penguin.js';
 import { Gait } from './gait.js';
 import { puff, hAt } from './world.js';
@@ -14,8 +14,7 @@ class Spring {
     this.x += this.v * dt;
   }
 }
-const S0 = V(0.342, 0.81, 0), // the shoulder, on the leaning body
-  W = V(),
+const W = V(),
   A = V(),
   Q = new T.Quaternion();
 export const REACH = 0.58;

@@ -8,13 +8,12 @@ import { girth, front } from './game/penguin.js';
 import { scene, hAt } from './world.js';
 import { U, corners, inkM } from './look.js';
 import { cloths } from './cloth.js';
-const { sin, cos, min, max, abs, PI, hypot, atan2, sqrt, exp } = Math,
+const { sin, cos, min, max, abs, PI, hypot, atan2 } = Math,
   clamp = (v, a, b) => max(a, min(b, v)),
   A = new T.Vector3(),
   B = new T.Vector3(),
   C = new T.Vector3(),
   Q = new T.Quaternion(),
-  Q2 = new T.Quaternion(),
   E = new T.Euler(),
   M = new T.Matrix4();
 // ---- what hangs, and how. rest(u, w): where the net lies on the model, u across and w down, both 0 to 1. bind: the way back
@@ -72,7 +71,7 @@ const HANG = {
     ny: 6,
     stiff: 0.004,
     fall: 6,
-    air: 2.2,
+    air: 1.4,
     rest: (u, w) => [0.22 + 0.43 * w, 1.03 + (u - 0.5) * 0.36, -0.14 - 0.5 * w],
     bind: (x, y, z) => (x > 0.21 && z < -0.13 ? [(y - 1.03) / 0.36 + 0.5, ((x - 0.22) / 0.43 + (-0.14 - z) / 0.5) / 2] : [0.5, 0]),
   },
@@ -298,6 +297,10 @@ class Hang {
     p.x = m[0] * X + m[4] * y + m[8] * Z + m[12];
     p.y = m[1] * X + m[5] * y + m[9] * Z + m[13];
     p.z = m[2] * X + m[6] * y + m[10] * Z + m[14];
+    // pushed out by the body it rests there, and does not spring off again: that was a twitch in a scarf now and then
+    p.ox += (p.x - p.ox) * 0.4;
+    p.oy += (p.y - p.oy) * 0.4;
+    p.oz += (p.z - p.oz) * 0.4;
   }
   // each knot carries its part of the model: moved with it, and turned the way the net has turned there
   show() {

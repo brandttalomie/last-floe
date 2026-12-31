@@ -20,6 +20,13 @@ const X = 0.17,
   Z = 0.2, // the middle of a foot on the standing model
   KX = 1.142;
 const turn = (a, b) => ((((b - a + PI) % (2 * PI)) + 2 * PI) % (2 * PI)) - PI;
+// a left and a right foot of each shoe, made once: a new pair for every change of clothes was never thrown away
+const pairs = new Map();
+const footOf = (g, i) => {
+  const k = g.id + '.' + i;
+  if (!pairs.has(k)) pairs.set(k, g.clone().translate(i ? -X : X, 0, -Z));
+  return pairs.get(k);
+};
 export class Gait {
   // step(foot, x, z, yaw, side, weight): a foot has just come down
   constructor(k, step) {
@@ -29,7 +36,7 @@ export class Gait {
     this.old = F;
     this.ky = F.scale.y * 0.9; // shoes are not as tall as bare feet
     this.feet = feetOf(F.geo).slice(0, 3).map((g, i) => {
-      if (i < 2) g = g.clone().translate(i ? -X : X, 0, -Z);
+      if (i < 2) g = footOf(g, i);
       const o = stand(g, F.mat, { cast: i < 2, receive: true });
       o.base = F.mat;
       o.matrixAutoUpdate = false;

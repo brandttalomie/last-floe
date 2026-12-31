@@ -2,7 +2,7 @@
 // Town life goes on behind it. main.js hands over the camera and the taps while it is open.
 import { T, V, C, sin, cos, PI, min, max, hypot, clamp, rod, orb, ringAt, part, group, ball, cube, paint } from './parts.js';
 import { deck, cam, puff, hAt, trails } from './world.js';
-import { track3, drop3 } from './game/batch.js';
+import { track3 } from './game/batch.js';
 import { box } from './solids.js';
 import { Actor } from './actor.js';
 import { snd } from './sound.js';
@@ -569,12 +569,13 @@ function labels() {
   $('rLines').style.display = show ? '' : 'none';
   if (!show) return;
   let d = '';
+  const top = max(70, $('ba').getBoundingClientRect().bottom + 8); // clear of Before and After
   W.tags.forEach(([j], i) => {
     const v = r.joint(j).project(cam),
       x = ((v.x + 1) / 2) * w1,
       y = ((1 - v.y) / 2) * innerHeight,
       s = i === 1,
-      ly = [70, 106, innerHeight - (wide ? 0 : low) - 46][i],
+      ly = [top, top + 36, innerHeight - (wide ? 0 : low) - 46][i],
       bw = b[i].offsetWidth,
       lx = s ? w1 - bw - 12 : (wide ? 380 : 0) + 12;
     b[i].style.transform = `translate(${lx}px,${ly}px)`;
