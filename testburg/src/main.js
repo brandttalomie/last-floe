@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { U, uPx, snowy, woven, ink } from './look.js';
 import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
-import { setTime, aimTime, S, now, dome, uSt } from './sky.js';
+import { setTime, aimTime, S, now, dome, uSt, stormAir } from './sky.js';
 import { Gait } from './gait.js';
 import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip, away as aimAway } from './shoulder.js';
 import { route, SOULS, choose, steer, flee, events, blocked, turn } from './life.js';
@@ -15,7 +15,8 @@ import RESULTS from '../results.json';
 import BUDGET from '../budget.json';
 import { store, steps, did, faults, onFault, said, judge, pack, unpack } from './note.js';
 import { version } from '../package.json';
-import { uG, uW, water, falls, fire, FIRE, halos, halo, air, uAir, aimAir, props, trees, furnish, paintSign, mats, V, lamps } from './town.js';
+import { uG, uW, water, falls, fire, FIRE, halos, halo, air, uAir, aimAir, props, trees, furnish, paintSign, mats, V, lamps, cabins } from './town.js';
+import { clear, none as noClear, scenery } from './clear.js';
 import { lens, lean, stand as standBack, off as noLens, develop, choose as develops } from './lens.js';
 import { Ragdoll, crowd } from './ragdoll.js';
 import { Cloth, cloths, shapeOf } from './cloth.js';
@@ -300,6 +301,7 @@ const W = {
   harpoon: { name: 'Harpoon', n: 1, gap: 0, kick: 0.9, jolt: 0.12 },
   mackerel: { name: 'Mackerel', n: 1, gap: 0 },
 };
+for (const w of Object.values(W)) w.kick ??= 0; // the Mackerel has none, and without a number here the whole view was lost
 const SMOKE = ['#dfe6ec', '#aab4bd', '#5b636b'].map(c => new T.Color(c)),
   HOT = ['#fff0a8', '#ffb52b', '#ff7a1c', '#e8411c'].map(c => new T.Color(c)),
   RED = ['#d0121b', '#a50d16', '#e8303a'].map(c => new T.Color(c)),
@@ -1296,11 +1298,21 @@ function birdDo(b, dt) {
   b.t += dt;
   if (b.st === 'gone') {
     if (b.t > 1.4) {
-      wash(b, b.home[0], b.home[1]);
-      k.y = 2.2;
-      b.drop = 0;
+      const seat = on('home') ? room(b, b.home[0], b.home[1]) : b.home;
+      wash(b, seat[0], seat[1]);
+      if (on('home')) {
+        // up through the snow, with a shake
+        b.drop = b.rise = 0;
+        k.y = hAt(b.x, b.z) - 1.5;
+        for (let i = 0; i < 16; i++) puff(b.x + r2() * 0.5, hAt(b.x, b.z) + 0.1, b.z + r2() * 0.5, r2() * 1.6, 1.4 + random() * 1.6, r2() * 1.6, 0.22 + random() * 0.16, 0.6, ICY[0], 1.5, 0.8);
+        if (on('town')) snd.pop(near(b.x, b.z));
+      } else {
+        k.y = 2.2;
+        b.drop = 0;
+        b.rise = undefined;
+      }
     }
-    return;
+    if (b.rise === undefined) return; // digging itself up starts in this picture, or it would be seen for one where it was lost
   }
   if (b.rag || b.old || b.st !== 'stand') b.rod.visible = false;
   if (b.rag) {
@@ -1328,9 +1340,18 @@ function birdDo(b, dt) {
     }
     if (b.how === 'boom' || b.how === 'flame') if (random() < dt * 9) puff(r.x, r.y + 0.2, r.z, r2() * 0.2, 0.8, r2() * 0.2, 0.3, 1.2, SMOKE[1], -0.4, 0.4);
     // knocked down but not out: once it has nearly stopped it gets up from where it lies
+    if (r.sink !== undefined) {
+      // gone under where it lies, not whisked away
+      r.sink += dt;
+      p.tilt.position.y -= (3.4 + 2.8 * max(0, r.y - hAt(r.x, r.z) - 0.3)) * r.sink * r.sink; // all the way, from the top of a crate as well
+      if (random() < dt * 40) puff(r.x + r2() * 0.4, hAt(r.x, r.z) + 0.1, r.z + r2() * 0.4, r2(), 1 + random(), r2(), 0.2, 0.5, ICY[0], 1, 0.8);
+      if (r.sink > 0.6) (b.rag = null), (b.st = 'gone'), (b.t = 0.9), k.show(false);
+      return;
+    }
     if (b.wake && b.t > 0.9 && (r.speed < 0.9 || b.t > 2.4)) {
       if (on('lives') && (r.x < -8.2 || r.x > shoreX(r.z) || r.z < -3.3 || r.z > 5.8)) {
-        // out of town or in the sea: gone in a puff of snow, and dropped back in where it lives
+        // out of town or in the sea: under the snow, and up again where it lives
+        if (on('home')) return void (r.sink = 0);
         for (let i = 0; i < 14; i++) puff(r.x + r2() * 0.4, r.y, r.z + r2() * 0.4, r2(), 1 + random(), r2(), 0.3, 0.6, ICY[0], 1, 0.8);
         b.rag = null;
         b.st = 'gone';
@@ -1431,7 +1452,12 @@ function birdDo(b, dt) {
   b.vz = vz;
   k.x = b.x;
   k.z = b.z;
-  if (b.drop !== undefined) {
+  if (b.drop !== undefined && b.rise !== undefined) {
+    // out of the snow, a little too high, and down on its feet
+    const u = min(1, (b.rise += dt / 0.55));
+    k.y = hAt(b.x, b.z) - 1.5 * (1 - u) ** 2 + 0.28 * sin(PI * u);
+    if (u >= 1) (b.drop = b.rise = undefined), k.bonk(2);
+  } else if (b.drop !== undefined) {
     b.drop -= 14 * dt;
     k.y += b.drop * dt;
     if (k.y < hAt(b.x, b.z)) {
@@ -1651,6 +1677,7 @@ function setView(m) {
   cut.p.copy(range.on ? cam.position : lens.eye);
   cut.q.copy(cam.quaternion);
   cut.k = on('camera') && !calm ? 0 : 1;
+  eye.k = 0; // whatever a shot did to the view stays behind
   if (m === 'follow' && mode !== 'follow') orbit.d = min(orbit.d, 5);
   if (m !== 'follow' && mode === 'follow') Object.assign(orbit, { d: 10.4, el: 0.17, az: -0.3 });
   if (m === 'town' && walk.roam && !first) Object.assign(orbit, { d: 10.4, el: 0.17, az: -0.3 }), (walk.roam = false);
@@ -1659,6 +1686,7 @@ function setView(m) {
   if (m === 'town' || m === 'follow') aimAway();
   if (first && m === 'shoulder') orbit.az = eye.yaw - PI;
   if (m === 'first') eye.yaw = mode === 'shoulder' ? orbit.az + PI : me.yaw;
+  comeBack = null;
   mode = m;
   first = m === 'first';
   $('cross').hidden = $('bAim').hidden = !(m === 'shoulder' || (first && on('shoulder')));
@@ -1711,6 +1739,8 @@ const behindWall = (o, d, far) => {
 };
 function look(dt) {
   if (range.on) {
+    noClear();
+    $('cross').hidden = true;
     range.look(dt);
     standBack(cam, range.far() || lens.d, on('lens') && range.far() ? 1 : 0, calm ? 0 : dt, innerWidth < innerHeight, behindWall);
     cam.updateProjectionMatrix();
@@ -1724,12 +1754,12 @@ function look(dt) {
   cut.k = min(1, cut.k + dt / 0.7);
   viewGun.visible = first && !me.dash && cut.k > 0.8;
   me.k.p.g.visible = !range.out && !viewGun.visible;
-  aimEase(dt, calm);
+  aimEase(dt, calm, gun);
   if (viewGun.visible || first) {
     cam.fov = innerWidth < innerHeight ? 74 : 62;
     cam.position.set(me.x, 1.22 + hAt(me.x, me.z), me.z);
     eye.k += (0 - eye.k) * min(1, dt * 6);
-    if (aiming.a) zoomFirst(gun, innerWidth < innerHeight);
+    zoomFirst(gun, innerWidth < innerHeight, calm);
     cam.rotation.set(eye.pitch + eye.k + r2() * j * 0.12, eye.yaw + PI + r2() * j * 0.12, r2() * j * 0.1, 'YXZ');
     const tall = innerWidth < innerHeight,
       o = held[gun],
@@ -1774,7 +1804,7 @@ function look(dt) {
         ray.set(o, d);
         ray.far = far + 0.3;
         return ray.intersectObjects(walls, false)[0]?.distance ?? 99;
-      });
+      }, calm, on('clear'));
     } else {
       cam.position.copy(B).addScaledVector(A, min(n.d, n.wall));
       cam.position.y = max(hAt(cam.position.x, cam.position.z) + 0.4, cam.position.y - (f ? 0 : 0.25));
@@ -1820,7 +1850,7 @@ function look(dt) {
     const L = window.testburg.look,
       play = first || mode === 'shoulder';
     standBack(cam, L ? L[2] : play ? 0 : min(now1.d, now1.wall), on('lens') && (L || !play) ? 1 : 0, calm || L ? 0 : dt, innerWidth < innerHeight, behindWall);
-    if (play && !L) sight(cast, dt, calm, on('lens'), inFront);
+    if (play && !L) sight(cast, dt, calm, on('lens'), inFront, on('gale') ? sky.storm : 0);
     else if (lens.k) {
       // somebody stepping in front of the lens gets the focus, instead of filling the picture as a blur
       const to = inFront(lens.focus, lens.skip + 0.3);
@@ -1830,6 +1860,9 @@ function look(dt) {
   }
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
+  if (!on('clear') || first || window.testburg.look) noClear();
+  else if (mode === 'shoulder') clear(cam, A.set(me.x, hAt(me.x, me.z) + 0.7, me.z), true, cam.position.distanceTo(A));
+  else clear(cam, A.set(now1.x, now1.y, now1.z), false, 0, lens.skip);
   uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
   uLean.value.y = first ? 0.2 : mode === 'shoulder' ? 0.9 : lens.skip + min(2, orbit.d * 0.25); // through its own eyes, the smoke of the gun belongs right in front of you
   crossTick();
@@ -1957,7 +1990,8 @@ function say(s, x, y, z, c) {
   words.push({ e, p: V(x, y, z), t: 0 });
 }
 // ---- switches ------------------------------------------------------------------------------------------------------------
-let wasLive = true;
+let wasLive = true,
+  comeBack = null; // the view Before had to leave
 function apply() {
   const n = k => (on(k) ? 1 : 0);
   Object.assign(U.uF1.value, { x: n('light'), y: n('light'), z: n('warp'), w: n('cap') });
@@ -1975,7 +2009,20 @@ function apply() {
   uFit.value = n('costume');
   $('stick').hidden = !on('walk');
   for (const p of props) if (p.kind === 'board') p.m.visible = !p.dead && on('far');
-  if (!on('shoulder') && (mode === 'shoulder' || aiming.want)) aimAway(), setView(first ? 'first' : 'town');
+  for (const p of props) if (p.kind === 'glass') p.m.material = on('cabin') ? mats.pane : mats.glass;
+  cabins.now.forEach(o => (o.visible = on('cabin')));
+  cabins.was.forEach(o => (o.visible = !on('cabin')));
+  if (!on('shoulder') && (mode === 'shoulder' || aiming.want)) {
+    // Before has no such view. After goes back to it, with the camera where it was
+    const was = mode === 'shoulder' && !after && { az: orbit.az, pitch: aiming.pitch };
+    aimAway();
+    setView(first ? 'first' : 'town');
+    comeBack = was;
+  } else if (after && comeBack) {
+    const { az, pitch } = comeBack;
+    if (mode === 'town' && on('shoulder')) setView('shoulder'), (orbit.az = az), (aiming.pitch = pitch);
+    comeBack = null;
+  }
   $('cross').hidden = $('bAim').hidden = !(mode === 'shoulder' || (first && on('shoulder')));
   cloths.heavy = n('heavy');
   for (const b of birds) if (b.act.ends && on('costume')) b.act.ends.forEach(c => c.reset());
@@ -2030,16 +2077,18 @@ function skySet(u) {
   if (u >= 0.5 || !scene.environment) scene.environment = env(hour);
   base = { i: now.i, haze: now.haze, env: (hour === 'night' ? 1 + 0.3 * e : 1) * (1 - 0.3 * sin(PI * u)) };
   mats.glass.emissiveIntensity = 0.3 + now.lamp * 0.9;
+  mats.pane.emissiveIntensity = 0.35 + now.lamp * 0.75;
   halos.forEach((h, i) => (h.material.opacity = (i === halos.length - 1 ? 0.5 : 0.42) * (0.35 + now.lamp)));
 }
 function skyTick(dt) {
   if (skyT < 1) skySet((skyT = min(1, skyT + dt / 3.5)));
-  weatherTick(dt, on('sky'), { position: lens.eye }, uPt.value, cloths.ease === 0.6);
+  weatherTick(dt, on('sky'), { position: lens.eye }, uPt.value, cloths.ease === 0.6, on('gale') && !range.on && (first || mode === 'shoulder') ? cam : null);
   U.uF3.value.y = on('wind') ? min(2.6, sky.wind / 0.8) : 0;
   sun.intensity = base.i * sky.dim;
   scene.environmentIntensity = base.env * (0.55 + 0.45 * sky.dim);
   U.uHz.value.x = base.haze * sky.fog;
   uSt.value = sky.storm;
+  stormAir(on('gale') ? sky.storm : 0);
   uAir.value = now.shaft * (1 - sky.storm);
   // fresh snow settles into old tracks
   if (on('sky') && sky.snow > 0.05) trails.fade(dt * sky.snow * 0.09), blood.fade(dt * sky.snow * 0.06);
@@ -2077,6 +2126,7 @@ function reset() {
   trails.clear();
   blood.clear();
   queue = null;
+  eye.k = 0;
 }
 // ---- the loop --------------------------------------------------------------------------------------------------------------
 const shapes = [];
@@ -2967,6 +3017,14 @@ async function warm() {
   pr = 0.1;
   size();
   birds[0].k.dizzy = 1; // the stars round a dizzy head
+  // the shadow of plain pieces drawn many at a time: otherwise it is luck whether one falls into the picture here
+  const many = new T.InstancedMesh(new T.SphereGeometry(0.1, 8, 6), KM.steel, 1);
+  many.setMatrixAt(0, new T.Matrix4());
+  many.position.set(0, 1, 0);
+  many.castShadow = true;
+  many.frustumCulled = false;
+  scene.add(many);
+  dress(birds[1], { ...CREW[1][1], e: 'laser' }); // the one outfit with paint of its own
   for (const [k, n] of [['shotgun', 24], ['flame', 44], ['bazooka', 60]]) {
     arm(k);
     for (const l of loose) l.add(me.x, 1, me.z - 1, 0, 0, 0, 1, 2);
@@ -2980,6 +3038,10 @@ async function warm() {
   size();
   clearAir();
   for (const l of [sparks, tails]) for (let i = 0; i < 90; i++) l.tick(0.1);
+  dress(birds[1], CREW[1][1]);
+  scene.remove(many);
+  many.geometry.dispose();
+  many.dispose();
   reset();
   arm(g);
   rehearsal = false;
@@ -2992,6 +3054,8 @@ async function start() {
   await Promise.all(L.map(j => Promise.resolve(j).catch(() => {}).then(() => ($('bar').style.width = (++n / L.length) * 100 + '%'))));
   paintSign();
   scene.traverse(o => o.isMesh && o.castShadow && !o.isInk && !o.isInstancedMesh && o.geometry.attributes.position.count > 8 && o !== flag.m && !cloths.some(c => c.m === o) && !birds.some(b => b.rod === o.parent) && solidsM.push(o));
+  // whatever belongs to the place may thin out when it is in the way
+  for (const o of [...solidsM, ...wash1.map(c => c.m), flag.m, oldFlag, ...scene.children.filter(o => o.isInstancedMesh && o.material.defines?.GRAIN)]) o.traverse(q => q.material && !q.isInk && [q.material].flat().forEach(m => m.isMeshStandardMaterial && !('SCENERY' in m.defines) && scenery(m, !o.isInstancedMesh && !o.prop)));
   walls = solidsM.filter(o => {
     o.geometry.computeBoundingSphere();
     return !o.prop && !trees.includes(o) && o.parent === scene && !shots.length && o.geometry.boundingSphere.radius * o.scale.x > 0.9 && !wash1.some(c => c.m === o);

@@ -4,7 +4,7 @@ import * as T from 'three';
 import { U, inkM } from './look.js';
 import { hAt } from './world.js';
 import { mats } from './town.js';
-import { peaks } from './sky.js';
+import { peaks, now } from './sky.js';
 const { max, min, tan, atan, exp, PI } = Math,
   C = T.ShaderChunk;
 // A full frame picture is 36 x 24 mm. Held sideways the short edge is the height, held upright the long one is
@@ -63,6 +63,8 @@ C.color_fragment =
   );
 export const grain = (m, n) => ((m.defines = { ...m.defines, GRAIN: n }), m);
 grain(mats.wood, 1);
+grain(mats.log, 1);
+grain(mats.roof, 4);
 grain(mats.rock, 2);
 grain(mats.tree, 3);
 grain(mats.plain, 4);
@@ -127,10 +129,10 @@ const quad = f =>
   new T.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
-    uniforms: { tC: { value: null }, tD: { value: null }, tB: { value: null }, px: { value: new T.Vector2() }, cam: { value: new T.Vector4() }, len: { value: new T.Vector4() }, film: { value: 0 }, t: { value: 0 } },
+    uniforms: { tC: { value: null }, tD: { value: null }, tB: { value: null }, px: { value: new T.Vector2() }, cam: { value: new T.Vector4() }, len: { value: new T.Vector4() }, film: { value: 0 }, stop: { value: 1 }, t: { value: 0 } },
     vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:
-      `precision highp float;varying vec2 u;uniform sampler2D tC,tB;uniform highp sampler2D tD;uniform vec2 px;uniform vec4 cam,len;uniform float film,t;
+      `precision highp float;varying vec2 u;uniform sampler2D tC,tB;uniform highp sampler2D tD;uniform vec2 px;uniform vec4 cam,len;uniform float film,stop,t;
       // cam: near, far, tan of half the view, wide by high. len: focus, blur, contact shade, height in pixels
       float dist(vec2 p){float z=texture2D(tD,p).r;return cam.x*cam.y/(cam.y-z*(cam.y-cam.x));}
       float coc(float z){return min(max(abs(1.-len.x/z)-.1,0.)*len.y,.016);}
@@ -147,7 +149,7 @@ const softM = quad(`void main(){float z=dist(u),r=coc(z);vec3 c=texture2D(tC,u).
 const showM = quad(`
   vec3 grade(vec3 c){c=pow(c,vec3(2.2));float l=dot(c,vec3(.2126,.7152,.0722)),ch=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
     c=mix(vec3(l),c,mix(mix(.82,.62,smoothstep(.05,.6,ch)),1.,smoothstep(.55,.85,c.r-c.b)*smoothstep(.93,1.,c.r))); // the louder a color, the more it is turned down, all but fire
-    c=1.-exp(-c*1.5);c*=1.1; // a shoulder: snow keeps its detail
+    c=1.-exp(-c*1.5*stop);c*=1.1; // a shoulder: snow keeps its detail
     l=dot(c,vec3(.2126,.7152,.0722));c*=mix(vec3(.92,1.,1.07),vec3(1.02,1.,.965),smoothstep(.03,.75,l));
     c=mix(c,c*c*(3.-2.*c),.5)+vec3(.006,.0075,.0095);return pow(clamp(c,0.,1.),vec3(1./2.2));}
   void main(){float r=coc(dist(u))*len.w;vec2 h=px,h2=px*vec2(1.,-1.);vec4 b=(texture2D(tB,u+h)+texture2D(tB,u-h)+texture2D(tB,u+h2)+texture2D(tB,u-h2))*.25;float ao=b.a;
@@ -190,6 +192,7 @@ export function develop(R, scene, cam, t) {
     q.cam.value.set(cam.near, cam.far, tan((cam.fov * PI) / 360), cam.aspect);
     q.len.value.set(lens.focus, lens.blur, use.real ? 0.75 : 0, at.y);
     q.film.value = use.film;
+    q.stop.value = now.stop;
     q.t.value = t % 100;
   }
   if (both) {

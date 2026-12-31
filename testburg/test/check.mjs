@@ -13,7 +13,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'weapons', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'weapons', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
   QUICK = ['lens', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -485,6 +485,162 @@ try {
   say(!second.lost && second.back === 6, 'each keeps its color and its own piece, and Reset brings back the usual outfit', `${second.lost} lost, ${second.back} of 6 back`);
   say(!second.alike, 'no two bodies are alike', second.alike);
   say(!second.still.length && !second.wild.length, `clothes swing when they walk and settle when they stop (${second.n} kinds)`, [...second.still.map(k => k + ' never moved'), ...second.wild.map(k => k + ' never settled')].join(', '));
+  });
+  await part('review4', async () => {
+  // ---- what the fourth review found about the picture (66 out of 100). The shooting faults of that review are built, and checked, elsewhere
+  const q = await open(browser, url, { width: 390, height: 844, sharp: 0.35 }),
+    Q = (f, a) => q.evaluate(f, a);
+  await Q(() => {
+    const T = testburg, gl = T.R.getContext(), V = T.T.Vector3, hide = [];
+    T.scene.traverse(o => {
+      if (o.isDirectionalLight) o.castShadow = false; // a shadow is not something in the way
+      if (o.isSprite || o.isPoints || o.shaft || (o.material?.isShaderMaterial && o.material.transparent && o.renderOrder >= 4 && !o.material.uniforms.uSeed)) o.layers.set(9); // nor is light, or snow in the air
+      if (o.material?.defines && 'GROUND' in o.material.defines) window.ground = o;
+    });
+    for (const k of ['lives', 'outfits', 'sway']) T.set(k, false);
+    // the part of the picture that changes when something is taken out of it
+    const shot = () => { T.R.setRenderTarget(null); T.R.render(T.scene, T.cam); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return { w, h, a }; };
+    const diff = (p, q, [x0, y0, x1, y1] = [0, 0, 1, 1]) => { let n = 0, m = 0; for (let y = (p.h * y0) | 0; y < p.h * y1; y++) for (let x = (p.w * x0) | 0; x < p.w * x1; x++) { const i = (y * p.w + x) * 4; m++; if (Math.abs(p.a[i] - q.a[i]) + Math.abs(p.a[i + 1] - q.a[i + 1]) + Math.abs(p.a[i + 2] - q.a[i + 2]) > 30) n++; } return n / m; };
+    const from = near => { const n = T.cam.near; T.cam.near = near; T.cam.updateProjectionMatrix(); const s = shot(); T.cam.near = n; T.cam.updateProjectionMatrix(); return s; };
+    const without = (L, f) => { for (const b of L) Object.defineProperty(b.k.p.g, 'visible', { get: () => false, set() {}, configurable: true }); T.step(0); const r = f(); for (const b of L) delete b.k.p.g.visible, (b.k.p.g.visible = true); return r; };
+    const put = (x, z, az, aim) => { T.me.x = x; T.me.z = z; T.walk.vx = T.walk.vz = 0; T.walk.roam = true; T.orbit.az = az; T.me.yaw = az + Math.PI; T.aiming.pitch = -0.07; T.setAim(aim); T.step(1 / 60, 80); T.me.x = x; T.me.z = z; T.step(1 / 60); };
+    window.P4 = { shot, diff, from, without, put, V };
+  });
+  const wall = await Q(() => {
+    const T = testburg, { put, shot, diff, without, V } = P4, ray = new T.T.Raycaster(), L = [];
+    let sd = 5;
+    const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    T.reset();
+    T.view('shoulder');
+    T.birds.forEach((b, i) => { b.x = 40 + i; b.z = 40; b.think = 1e9; });
+    while (L.length < 60) {
+      const x = -9 + rnd() * 17, z = -7 + rnd() * 13;
+      if (T.blocked(x, z, 0.35)) continue;
+      let hit = null, best = 1.3;
+      for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283; ray.set(new V(x, T.ground(x, z) + 0.5, z), new V(Math.sin(a), 0, Math.cos(a))); ray.far = best; const h = ray.intersectObjects(T.walls(), false)[0]; if (h) (best = h.distance), (hit = a); }
+      if (hit !== null) L.push([x, z, hit]);
+    }
+    const out = [0, 0, 0];
+    for (const aim of [false, true]) for (const [x, z, a] of L) {
+      put(x, z, a, aim);
+      const all = shot(), none = without([T.me], shot);
+      if (diff(all, none) > 0.3) out[aim ? 1 : 0]++;
+      if (diff(all, none, [0.47, 0.57, 0.53, 0.67]) > 0.3) out[2]++;
+    }
+    T.setAim(false);
+    return out;
+  });
+  say(wall[0] + wall[1] === 0, 'with your back to a wall, you do not fill the picture', `over 30%: ${wall[0]} of 60 at rest, ${wall[1]} of 60 aiming; on the cross ${wall[2]} of 120. Version 13: 38, 22`);
+  const sweep = await Q(() => {
+    const T = testburg, { put, shot, diff, from, V } = P4;
+    T.reset();
+    T.view('shoulder');
+    ground.visible = false;
+    let n = 0, over = 0;
+    for (const x of [-6, -4, -2, 0, 2, 4, 6]) for (const z of [-2, -0.5, 1, 2.5, 4, 5.5]) {
+      if (T.blocked(x, z, 0.35) || T.birds.some(b => Math.hypot(b.home[0] - x, b.home[1] - z) < 0.75)) continue;
+      for (let i = 0; i < 8; i++) {
+        put(x, z, (i * Math.PI) / 4, false);
+        const g = T.me.k.p.g.position, d = new V(g.x, g.y + 0.6, g.z).sub(T.cam.position).dot(T.cam.getWorldDirection(new V()));
+        n++;
+        if (d > 0.9 && diff(shot(), from(d - 0.62)) > 0.25) over++;
+      }
+    }
+    ground.visible = true;
+    return { n, over };
+  });
+  say(sweep.over === 0, 'nothing stands between the shoulder camera and you', `${sweep.over} of ${sweep.n} views with over a quarter covered. Version 13: 53`);
+  const round = await Q(() => {
+    const T = testburg, { shot, diff, from, without, V } = P4;
+    T.reset();
+    T.view('town');
+    ground.visible = false;
+    T.scene.traverse(o => o.material?.uniforms?.uSeed && o.layers.set(9)); // the fire is something to look at
+    let bad = 0;
+    for (let i = 0; i < 12; i++) for (const d of [6, 10.4, 15]) {
+      Object.assign(T.orbit, { az: (i * Math.PI) / 6, d, el: 0.17 });
+      T.step(1 / 30, 90);
+      const m = new V(1, 0.9, 0.1).sub(T.cam.position).dot(T.cam.getWorldDirection(new V()));
+      if (without([...T.birds, T.me], () => diff(shot(), from(m - 1.5), [0.3, 0.4, 0.7, 0.68])) > 0.15) bad++;
+    }
+    ground.visible = true;
+    return bad;
+  });
+  say(round === 0, 'the middle of the town is in view from every side', `${round} of 36 upright. Version 13: 20`);
+  // the lens glides whatever changes it: another gun, or letting go of a zoomed-in aim. In both views
+  const glide = await Q(() => {
+    const T = testburg, gun = w => [...document.getElementById('guns').children].find(b => b.value === w).click(), size = () => 1 / Math.tan((T.cam.fov * Math.PI) / 360);
+    let worst = 1;
+    const go = n => { for (let i = 0, was = size(); i < n; i++) { T.step(1 / 60); const s = size(); worst = Math.max(worst, s / was, was / s); was = s; } };
+    for (const v of ['shoulder', 'first']) {
+      T.reset(); T.view(v); gun('rifle'); T.step(1 / 60, 60);
+      T.setAim(true); go(60); let w = size(); gun('sniper'); go(60);
+      if (size() < w * 2) return { worst: 99 };
+      gun('shotgun'); go(60); T.aiming.zoom = 2.35; go(60); T.setAim(false); go(60); gun('sniper'); T.setAim(true); go(60); T.setAim(false); go(60);
+    }
+    return { worst };
+  });
+  say(glide.worst < 1.2, 'the lens never jumps', `at most ${glide.worst.toFixed(2)} times larger or smaller from one picture to the next`);
+  // every weapon in every view, and the picture never goes black
+  const black = await Q(() => {
+    const T = testburg, { shot } = P4, bad = [], fin = () => [...T.cam.matrixWorld.elements, T.cam.fov, T.eye.k].every(Number.isFinite);
+    for (const v of ['town', 'shoulder', 'first', 'follow']) for (const b of document.getElementById('guns').children) {
+      T.reset(); T.view(v); b.click();
+      for (let i = 0; i < 20; i++) { T.fire(195, 480); T.step(1 / 60, 34); if (!fin()) { bad.push(b.value + ' in ' + v); break; } } // a number gone wrong stays wrong
+      const p = shot(); let l = 0; for (let i = 0; i < p.a.length; i += 40) l += p.a[i + 1];
+      if (l / (p.a.length / 40) < 25) bad.push('black: ' + b.value + ' in ' + v);
+    }
+    T.eye.k = 1; T.reset(); if (T.eye.k) bad.push('Reset keeps the kick');
+    return [...new Set(bad)];
+  });
+  say(!black.length, 'no weapon turns the picture black, 20 shots each in four views', black.join());
+  // tossed out of town: under the snow, and up again at home. Where the body itself is, whatever it hangs from
+  const toss = await Q(() => {
+    const T = testburg, B = T.birds, v = new P4.V();
+    T.set('lives', true); T.reset();
+    const at = b => { b.k.p.g.updateMatrixWorld(true); v.setFromMatrixPosition(b.k.p.torso.matrixWorld); return [v.x, v.y, v.z]; };
+    let jumps = 0, gone = 0, n = 0;
+    for (let r = 0; r < 40; r++) {
+      document.getElementById('bToss').click(); n += 6;
+      for (let j = 0; j < 420; j++) {
+        const was = B.map(b => (b.k.hidden ? null : at(b)));
+        T.tick(1 / 60);
+        B.forEach((b, i) => { if (b.k.hidden) return void (was[i] && (gone++, was[i][1] > T.ground(was[i][0], was[i][2]) - 0.1 && jumps++)); const p = at(b); if (was[i] ? Math.hypot(p[0] - was[i][0], p[1] - was[i][1], p[2] - was[i][2]) > 1 : p[1] > T.ground(p[0], p[2]) + 0.3) jumps++; });
+      }
+    }
+    T.set('lives', false);
+    return { jumps, gone, n };
+  });
+  say(toss.jumps === 0 && toss.gone > 5, 'tossed penguins do not blink home', `${toss.jumps} jumps in ${toss.n} tosses, ${toss.gone} dug themselves home`);
+  // a wardrobe's worth of changes, twice: the second time there is nothing new to make
+  const kept = await Q(() => {
+    const T = testburg, M = T.R.info.memory, go = () => { for (const [s, L] of Object.entries(T.WARDROBE)) for (const w of L) T.dress(T.birds[2], { p: 'none', h: 'none', [s]: w[0] }), T.step(1 / 60, 2); };
+    T.reset(); go(); go(); const a = M.geometries; go(); return M.geometries - a;
+  });
+  say(kept <= 2, 'changing clothes leaves nothing behind in memory', `${kept} shapes after 83 changes. Version 13: 2 for every change`);
+  // Before and After end in the view they began in, and Weapons testing has no cross of its own over it
+  const views = await Q(() => {
+    const T = testburg, bad = [], ba = i => document.getElementById('ba').children[i].click();
+    T.reset(); T.view('shoulder'); T.orbit.az = 1.3; T.step(1 / 60, 5);
+    ba(0); T.step(1 / 60, 5); if (T.mode() !== 'town') bad.push('Before shows the shoulder view'); ba(1); T.step(1 / 60, 5);
+    if (T.mode() !== 'shoulder' || Math.abs(T.orbit.az - 1.3) > 0.01) bad.push('After does not go back');
+    T.setAim(true); T.range.open(true); T.step(1 / 60, 3); if (!document.getElementById('cross').hidden) bad.push('a cross over Weapons testing'); 
+    const top = Math.max(...['ba', 'bNote'].map(i => document.getElementById(i).getBoundingClientRect().bottom));
+    for (const b of document.getElementById('rTags').children) if (b.offsetWidth && b.getBoundingClientRect().top < top) bad.push('a label over the top row');
+    T.range.open(false);
+    return bad;
+  });
+  say(!views.length, 'Before and After keep your view, and the cross stays in town', views.join());
+  // by day, and in a storm through the longest lens
+  const light = await Q(() => {
+    const T = testburg, { shot } = P4, L = p => { let n = 0, m = 0; for (let i = 0; i < p.length; i += 4, m++) if (0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2] > 229) n++; return n / m; };
+    const read = () => { T.step(1 / 60); const gl = T.R.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+    T.reset(); T.view('town'); T.scene.traverse(o => o.layers.set(0)); T.hour('day'); T.step(1 / 30, 60);
+    const day = L(read()); T.hour('dusk'); return { day };
+  });
+  say(light.day < 0.1, 'day is not too bright', `${(light.day * 100).toFixed(1)}% of the picture above 90%. Version 13: 21`);
+  say(!q.errors.length, 'and no errors on the way', q.errors.join(' | '));
+  await q.close();
   });
   await part('weapons', async () => {
   // ---- Weapons testing: every weapon used from start to finish on the snowman, then on somebody in town

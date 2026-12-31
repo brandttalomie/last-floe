@@ -45,6 +45,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/note.js` reports, verdicts, and what is remembered between visits. A report ends in `#s=...`: put that after the link of `npm run play` to open the same town
 - `src/pace.js` how sharp the picture is, so that it keeps moving
 - `src/shoulder.js` the camera behind the shoulder, Aim, and where the focus goes
+- `src/clear.js` what thins out when it is between the camera and what you look at
 - `src/lens.js` the 85 mm camera, film color, and real light and surfaces. It changes shader pieces from `src/look.js` by name, and stops with an error if they have moved
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
 - `build.mjs` takes the game's files straight from `../v1/js`, swapping in Testburg's `look.js` and `world.js`

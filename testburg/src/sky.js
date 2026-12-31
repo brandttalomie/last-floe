@@ -4,7 +4,7 @@ import { U, HAZE, DECL } from './look.js';
 import { scene } from './world.js';
 const C = c => new T.Color(c);
 export const TIMES = {
-  day: { sun: [-0.5, 0.62, 0.5], c: '#fff3dc', i: 3.7, s: [0.16, 0.31, 0.62], l: [0.24, 0.29, 0.36], zen: '#2f7fd6', mid: '#5fb8f0', hor: '#c4ecfb', cool: '#a9dcf5', warm: '#fff0cf', belt: '#c4ecfb', haze: 0.0045, glow: 0, lit: '#ffffff', dark: '#8fb2dd', rock: '#5e7fae', star: 0, lamp: 0.35, shaft: 0.5 },
+  day: { sun: [-0.5, 0.62, 0.5], c: '#fff3dc', i: 3.7, s: [0.16, 0.31, 0.62], l: [0.24, 0.29, 0.36], zen: '#2f7fd6', mid: '#5fb8f0', hor: '#c4ecfb', cool: '#a9dcf5', warm: '#fff0cf', belt: '#c4ecfb', haze: 0.0045, glow: 0, lit: '#ffffff', dark: '#8fb2dd', rock: '#5e7fae', star: 0, lamp: 0.35, shaft: 0.5, stop: 0.88 },
   dusk: { sun: [-0.8, 0.34, 0.3], c: '#ffc98a', i: 4.7, s: [0.29, 0.25, 0.52], l: [0.27, 0.26, 0.3], zen: '#355aa3', mid: '#a884bd', hor: '#ffbd86', cool: '#c9a0b8', warm: '#ffb877', belt: '#eaa7a8', haze: 0.0045, glow: 0, lit: '#ffe6c4', dark: '#8f86bf', rock: '#86658f', star: 0.05, lamp: 0.8, shaft: 0.85 },
   alpen: { sun: [-0.72, 0.42, 0.5], c: '#b9b2ff', i: 2.3, s: [0.15, 0.21, 0.5], l: [0.24, 0.24, 0.42], zen: '#1d2f6b', mid: '#5d5ea8', hor: '#7f8fc9', cool: '#7a83c4', warm: '#e79a9c', belt: '#f09ab0', haze: 0.0045, glow: 1, lit: '#a9b2ec', dark: '#5563a8', rock: '#4a4a86', star: 0.3, lamp: 1, shaft: 0.12 },
   night: { sun: [-0.4, 0.75, 0.6], c: '#a9c8ff', i: 1.6, s: [0.12, 0.2, 0.41], l: [0.22, 0.27, 0.37], zen: '#071739', mid: '#123a6e', hor: '#2c6596', cool: '#23507f', warm: '#6c93c9', belt: '#2c6596', haze: 0.008, glow: 0, lit: '#8fb3e6', dark: '#2e4f86', rock: '#223c69', star: 1, lamp: 1.1, shaft: 0.18 },
@@ -35,6 +35,7 @@ vec3 skyCol(vec3 d) {
   if (k.x > .5) n = mix(n, vec3(1., .48, .26), smoothstep(.5, 1., dot(normalize(vec3(d.x, 0., d.z) + .0001), normalize(vec3(sd.x, 0., sd.z)))) * smoothstep(.3, .0, y) * .75);
   return mix(c, n, k.w);
 }`;
+export const uGale = { value: 0 }; // the storm's sky and mist are one color
 export const uSt = { value: 0 }; // storm: the sky closes to one flat grey
 export let peaks; // stood further off while the long lens is on, or they would fill the sky
 export const dome = new T.Mesh(
@@ -42,10 +43,10 @@ export const dome = new T.Mesh(
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    uniforms: { ...S, uWarp: U.uWarp, uSt },
+    uniforms: { ...S, uWarp: U.uWarp, uSt, uGale },
     vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:
-      'varying vec3 p;uniform sampler2D uWarp;uniform float uSt;' +
+      'varying vec3 p;uniform sampler2D uWarp;uniform float uSt,uGale;' +
       SKYF +
       `void main(){vec3 d=normalize(p),c=skyCol(d);
       float disc=smoothstep(.9978,.9984,dot(d,sd))*(1.-k.x)*(1.-uSt);
@@ -56,7 +57,7 @@ export const dome = new T.Mesh(
       vec2 g=vec2(atan(d.z,d.x)*60.,d.y*70.),h=floor(g);float r=fract(sin(dot(h,vec2(12.99,78.23)))*43758.5);
       c+=vec3(.9,.95,1.)*step(.985,r)*smoothstep(.16,.02,length(fract(g)-.5))*k.y*smoothstep(.05,.3,d.y)*(.6+.4*sin(k.z*2.+r*90.));
       if(k.y>.6){float a=atan(d.z,d.x),w=sin(a*3.+k.z*.1)*.05+sin(a*7.-k.z*.17)*.03,b=smoothstep(.0,.05,d.y-.2-w)*smoothstep(.42,.05,d.y-.2-w);c+=vec3(.05,.75,.5)*b*(.35+.65*texture2D(uWarp,vec2(a*.9+k.z*.01,.3)).b)*.6*smoothstep(.4,-.7,d.z);}
-      c=mix(c,mix(hor,vec3(dot(hor,vec3(.33))),.5)*.93,uSt*.92);
+      c=mix(c,mix(hor,vec3(dot(hor,vec3(.33))),.5+.2*uGale)*.93,uSt*.92);
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }`,
@@ -125,7 +126,7 @@ import { bump } from './look.js';
 // Each time of day as plain numbers, so any two can be mixed
 const FULL = {};
 for (const id in TIMES) {
-  const p = (FULL[id] = { ...TIMES[id] });
+  const p = (FULL[id] = { stop: 1, ...TIMES[id] }); // stop: how much light the film gets
   p.sun = new T.Vector3(...p.sun).normalize();
   p.sd = id === 'dusk' ? new T.Vector3(-0.86, 0.2, 0.3).normalize() : id === 'alpen' ? new T.Vector3(-0.86, 0.02, 0.5).normalize() : p.sun.clone();
   for (const n in p) if (typeof p[n] === 'string') p[n] = C(p[n]);
@@ -148,6 +149,15 @@ export const aimTime = (id, start = now) => {
   from = start;
   to = FULL[id];
 };
+// In a storm the mist takes the color of the sky, so whatever fades into it goes grey the way the sky does, and not pink or purple
+const grey = new T.Color();
+export function stormAir(k) {
+  uGale.value = k > 0 ? 1 : 0;
+  const h = now.hor,
+    l = (h.r + h.g + h.b) * 0.33;
+  grey.setRGB((h.r + (l - h.r) * 0.7) * 0.93, (h.g + (l - h.g) * 0.7) * 0.93, (h.b + (l - h.b) * 0.7) * 0.93, T.LinearSRGBColorSpace);
+  for (const [o, c] of [[U.uHc, now.cool], [U.uHw, now.warm]]) Object.assign(o.value, { x: c.r + (grey.r - c.r) * k * 0.92, y: c.g + (grey.g - c.g) * k * 0.92, z: c.b + (grey.b - c.b) * k * 0.92 });
+}
 // k from 0 to 1: how far from the last time of day to the next
 export function setTime(k, sun) {
   const p = (now = k >= 1 ? to : mix(from, to, k));

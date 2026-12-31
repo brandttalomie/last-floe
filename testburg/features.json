@@ -8,6 +8,10 @@
   "Weapons"
  ],
  "features": [
+    { "key": "clear", "name": "Nothing in the way", "group": "Movement", "status": "testing", "since": 16, "look": "Stand with your back to the cabin, or behind a crate. Whatever is between the camera and you thins out, and you no longer fill the picture." },
+    { "key": "cabin", "name": "The finished cabin", "group": "Snow and surfaces", "status": "testing", "since": 16, "look": "Walk up to it. The door and windows sit in frames, and you cannot see in beside them." },
+    { "key": "gale", "name": "A storm in every lens", "group": "Light and air", "status": "testing", "since": 16, "look": "Blizzard, then Aim with the sniper. Snow blows through the picture, and the mountains fade into the same grey as the sky." },
+    { "key": "home", "name": "Home through the snow", "group": "Penguins", "status": "testing", "since": 16, "look": "Toss them. One that lands out of town sinks into the snow and digs itself up at home, instead of blinking there." },
     { "key": "shoulder", "name": "Over the shoulder, and Aim", "group": "Movement", "status": "testing", "since": 13, "look": "Push the pad and the camera drops behind your shoulder. Aim puts on the 85 mm lens, or 200 for the sniper. Spread two fingers to zoom further. The number is how far away it is." },
     { "key": "far", "name": "Far targets", "group": "Weapons", "status": "testing", "since": 13, "look": "Six red and white targets, 15 to 43 meters out. Aim to bring them close." },
     { "key": "lens", "name": "85 mm lens", "group": "Light and air", "status": "testing", "since": 12, "look": "The mountains come up close behind the town, and the far ones go soft. Switch it off and on to watch the camera step back." },

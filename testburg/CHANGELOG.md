@@ -1,5 +1,20 @@
 # Versions
 
+## 16 (30 December 2026)
+The picture faults of review 4 (66 out of 100), asked for by Brandt. Its shooting and weapon faults are being built in another chat and are left alone: TB-61, 64, 65, 67, 68, 71, 72, and 74, which changes how guns are held. Built on 13 and numbered 16, because 14 and 15 are on the branches `testburg-throws` and `testburg-grips`.
+- Nothing in the way (TB-62, TB-66, TB-53), behind the switch `clear`. Whatever stands between the camera and you thins out: penguins and things over the shoulder, only things in Town. With your back to a wall the camera goes up and out over your shoulder, and your own penguin thins out. All in `src/clear.js`
+- The finished cabin (TB-49), switch `cabin`: a plank door and two windows cut to size, in frames, with curtains, gables of logs, and no way to see in beside them. A shot-out window still opens onto the bare inside
+- A storm in every lens (TB-73), switch `gale`: the long lens has snow of its own, and mist and mountains take the color of the storm's sky
+- Home through the snow (TB-54), switch `home`: whoever lands out of town sinks into the snow and digs itself up at home
+- Fixed: the Mackerel turned first person black (TB-60). It has no kick, and the camera now treats that as none. Changing the view, or Reset, clears the camera's kick
+- Fixed: the picture jumped when the gun changed while aiming, or when letting go of a zoomed-in aim (TB-63). The lens glides, by a sixth at most from one picture to the next at any frame rate
+- Fixed: every change of clothes left two shapes in memory (TB-58): a new pair of feet each time. They are now made once
+- Fixed: Before and After go back to the shoulder view (TB-70). Weapons testing hides the town's cross, and its labels keep below the top row (TB-69)
+- Fixed: the laser glasses, when somebody happened to put them on, stopped the picture for a moment the first time. So could one kind of shadow, by luck
+- Day gets a little less light on the film (TB-36)
+- Each of these has a line in `test/check.mjs`, part `review4`
+- **Not measured on a phone.** `clear` lets every surface leave out dots, which phones may find harder to draw even while it is off, so compare the speed test with version 13
+
 ## 13 (30 December 2026)
 Asked for by Brandt: Pen Island's shooter will be played from behind the shoulder, so the lens has to work for that, and far things have to be easier to see. He also asked for the lens to go into Testburg's main version.
 - Over the shoulder: push the pad and the camera drops behind one shoulder, as a 35 mm lens would see it. Swap changes shoulder. The camera comes closer when a wall is behind it

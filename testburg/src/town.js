@@ -15,6 +15,9 @@ export const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 const std = o => new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
 export const mats = {
   wood: worn(snowy(std())),
+  log: worn(snowy(std())), // the cabin: too large to thin out as one thing, see clear.js
+  roof: snowy(std()),
+  floor: std(),
   metal: worn(snowy(std({ roughness: 0.4, metalness: 0.35 }), '.7')),
   plain: snowy(std()),
   indoor: std(),
@@ -24,6 +27,8 @@ export const mats = {
   snow: new T.MeshStandardMaterial({ color: '#f4f9fd', roughness: 0.95 }),
   glass: new T.MeshStandardMaterial({ color: '#ffe2a0', roughness: 0.1, transparent: true, opacity: 0.85, emissive: '#ffb648', emissiveIntensity: 0.5 }),
 };
+// true while the finished cabin is on. Both are built, and one is shown
+export const cabins = { was: [], now: [] };
 const add = (g, m, x = 0, y = 0, z = 0, ry = 0, line = true) => {
   const o = new T.Mesh(g, m);
   o.position.set(x, y, z);
@@ -180,7 +185,7 @@ export let water;
   scene.add(water);
 }
 // ---- cliff and waterfall ------------------------------------------------------------------------------------------------
-export const falls = { m: null, u: { value: 1 } };
+export const falls = { m: null, u: { value: 1 }, k: { value: 1 } }; // k: how much of it is left when it is in the way
 {
   const g0 = new T.IcosahedronGeometry(1, 12);
   g0.deleteAttribute('uv');
@@ -234,16 +239,16 @@ export const falls = { m: null, u: { value: 1 } };
       transparent: true,
       side: T.DoubleSide,
       depthWrite: false,
-      uniforms: { ...U, hor: S.hor, sunC: S.sunC, on: falls.u },
+      uniforms: { ...U, hor: S.hor, sunC: S.sunC, on: falls.u, left: falls.k },
       vertexShader: 'varying vec2 u;varying vec3 w;void main(){u=uv;vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}',
       fragmentShader:
-        'varying vec2 u;varying vec3 w;uniform vec3 hor,sunC;uniform float on;' +
+        'varying vec2 u;varying vec3 w;uniform vec3 hor,sunC;uniform float on,left;' +
         DECL +
         HAZE +
         `void main(){float t=uF3.z,y=1.-u.y,L=dot(hor,vec3(.33));vec2 q=vec2(u.x*.55,u.y*.3+t*.36*on+y*y*-.12);float a=texture2D(uWarp,q).b,b=texture2D(uWarp,q*vec2(2.3,1.4)+vec2(.3,t*.22*on)).b,n=a*.6+b*.45;
         float edge=smoothstep(0.,.12,u.x+(b-.5)*.12)*smoothstep(1.,.88,u.x+(b-.5)*.12);
         vec3 c=mix(vec3(.10,.50,.62),vec3(.55,.87,.95),smoothstep(.42,.6,n));float fo=max(smoothstep(.56,.64,n),max(smoothstep(.14,.0,y)*.7,smoothstep(.66,1.,y+(n-.5)*.7)));
-        c=mix(c,vec3(.95,.99,1.),fo)*(.22+L*.85)*mix(vec3(1.),hor/max(L,.05),.45);gl_FragColor=vec4(hazed(c,w-cameraPosition),edge*mix(.82,1.,fo));
+        c=mix(c,vec3(.95,.99,1.),fo)*(.22+L*.85)*mix(vec3(1.),hor/max(L,.05),.45);gl_FragColor=vec4(hazed(c,w-cameraPosition),edge*mix(.82,1.,fo)*left);
         #include <colorspace_fragment>
         }`,
     }),
@@ -267,34 +272,125 @@ export const falls = { m: null, u: { value: 1 } };
 // ---- cabin -----------------------------------------------------------------------------------------------------------------
 export const lamps = [];
 {
-  const L = [],
-    W = 2.3,
+  const W = 2.3,
     D = 1.7,
     X = -3.1,
-    Z = -4.7;
-  for (let i = 0; i < 7; i++) {
-    const y = 0.16 + i * 0.3,
-      c = ['#7a4a2a', '#875433', '#6d4124'][i % 3];
-    for (const s of [-1, 1]) {
-      if (i < 1 || i > 5 || s < 0) L.push(rb(c, W * 2 + 0.3, 0.3, 0.26, 0, y, s * D, 0.09));
-      else
-        L.push(rb(c, 0.5, 0.3, 0.26, -W + 0.12, y, D, 0.09), rb(c, 0.66, 0.3, 0.26, 0.02, y, D, 0.09), rb(c, 0.5, 0.3, 0.26, W - 0.12, y, D, 0.09)), i < 3 && L.push(rb(c, 1.4, 0.3, 0.26, 1.2, y, D, 0.09));
-      L.push(rb(c, 0.26, 0.3, D * 2 + 0.3, s * W, y + 0.02, 0, 0.09));
+    Z = -4.7,
+    LOG = ['#7a4a2a', '#875433', '#6d4124'],
+    trim = '#c99a63',
+    // a log from a to b along the front
+    log = (c, a, b, y, z = D, h = 0.3) => rb(c, b - a, h, 0.26, (a + b) / 2, y, z, min(0.09, (b - a) / 2.2)),
+    put = (list, ...a) => {
+      const o = add(...a);
+      list.push(o);
+      return o;
+    };
+  // What it was until version 13, for comparing
+  {
+    const L = [];
+    for (let i = 0; i < 7; i++) {
+      const y = 0.16 + i * 0.3,
+        c = LOG[i % 3];
+      for (const s of [-1, 1]) {
+        if (i < 1 || i > 5 || s < 0) L.push(rb(c, W * 2 + 0.3, 0.3, 0.26, 0, y, s * D, 0.09));
+        else
+          L.push(rb(c, 0.5, 0.3, 0.26, -W + 0.12, y, D, 0.09), rb(c, 0.66, 0.3, 0.26, 0.02, y, D, 0.09), rb(c, 0.5, 0.3, 0.26, W - 0.12, y, D, 0.09)), i < 3 && L.push(rb(c, 1.4, 0.3, 0.26, 1.2, y, D, 0.09));
+        L.push(rb(c, 0.26, 0.3, D * 2 + 0.3, s * W, y + 0.02, 0, 0.09));
+      }
     }
+    for (const s of [-1, 1]) L.push(paint(new T.CylinderGeometry(0.02, D + 0.1, 1.25, 4, 1).rotateY(PI / 4).scale(0.1, 1, 1.38).translate(s * W * 0.97, 2.75, 0), '#6d4124'));
+    put(cabins.was, all(L), mats.log, X, 0, Z);
+    put(cabins.was, all([rb('#c24b2f', 1.0, 1.68, 0.12, -0.96, 0.86, D - 0.02, 0.04), ob('#ffc53a', 0.05, -0.62, 0.85, D + 0.07)]), mats.log, X, 0, Z);
+    put(cabins.was, all([up('#30373d', 0.03, 0.4, 0, 2.15, D + 0.3), ob('#ffd98a', 0.11, 0, 1.95, D + 0.35), up('#30373d', 0.15, 0.08, 0, 2.05, D + 0.35, 0.06)]), mats.indoor, X - 0.1, 0, Z);
   }
-  for (const s of [-1, 1]) L.push(paint(new T.CylinderGeometry(0.02, D + 0.1, 1.25, 4, 1).rotateY(PI / 4).scale(0.1, 1, 1.38).translate(s * W * 0.97, 2.75, 0), '#6d4124'));
-  add(all(L), mats.wood, X, 0, Z);
+  // The finished one: openings cut to size, each with a frame that covers where the logs end, and a plate on top that the roof lies on
+  {
+    const L = [],
+      door = [-1.5, -0.42],
+      panes = [0.22, 2.18];
+    for (let i = 0; i < 7; i++) {
+      const y = 0.16 + i * 0.3,
+        c = LOG[i % 3];
+      L.push(log(c, -W - 0.15, W + 0.15, y, -D));
+      for (const s of [-1, 1]) L.push(rb(c, 0.26, 0.3, D * 2 + 0.3, s * W, y + 0.02, 0, 0.09));
+      if (i > 5) L.push(log(c, -W - 0.15, W + 0.15, y));
+      else {
+        L.push(log(c, -W - 0.15, door[0], y));
+        if (i < 3) L.push(log(c, door[1], W + 0.15, y));
+        else L.push(log(c, door[1], panes[0], y), log(c, panes[1], W + 0.15, y));
+      }
+    }
+    for (const s of [-1, 1]) {
+      L.push(log(LOG[1], -W - 0.15, W + 0.15, 2.17, s * D, 0.22));
+      // the gable, of logs too: each a little shorter than the one below, cut to the slope of the roof
+      for (let i = 0; i < 5; i++) {
+        const y = 2.26 + i * 0.27,
+          half = (3.53 - y) / 0.714 - 0.05;
+        if (half > 0.12) L.push(rb(LOG[(i + 1) % 3], 0.22, 0.29, half * 2, s * W, y, 0, 0.07));
+      }
+      // behind the ends of those logs, so no light comes in between them and the roof
+      L.push(paint(new T.CylinderGeometry(0.02, D + 0.1, 1.29, 4, 1).rotateY(PI / 4).scale(0.06, 1, 1.38).translate(s * (W - 0.04), 2.77, 0), '#4a2c1a'));
+    }
+    put(cabins.now, all(L), mats.log, X, 0, Z);
+    // the door: planks, two bars, hinges and a handle, in a frame with a step
+    const F = [],
+      f = D + 0.1, // the front of the frames, a finger proud of the logs
+      bar = (x, y, w, h, d = 0.16, c = trim) => F.push(rb(c, w, h, d, x, y, f, 0.02));
+    for (let i = 0; i < 5; i++) F.push(rb(i % 2 ? '#b8452b' : '#c24b2f', 0.212, 1.74, 0.08, -1.37 + i * 0.205, 0.93, D, 0.015));
+    F.push(rb('#7c2c1b', 1.1, 1.82, 0.05, -0.96, 0.91, D - 0.05, 0.01)); // behind the planks: nothing shows between them
+    for (const y of [0.42, 1.42]) F.push(rb('#9b3823', 0.98, 0.13, 0.05, -0.96, y, D + 0.055, 0.015), rb('#30373d', 0.34, 0.05, 0.03, -1.27, y, D + 0.09, 0.01));
+    for (const s of [-1, 1]) bar(-0.96 + s * 0.55, 0.92, 0.13, 1.86);
+    bar(-0.96, 1.85, 1.36, 0.14, 0.2);
+    F.push(rb('#8b8f94', 1.3, 0.14, 0.42, -0.96, 0.06, D + 0.26, 0.04));
+    // the windows: a frame round both, a post between them, a cross in each, and a sill with a lip
+    const [a, b] = panes;
+    for (const x of [a, (a + b) / 2, b]) bar(x, 1.3, x === a || x === b ? 0.13 : 0.12, 0.98);
+    for (const x of [0.68, 1.72]) F.push(rb(trim, 0.035, 0.86, 0.05, x, 1.3, f - 0.02, 0.01), rb(trim, 0.94, 0.035, 0.05, x, 1.34, f - 0.02, 0.01));
+    bar((a + b) / 2, 1.79, b - a + 0.28, 0.13, 0.2);
+    F.push(rb(trim, b - a + 0.34, 0.09, 0.3, (a + b) / 2, 0.86, D + 0.14, 0.02));
+    put(cabins.now, all(F), mats.log, X, 0, Z);
+    // the lamp: a bracket on the lintel, a shade, and a bulb you can see
+    const x = -0.1,
+      z = D + 0.36;
+    put(cabins.now, all([rb('#30373d', 0.16, 0.2, 0.04, x, 2.13, D + 0.14, 0.015), rb('#30373d', 0.035, 0.035, 0.26, x, 2.18, D + 0.25, 0.01), up('#30373d', 0.02, 0.1, x, 2.13, z), paint(new T.ConeGeometry(0.17, 0.13, 20, 1, false).translate(x, 2.06, z), '#2f5a52'), up('#c9a24a', 0.045, 0.04, x, 1.985, z), ob('#ffe9b0', 0.068, x, 1.945, z, 1, 1.15, 1)]), mats.indoor, X, 0, Z);
+  }
   const R = [];
   for (const s of [-1, 1]) R.push(paint(new RoundedBoxGeometry(W * 2 + 0.9, 0.17, 2.55, 2, 0.05).rotateX(s * 0.62).translate(0, 2.78, s * 1.02), '#a8402c'));
   R.push(rb('#6b7683', 0.55, 1.3, 0.55, 1.35, 3.3, -0.55, 0.07));
-  add(all(R), mats.plain, X, 0, Z);
-  add(all([rb('#c24b2f', 1.0, 1.68, 0.12, -0.96, 0.86, D - 0.02, 0.04), ob('#ffc53a', 0.05, -0.62, 0.85, D + 0.07)]), mats.wood, X, 0, Z);
-  add(rb('#3b2a22', W * 2 - 0.2, 0.1, D * 2 - 0.2, 0, 0.06, 0), mats.indoor, X, 0, Z, 0, false);
+  add(all(R), mats.roof, X, 0, Z);
+  add(rb('#3b2a22', W * 2 - 0.2, 0.1, D * 2 - 0.2, 0, 0.06, 0), mats.floor, X, 0, Z, 0, false);
   box(X, Z, W + 0.14, D + 0.14, -1, 2.2);
   box(X, Z, W + 0.3, 1, 2, 3.1);
-  lamps.push([X + 1.2, 1.35, Z + D + 0.1, 2.6], [X - 0.1, 2.0, Z + D + 0.35, 1.7]);
-  add(all([up('#30373d', 0.03, 0.4, 0, 2.15, D + 0.3), ob('#ffd98a', 0.11, 0, 1.95, D + 0.35), up('#30373d', 0.15, 0.08, 0, 2.05, D + 0.35, 0.06)]), mats.indoor, X - 0.1, 0, Z);
+  lamps.push([X + 1.2, 1.35, Z + D + 0.1, 2.6], [X - 0.1, 1.98, Z + D + 0.36, 1.7]);
 }
+// lamplight through old glass: warm low down in the middle, curtains at the sides, dim at the top
+const paneT = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d'),
+    r = x.createRadialGradient(64, 82, 6, 64, 74, 92);
+  r.addColorStop(0, '#ffd98c');
+  r.addColorStop(0.45, '#d98a35');
+  r.addColorStop(1, '#5a2c12');
+  x.fillStyle = r;
+  x.fillRect(0, 0, 128, 128);
+  for (const s of [0, 1])
+    for (let i = 0; i < 4; i++) {
+      const at = i * 8,
+        w = 9;
+      x.fillStyle = i % 2 ? 'rgba(122,40,24,.92)' : 'rgba(150,54,32,.92)';
+      x.beginPath();
+      x.moveTo(s ? 128 - at : at, 0);
+      x.lineTo(s ? 128 - at - w : at + w, 0);
+      x.quadraticCurveTo(s ? 128 - at * 0.7 - w : at * 0.7 + w, 70, s ? 128 - at * 0.35 - w * 0.6 : at * 0.35 + w * 0.6, 128);
+      x.lineTo(s ? 128 - at * 0.35 : at * 0.35, 128);
+      x.fill();
+    }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+})();
+mats.pane = new T.MeshStandardMaterial({ color: '#2a1a12', roughness: 0.12, emissive: '#ffffff', emissiveMap: paneT, emissiveIntensity: 0.5 });
 // ---- trees that lean with the wind ----------------------------------------------------------------------------------------
 function pine(s0) {
   const P = [up('#4a3524', 0.17, 0.9, 0, 0.4, 0, 0.12, 7)],
@@ -376,7 +472,7 @@ for (const [x, z, k] of [
 }
 // ---- fire -----------------------------------------------------------------------------------------------------------------
 export const FIRE = [1.5, -2.6];
-export const fire = { now: null, was: null };
+export const fire = { now: null, was: null, k: { value: 1 } };
 {
   const [x, z] = FIRE,
     L = [];
@@ -390,7 +486,7 @@ export const fire = { now: null, was: null };
   }
   add(all(L), mats.indoor, x, 0, z);
   drum(x, z, 0.55, -1, 0.3);
-  const u = { ...U, uSeed: { value: 0 } };
+  const u = { ...U, uSeed: { value: 0 }, left: fire.k };
   const m = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -398,12 +494,12 @@ export const fire = { now: null, was: null };
     uniforms: u,
     vertexShader: 'varying vec2 q;void main(){q=uv;vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);vec3 up=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;p.xyz+=vec3(1.,0.,0.)*position.x+up*position.y;gl_Position=projectionMatrix*p;}',
     fragmentShader:
-      'varying vec2 q;' +
+      'varying vec2 q;uniform float left;' +
       DECL +
       `void main(){float t=uF3.z;vec2 p=vec2((q.x-.5)*2.,q.y);vec2 w=(texture2D(uWarp,vec2(p.x*.16,p.y*.22-t*.34)).rg-.5)*vec2(1.5,.7)*p.y+(texture2D(uWarp,vec2(p.x*.34+.4,p.y*.4-t*.62)).rg-.5)*.9*p.y;p+=w+vec2(uF3.y*p.y*p.y*-.22,0.);
       float b=texture2D(uWarp,vec2(p.x*.24+.2,p.y*.28-t*.5)).b;float d=1.-abs(p.x)*(1.35+p.y*2.1)-p.y*.95+(b-.5)*1.5*smoothstep(0.,.35,p.y);d*=smoothstep(0.,.09,q.y);
       vec3 c=mix(vec3(.95,.14,.02),vec3(1.,.42,.04),smoothstep(.12,.17,d));c=mix(c,vec3(1.,.75,.18),smoothstep(.36,.41,d));c=mix(c,vec3(1.,.97,.72),smoothstep(.62,.67,d));
-      gl_FragColor=vec4(c,smoothstep(.02,.07,d));
+      gl_FragColor=vec4(c,smoothstep(.02,.07,d)*left);
       #include <colorspace_fragment>
       }`,
   });
