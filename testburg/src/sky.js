@@ -62,7 +62,7 @@ export const dome = new T.Mesh(
       }`,
   }),
 );
-dome.renderOrder = -10;
+dome.renderOrder = 2; // last of the solid things, so only the sky that can be seen is worked out
 scene.add(dome);
 // The peaks: a ring of real, warped shapes, coloured by slope, with the glow climbing them
 import { bump } from './look.js';

@@ -15,7 +15,7 @@ import { HATS, FACES, SCARVES, GEAR, SHOES, EMOTES } from './game/config.js';
 import FEATURES from '../features.json';
 import { store, steps, did, faults, onFault, said, judge, pack, unpack } from './note.js';
 import { version } from '../package.json';
-import { uG, uW, falls, fire, FIRE, halos, air, uAir, aimAir, trees, mats } from './town.js';
+import { uG, uW, falls, fire, FIRE, halos, air, uAir, uMist, airSeen, aimAir, trees, mats } from './town.js';
 import { props, furnish, paintSign, surface, damage, smash, propTick, dust, wire as wireProps } from './props.js';
 import { madeOf, hard } from './materials.js';
 import { wear } from './craft.js';
@@ -2128,6 +2128,8 @@ function skyTick(dt) {
   U.uHz.value.x = base.haze * sky.fog;
   uSt.value = sky.storm;
   uAir.value = now.shaft * (1 - sky.storm);
+  uMist.value = 1 - sky.storm;
+  airSeen();
   // fresh snow settles into old tracks
   if (on('sky') && sky.snow > 0.05) trails.fade(dt * sky.snow * 0.09), blood.fade(dt * sky.snow * 0.06);
   if (on('sky') && sky.snow > 0.05 && on('cap')) U.uF1.value.w += (1 + sky.snow * 0.25 - U.uF1.value.w) * min(1, dt * 0.2);
@@ -2296,7 +2298,7 @@ function frame(ms) {
   // shadows are drawn every other picture: half the work of the second most expensive pass, and nobody can see a sixtieth of a second
   // While there is a lot of smoke to draw they wait a little longer, so the two never land on the same picture for long
   still++;
-  const due = still > (on('lean') && smog.now > 0.7 ? 2 : 1);
+  const due = still > ((on('lean') && smog.now > 0.7) || sky.storm > 0.6 ? 2 : 1); // in a storm too: shadows are faint there
   if (due) still = 0;
   R.shadowMap.autoUpdate = due;
   draw(dt, real);
@@ -2931,6 +2933,14 @@ async function warm() {
   pr = 0.1;
   size();
   birds[0].k.dizzy = 1; // the stars round a dizzy head
+  // the shadow of plain pieces drawn many at a time: otherwise it is luck whether one falls into the picture here
+  const many = new T.InstancedMesh(new T.SphereGeometry(0.1, 8, 6), KM.steel, 1);
+  many.setMatrixAt(0, new T.Matrix4());
+  many.position.set(0, 1, 0);
+  many.castShadow = true;
+  many.frustumCulled = false;
+  scene.add(many);
+  dress(birds[1], { ...CREW[1][1], e: 'laser' }); // the one outfit with paint of its own
   for (const [k, n] of [['shotgun', 24], ['flame', 44], ['bazooka', 60]]) {
     arm(k);
     for (const l of loose) l.add(me.x, 1, me.z - 1, 0, 0, 0, 1, 2);
@@ -2944,6 +2954,9 @@ async function warm() {
   size();
   clearAir();
   for (const l of [sparks, tails]) for (let i = 0; i < 90; i++) l.tick(0.1);
+  dress(birds[1], CREW[1][1]);
+  scene.remove(many);
+  many.geometry.dispose();
   reset();
   arm(g);
   rehearsal = false;
@@ -2955,7 +2968,7 @@ async function start() {
   const L = [...jobs, document.fonts.load('40px Bagel'), document.fonts.load('700 16px Archivo')];
   await Promise.all(L.map(j => Promise.resolve(j).catch(() => {}).then(() => ($('bar').style.width = (++n / L.length) * 100 + '%'))));
   paintSign();
-  scene.traverse(o => o.isMesh && o.castShadow && !o.isInk && !o.isInstancedMesh && o.geometry.attributes.position.count > 8 && o !== flag.m && !cloths.some(c => c.m === o) && !birds.some(b => b.rod === o.parent) && solidsM.push(o));
+  scene.traverse(o => o.isMesh && (o.castShadow || o.solid) && !o.isInk && !o.isInstancedMesh && o.geometry.attributes.position.count > 8 && o !== flag.m && !cloths.some(c => c.m === o) && !birds.some(b => b.rod === o.parent) && solidsM.push(o));
   walls = solidsM.filter(o => {
     o.geometry.computeBoundingSphere();
     return !o.prop && !trees.includes(o) && o.parent === scene && !shots.length && o.geometry.boundingSphere.radius * o.scale.x > 0.9 && !wash1.some(c => c.m === o);

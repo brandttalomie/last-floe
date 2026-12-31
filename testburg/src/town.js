@@ -76,7 +76,9 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .73, .85) * (.86 + .3 * a3.b), lane * .62 * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30, .62, .78), vec3(.62, .86, .94), smoothstep(.4, .62, a2.b)), gIce * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .33, .40) * (.6 + a3.b), gRock * uGk.x);
-        if (uGw.x > 0.) { float ck = smoothstep(.016, .0, abs(texture2D(uWarp, q * .16 + .3).b - .5)) + .7 * smoothstep(.012, .0, abs(texture2D(uWarp, q.yx * .31).b - .46)), sc = smoothstep(.62, .75, texture2D(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7)).b);
+        // its cracks and scratches are looked up on the pond only. How fine they are is worked out before the branch, or its edge would shimmer
+        vec2 qx = dFdx(q), qy = dFdy(q);
+        if (pond > 0. || rim > 0.) { float ck = smoothstep(.016, .0, abs(textureGrad(uWarp, q * .16 + .3, qx * .16, qy * .16).b - .5)) + .7 * smoothstep(.012, .0, abs(textureGrad(uWarp, q.yx * .31, qx.yx * .31, qy.yx * .31).b - .46)), sc = smoothstep(.62, .75, textureGrad(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7), vec2(qx.x * .9 + qx.y * .5, qx.y * 3.1 - qx.x * .7), vec2(qy.x * .9 + qy.y * .5, qy.y * 3.1 - qy.x * .7)).b);
           vec3 ic = mix(vec3(.55, .84, .95), vec3(.16, .46, .68), smoothstep(1., .25, pd)); ic = mix(ic, vec3(.93, .98, 1.), min(1., ck * .65 + sc * .3)); diffuseColor.rgb = mix(diffuseColor.rgb, ic, pond); diffuseColor.rgb *= 1. + rim * .1; }
         gSl *= 1. - .6 * max(lane, gIce) * uGk.x; gSl *= 1. - .9 * pond;
         vec2 u = vec2(q.x, -q.y) / ${SPAN.toFixed(1)} + .5, e = vec2(1. / 1024., 0.); float inside = step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
@@ -105,6 +107,7 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
   };
   const o = new T.Mesh(g, m);
   o.receiveShadow = true;
+  o.renderOrder = 1; // after whatever stands on it: what is hidden behind a penguin is never worked out
   scene.add(o);
 }
 // ---- sea ------------------------------------------------------------------------------------------------------------------
@@ -451,7 +454,12 @@ export const halos = lamps.map(([x, y, z, s]) => {
 halos.push(halo('#ff7a22', 3.6));
 halos[halos.length - 1].position.set(FIRE[0], 0.8, FIRE[1]);
 export const air = new T.Group();
-export const uAir = { value: 1 };
+export const uAir = { value: 1 },
+  uMist = { value: 1 };
+// what a storm swallows is not drawn at all
+export const airSeen = () => {
+  for (const o of air.children) o.visible = (o.shaft ? uAir : uMist).value > 0.02;
+};
 {
   const m = new T.ShaderMaterial({
     transparent: true,
@@ -478,12 +486,12 @@ export const uAir = { value: 1 };
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
-    uniforms: { ...U, k: uAir },
+    uniforms: { ...U, k: uMist },
     vertexShader: 'varying vec2 u;varying vec3 w,v;void main(){u=uv;vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;q=viewMatrix*q;v=q.xyz;gl_Position=projectionMatrix*q;}',
     fragmentShader:
       'varying vec2 u;varying vec3 w,v;uniform float k;' +
       DECL +
-      'void main(){float t=uF3.z,n=texture2D(uWarp,w.xz*.035+vec2(t*.006,0.)).b,b=texture2D(uWarp,w.xz*.09-vec2(t*.009,t*.004)).b,e=smoothstep(.5,.2,length(u-.5));gl_FragColor=vec4(mix(uHc,uHw,.3),smoothstep(.4,.75,n*.6+b*.45)*e*.55*smoothstep(1.,6.,length(v)));\n#include <colorspace_fragment>\n}',
+      'void main(){float t=uF3.z,n=texture2D(uWarp,w.xz*.035+vec2(t*.006,0.)).b,b=texture2D(uWarp,w.xz*.09-vec2(t*.009,t*.004)).b,e=smoothstep(.5,.2,length(u-.5));gl_FragColor=vec4(mix(uHc,uHw,.3),smoothstep(.4,.75,n*.6+b*.45)*e*.55*k*smoothstep(1.,6.,length(v)));\n#include <colorspace_fragment>\n}',
   });
   for (const [x, y, z, s] of [
     [-5, 0.5, -9, 17],

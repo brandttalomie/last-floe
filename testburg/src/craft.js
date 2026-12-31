@@ -55,7 +55,7 @@ function lumpy(g0, k, s = 0, c1 = '#ffffff', c2 = '#dfeaf5') {
   return g;
 }
 const heap = (x, y, z, r, h, s) => lumpy(new T.SphereGeometry(r, 14, 8, 0, PI * 2, 0, PI / 2).scale(1, h / r, 1), r * 0.5, s).translate(x, y - 0.01, z);
-const stone = (x, y, z, a, b, c, s) => lumpy(new T.IcosahedronGeometry(1, 2).scale(a, b, c), min(a, b, c) * 0.9, s, STONE[(s * 7) & 3], STONE[(s * 3) & 3]).translate(x, y, z);
+const stone = (x, y, z, a, b, c, s, fine = 2) => lumpy(new T.IcosahedronGeometry(1, fine).scale(a, b, c), min(a, b, c) * 0.9, s, STONE[(s * 7) & 3], STONE[(s * 3) & 3]).translate(x, y, z);
 // ---- trees: boughs that hang and carry snow, instead of paper points -----------------------------------------------------------
 function fir(s0, tiers, seg) {
   const P = [up(WOOD.deep, 0.17, 0.9, 0, 0.4, 0, 0.12, 7)],
@@ -112,8 +112,8 @@ function fir(s0, tiers, seg) {
   }
   return all(P);
 }
-const FIR = [fir(1, 6, 28), fir(4, 6, 28)],
-  FAR = fir(2, 4, 14);
+const FIR = [fir(1, 6, 24), fir(4, 6, 24)],
+  FAR = fir(2, 4, 11);
 export const firs = p => FIR[PINE.indexOf(p)];
 for (const o of trees) either(o, firs(o.geometry));
 either(wood2, FAR);
@@ -195,7 +195,7 @@ either(wood2, FAR);
   // the chimney, stone by stone
   const C = [];
   for (let j = 0; j < 7; j++)
-    for (const [x, z] of j % 2 ? [[-0.16, -0.14], [0.17, 0.13], [-0.15, 0.17], [0.16, -0.17]] : [[0, -0.19], [0, 0.19], [-0.2, 0], [0.2, 0]]) C.push(stone(1.35 + x, 2.75 + j * 0.18, -0.55 + z, 0.2, 0.12, 0.19, j * 1.3 + x));
+    for (const [x, z] of j % 2 ? [[-0.16, -0.14], [0.17, 0.13], [-0.15, 0.17], [0.16, -0.17]] : [[0, -0.19], [0, 0.19], [-0.2, 0], [0.2, 0]]) C.push(stone(1.35 + x, 2.75 + j * 0.18, -0.55 + z, 0.2, 0.12, 0.19, j * 1.3 + x, 1));
   add2(C, mats.rock);
   // a warm room behind the panes: a wall, a shelf with things on it, curtains
   const M = [rb('#a8662f', 1.96, 1.0, 0.04, 1.18, 1.34, D - 0.42, 0.01), rb(WOOD.dark, 1.8, 0.05, 0.16, 1.18, 1.22, D - 0.34, 0.01), rb('#3b2a22', W * 2 - 0.2, 0.1, D * 2 - 0.2, 0, 0.06, 0), up('#30373d', 0.018, 0.16, 0, 1.98, D + 0.35), up('#30373d', 0.15, 0.08, 0, 1.9, D + 0.35, 0.06), ob('#ffd98a', 0.11, 0, 1.8, D + 0.35)];
@@ -203,7 +203,9 @@ either(wood2, FAR);
   for (const x of [0.36, 1.06, 1.3, 2.0]) M.push(rb(PAINT.red, 0.16, 0.92, 0.05, x, 1.34, D - 0.2, 0.02));
   add2(M, mats.indoor);
   function add2(P, m) {
-    fresh(all(P), m, X, 0, Z);
+    const o = fresh(all(P), m, X, 0, Z);
+    o.solid = true;
+    o.castShadow = m !== mats.ice && m !== mats.indoor; // icicles and the room inside throw no shadow anybody could see
   }
   old.push(...CABIN.old);
 }
@@ -283,14 +285,15 @@ export const SNOWMAN = [
       }
       const o = new T.InstancedMesh(g, m, L.length);
       L.forEach(([x, z, s, a], i) => o.setMatrixAt(i, M.compose(V(x, hAt(x, z) - s * 0.05, z), Q.setFromAxisAngle(UP, a), V(s, s, s))));
-      o.castShadow = o.receiveShadow = true;
+      o.receiveShadow = true;
+      o.castShadow = m === mats.rock; // nobody sees the shadow of a blade of grass
       o.raycast = () => {};
       o.name = 'ground cover';
       scene.add(o);
       only.push(o);
     };
   // no stones where you walk: they would have to be solid
-  many(stone(0, 0.09, 0, 0.19, 0.19, 0.16, 0.9), mats.rock, 60, 7, 19, 0.2, 0.9);
+  many(stone(0, 0.09, 0, 0.19, 0.19, 0.16, 0.9, 1), mats.rock, 60, 7, 19, 0.2, 0.9);
   const B = [];
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4,

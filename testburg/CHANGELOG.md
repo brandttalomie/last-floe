@@ -1,5 +1,16 @@
 # Versions
 
+## 19 (31 December 2026)
+Brandt's speed test of 18: calm 60, slowest 50. Blizzard 49, slowest 29. Fights in a blizzard 46, slowest 26, with every weapon the same. The aim is 45 at the slowest, so 18 falls short. This version only makes the same picture cheaper.
+- The flakes were not to blame: they cover a third of the screen between them and cost next to nothing. A storm paid for the whole clear town and then for things it hides. Sun shafts and mist sheets fade out with the storm and are then not drawn, and shadows, faint in a storm, are renewed every third picture instead of every second
+- The pond's cracks and scratches were looked up all over the ground. Now only on the pond
+- The ground and the sky are drawn after what stands in front of them
+- Herring, planks, casings, sparks and the like were sent to be drawn when there were none: 40 herring alone were 57,000 triangles, twice over with shadows
+- The laser glasses stopped the picture for a moment the first time somebody wore them (taken from 17, word for word)
+- Icicles, grass and the room inside the cabin throw no shadow. Trees, small stones and the chimney have fewer triangles
+- Find what is slow keeps the weather the town is in, so that it can be asked about a blizzard
+- On the computer it was tried on, a blizzard takes 7% less time to draw, and a calm town has 413,000 triangles where 18 had 515,000. **What that is on a phone is not known yet**
+
 ## 18 (31 December 2026)
 Asked for by Brandt: clean code, one art style and one way of working over the whole map, ready to be planned into Pen Island. Built on 15 and numbered 18, because 16 (the snowman range) is on `testburg-range` and 17 (the camera, the cabin and storms) on `testburg-picture-fixes`. **Neither is in here.** 17 mends some of the same faults in its own way: TB-36, 49, 60, 62, 63, 69 and 70. When they are joined keep one answer for each: its `clear.js` for what stands before the camera, `craft.js` here for the cabin
 - One rulebook for hits (`src/materials.js`). What a thing is made of decides how it takes a blow, how it sounds, what flies off and what mark is left. A weapon only says how hard it hits and in which way. Before, every bullet did the same to a crate, so the sniper needed four shots where the minigun needed a moment, and snowballs and harpoons could never break anything

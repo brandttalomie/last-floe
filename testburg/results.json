@@ -2,6 +2,7 @@
  "why": "Speed tests from Brandt's phone, newest last. Add one for each version he measures; Tests, Past speed tests shows them. [average, slowest one in a hundred]",
  "runs": [
   { "v": 6, "on": [45, 34], "rough": [44, 19], "px": "704 x 1327" },
-  { "v": 10, "on": [60, 54], "rough": [55, 30], "px": "603 x 1137" }
+  { "v": 10, "on": [60, 54], "rough": [55, 30], "px": "603 x 1137" },
+  { "v": 18, "on": [60, 50], "rough": [46, 26], "px": "603 x 1137" }
  ]
 }

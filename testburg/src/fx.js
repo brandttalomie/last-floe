@@ -41,6 +41,8 @@ export class Loose {
     return this.L[i];
   }
   tick(dt, clink) {
+    // nothing of this kind lying about: nothing to draw, and no shadow of it either
+    if (!(this.o.visible = this.L.some(Boolean))) return;
     this.L.forEach((b, i) => {
       if (!b) return;
       b.t += dt;
@@ -152,6 +154,7 @@ class Lines {
     this.L[(this.i = (this.i + 1) % this.n)] = { t: 0, ...l };
   }
   tick(dt) {
+    if (!(this.o.visible = this.L.some(Boolean))) return;
     this.L.forEach((l, i) => {
       if (!l) return;
       l.t += dt;

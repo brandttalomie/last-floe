@@ -207,7 +207,7 @@ export async function hunt(sec = 2.4) {
   let text = '';
   try {
     cloths.ease = 1;
-    setWeather('clear');
+    // in whatever weather the town is in, so a storm can be looked at too
     // held at 30 whatever it is asked to draw?
     app.after = false;
     app.pr = 1;
@@ -239,7 +239,7 @@ export async function hunt(sec = 2.4) {
       ...A.saved.map(q => `${q.k}: ${pc(A, q)}`),
       ...parts.flatMap(([g, c]) => ['', `Inside ${g}:`, ...c.saved.map(q => `${name[q.k]}: ${pc(c, q)}`)]),
       '',
-      `Testburg v${version.split('.')[0]}. Calm town, everything else left on. Under ${Math.ceil(max(A.noise, ...parts.map(p => p[1].noise)) * 100)}% is noise`,
+      `Testburg v${version.split('.')[0]}. ${{ clear: 'Clear weather', snow: 'Snowfall', blizzard: 'Blizzard' }[wx]}, everything else left on. Under ${Math.ceil(max(A.noise, ...parts.map(p => p[1].noise)) * 100)}% is noise`,
       ...(easy.ms > 30 ? ['This phone was held near 30 fps even when it had little to draw. Turn off Low Power Mode and run it again'] : []),
       ...(busy.ms < 17.5 ? ['This phone kept up with everything, so the differences above may be hidden'] : []),
       ...(base.at(-1) > base[0] * 1.15 ? ['It slowed down as it warmed up. A cool phone gives a cleaner answer'] : []),
