@@ -55,7 +55,7 @@ export function behind(n, yaw, gun, tall, asp, blocked, calm, roomy) {
     room = min(1, max(0.5, blocked(pivot, d.normalize(), D) - 0.25) / D);
   A.b = room < A.b ? room : A.b + (room - A.b) * 0.12;
   cam.position.copy(pivot).addScaledVector(d, D * A.b);
-  const near = roomy ? 1 - max(0, min(1, (b * A.b - 0.55) / (min(2.7, b * 0.92) - 0.55))) : 0;
+  const near = roomy ? 1 - max(0, min(1, (b * A.b - 0.55) / (min(3.2, b * 0.92) - 0.55))) : 0;
   if (near) {
     // no room behind you: up and out over the shoulder instead of into your back, as far as there is room for that
     const s = near * near * (3 - 2 * near),
@@ -63,7 +63,7 @@ export function behind(n, yaw, gun, tall, asp, blocked, calm, roomy) {
     d.copy(cam.position);
     d.x += cos(yaw) * out;
     d.z -= sin(yaw) * out;
-    d.y += 0.72 * s;
+    d.y += 0.85 * s;
     d.sub(pivot);
     const l = d.length() || 1;
     cam.position.copy(pivot).addScaledVector(d.divideScalar(l), min(l, max(0.15, blocked(pivot, d, l) - 0.25)));
