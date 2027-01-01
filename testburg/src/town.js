@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { U, bump, snowy, worn, icy, ink, HAZE, DECL } from './look.js';
 import { scene, hAt, norm, shoreX, SEA, SPAN, mid, trails, blood } from './world.js';
-import { LAKE, LAB, NORTH, WEST, free, onRun, swing } from './island.js';
+import { LAKE, LAB, NORTH, WEST, HOUSE, free, onRun, swing } from './island.js';
 import { S, SKYF } from './sky.js';
 import { V } from './util.js';
 import { box, drum } from './solids.js';
@@ -30,6 +30,8 @@ export const mats = {
   tree: snowy(std({ side: T.DoubleSide }), '(.6 - .32 * uOne)'),
   snow: new T.MeshStandardMaterial({ color: '#f4f9fd', roughness: 0.95 }),
   pack: std({ roughness: 0.95 }), // snow that somebody or the wind has pressed: heaps, roofs, snowmen
+  clear: new T.MeshStandardMaterial({ color: '#dff4fb', roughness: 0.08, transparent: true, opacity: 0.14, depthWrite: false }), // the great window of the card house
+  timber: worn(std()), // wood indoors: no snow lies on it
   pane: new T.MeshStandardMaterial({ color: '#dff4fb', roughness: 0.08, transparent: true, opacity: 0.2, depthWrite: false }), // clear glass: a greenhouse
   glass: new T.MeshStandardMaterial({ color: '#ffe2a0', roughness: 0.1, transparent: true, opacity: 0.85, emissive: '#ffb648', emissiveIntensity: 0.5 }),
 };
@@ -126,7 +128,7 @@ export const tiles = [];
       return P;
     },
     e = LAB.e,
-    X = line(-78, 2, -61, 0.66, LAB.x - e, 0.62, LAB.x + e, 0.55, -9, 0.3, 9, 0.7, 14, 2.4, 46),
+    X = line(-78, 2, -61, 0.66, LAB.x - e, 0.62, LAB.x + e, 0.55, -9, 0.3, 9, 0.7, ...(HOUSE ? [20, 2.2, 46] : [14, 2.4, 46])),
     Z = line(-126, 2.3, NORTH - 2, 0.72, -20, 0.62, -10, 0.4, LAB.z - e, 0.3, 7, 0.4, LAB.z + e, 0.62, 34, 2, 46),
     nx = X.length,
     H = (x, z) => hAt(x, z),

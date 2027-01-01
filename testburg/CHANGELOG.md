@@ -1,5 +1,17 @@
 # Versions
 
+## 26 (1 January 2027)
+Asked for by Brandt: the card house after photos of a real lake house, with its dock, and an open floor inside that is much larger than the outside, reached by a cut. Built on 25, on the branch `card-house`. The plan, with a floor plan: https://claude.ai/artifact/RW1AnF3UVfivbSeLhi1QHz (only its owner can open it).
+
+- **The card house** (`cardhouse.js`, switch `cardhouse`) stands where the card cabin stood: two floors, three dormers, a porch with red chairs, a long wing with a bay of brick, a red metal roof, a terrace with a warm pool, a pavilion with a grill, a shed, and a walk of 11 m out to a boat. Snow lies on the ridges only, so the roof stays red
+- **The land** has a new point that stands out 11 m into the sea, and the foot of the Steep run ends sooner beside it. Three targets for the long lens have moved to where you can see them
+- **The cut**: press Go in at either door. The doors swing, it is dark for a quarter of a second, and you are in a room of 22 by 24 m: a card table in a pit, a fireplace, a kitchen, a loft, a wall of glass. It stands by itself far from the island (`INN` in `world.js`) and the camera sees only its layer, so the island is not drawn meanwhile. Weapons stay at the door
+- **Crazy Eights** at the table with three penguins (`deal.js`), with the game's own rules and card pictures. No attack cards
+- From more than 42 m a plain house stands in for it, with a hundredth of the triangles. Every place costs fewer triangles than in 25
+- Switched off, the card cabin, its pool and its dock come back. The land is made once, so the page starts again when you change the switch
+- New checks (`npm run check -- house`): 25 trips through both doors, nothing in the room to walk through, the camera stays inside, six hands of cards played with the buttons
+- Not in here: walking up to the loft (the ground has one height at each spot), playing cards with friends. **Not measured on a phone, and not reviewed by another chat yet**
+
 ## 25 (1 January 2027)
 Asked for by Brandt: the Testburg review on everything new, and one look, one set of rules and one physics across the map: snow off the roofs, collisions, building only in the building zone, much larger hills, a card cabin that feels right, and homes that fit whose they are. An independent tester played 24 first: 63 of 100, not passed (TB-93 to TB-107). On the branch `testburg-homes`.
 

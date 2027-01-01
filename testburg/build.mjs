@@ -40,7 +40,7 @@ const r = await esbuild.build({
   metafile: true,
   outfile: 'site/testburg.js',
 });
-for (const f of ['font/archivo.woff2', 'font/bagel.woff2', 'tex/ice_c2_s.webp', 'tex/ice_d_s.webp', 'tex/ice_n_s.webp', 'tex/skin_c.webp', 'tex/skin_n_s.webp']) {
+for (const f of ['font/archivo.woff2', 'font/bagel.woff2', 'tex/ice_c2_s.webp', 'tex/ice_d_s.webp', 'tex/ice_n_s.webp', 'tex/skin_c.webp', 'tex/skin_n_s.webp', 'tex/dance0.webp', 'tex/dance2.webp', 'tex/beast0.webp', 'tex/beast1.webp', 'tex/beast2.webp']) {
   fs.mkdirSync(path.dirname(path.join(here, 'site', f)), { recursive: true });
   fs.copyFileSync(path.join(here, '../v1', f), path.join(here, 'site', f));
 }
