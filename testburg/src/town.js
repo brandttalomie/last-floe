@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { U, bump, snowy, worn, icy, ink, HAZE, DECL } from './look.js';
 import { scene, hAt, norm, shoreX, SEA, SPAN, mid, trails, blood } from './world.js';
-import { LAKE, LAB, free } from './island.js';
+import { LAKE, LAB, NORTH, WEST, free, onRun, swing } from './island.js';
 import { S, SKYF } from './sky.js';
 import { V } from './util.js';
 import { box, drum } from './solids.js';
@@ -22,6 +22,7 @@ export const mats = {
   drift: std({ roughness: 0.95 }),
   icicle: icy(std({ roughness: 0.12, color: '#ffffff' })),
   metal: worn(snowy(std({ roughness: 0.4, metalness: 0.35 }), '.7')),
+  iron: worn(snowy(std({ roughness: 0.4, metalness: 0.35 }), '.7')), // metal on something large
   plain: snowy(std()),
   indoor: std(),
   rock: snowy(std({ roughness: 0.9 })),
@@ -29,6 +30,7 @@ export const mats = {
   tree: snowy(std({ side: T.DoubleSide }), '(.6 - .32 * uOne)'),
   snow: new T.MeshStandardMaterial({ color: '#f4f9fd', roughness: 0.95 }),
   pack: std({ roughness: 0.95 }), // snow that somebody or the wind has pressed: heaps, roofs, snowmen
+  pane: new T.MeshStandardMaterial({ color: '#dff4fb', roughness: 0.08, transparent: true, opacity: 0.2, depthWrite: false }), // clear glass: a greenhouse
   glass: new T.MeshStandardMaterial({ color: '#ffe2a0', roughness: 0.1, transparent: true, opacity: 0.85, emissive: '#ffb648', emissiveIntensity: 0.5 }),
 };
 const add = (g, m, x = 0, y = 0, z = 0, ry = 0, line = true) => {
@@ -124,13 +126,13 @@ export const tiles = [];
       return P;
     },
     e = LAB.e,
-    X = line(-74, 2, -58, 0.62, LAB.x - e, 0.62, LAB.x + e, 0.55, -9, 0.3, 9, 0.7, 14, 2.4, 46),
-    Z = line(-70, 2, -54, 0.62, -10, 0.4, LAB.z - e, 0.3, 7, 0.4, LAB.z + e, 0.62, 34, 2, 46),
+    X = line(-78, 2, -61, 0.66, LAB.x - e, 0.62, LAB.x + e, 0.55, -9, 0.3, 9, 0.7, 14, 2.4, 46),
+    Z = line(-126, 2.3, NORTH - 2, 0.72, -20, 0.62, -10, 0.4, LAB.z - e, 0.3, 7, 0.4, LAB.z + e, 0.62, 34, 2, 46),
     nx = X.length,
     H = (x, z) => hAt(x, z),
     v = V(0, 0, 0),
     TX = 6,
-    TZ = 6;
+    TZ = 9;
   for (let a = 0; a < TX; a++)
     for (let b = 0; b < TZ; b++) {
       const cut = (L, n, i) => Math.round(((L.length - 1) * i) / n),
@@ -474,12 +476,19 @@ for (const [x, z, k] of [
   for (let i = L.length; i--; ) free(...L[i]) || L.splice(i, 1);
   let q = 5;
   const more = () => (q = (q * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 2600 && L.length < 230; i++) {
-    const x = -66 + more() * 70,
-      z = -62 + more() * 102;
+  for (let i = 0; i < 5200 && L.length < 330; i++) {
+    const x = -72 + more() * 76,
+      z = -116 + more() * 156;
     if (hypot(x, z) < 17 || (z > 0 && x > -20) || x - shoreX(z) > -4 || !free(x, z) || L.some(p => hypot(p[0] - x, p[1] - z) < 2)) continue;
     L.push([x, z]);
-    if (x > -57 && z > -53) stems.push([x, z]);
+    if (x > WEST && z > NORTH) stems.push([x, z]);
+  }
+  // a row on the bank between two runs, as in a real piste
+  for (let z = -94; z < -26; z += 3.1) {
+    const x = -29.9 + (more() - 0.5) * 1.2;
+    if (more() < 0.3 || abs(x + 22 - swing(z)) < 4.6) continue;
+    L.push([x, z]);
+    stems.push([x, z]);
   }
   // one draw for each part of the island, so the trees behind your back are left out
   const M = snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '(.6 - .32 * uOne)'),

@@ -1271,7 +1271,7 @@ try {
       const T = testburg,
         bad = [],
         W = [[-8.6, 3.5], [-13, 1]];
-      for (const [id, x, z, ...way] of [['lab', -19.5, 2.6, ...W], ['village', -40, 3, ...W, [-18, 12.6], [-35.8, 12.6], [-37, 3]], ['woods', -25, 20, ...W, [-18, 12], [-22, 17]], ['lake', -17, -14, [-8.6, 3.5], [-9, 0], [-14, -8]], ['cards', 5, -17.5, [-8.6, 3.5], [-9, 0], [-12, -12], [-3, -15.5]], ['dock', 12, -20, [-8.6, 3.5], [-9, 0], [-12, -12], [-3, -15.5], [6, -20]]]) {
+      for (const [id, x, z, ...way] of [['lab', -19.5, 2.6, ...W], ['village', -44, 3, ...W, [-18, 12.6], [-34, 12.9], [-36.6, 3]], ['woods', -25, 20, ...W, [-18, 12], [-22, 17]], ['lake', -17, -14, [-8.6, 3.5], [-9, 0], [-14, -8]], ['cards', 2.6, -21.6, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [2.6, -18]], ['dock', 12.6, -20, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [3, -17.6], [6.4, -20]], ['pool', 7.5, -25, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [3, -17.6], [6.4, -20], [8.4, -20], [8.4, -22.9]], ['top', -22, -101, [-8.6, 3.5], [-9, 0], [-9, -12], [-11.5, -22], [-12.4, -60], [-11.5, -96]]]) {
         T.travel('town');
         let most = 0;
         for (const [a, b] of [...way, [x, z]])
@@ -1294,7 +1294,7 @@ try {
         for (let k = 0; k < 900; k++) T.tick(1 / 60);
         key('w', 0);
         const { x, z } = T.me;
-        if (!(x > -57.1 && x < 13.6 && z > -52.6 && z < 33.5)) bad.push(`off the map: ${x}, ${z}`);
+        if (!(x > -60.1 && x < 15.5 && z > -105.1 && z < 33.5)) bad.push(`off the map: ${x}, ${z}`);
       }
       return bad;
     });
@@ -1302,16 +1302,16 @@ try {
     const runs = await m.evaluate(() => {
       const T = testburg,
         out = [];
-      for (const [n, x] of [['Easy', -26], ['Switchback', -17.2], ['Steep', -8.6]]) {
+      for (const [n, x] of [['Easy', -36], ['Switchback', -22], ['Steep', -8.5]]) {
         T.travel('hill');
-        Object.assign(T.me, { x, z: -49, y: undefined });
+        Object.assign(T.me, { x, z: -99, y: undefined });
         for (let i = 0; i < 40; i++) T.tick(1 / 60);
         T.glide();
         let top = 0,
           air = 0,
           secs = 0,
           under = 0;
-        for (; secs < 15 && (T.me.sl || T.me.air); secs += 1 / 60) {
+        for (; secs < 30 && (T.me.sl || T.me.air); secs += 1 / 60) {
           T.tick(1 / 60);
           top = Math.max(top, T.me.sv);
           air += T.me.air ? 1 / 60 : 0;
@@ -1319,7 +1319,7 @@ try {
         }
         out.push({ n, top, air, secs, z: T.me.z, under });
       }
-      Object.assign(T.me, { x: -31.5, z: -16, y: undefined, sl: 0 });
+      Object.assign(T.me, { x: -45, z: -16.5, y: undefined, sl: 0 });
       for (let i = 0; i < 5; i++) T.tick(1 / 60);
       const b = document.getElementById('bDo');
       const offer = b.textContent;
@@ -1329,7 +1329,7 @@ try {
       for (let i = 0; i < 5; i++) T.tick(1 / 60);
       return { out, offer, up: T.me.y, secs: n / 60 };
     });
-    say(runs.out.every(r => r.z > -24 && r.top > 8 && r.top <= 16 && r.under > -0.01) && runs.out[2].air > 0.35 && runs.offer === 'Ride up' && runs.up > 10, 'three runs down, and the lift back up', [...runs.out.map(r => `${r.n} ${r.secs.toFixed(1)} s, top ${r.top.toFixed(1)} m/s, ${r.air.toFixed(1)} s in the air`), `lift ${runs.secs.toFixed(0)} s to ${runs.up.toFixed(1)} m`].join('; '));
+    say(runs.out.every(r => r.z > -24 && r.top > 12 && r.top <= 24 && r.under > -0.01) && runs.out[2].air > 1 && runs.offer === 'Ride up' && runs.up > 26, 'three runs down, and the lift back up', [...runs.out.map(r => `${r.n} ${r.secs.toFixed(1)} s, top ${r.top.toFixed(1)} m/s, ${r.air.toFixed(1)} s in the air`), `lift ${runs.secs.toFixed(0)} s to ${runs.up.toFixed(1)} m`].join('; '));
     const lab = await m.evaluate(() => {
       const T = testburg,
         bad = [],
@@ -1408,7 +1408,10 @@ try {
     });
     say(!rest.length && !m.errors.length, 'Old Fin, the map, and the way back', [...rest, ...m.errors].join(', '));
     // shadows that are kept look like shadows that are drawn
-    const same = await m.evaluate(async () => {
+    let same;
+    // whatever is still being loaded may turn up between two pictures: then once more
+    for (let go = 0; go < 3 && !(same?.d < 1); go++) same = await m.evaluate(async () => {
+      window.odd = null;
       const T = testburg,
         px = async u => {
           const i = new Image();

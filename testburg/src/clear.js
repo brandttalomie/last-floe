@@ -48,7 +48,7 @@ C.color_fragment = `#if defined(STANDARD) && !defined(GROUND) && !defined(KEEP)
 ${C.color_fragment}`;
 for (const n in mats) mats[n].defines = { ...mats[n].defines, SCENERY: '' };
 export const scenery = (m, large) => ((m.defines = { ...m.defines, SCENERY: '', ...(large && { LARGE: '' }) }), m);
-[mats.log, mats.roof, mats.floor, mats.drift, mats.icicle, mats.rock].forEach(m => scenery(m, true));
+[mats.log, mats.roof, mats.floor, mats.drift, mats.icicle, mats.rock, mats.iron, mats.glass, mats.pane].forEach(m => scenery(m, true));
 // the outlines go with what they are drawn round. Penguins are drawn many at a time, the place one thing at a time
 const was = inkM.onBeforeCompile;
 inkM.onBeforeCompile = s => {

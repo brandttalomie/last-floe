@@ -3,23 +3,22 @@
 // it and the outdoor parts work. The rooms behind the doors are still to come.
 import * as T from 'three';
 import { BoxGeometry, ConeGeometry, CylinderGeometry, SphereGeometry } from 'three';
-import { all, rb, up, ob, add, mats, tree, stems, fire } from './town.js';
+import { all, rb, up, ob, add, mats, tree, stems, wood2, fire } from './town.js';
 import { scene, hAt, puff, trails } from './world.js';
-import { PLACES, HOMES, LAB, LIFT, DOCK, RUNS, LAKE, plot, inLab, place, onDock } from './island.js';
+import { HOMES, LAB, LIFT, RUNS, JUMPS, HEAD, swing, pier, plot, inLab, place } from './island.js';
+import { wide, here, wall, stem, sign, letters, P as K, Plot } from './build.js';
+import { houses, turning, POOL, SAYS } from './homes.js';
+export { wide };
 import { Surface, uPlot } from '../snowlab/surface.mjs';
 import { Crew, HEIGHTS } from '../snowlab/crew.mjs';
+import { SPARE } from './craft.js';
 import { Penguin } from './game/penguin.js';
 import { Gait } from './gait.js';
-import { solids, box, drum } from './solids.js';
 import { ink } from './look.js';
 import { paint } from './game/brawl-kit.js';
 import { ICY, SMOKE, HOT } from './palette.js';
 import { V, r2 } from './util.js';
 const { sin, cos, PI, min, max, abs, hypot, atan2, random } = Math;
-export const wide = []; // what you can walk into out here. The town's own list is gone through by every body in it, so these are kept apart
-const wall = (...a) => (wide.push(box(...a)), solids.pop()),
-  stem = (...a) => (wide.push(drum(...a)), solids.pop());
-const here = []; // everything built here, for the shots and for leaving out what is too far to see
 const put = (L, m, x, z, ry = 0, y = hAt(x, z), line = true) => {
   const o = add(all(L), m, x, y, z, ry, line);
   here.push(o);
@@ -27,186 +26,50 @@ const put = (L, m, x, z, ry = 0, y = hAt(x, z), line = true) => {
 };
 const bx = (c, w, h, d, x = 0, y = 0, z = 0) => paint(new BoxGeometry(w, h, d).translate(x, y, z), c),
   slab = (c, w, h, d, x, y, z, rz) => paint(new BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z), c);
-// ---- signs: one picture with every name on it, one draw for all of them ------------------------------------------------------------------
+// ---- signs ---------------------------------------------------------------------------------------------------------------------------------
+for (const [id, x, z, yaw] of [['lab', -18.2, 5.6, 1.25], ['village', -36.9, 0.4, 1.4], ['woods', -22.6, 16.6, 0.9], ['cards', -6.4, -11.6, 0.5], ['lake', -11.2, -10.6, 0.5], ['hill', -40.5, -14.6, 0.3]]) sign(place(id).name, x, z, yaw, { edge: place(id).color });
+for (const q of RUNS) sign(q.name, q.x + 3, HEAD + 2.2, PI, { h: 1.5, w: 1.5, edge: q.color });
 {
-  const W = 512,
-    H = 72,
-    names = [...PLACES.map(p => [p.name, p.color]), ...RUNS.map(r => [r.name, r.color]), ...HOMES.map(h => [h.who[0].toUpperCase() + h.who.slice(1), h.wall])],
-    c = document.createElement('canvas');
-  c.width = W;
-  c.height = H * names.length;
-  const q = c.getContext('2d'),
-    t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 4;
-  const draw = () => {
-    names.forEach(([n, k], i) => {
-      q.fillStyle = '#f7e6c4';
-      q.fillRect(0, i * H, W, H);
-      q.fillStyle = k;
-      q.fillRect(0, i * H, 26, H);
-      q.fillStyle = '#3a2415';
-      q.textBaseline = 'middle';
-      q.textAlign = 'center';
-      for (let s = 50; s > 20; s -= 2) {
-        q.font = s + 'px Bagel, sans-serif';
-        if (q.measureText(n).width < W - 70) break;
-      }
-      q.fillText(n, W / 2 + 13, i * H + H / 2 + 2);
-    });
-    t.needsUpdate = true;
-  };
-  draw();
-  document.fonts.load('40px Bagel').then(draw, () => {});
-  const faces = [],
-    posts = [];
-  const M = new T.Matrix4(),
-    Q = new T.Quaternion(),
-    ONE = V(1, 1, 1);
-  const sign = (n, x, z, yaw, h = 1.45, w = 1.7) => {
-    const i = names.findIndex(q => q[0] === n),
-      tall = (w * H) / W + 0.02;
-    M.compose(V(x, hAt(x, z), z), Q.setFromAxisAngle(V(0, 1, 0), yaw), ONE);
-    for (const s of [1, -1]) {
-      const g = new T.PlaneGeometry(w, tall),
-        u = g.attributes.uv;
-      for (let k = 0; k < 4; k++) u.setY(k, 1 - (i + 1 - u.getY(k)) / names.length);
-      if (s < 0) g.rotateY(PI);
-      faces.push(g.translate(0, h, s * 0.045).applyMatrix4(M).toNonIndexed());
-    }
-    posts.push(...[bx('#8a5a33', w + 0.1, tall + 0.1, 0.07, 0, h, 0), up('#6d4124', 0.055, h, -w * 0.36, h / 2 - 0.1, 0, 0.05, 7), up('#6d4124', 0.055, h, w * 0.36, h / 2 - 0.1, 0, 0.05, 7)].map(g => g.applyMatrix4(M)));
-    return i;
-  };
-  sign('Snow lab', -18.2, 5.6, 1.25);
-  sign('Village', -37.8, 0.2, 1.4);
-  sign("Old Fin's camp", -22.6, 16.6, 0.9);
-  sign('Card cabin', -3.4, -12.4, 0.7);
-  sign('Frozen lake', -11.2, -10.6, 0.5);
-  sign('Slide hill', -29, -14.9, 0.2);
-  for (const r of RUNS) sign(r.name, r.x + 2.6, -47.4, PI, 1.5, 1.5);
-  for (const h of HOMES) sign(h.who[0].toUpperCase() + h.who.slice(1), h.x + sin(h.yaw + 0.75) * 2.7, h.z + cos(h.yaw + 0.75) * 2.7, h.yaw, 0.95, 0.95);
-  const g = new T.BufferGeometry(),
-    N = faces.length * 6;
-  for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]]) {
-    const a = new Float32Array(N * n);
-    faces.forEach((f, i) => a.set(f.attributes[k].array, i * 6 * n));
-    g.setAttribute(k, new T.BufferAttribute(a, n));
-  }
-  const o = new T.Mesh(g, new T.MeshStandardMaterial({ map: t, roughness: 0.85 }));
-  o.receiveShadow = true;
-  scene.add(o);
-  const p = add(all(posts), mats.plain, 0, 0, 0, 0, false);
-  p.whole = o.whole = true; // all over the island: never left out as one far thing
-}
-// ---- six homes ------------------------------------------------------------------------------------------------------------------------------
-const glass = [],
-  POOL = { x: 0, z: 0 };
-function house(x, z, yaw, wallC, roofC, extra = [], [w, d, h] = [3.5, 3, 2], trim = '#f4ead6') {
-  const L = [],
-    dark = new T.Color(wallC).multiplyScalar(0.82).getStyle(),
-    y0 = hAt(x, z);
-  for (let i = 0; i < 6; i++) L.push(rb(i % 2 ? wallC : dark, w, h / 6 + 0.015, d, 0, (i + 0.5) * (h / 6) + 0.12, 0, 0.05));
-  L.push(bx('#8d99a6', w + 0.16, 0.3, d + 0.16, 0, 0.02, 0));
-  // gables
-  for (const s of [-1, 1]) {
-    const g = new T.CylinderGeometry(0, w * 0.5, 1.15, 4, 1, false, PI / 4).scale(1.414, 1, 0.09).translate(0, h + 0.68, s * (d / 2 - 0.12));
-    L.push(paint(g, wallC));
-  }
-  const a = atan2(1.15, w / 2 + 0.1),
-    l = hypot(w / 2 + 0.5, 1.3);
-  for (const s of [-1, 1]) {
-    const cx = (s * (w / 2 + 0.36)) / 2,
-      cy = h + 0.66;
-    L.push(slab(roofC, l, 0.13, d + 0.7, cx, cy, 0, -s * a));
-    // snow on it, thicker towards the ridge, with the eaves showing
-    L.push(paint(new SphereGeometry(1, 14, 8).scale(l * 0.44, 0.17, d / 2 + 0.22).rotateZ(-s * a).translate(cx - s * 0.12, cy + 0.12, 0), '#f3f8fd'));
-  }
-  L.push(paint(new CylinderGeometry(0.17, 0.17, d + 0.62, 8).rotateX(PI / 2).translate(0, h + 1.32, 0), '#f3f8fd'));
-  L.push(bx('#8a6f62', 0.42, 1, 0.42, w * 0.28, h + 1.15, -d * 0.2), ob('#f3f8fd', 0.27, w * 0.28, h + 1.68, -d * 0.2, 1, 0.45, 1));
-  // door, step, window frames
-  const f = d / 2;
-  L.push(rb(trim, 0.98, 1.6, 0.1, 0, 0.92, f + 0.02, 0.05), rb('#5d3520', 0.8, 1.46, 0.12, 0, 0.88, f + 0.06, 0.05), ob('#f2b61f', 0.05, 0.27, 0.9, f + 0.15), bx('#a9b6c4', 1.2, 0.16, 0.6, 0, 0.08, f + 0.3));
-  for (const s of [-1, 1]) {
-    L.push(rb(trim, 0.72, 0.72, 0.08, s * w * 0.33, 1.25, f + 0.02, 0.04), ob('#f3f8fd', 0.36, s * w * 0.33, 0.9, f + 0.08, 1, 0.24, 0.4));
-    for (const [px, pz, r] of [[s * w * 0.33, f + 0.07, 0], [s * (w / 2 + 0.01), 0, PI / 2]]) {
-      if (r) L.push(rb(trim, 0.08, 0.76, 0.76, px, 1.25, pz, 0.04));
-      glass.push(new BoxGeometry(0.54, 0.54, 0.05).rotateY(r).translate(px + (r ? s * 0.04 : 0), 1.25, pz).applyMatrix4(new T.Matrix4().makeRotationY(yaw).setPosition(x, y0, z)));
-    }
-  }
-  put([...L, ...extra], mats.plain, x, z, yaw, y0);
-  wall(x, z, w / 2 + 0.05, d / 2 + 0.05, -1, 99, yaw);
-}
-const HOW = {
-  // a rack of fish and an open fire pit
-  chef: () => [...[-1, 1].map(s => up('#6d4124', 0.05, 1.5, 2.7 + s * 0.7, 0.75, 0.9, 0.05, 7)), bx('#6d4124', 1.6, 0.06, 0.06, 2.7, 1.45, 0.9), ...[0, 1, 2, 3].map(i => ob(['#7fb2c9', '#e08a6a'][i % 2], 0.13, 2.15 + i * 0.36, 1.12, 0.9, 0.55, 1.9, 0.35)), up('#4b5663', 0.3, 0.3, 2.7, 0.15, 2, 0.36, 12)],
-  // a sled, and a jump made of planks
-  skids: () => [bx('#c8453c', 0.75, 0.08, 1.7, 2.7, 0.34, 1.3), ...[-1, 1].map(s => bx('#4b5663', 0.07, 0.1, 1.9, 2.7 + s * 0.3, 0.1, 1.3)), ...[-1, 1].map(s => bx('#6d4124', 0.07, 0.24, 0.07, 2.7 + s * 0.3, 0.22, 1.7)), paint(new BoxGeometry(1.2, 0.09, 1.7).rotateX(-0.34).translate(-2.9, 0.36, 1), '#b57b45'), bx('#7a4a2a', 1.2, 0.55, 0.12, -2.9, 0.3, 0.25)],
-  // pillars of ice, and a ball on the ridge
-  baron: () => [...[-1, 1].flatMap(s => [up('#a9dcf0', 0.17, 2, s * 1.05, 1, 2.05, 0.15, 10), ob('#cdeefa', 0.2, s * 1.05, 2.1, 2.05)]), bx('#a9dcf0', 2.6, 0.2, 0.75, 0, 2.3, 1.95), ob('#cdeefa', 0.24, 0, 3.6, 1.6)],
-  // tubs with winter berries, a bench to read on
-  rosie: () => [...[-2.5, 2.5].flatMap(x => [up('#9c6b45', 0.3, 0.45, x, 0.22, 1.7, 0.36, 10), ob('#2f6b48', 0.38, x, 0.62, 1.7, 1, 0.85, 1), ...[0, 1, 2, 3, 4].map(i => ob('#e0405a', 0.07, x + cos(i * 1.3) * 0.33, 0.68 + sin(i * 2) * 0.12, 1.7 + sin(i * 1.3) * 0.33))]), bx('#b57b45', 1.3, 0.08, 0.42, 2.9, 0.42, -0.2), bx('#b57b45', 1.3, 0.4, 0.07, 2.9, 0.75, -0.42), bx('#4a3524', 0.08, 0.4, 0.36, 2.4, 0.2, -0.2), bx('#4a3524', 0.08, 0.4, 0.36, 3.4, 0.2, -0.2), bx('#c8453c', 0.24, 0.05, 0.3, 2.7, 0.49, -0.15)],
-  // a big paper sun over the door
-  sunny: () => [paint(new CylinderGeometry(0.4, 0.4, 0.08, 18).rotateX(PI / 2).translate(0, 2.5, 1.62), '#ffd23d'), ...Array.from({ length: 10 }, (_, i) => paint(new ConeGeometry(0.1, 0.28, 5).rotateZ(-(i * PI) / 5).translate(sin((i * PI) / 5) * 0.58, 2.5 + cos((i * PI) / 5) * 0.58, 1.62), '#ff9f2e')), ob('#ff7a5c', 0.36, 2.7, 0.36, 1.4), ob('#4fb3e8', 0.22, 2.25, 0.22, 1.9)],
-  // a telescope and a rucksack ready to go
-  scarlet: () => [...[0, 2.1, 4.2].map(a => paint(new CylinderGeometry(0.03, 0.03, 1.1, 6).rotateZ(0.3).rotateY(a).translate(2.7 + cos(a) * 0.16, 0.5, 1.3 - sin(a) * 0.16), '#4a3524')), paint(new CylinderGeometry(0.09, 0.13, 1.1, 10).rotateX(1.1).translate(2.7, 1.15, 1.35), '#c79a3a'), ob('#b0483f', 0.32, -2.5, 0.32, 1.6, 0.9, 1.1, 0.7), up('#e7d3a1', 0.08, 0.7, -2.5, 0.75, 1.6, 0.08, 8)],
-};
-for (const h of HOMES) house(h.x, h.z, h.yaw, h.wall, h.roof, HOW[h.id]());
-{
-  // the green in the middle: a tree with lamps on it
+  // the green in the middle of the village: a tree with lamps on it, benches round it
   const { x, z } = place('village'),
-    L = [];
-  for (let i = 0; i < 5; i++) L.push(paint(new ConeGeometry(1.25 - i * 0.22, 1.05, 11).translate(0, 0.95 + i * 0.55, 0), i % 2 ? '#2c6a4a' : '#235940'), paint(new ConeGeometry(1.0 - i * 0.18, 0.4, 11).translate(0, 1.33 + i * 0.55, 0), '#eef6fb'));
-  for (let i = 0; i < 26; i++) L.push(ob(['#ffd23d', '#ff6a55', '#6fd0ff', '#ffffff'][i % 4], 0.075, cos(i * 2.4) * (1.22 - i * 0.041), 0.62 + i * 0.106, sin(i * 2.4) * (1.22 - i * 0.041)));
-  L.push(up('#4a3524', 0.16, 0.8, 0, 0.3, 0, 0.14, 8), ob('#ffd23d', 0.17, 0, 3.75, 0));
-  put(L, mats.plain, x, z);
-  stem(x, z, 0.9, -1, 99);
-}
-// ---- the card cabin: red roof, blue walls, a deck, a pool somebody keeps warm, a dock out over the sea ----------------------------------------
-{
-  const { x, z } = place('cards');
-  house(x, z, 0.35, '#4c86b8', '#c23b32', [bx('#b98a5c', 5.6, 0.14, 1.5, 0, 0.07, 2.2), ...[-2.6, 2.6].map(s => up('#8a5a33', 0.07, 1, s, 0.5, 2.85, 0.07, 7)), bx('#8a5a33', 0.9, 0.06, 0.9, 1.7, 0.72, 2.3), up('#6d4124', 0.07, 0.6, 1.7, 0.42, 2.3, 0.07, 7), ...[0, 1, 2].map(i => bx(['#ffffff', '#e8574a', '#ffffff'][i], 0.16, 0.012, 0.22, 1.5 + i * 0.2, 0.757, 2.25 + (i % 2) * 0.12))], [4.6, 3.4, 2.3]);
-  const px = x - 0.9,
-    pz = z + 5.4;
-  put([paint(new T.TorusGeometry(1, 0.2, 8, 26).rotateX(PI / 2).scale(1.7, 1, 1.05).translate(0, 0.1, 0), '#c9d6e2')], mats.plain, px, pz);
-  const water = new T.Mesh(new T.CircleGeometry(1, 26).rotateX(-PI / 2).scale(1.65, 1, 1), new T.MeshStandardMaterial({ color: '#35b7c9', roughness: 0.06, emissive: '#0c5e70', emissiveIntensity: 0.55 }));
-  water.position.set(px, hAt(px, pz) + 0.13, pz);
-  scene.add(water);
-  here.push(water);
-  stem(px, pz, 1.45, -1, 99);
-  POOL.x = px;
-  POOL.z = pz;
-  const L = [];
-  for (let i = 0; i * 0.42 < DOCK.x1 - DOCK.x0; i++) L.push(bx(i % 3 ? '#a87a4c' : '#b98a5c', 0.38, 0.09, DOCK.w * 2, DOCK.x0 + i * 0.42 + 0.2, DOCK.y - 0.045, 0));
-  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) L.push(up('#6d4124', 0.09, 2.6, DOCK.x0 + 0.8 + i * 1.95, -0.75, s * (DOCK.w + 0.02), 0.08, 8), ob('#f3f8fd', 0.11, DOCK.x0 + 0.8 + i * 1.95, 0.56, s * (DOCK.w + 0.02), 1, 0.5, 1));
-  put(L, mats.plain, 0, DOCK.z, 0, 0);
-}
-{
-  const g = new T.BufferGeometry(),
-    N = glass.map(q => q.toNonIndexed());
-  for (const k of ['position', 'normal']) {
-    const a = new Float32Array(N.reduce((s, q) => s + q.attributes[k].array.length, 0));
-    let i = 0;
-    for (const q of N) a.set(q.attributes[k].array, i), (i += q.attributes[k].array.length);
-    g.setAttribute(k, new T.BufferAttribute(a, 3));
-  }
-  const o = new T.Mesh(g, mats.glass);
-  o.whole = true;
-  scene.add(o);
+    p = new Plot(x, z),
+    C = ['#ffd23d', '#ff6a55', '#6fd0ff', '#ffffff'];
+  for (let i = 0; i < 6; i++) p.add('tree', K.cone(i % 2 ? '#2c6a4a' : '#235940', 1.45 - i * 0.22, 1.15, 13, 0, 1.05 + i * 0.6, 0), K.cone('#eef6fb', 1.12 - i * 0.18, 0.42, 13, 0, 1.47 + i * 0.6, 0));
+  for (let i = 0; i < 34; i++) p.add('glass', K.ball(C[i % 4], 0.075, cos(i * 2.4) * (1.42 - i * 0.038), 0.7 + i * 0.105, sin(i * 2.4) * (1.42 - i * 0.038)));
+  p.add('wood', K.cup('#4a3524', 0.2, 0.17, 0.9, 0, 0.35, 0), ...[0.5, 2.6, 4.7].flatMap(a => [K.soft('#b57b45', 1.5, 0.08, 0.4, cos(a) * 2.5, 0.44, -sin(a) * 2.5, 0, a + PI / 2), ...[-1, 1].map(s => K.soft('#4a3524', 0.1, 0.42, 0.34, cos(a) * 2.5 + sin(a) * s * 0.55, 0.21, -sin(a) * 2.5 + cos(a) * s * 0.55, 0, a + PI / 2))]));
+  p.add('pack', ...[0.5, 2.6, 4.7].map(a => K.egg('#f4f9fd', 0.6, 1, 0.1, 0.28, cos(a) * 2.5, 0.49, -sin(a) * 2.5, 0, a + PI / 2)));
+  p.add('metal', K.cone('#ffd23d', 0.22, 0.34, 5, 0, 4.95, 0), K.cone('#ffd23d', 0.22, 0.34, 5, 0, 4.85, 0, PI));
+  for (const a of [0.5, 2.6, 4.7]) p.solid(cos(a) * 2.5, -sin(a) * 2.5, 0.78, 0.22, a + PI / 2);
+  p.solid(0, 0, 1.35);
+  p.done();
 }
 // ---- the hill: poles down each run, the jump, the lift --------------------------------------------------------------------------------------
 const lift = { chairs: null, y: [] };
 {
-  const L = [];
-  for (const r of RUNS)
-    for (let i = 0; i < 6; i++)
-      for (const s of [-1, 1]) {
-        const x = r.x + s * 3.1,
-          z = -45 + i * 4.6,
-          y = hAt(x, z);
-        L.push(up(r.color, 0.045, 1.5, x, y + 0.7, z, 0.045, 6), bx(r.color, 0.5, 0.26, 0.04, x + 0.26, y + 1.3, z));
+  // in three pieces, so that the half behind you is not drawn. Each pole stands where the run really goes
+  for (let part = 0; part < 3; part++) {
+    const L = [];
+    for (const q of RUNS)
+      for (let i = part * 5; i < part * 5 + 5; i++)
+        for (const s of [-1, 1]) {
+          const z = HEAD + 5 + i * 5.1,
+            x = q.x + (q.name === 'Switchback' ? swing(z) : 0) + s * (q.name === 'Switchback' ? 3.5 : q.wide),
+            y = hAt(x, z);
+          L.push(up(q.color, 0.05, 1.7, x, y + 0.75, z, 0.05, 6), bx(q.color, 0.55, 0.3, 0.04, x + 0.28, y + 1.42, z), bx('#ffffff', 0.55, 0.08, 0.045, x + 0.28, y + 1.42, z));
+          stem(x, z, 0.06, -1, 99);
+        }
+    // two flags on the lip of each jump, and a stripe of blue across it, so you see it coming
+    for (const [q, lip, , half] of JUMPS)
+      if (Math.floor((lip - HEAD - 2) / 25.5) === part || (part === 2 && lip - HEAD > 76)) {
+        const x = RUNS[q].x;
+        for (const s of [-1, 1]) stem(x + s * (half + 0.7), lip, 0.08, -1, 99), L.push(up('#ff7a1c', 0.045, 1.3, x + s * (half + 0.7), hAt(x + s * (half + 0.7), lip) + 0.55, lip, 0.045, 6), bx('#ff7a1c', 0.1, 0.62, 0.3, x + s * (half + 0.7), hAt(x + s * (half + 0.7), lip) + 0.9, lip));
+        for (let i = 0; i < 9; i++) {
+          const a = x + (i - 4) * (half / 4.5);
+          L.push(bx('#3f8fd8', half / 4.6, 0.02, 0.16, a, hAt(a, lip - 0.35) + 0.012, lip - 0.35));
+        }
       }
-  const o = put(L, mats.plain, 0, 0, 0, 0, false);
-  o.whole = true;
+    put(L, mats.roof, 0, 0, 0, 0, false).whole = true;
+  }
   // the lift: pylons, a rope that sags a little, twelve chairs going round
   const P = [],
     X = LIFT.x,
@@ -214,19 +77,19 @@ const lift = { chairs: null, y: [] };
     B = LIFT.z1,
     top = z => {
       const u = (A - z) / (A - B);
-      return hAt(X, A) + 3.5 + (hAt(X, B) - hAt(X, A)) * u + 1.5 * sin(u * PI);
+      return hAt(X, A) + 3.8 + (hAt(X, B) - hAt(X, A)) * (0.35 * u + 0.65 * u * u * (3 - 2 * u)) + 0.9 * sin(u * PI);
     };
   lift.top = top;
-  for (const z of [A - 0.6, A - 8.5, A - 16, A - 23.5, B + 0.6]) {
+  for (const z of [A - 0.6, ...[1, 2, 3, 4, 5, 6, 7].map(i => A + ((B - A) * i) / 8), B + 0.6]) {
     const y = hAt(X, z),
       h = top(z) - y;
     P.push(up('#5b6b7a', 0.13, h + 0.2, X, y + h / 2, z, 0.09, 9), bx('#5b6b7a', 2.2, 0.13, 0.16, X, y + h + 0.12, z), ...[-1, 1].map(s => paint(new CylinderGeometry(0.15, 0.15, 0.1, 10).rotateZ(PI / 2).translate(X + s * 0.95, y + h + 0.02, z), '#2b3947')));
     stem(X, z, 0.2, -1, 99);
   }
   for (const s of [-1, 1])
-    for (let i = 0; i < 16; i++) {
-      const z0 = A + ((B - A) * i) / 16,
-        z1 = A + ((B - A) * (i + 1)) / 16,
+    for (let i = 0; i < 40; i++) {
+      const z0 = A + ((B - A) * i) / 40,
+        z1 = A + ((B - A) * (i + 1)) / 40,
         y0 = top(z0),
         y1 = top(z1),
         l = hypot(z1 - z0, y1 - y0);
@@ -235,14 +98,15 @@ const lift = { chairs: null, y: [] };
   // where you get on, with a roof over it
   for (const [z, d] of [[A + 1.6, 1], [B - 1.5, -1]]) {
     const y = hAt(X, z);
+    for (const s of [-1, 1]) stem(X + s * 1.5, z + d * 0.7, 0.1, -1, 99);
     P.push(bx('#b98a5c', 3.4, 0.12, 2, X, y + 0.05, z), ...[-1.5, 1.5].map(s => up('#6d4124', 0.08, 2.5, X + s, y + 1.25, z + d * 0.7, 0.08, 7)), paint(new BoxGeometry(3.9, 0.12, 2.1).rotateX(d * 0.16).translate(X, y + 2.6, z + d * 0.3), '#c23b32'), paint(new BoxGeometry(3.7, 0.16, 1.9).rotateX(d * 0.16).translate(X, y + 2.73, z + d * 0.3), '#f3f8fd'));
   }
-  const q = put(P, mats.plain, 0, 0, 0, 0, false);
+  const q = put(P, mats.roof, 0, 0, 0, 0, false);
   q.whole = true;
   const chair = all([up('#2b3947', 0.03, 1.5, 0, -0.75, -0.28, 0.03, 6), bx('#e9a13b', 1.25, 0.08, 0.5, 0, -1.72, 0), bx('#e9a13b', 1.25, 0.5, 0.07, 0, -1.45, -0.26), bx('#2b3947', 0.06, 0.5, 0.06, 0, -1.62, -0.28)]);
-  const c = new T.InstancedMesh(chair, mats.plain, 12);
+  const c = new T.InstancedMesh(chair, mats.plain, 20);
   c.castShadow = true;
-  c.boundingSphere = new T.Sphere(V(X, 8, (A + B) / 2), 22);
+  c.boundingSphere = new T.Sphere(V(X, 16, (A + B) / 2), 46);
   scene.add(c);
   lift.chairs = c;
 }
@@ -252,11 +116,12 @@ const LM = new T.Matrix4(),
   LV = V(0, 0, 0),
   L1 = V(1, 1, 1);
 export const LEN = LIFT.z0 - LIFT.z1,
-  SPEED = 2.9;
+  SPEED = 5.6;
+const SEATS = 20;
 // chair number i: up on the left side, back down on the right
 function chairs(t) {
-  for (let i = 0; i < 12; i++) {
-    const u = (((t * SPEED) / LEN + (i / 12) * 2) % 2 + 2) % 2,
+  for (let i = 0; i < SEATS; i++) {
+    const u = (((t * SPEED) / LEN + (i / SEATS) * 2) % 2 + 2) % 2,
       going = u < 1,
       z = going ? LIFT.z0 - u * LEN : LIFT.z1 + (u - 1) * LEN;
     LM.compose(LV.set(LIFT.x + (going ? 0.95 : -0.95), lift.top(z), z), LQ.setFromAxisAngle(UPV, going ? PI : 0), L1);
@@ -266,7 +131,7 @@ function chairs(t) {
 }
 // the next empty chair at the bottom: when it is there, as a clock time
 export const nextChair = t => {
-  const gap = (LEN * 2) / 12 / SPEED;
+  const gap = (LEN * 2) / SEATS / SPEED;
   return Math.ceil(t / gap + 1e-6) * gap;
 };
 export const seatY = z => lift.top(z) - 1.68;
@@ -279,10 +144,11 @@ const fin = { k: null, tale: null, i: -1, n: -1 };
   for (let i = 0; i < 9; i++) L.push(ob('#77838f', 0.17 + (i % 3) * 0.02, cos((i / 9) * 6.283) * 0.6, 0.07, sin((i / 9) * 6.283) * 0.6, 1.1, 0.8, 1));
   for (let i = 0; i < 5; i++) L.push(paint(new CylinderGeometry(0.055, 0.07, 0.8, 8).rotateZ(0.8).rotateY((i / 5) * 6.283).translate(cos((i / 5) * 6.283) * 0.14, 0.2, -sin((i / 5) * 6.283) * 0.14), '#5d3d24'));
   // logs to sit on, a kettle, a tent
-  for (const [a, l] of [[0.7, 1.9], [2.35, 1.7], [3.95, 1.9]]) L.push(paint(new CylinderGeometry(0.24, 0.26, l, 10).rotateZ(PI / 2).rotateY(-a + PI / 2).translate(cos(a) * 2.1, 0.2, sin(a) * 2.1), '#6d4124'), paint(new CylinderGeometry(0.16, 0.16, l * 0.8, 8).rotateZ(PI / 2).rotateY(-a + PI / 2).scale(1, 0.5, 1).translate(cos(a) * 2.1, 0.41, sin(a) * 2.1), '#f3f8fd'));
+  for (const [a, l] of [[0.7, 1.9], [2.35, 1.7], [3.95, 1.9]]) wall(x + cos(a) * 2.1, z + sin(a) * 2.1, l / 2, 0.25, -1, 99, PI / 2 - a), L.push(paint(new CylinderGeometry(0.24, 0.26, l, 10).rotateZ(PI / 2).rotateY(-a + PI / 2).translate(cos(a) * 2.1, 0.2, sin(a) * 2.1), '#6d4124'), paint(new CylinderGeometry(0.16, 0.16, l * 0.8, 8).rotateZ(PI / 2).rotateY(-a + PI / 2).scale(1, 0.5, 1).translate(cos(a) * 2.1, 0.41, sin(a) * 2.1), '#f3f8fd'));
   L.push(ob('#3c4753', 0.2, 0.95, 0.18, -0.5), up('#3c4753', 0.03, 0.2, 1.17, 0.22, -0.5, 0.03, 6));
   L.push(paint(new ConeGeometry(1.5, 2.1, 4).rotateY(0.9).translate(-3.6, 1.02, -2.2), '#c9553f'), paint(new ConeGeometry(0.62, 1.3, 3).rotateY(0.3).translate(-2.95, 0.62, -1.55), '#5a2720'), up('#6d4124', 0.04, 0.6, -3.6, 2.2, -2.2, 0.03, 6));
   put(L, mats.plain, x, z);
+  stem(x + 0.98, z - 0.5, 0.2, -1, 99);
   stem(x, z, 0.75, -1, 99);
   stem(x - 3.6, z - 2.2, 1.2, -1, 99);
   for (const [a, b, k, i] of [[-5.5, 1.5, 1.4, 1], [-4.6, 5, 1.25, 2], [0.6, 6.2, 1.5, 3], [4.8, 3.6, 1.3, 4], [-1.8, -5.6, 1.35, 5], [-6.4, -3.4, 1.2, 6]]) tree(x + a, z + b, k, i, false), stem(x + a, z + b, 0.3, -1, 99);
@@ -331,8 +197,27 @@ uPlot.value.set(LAB.x, LAB.z, 1);
 plot.dirty = null;
 scene.add(surface.mesh);
 {
-  // flags at the corners, a rack of shovels
+  // flags at the corners, and a low rope fence with a gate in each side: inside it you can build, outside you cannot
   const L = [];
+  for (let side = 0; side < 4; side++)
+    for (let i = 0; i <= 8; i++) {
+      const q = -LAB.e - 0.35 + (i * (LAB.e * 2 + 0.7)) / 8,
+        e = LAB.e + 0.35,
+        [x, z] = [[q, -e], [e, q], [-q, e], [-e, -q]][side],
+        y = hAt(LAB.x + x, LAB.z + z);
+      if (i < 8 && i !== 4) L.push(up(i % 2 ? '#ffffff' : '#2f7df0', 0.05, 0.75, x, y + 0.27, z, 0.05, 7), ob('#f3f8fd', 0.075, x, y + 0.66, z, 1, 0.6, 1));
+      if (i > 7 || i === 3 || i === 4) continue; // the gate
+      const w = (LAB.e * 2 + 0.7) / 8,
+        [x1, z1] = [[q + w, -e], [e, q + w], [-q - w, e], [-e, -q - w]][side],
+        y1 = hAt(LAB.x + x1, LAB.z + z1);
+      wall(LAB.x + (x + x1) / 2, LAB.z + (z + z1) / 2, side & 1 ? 0.06 : w / 2, side & 1 ? w / 2 : 0.06, -1, 99);
+      for (let j = 0; j < 4; j++) {
+        const at = v => V(x + (x1 - x) * v, y + (y1 - y) * v + 0.5 - 0.14 * sin(v * PI), z + (z1 - z) * v),
+          a = at(j / 4),
+          b = at((j + 1) / 4);
+        L.push(paint(new CylinderGeometry(0.02, 0.02, a.distanceTo(b), 5).rotateX(PI / 2 + atan2(a.y - b.y, hypot(b.x - a.x, b.z - a.z))).rotateY(atan2(b.x - a.x, b.z - a.z)).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), '#e9a13b'));
+      }
+    }
   for (const a of [-1, 1])
     for (const b of [-1, 1]) {
       const x = a * (LAB.e + 0.1),
@@ -340,7 +225,7 @@ scene.add(surface.mesh);
         y = hAt(LAB.x + x, LAB.z + z);
       L.push(up('#6d4124', 0.05, 1.7, x, y + 0.75, z, 0.05, 7), bx('#2f7df0', 0.62, 0.36, 0.04, x + 0.32, y + 1.4, z));
     }
-  put(L, mats.plain, LAB.x, LAB.z, 0, 0, false);
+  put(L, mats.roof, LAB.x, LAB.z, 0, 0, false);
 }
 // far away the same snow is drawn with a sixteenth of the triangles
 const LOD = (() => {
@@ -374,19 +259,34 @@ lumps.castShadow = true;
 lumps.count = 0;
 scene.add(lumps);
 // a line of wall across your way, a tower, or a whole fort, in the lab's own measure
+const spotAt = (x, z, yaw, d = 3) => [max(1.1 - LAB.e, min(LAB.e - 1.1, x - LAB.x + sin(yaw) * d)), max(1.1 - LAB.e, min(LAB.e - 1.1, z - LAB.z + cos(yaw) * d))];
+const keep = v => max(1 - LAB.e, min(LAB.e - 1, v));
 export function build(kind, x, z, yaw) {
-  const a = x - LAB.x + sin(yaw) * 3,
-    b = z - LAB.z + cos(yaw) * 3,
-    s = cos(yaw),
-    c = -sin(yaw);
-  if (kind === 'wall') return crew.wall(a - s * 1.9, b - c * 1.9, a + s * 1.9, b + c * 1.9, HEIGHTS.tall);
-  if (kind === 'low') return crew.wall(a - s * 1.9, b - c * 1.9, a + s * 1.9, b + c * 1.9, HEIGHTS.low);
+  const [a, b] = spotAt(x, z, yaw),
+    s = cos(yaw) * 1.9,
+    c = -sin(yaw) * 1.9;
+  if (kind === 'wall' || kind === 'low') return crew.wall(keep(a - s), keep(b - c), keep(a + s), keep(b + c), kind === 'low' ? HEIGHTS.low : HEIGHTS.tall);
   if (kind === 'tower') return crew.tower(a, b, HEIGHTS.tall);
-  // the fort always goes in the same place: it takes most of the snow there is
+  // the castle always goes in the same place: it takes most of the snow there is
   for (const X of [-3.1, 3.1]) crew.tower(X, -3.6, HEIGHTS.giant * 0.85);
   crew.wall(-3.1, -3.6, 3.1, -3.6, HEIGHTS.tall);
   crew.wall(-3.1, -3.6, -3.1, 0.1, 1.9);
   return crew.wall(3.1, -3.6, 3.1, 0.1, 1.9);
+}
+// where it would go: a blue shape in front of you, in the building zone only
+const ghost = new T.Mesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new T.MeshBasicMaterial({ color: '#2f9bff', transparent: true, opacity: 0.2, depthWrite: false }));
+ghost.frustumCulled = false;
+ghost.visible = false;
+ghost.whole = true;
+scene.add(ghost);
+export function plan(kind, me) {
+  ghost.visible = !!kind;
+  if (!kind) return;
+  const [a, b] = kind === 'scoop' || kind === 'pack' ? [me.x - LAB.x + sin(me.yaw), me.z - LAB.z + cos(me.yaw)] : spotAt(me.x, me.z, me.yaw);
+  const [w, h, d] = { wall: [3.8, HEIGHTS.tall, 0.7], low: [3.8, HEIGHTS.low, 0.7], tower: [1.9, HEIGHTS.tall, 1.9], scoop: [0.5, 0.06, 0.5], pack: [0.5, 0.06, 0.5] }[kind];
+  ghost.position.set(LAB.x + a, hAt(LAB.x + a, LAB.z + b) + 0.02, LAB.z + b);
+  ghost.rotation.y = me.yaw;
+  ghost.scale.set(w, h, d);
 }
 // something hits the snow hard: what was built breaks and slides down, and a blast leaves a hole
 export function wreck(x, z, r, hole = 0) {
@@ -423,9 +323,16 @@ const LQ1 = new T.Vector3();
 export function thin(eye) {
   if (beat++ % 12) return;
   shown.left = 0;
+  // a clump of trees you can hardly make out has a fraction of the triangles
+  for (const o of wood2) {
+    o.near1 ??= o.geometry;
+    o.boundingSphere || o.computeBoundingSphere();
+    const g = LQ1.copy(o.boundingSphere.center).distanceTo(eye) - o.boundingSphere.radius > 16 ? SPARE : o.near1;
+    if (o.geometry !== g) o.geometry = g;
+  }
   for (const q of far) {
     const d = LQ1.copy(q.c).multiply(q.o.scale).applyQuaternion(q.o.quaternion).add(q.o.position).distanceTo(eye),
-      out = d > (q.out ? 11 : 12) + q.r * 34;
+      out = d > min(q.o.near ?? 999, 12 + q.r * 34) - (q.out ? 1 : 0);
     if (out !== q.out) {
       q.out = out;
       q.o.traverse(c => c.layers.set(out ? 9 : 0));
@@ -477,9 +384,17 @@ export function tick(dt, t, me, dark, wind) {
   lumps.visible = n > 0;
   if (n) lumps.instanceMatrix.needsUpdate = true;
   // the lift
-  if (hypot(me.x - LIFT.x, max(0, -me.z - 50, me.z + 10)) < 46) chairs(t);
+  if (hypot(me.x - LIFT.x, max(0, LIFT.z1 - me.z, me.z - LIFT.z0)) < 60) chairs(t);
   // steam over the pool
-  if (near(POOL, me, 24) && random() < dt * 7) puff(POOL.x + r2(), 0.3, POOL.z + r2() * 0.6, wind * 0.2, 0.5, r2() * 0.1, 0.32, 1.8, SMOKE[0], -0.1, 0.2);
+  for (const q of turning) if (near(q.o.position, me, 26)) q.o.rotation.z += dt * q.v * (1 + abs(wind));
+  // smoke from every chimney with somebody at home, and off the grill
+  for (const k in houses) {
+    const q = houses[k];
+    if (!near(q, me, 32)) continue;
+    if (q.smoke && random() < dt * 2.6) puff(q.smoke[0] + r2() * 0.06, q.smoke[2], q.smoke[1] + r2() * 0.06, 0.12 + wind * 0.35, 0.75, r2() * 0.08, 0.2, 2.6, SMOKE[random() < 0.7 ? 0 : 1], -0.1, 0.25);
+    if (q.grill && random() < dt * 4) puff(q.grill[0] + r2() * 0.2, q.y + 0.95, q.grill[1] + r2() * 0.2, wind * 0.3, 0.7, r2() * 0.1, 0.07, 1.1, SMOKE[0], -0.1, 0.3);
+  }
+  if (near(POOL, me, 24) && random() < dt * 9) puff(POOL.x + r2() * 1.3, POOL.y + 0.1, POOL.z + r2() * 1.1, wind * 0.2, 0.5, r2() * 0.1, 0.32, 1.8, SMOKE[0], -0.1, 0.2);
   // Old Fin
   const by = near(CAMP, me, 30);
   camp = dark && by;
@@ -531,12 +446,29 @@ export function offer(me, dark) {
   if (hypot(me.x - LIFT.x, me.z - LIFT.z0 - 1.2) < 2.3) return ['lift', 'Ride up'];
   if (near(CAMP, me, 4.2) && dark && !fin.tale) return ['tale', 'Hear a tale'];
   if (near(CAMP, me, 4.2) && !dark) return ['dusk', 'Wait for dusk'];
-  const h = HOMES.find(h => hypot(h.x + sin(h.yaw) * 2.3 - me.x, h.z + cos(h.yaw) * 2.3 - me.z) < 1.1);
-  if (h) return ['knock', 'Knock', h];
-  const c = place('cards');
-  if (hypot(c.x + sin(0.35) * 2.9 - me.x, c.z + cos(0.35) * 2.9 - me.z) < 1.3) return ['knock', 'Knock', { who: 'the card cabin' }];
+  for (const k in houses) {
+    const q = houses[k],
+      [x, z] = q.at(k === 'chef' ? -1.35 : k === 'skids' ? 1.45 : k === 'rosie' ? -0.4 : k === 'scarlet' ? -1.15 : 0, k === 'baron' ? 2.9 : 2.7);
+    if (hypot(x - me.x, z - me.z) < 1.15) return ['knock', 'Knock', { id: k, who: HOMES.find(h => h.id === k)?.who }];
+  }
   return null;
 }
-export const floor = (x, z) => (onDock(x, z) ? max(0, DOCK.y - hAt(x, z)) : 0);
+export const floor = (x, z) => {
+  const p = pier(x, z);
+  if (p) return max(0, p.y - hAt(x, z));
+  // the boards of the porch
+  const q = houses.cards;
+  return abs(x - q.x) < 2.65 && z > q.z + 1.8 && z < q.z + 4.1 ? max(0, q.y + 0.16 - hAt(x, z)) : 0;
+};
+let knocks = 0;
+export const answer = id => SAYS[id][knocks++ % SAYS[id].length];
+// a door that slams or a good knock shakes the eave over it
+export const shake = id => {
+  const q = houses[id].roof;
+  if (!q || random() < 0.45) return 0;
+  return (q.dirty = true), (q.still = 0), q.release(0, r2() * 0.4, q.L1 - 1.3, 0.5);
+};
+letters();
+export { here };
 export const parts = { men, fin, lift, far, here };
 export const people = () => (hypot(LAB.x - eye1.x, LAB.z - eye1.z) < 24 ? [...men.map(q => q.k), ...(camp ? [fin.k] : [])] : camp ? [fin.k] : []);

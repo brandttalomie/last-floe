@@ -7,12 +7,12 @@ const sm = (a, b, x) => ((x = max(0, min(1, (x - a) / (b - a)))), x * x * (3 - 2
 export const PLACES = [
   { id: 'town', name: 'Town square', x: 0, z: 1, r: 9, at: [-0.3, 4.6, Math.PI], for: 'Fights, and everybody at home', color: '#e8574a' },
   { id: 'range', name: 'Weapons range', x: -3, z: 20, r: 8, at: [-1.5, 8.6, 0], for: 'Guns, on snowmen 6 to 30 meters out', color: '#f2a51f' },
-  { id: 'lab', name: 'Snow lab', x: -27, z: 3, r: 9, at: [-18, 2.6, -1.57], for: 'Dig, pile, build forts, blow them up', color: '#2f7df0' },
-  { id: 'hill', name: 'Slide hill', x: -17, z: -34, r: 13, at: [-17, -49.4, 0], for: 'Three runs, a jump and a chairlift', color: '#17a368' },
+  { id: 'lab', name: 'Snow lab', x: -27, z: 3, r: 9, at: [-18, 2.6, -1.57], for: 'The building zone: dig, pile, build forts, blow them up', color: '#2f7df0' },
+  { id: 'hill', name: 'Slide hill', x: -21, z: -62, r: 30, at: [-22, -100.6, 0], for: 'Three long runs, four jumps and a chairlift', color: '#17a368' },
   { id: 'lake', name: 'Frozen lake', x: -17, z: -14, r: 6, at: [-10.4, -13, -1.6], for: 'No grip. Slide right across it', color: '#5bb8d8' },
-  { id: 'woods', name: "Old Fin's camp", x: -28, z: 24, r: 7, at: [-23.6, 19.6, -0.75], for: 'After dusk: a fire, a guitar, tall tales', color: '#8a5a33' },
-  { id: 'village', name: 'Village', x: -46, z: 3, r: 9, at: [-38.6, 2.2, -1.5], for: 'Six homes. The rooms come later', color: '#a55fd0' },
-  { id: 'cards', name: 'Card cabin', x: 3.2, z: -23, r: 5, at: [5.7, -16.9, -2.75], for: 'Dock and pool. The card table comes later', color: '#c8453c' },
+  { id: 'woods', name: "Old Fin's camp", tag: 'Old Fin', x: -28, z: 24, r: 7, at: [-23.6, 19.6, -0.75], for: 'After dusk: a fire, a guitar, tall tales', color: '#8a5a33' },
+  { id: 'village', name: 'Village', x: -47.5, z: 3, r: 11, at: [-38.4, 3, -1.57], for: 'Six homes. The rooms come later', color: '#a55fd0' },
+  { id: 'cards', name: 'Card cabin', x: 2.6, z: -23.6, r: 6.5, at: [3.9, -14.2, 3.05], for: 'Cards on the porch, a warm pool over the sea', color: '#c8453c' },
 ];
 export const place = id => PLACES.find(p => p.id === id);
 export const HOMES = [
@@ -24,9 +24,9 @@ export const HOMES = [
   ['scarlet', 'Scarlet', -38, '#c94b45', '#5e2430'],
 ].map(([id, who, a, wall, roof]) => {
   const q = (a * Math.PI) / 180,
-    x = -46 + Math.cos(q) * 7.6,
-    z = 3 + sin(q) * 7.6;
-  return { id, who, x, z, yaw: Math.atan2(-46 - x, 3 - z), wall, roof };
+    x = -47.5 + Math.cos(q) * 9.2,
+    z = 3 + sin(q) * 9.2;
+  return { id, who, x, z, yaw: Math.atan2(-47.5 - x, 3 - z), wall, roof };
 });
 // ---- the snow you can dig: a square of 16 m, set into the ground --------------------------------------------------------------------
 export const LAB = { x: -27, z: 3, e: 8 };
@@ -34,42 +34,61 @@ export const plot = new Snow();
 export const inLab = (x, z, m = 0) => abs(x - LAB.x) < LAB.e - m && abs(z - LAB.z) < LAB.e - m;
 // ---- the lake, the lift, the dock ----------------------------------------------------------------------------------------------------
 export const LAKE = { x: -17, z: -14, a: 6.6, b: 3.6 };
-export const LIFT = { x: -31.5, z0: -17.5, z1: -48.5 };
-export const DOCK = { z: -20, w: 0.95, x0: 6.6, x1: 13.4, y: 0.12 };
-export const onDock = (x, z) => x > DOCK.x0 && x < DOCK.x1 && abs(z - DOCK.z) < DOCK.w;
+export const LIFT = { x: -45, z0: -18, z1: -99.5 };
+// what you can walk on out over the water: the dock, and the deck with the pool. x0, x1, z0, z1, height
+export const DOCK = { x0: 6.2, x1: 15.4, z0: -20.9, z1: -19, y: 0.16 },
+  DECK = { x0: 5.5, x1: 11.6, z0: -28.4, z1: -22.6, y: 0.16 },
+  STEPS = { x0: 7.6, x1: 9.2, z0: -22.9, z1: -20.6, y: 0.16 };
+export const PIERS = [DOCK, DECK, STEPS];
+export const pier = (x, z, m = 0) => PIERS.find(p => x > p.x0 + m && x < p.x1 - m && z > p.z0 + m && z < p.z1 - m);
 export const onLake = (x, z) => ((x - LAKE.x) / LAKE.a) ** 2 + ((z - LAKE.z) / LAKE.b) ** 2 < 0.94;
-// ---- the hill: 11 m, three ways down --------------------------------------------------------------------------------------------------
+// ---- the hill: 27 m high and 80 m long, three ways down ------------------------------------------------------------------------------
 export const RUNS = [
-  { name: 'Easy', x: -26, color: '#1f9d5b' },
-  { name: 'Switchback', x: -17.2, color: '#2f7df0' },
-  { name: 'Steep', x: -8.6, color: '#23262e' },
+  { name: 'Easy', x: -36, color: '#1f9d5b', wide: 4.6 },
+  { name: 'Switchback', x: -22, color: '#2f7df0', wide: 6 },
+  { name: 'Steep', x: -8.5, color: '#23262e', wide: 4.2 },
 ];
-const TOP = 11;
+export const TOP = 27,
+  FOOT = -19.5,
+  HEAD = -99.5,
+  NORTH = -105; // as far as you can walk
+export const swing = z => 3.7 * sin((z + 19) * 0.19); // where the middle of the switchback is, from side to side
+// run, where its lip is, how high, how wide
+export const JUMPS = [
+  [0, -47, 0.9, 2.6],
+  [2, -72, 1.5, 2.4],
+  [2, -52, 1.8, 2.6],
+  [2, -33, 1.7, 3],
+];
 function hill(x, z) {
-  if (z > -19 || x < -42 || x > 6) return 0;
-  const u = (-19.5 - z) / 29,
-    side = sm(-41, -34, x) * (1 - sm(-4.5, 3, x)),
-    easy = sm(0, 1, u),
-    steep = 0.1 * sm(0.05, 0.3, u) + 0.9 * sm(0.34, 0.93, u),
-    on = sm(0.04, 0.2, u) * (1 - sm(0.84, 0.97, u));
-  let y = TOP * (easy + (steep - easy) * sm(-14.4, -11, x));
-  // the switchback winds down through a trough
-  const w = (x + 17.2 - 1.9 * sin(z * 0.5)) / 1.25;
-  y -= 0.85 * exp(-w * w) * on;
+  if (z > FOOT || x < -60 || x > 7) return 0;
+  const u = (FOOT - z) / (FOOT - HEAD),
+    side = sm(-57, -49, x) * (1 - sm(-3.4, 5.5, x)),
+    on = sm(0.04, 0.14, u) * (1 - sm(0.9, 0.975, u)),
+    easy = 0.35 * u + 0.65 * sm(0, 1, u),
+    steep = 0.12 * sm(0.03, 0.2, u) + 0.88 * (0.45 * sm(0.18, 0.6, u) + 0.55 * sm(0.5, 0.96, u)),
+    k = sm(-16, -12, x);
+  let y = TOP * (min(1, easy) * (1 - k) + min(1, steep) * k) * (u > 1 ? 1 : 1);
+  // the easy one rolls
+  y += 0.42 * sin(z * 0.42) * on * (1 - sm(4, 6, abs(x + 36)));
+  // the switchback winds down through a trough with banked sides
+  const w = (x + 22 - swing(z)) / 2.1;
+  y -= 1.5 * exp(-w * w) * on;
   // banks between the runs, so you stay on the one you chose
-  for (const b of [-22, -12.6]) y += 0.75 * exp(-(((x - b) / 0.8) ** 2)) * on;
-  // the jump
-  if (z > -31.5 && z < -26) y += 1.05 * sm(-31.2, -28, z) * (1 - sm(-27.9, -27, z)) * (1 - sm(1.5, 2.3, abs(x + 8.6)));
+  for (const [b, c] of [[-29.9, 1.25], [-14, 0.9], [-42, 1]]) y += 1.05 * exp(-(((x - b) / c) ** 2)) * on;
+  for (const [r, lip, h, wide] of JUMPS)
+    if (z > lip - 6 && z < lip + 1.2) y += h * sm(lip - 5.5, lip, z) * (1 - sm(lip + 0.1, lip + 1.1, z)) * (1 - sm(wide, wide + 1, abs(x - RUNS[r].x)));
   return y * side;
 }
+export const WEST = -60;
 // how far outside the land you can walk on. Below 0 is inside
 export function outside(x, z) {
   const south = x > -12 ? max(5, sqrt(max(0, 169 - x * x))) : 5 + 28 * sm(-12.5, -18, x);
-  return max(-57 - x, -52.5 - z, z - south);
+  return max(WEST - x, NORTH - z, z - south);
 }
 export const south = x => (x > -12 ? max(5, sqrt(max(0, 169 - x * x))) : 5 + 28 * sm(-12.5, -18, x));
-const FLAT = [...PLACES.filter(p => ['woods', 'village', 'cards'].includes(p.id)).map(p => [p.x, p.z, p.id === 'cards' ? 3.6 : p.r - 1, 5]), [LAKE.x, LAKE.z, 7, 4], [LIFT.x, LIFT.z0 + 1.5, 2, 3]];
-const PATHS = [[-13, 1, -19, 3], [-35, 3, -39, 3], [-24, 12, -26, 18], [-12, -4, -13, -12], [-20, -4, -18, -10], [-4, -14, 1, -18], [-10, -13, 1, -19], [-36, -4, -33, -15]];
+const FLAT = [...PLACES.filter(p => ['woods', 'village', 'cards'].includes(p.id)).map(p => [p.x, p.z, p.id === 'cards' ? 5.6 : p.id === 'village' ? 13 : p.r - 1, 4]), [LAKE.x, LAKE.z, 7, 4], [LIFT.x, LIFT.z0 + 1.5, 2, 3]];
+const PATHS = [[-13, 1, -19, 3], [-35, 3, -39, 3], [-24, 12, -26, 18], [-12, -4, -13, -12], [-20, -4, -18, -10], [-10, -12.6, -2, -14.6], [-2, -14.6, 2.6, -18.6], [-38, 3, -44, -14]];
 const near = (x, z, [a, b, c, d]) => {
   const u = max(0, min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
   return hypot(x - a - (c - a) * u, z - b - (d - b) * u);
@@ -78,7 +97,8 @@ export const onPath = (x, z) => min(...PATHS.map(p => near(x, z, p)));
 // y is how the ground lay before there was more than a town. In the town and down the range it still lies exactly like that
 export function ground(x, z, y, sea) {
   const r = hypot(x, z),
-    w = sm(13.2, 17, r) * (1 - sm(4, 8, z) * sm(-19, -16.5, x)) * (1 - sm(-4.5, -1.5, sea));
+    card = 1 - sm(6.5, 9, hypot((x - 5) * 0.8, z + 24)), // by the card cabin it stays level right up to the water
+    w = sm(13.2, 17, r) * (1 - sm(4, 8, z) * sm(-19, -16.5, x)) * (1 - sm(-4.5 + 3.1 * card, -1.5 + 1.1 * card, sea));
   if (w <= 0) return y;
   let Y = 0.12 + y * 0.42;
   for (const p of PATHS) {
@@ -101,9 +121,11 @@ export function ground(x, z, y, sea) {
   }
   return Y;
 }
+// on one of the runs, on the top or under the lift
+export const onRun = (x, z) => z < HEAD + 3.5 ? x > -50 && x < -2 && z > NORTH : RUNS.some((r, i) => abs(x - r.x) < r.wide + 0.9) || abs(x - LIFT.x) < 2.6 || (z > -24 && x > -42 && x < -3);
 // may something stand here that is only scenery, such as a tree?
 export function free(x, z) {
   if (PLACES.some(p => p.id !== 'town' && p.id !== 'range' && p.id !== 'hill' && hypot(x - p.x, z - p.z) < p.r + (p.id === 'lab' ? 4 : 1.5))) return false;
-  if (z < -17 && z > -53 && x > -35 && x < -3) return false; // the runs
-  return onPath(x, z) > 2.6 && !(z < -7 && z > -18 && x > -9) && !(z < -17 && z > -42 && x > -9 && x < 1);
+  if (z < -16 && onRun(x, z)) return false;
+  return onPath(x, z) > 2.6 && !(z < -7 && z > -18 && x > -9) && !(z < -17 && z > -42 && x > -9 && x < 9);
 }

@@ -16,9 +16,9 @@ export async function roof(E, say) {
     clear();
     const full = c();
     hit('snowball', -1.6, 0.3, 0);
-    ok(R.slabs === 0 && c()[0] !== full[0], 'one quick snowball leaves a mark in the roof snow and no more', c().join());
-    for (let i = 0; i < 6 && !R.slabs; i++) hit('snowball', -1.6, 0.3, 0.5);
-    ok(R.slabs === 1, 'a few hard ones and a slab lets go');
+    ok(R.slabs() === 0 && c()[0] !== full[0], 'one quick snowball leaves a mark in the roof snow and no more', c().join());
+    for (let i = 0; i < 6 && !R.slabs(); i++) hit('snowball', -1.6, 0.3, 0.5);
+    ok(R.slabs() === 1, 'a few hard ones and a slab lets go');
     T.reset();
     T.view('shoulder');
     clear();
@@ -30,7 +30,7 @@ export async function roof(E, say) {
     T.set('react', true);
     let n = 0, hurt = b.st !== 'stand';
     while (R.falling() && n++ < 600) run(1), (hurt ||= b.st !== 'stand');
-    ok(R.slabs && n < 400, 'one good shot brings a slab down', `${n} frames to land`);
+    ok(R.slabs() && n < 400, 'one good shot brings a slab down', `${n} frames to land`);
     ok(R.heap().length, 'it lands in a heap', R.heap().length);
     ok(hurt, 'whoever stands under the edge is buried');
     run(300);

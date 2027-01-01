@@ -28,7 +28,7 @@ import { V, r2, pick } from './util.js';
 import { quicken } from './cast.js';
 import { bake, count as baked } from './shade.js';
 import * as lands from './lands.js';
-import { PLACES, place as spot, south, inLab, onLake, plot, LAB, LIFT, DOCK, RUNS, HOMES, onPath } from './island.js';
+import { PLACES, place as spot, south, inLab, onLake, plot, LAB, LIFT, RUNS, HOMES, HEAD, FOOT, NORTH, WEST, PIERS, pier, swing as weave, onPath } from './island.js';
 import { SMOKE, HOT, RED, ICY, PARTY, DOWN } from './palette.js';
 import { speed, quick, hunt, verdict, past, wire as wireSpeed } from './speed.js';
 import { clear, none as noClear, scenery, keep as keepWhole } from './clear.js';
@@ -348,7 +348,7 @@ function cast(o, d, far = 60) {
   if (L) best = { d: L.distance, p: L.point.clone(), n: L.face ? L.face.normal.clone().transformDirection(L.object.matrixWorld) : UP.clone(), prop: L.object.prop, mat: '' };
   if (best.n.dot(d) > 0) best.n.negate();
   if (L) best.mat = best.prop?.mat || (on('rules') ? madeOf(L.object.material, best.n.y, on('cap')) : { ice: 'ice', rock: 'rock' }[madeOf(L.object.material)] || 'wood');
-  if (L?.object.roof) (best.roof = true), (best.mat = 'snow');
+  if (L?.object.roof) (best.roof = L.object.roof), (best.mat = 'snow');
   for (const b of birds) {
     if (b.st === 'gone') continue;
     const S1 = b.rag
@@ -478,7 +478,7 @@ function roofed(hit, d, f, r = 0.2 + f * 0.02, add = 0) {
   snd.snow();
   for (let i = 0; i < 9; i++) puff(p.x, p.y + 0.03, p.z, r2() * 1.4 - d.x, 1 + random() * 2.4, r2() * 1.4 - d.z, 0.1 + random() * 0.16, 0.5, pick(ICY));
   for (let i = 0; i < 3; i++) lumps.add(p.x, p.y, p.z, r2() * 1.6 - d.x, 1 + random() * 1.6, r2() * 1.6 - d.z, 0.3 + random() * 0.3, 4, ICY[0]);
-  if (roof.punch(p, r, f, add) > 6) snd.thud(0.6 * near(p.x, p.z)), jolt(0.1);
+  if (hit.roof.punch(p, r, f, add) > 6) snd.thud(0.6 * near(p.x, p.z)), jolt(0.1);
 }
 // a lump of it has come down: on the ground, or on somebody
 function slabbed(x, y, z, h) {
@@ -496,6 +496,14 @@ function slabbed(x, y, z, h) {
       limp(b, V(r2(), 0, 1).normalize(), 1.2, 0.2, 1, r2());
       say(pick(['Buried!', 'Avalanche!', 'Look out below!']), x, 1.9, z, '#9fe8ff');
     }
+  // it lands on you just the same: it weighs you down for a moment, and some of it stays on
+  if (y < hAt(me.x, me.z) + 1 && hypot(me.x - x, me.z - z) < 0.55 && !me.ride && t > (me.iced || 0)) {
+    me.iced = t + 2.5;
+    me.dig = 0.45;
+    jolt(0.16);
+    say(pick(['Brrr!', 'Right on the head!', 'Cold neck!']), me.x, hAt(me.x, me.z) + 1.9, me.z, '#9fe8ff');
+    for (let i = 0; i < 12; i++) puff(me.x + r2() * 0.3, hAt(me.x, me.z) + 1.2, me.z + r2() * 0.3, r2() * 1.6, 0.6 + random(), r2() * 1.6, 0.14, 0.7, ICY[0]);
+  }
 }
 // ---- somebody is hit -------------------------------------------------------------------------------------------------------
 const wetRed = [0.36, 0.006, 0.012];
@@ -1848,10 +1856,15 @@ function walkTick(dt) {
   // as far as the hills and the water's edge
   const far = hypot(q.x, q.z);
   if (!on('island') ? far > 13 : far > 13 && q.x > -12 && q.z > 5) (q.x *= 13 / far), (q.z *= 13 / far);
-  (q.x = max(-57, q.x)), (q.z = max(-52.5, min(south(q.x), q.z)));
-  const dock = abs(q.z - DOCK.z) < DOCK.w && q.x > DOCK.x0;
-  if (dock || (me.x > shoreX(me.z) - 0.4 && abs(me.z - DOCK.z) < DOCK.w)) (q.x = min(q.x, DOCK.x1 - 0.35)), q.x > shoreX(q.z) - 0.45 && (q.z = max(DOCK.z - DOCK.w + 0.3, min(DOCK.z + DOCK.w - 0.3, q.z)));
-  else q.x = min(q.x, shoreX(q.z) - 0.45);
+  (q.x = max(WEST, q.x)), (q.z = max(NORTH, min(south(q.x), q.z)));
+  // out over the water only on what has been built there
+  const dry = (x, z) => x <= shoreX(z) - 0.45 || (on('island') && !!pier(x, z, 0.3)) || (on('island') && PIERS.filter(p => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1).length > 1);
+  if (!dry(q.x, q.z)) {
+    if (me.x <= shoreX(me.z) - 0.4) q.x = min(q.x, shoreX(q.z) - 0.45);
+    else if (dry(q.x, me.z)) q.z = me.z;
+    else if (dry(me.x, q.z)) q.x = me.x;
+    else (q.x = me.x), (q.z = me.z);
+  }
   walled(q);
   if (fight.F.on) (q.x = max(-7.8, q.x)), (q.z = max(-3.1, min(5.6, q.z))); // the street is the ring
   if (me.sl && hypot(q.x - me.x, q.z - me.z) < me.sv * dt * 0.4) me.sv *= Math.exp(-14 * dt); // up against something
@@ -2552,7 +2565,7 @@ function tick(dt) {
     },
   );
   lane.tick(dt, t, on);
-  roof.tick(dt, on, slabbed);
+  roof.tick(dt, on, slabbed, me);
   fightTick(dt);
   shotTick(dt);
   for (const l of loose) l.tick(dt, l === brass || l === shells ? b => b.clink++ < 2 && on('brass') && snd.clink(l === shells ? 0.55 : 1) : l === chunks ? null : null);
@@ -3186,8 +3199,8 @@ function sliding(dt, to, ice) {
     hill = hypot(fall, side) > 0.1;
   me.fall = fall;
   if (!me.air) {
-    me.sv *= Math.exp(-(ice ? (onLake(me.x, me.z) ? 0.22 : 0.45) : fall < -0.08 ? 0.32 : 1.5) * dt);
-    if (hill) (me.sv = min(16, max(0, me.sv - (fall / hypot(1, fall)) * 14 * dt))), (me.sa -= max(-1, min(1, side)) * 1.5 * dt);
+    me.sv *= Math.exp(-(ice ? (onLake(me.x, me.z) ? 0.22 : 0.45) : fall < -0.06 ? 0.14 : me.fast ? 0.55 : 1.5) * dt);
+    if (hill) (me.sv = min(22, max(0, me.sv - (fall / hypot(1, fall)) * 17 * dt))), (me.sa -= max(-1, min(1, side)) * 1.5 * dt);
   }
   if (to !== null) me.sa += max(-1.8 * dt, min(1.8 * dt, turn(me.sa, to))); // it can be bent a little
   me.yaw = me.sa;
@@ -3208,34 +3221,35 @@ function heights(dt) {
   if (me.ride) (me.y = me.ride.y), (me.air = false), (me.vy = 0);
   else if (me.y === undefined || !dt) (me.y = g), (me.air = false), (me.vy = 0);
   else if (me.air) {
-    me.vy -= 14 * dt;
+    me.vy -= 19 * dt;
     me.y += me.vy * dt;
     me.flown += dt;
     if (me.y <= g) {
       me.y = g;
       me.air = false;
+      if (me.sl) me.sv = min(22, me.sv + max(0, -me.vy) * min(0.4, max(0, -(me.fall || 0)))); // come down on a slope and the drop turns into speed
       for (let i = 0; i < 16; i++) puff(me.x + r2() * 0.4, g + 0.08, me.z + r2() * 0.4, r2() * 2 + walk.vx * 0.2, 0.8 + random() * 1.6, r2() * 2 + walk.vz * 0.2, 0.1 + random() * 0.12, 0.6, ICY[0]);
       snd.thud(0.5);
       jolt(0.18);
       if (me.flown > 0.45) say(`${me.flown.toFixed(1)} s in the air!`, me.x, me.y + 1.8, me.z, '#ffd83d');
     }
   } else {
-    const next = me.y + me.vy * dt - 7 * dt * dt;
-    if (me.sl && me.sv > 4 && g < next - 0.012 && me.vy > -9) (me.air = true), (me.flown = 0), (me.y = next), (me.vy -= 14 * dt);
+    const next = me.y + me.vy * dt - 9.5 * dt * dt;
+    if (me.sl && me.sv > 4 && g < next - 2 * dt && me.vy > -14) (me.air = true), (me.flown = 0), (me.y = next), (me.vy -= 19 * dt);
     else if (!me.sl && g < me.y - 0.8) (me.air = true), (me.flown = 0), (me.vy = 0); // hopped off the lift
     else (me.vy = max(-12, min(9, (g - me.y) / dt))), (me.y = g);
   }
   me.lift = me.y - under;
   // a run is timed from the top to the foot of the hill
-  if (me.sl && me.z < -45.5 && !me.run && !me.ride) me.run = { t: 0, x: 0, n: 0 };
+  if (me.sl && me.z < HEAD + 4.5 && !me.run && !me.ride) me.run = { t: 0, x: 0, n: 0 };
   if (me.run) {
     const r = me.run;
     r.t += dt;
     r.x += me.x;
     r.n++;
     if (me.sl) me.fast = true;
-    if (r.t > 25 || (!me.sl && !me.air) || me.z < -53) me.run = null;
-    else if (me.z > -23.5) {
+    if (r.t > 45 || (!me.sl && !me.air) || me.z < NORTH) me.run = null;
+    else if (me.z > FOOT - 4) {
       const w = RUNS.reduce((a, b) => (abs(b.x - r.x / r.n) < abs(a.x - r.x / r.n) ? b : a)),
         best = store.get('runs', {}),
         old = best[w.name];
@@ -3290,7 +3304,7 @@ function toast(s, secs = 3.4) {
   $('tale').hidden = !s;
   toastT = s ? secs : 0;
 }
-const BOX = [-60, -57, 18, 37]; // what the map shows: west, north, east, south
+const BOX = [-63, -108, 19, 37]; // what the map shows: west, north, east, south
 function drawMap() {
   const c = $('mapC'),
     k = 3,
@@ -3308,8 +3322,8 @@ function drawMap() {
         sea = x > shoreX(z) && y < SEA,
         ice = onIce(x, z) && x < shoreX(z) - 1.2,
         path = !sea && (onPath(x, z) < 0.5 || (hypot(x, z) < 8 && abs(z - 1.2) < 0.7)) && (x * 0.7 + z) % 1.6 > -1.6 + 0.5 && abs((x * 0.8 + z * 1.1) % 1.5) > 0.6,
-        u = max(0, min(1, y / 11)),
-        l = max(-75, min(24, s)) - (!sea && Math.floor(y / 1.5) !== Math.floor(hAt(x + 0.34, z + 0.2) / 1.5) ? 26 : 0),
+        u = max(0, min(1, y / 27)),
+        l = max(-75, min(24, s)) - (!sea && Math.floor(y / 3) !== Math.floor(hAt(x + 0.34, z + 0.2) / 3) ? 26 : 0),
         [a, b, d] = sea ? (y < SEA - 1.2 ? [38, 92, 140] : [70, 148, 186]) : ice ? [120, 196, 230] : path ? [150, 122, 98] : [196 + 52 * u + l, 214 + 36 * u + l, 234 + 18 * u + l * 0.7];
       I.data.set([a, b, d, 255], (j * w + i) * 4);
     }
@@ -3332,7 +3346,7 @@ function drawMap() {
   for (const r of RUNS) {
     q.strokeStyle = r.color;
     q.beginPath();
-    for (let z = -46; z < -20; z++) q.lineTo(X(r.x + (r.name === 'Switchback' ? 1.9 * sin(z * 0.5) : 0)), Z(z));
+    for (let z = HEAD + 2; z < FOOT; z++) q.lineTo(X(r.x + (r.name === 'Switchback' ? weave(z) : 0)), Z(z));
     q.stroke();
   }
   q.strokeStyle = '#26333f';
@@ -3351,7 +3365,7 @@ function setMap(v) {
   if (v && !mapped) {
     mapped = true;
     drawMap();
-    $('mapP').innerHTML = PLACES.map(p => `<button value="${p.id}" style="left:${at(p.x, p.z)[0]}%;top:${at(p.x, p.z)[1]}%;--k:${p.color}">${p.name}</button>`).join('');
+    $('mapP').innerHTML = PLACES.map(p => `<button value="${p.id}" style="left:${at(p.x, p.z)[0]}%;top:${at(p.x, p.z)[1]}%;--k:${p.color}">${p.tag || p.name}</button>`).join('');
     $('mapL').innerHTML = PLACES.map(p => `<li><b style="--k:${p.color}">${p.name}</b> ${p.for}</li>`).join('');
     $('mapP').onclick = e => e.target.value && (setMap(false), travel(e.target.value));
   }
@@ -3384,6 +3398,7 @@ function travel(id) {
 // where you are now, and what can be done right there
 let was = null,
   kit = true,
+  chosen = 'wall', // what the blue shape in the building zone shows
   deed = null;
 const DARK = () => hour !== 'day';
 function around(dt) {
@@ -3396,6 +3411,7 @@ function around(dt) {
   const lab = inLab(me.x, me.z, -1.5) && !range.on && on('island') && !fight.F.on;
   $('kit').hidden = !(lab && kit);
   $('guns').hidden = lab && kit;
+  lands.plan(lab && kit && inLab(me.x, me.z) && !me.sl ? chosen : null, me);
   document.body.classList.toggle('lab', lab);
   deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : lands.offer(me, DARK()) || (lab && !kit ? ['kit', 'Build'] : null);
   const b = $('bDo');
@@ -3408,7 +3424,7 @@ const DO = {
   tale: () => lands.story(),
   dusk: () => (setHour('dusk'), toast('The sun goes down. Somebody is lighting a fire')),
   kit: () => (kit = true),
-  knock: h => (snd.wood(), setTimeout(snd.wood, 160), toast(h.who === 'the card cabin' ? 'Nobody is dealing yet. The card table comes in a later round' : `Nobody opens. The room of ${h.who} comes in a later round`)),
+  knock: h => (snd.wood(), setTimeout(snd.wood, 160), setTimeout(() => (toast(lands.answer(h.id), 4.2), on('roof') && lands.shake(h.id)), 420)),
 };
 const MAKE = {
   guns: () => (kit = false),
@@ -3434,10 +3450,10 @@ const MAKE = {
     snd.thud(0.35);
     toast(plot.carried > 0.01 ? `${round((plot.carried / 0.96) * 100)}% left to pack` : 'All packed', 1.6);
   },
-  ...Object.fromEntries(['wall', 'tower', 'fort'].map(k => [k, () => toast(lands.build(k, me.x, me.z, me.yaw) ? { wall: 'The crew is on it: a wall right in front of you', tower: 'The crew is on it: a tower with a floor on top', fort: 'A whole fort. It takes the crew about a minute' }[k] : 'It already stands that high')])),
+  ...Object.fromEntries(['wall', 'low', 'tower', 'fort'].map(k => [k, () => toast(lands.build(k, me.x, me.z, me.yaw) ? { wall: 'The crew is on it: a wall right in front of you', low: 'The crew is on it: a low wall to shoot over', tower: 'The crew is on it: a tower with a floor on top', fort: 'A whole fort. It takes the crew about a minute' }[k] : 'It already stands that high')])),
   clear: () => (lands.clean(), toast('Fresh snow')),
 };
-$('kit').onclick = e => e.target.value && (wake(), did(e.target.textContent), MAKE[e.target.value]());
+$('kit').onclick = e => e.target.value && (wake(), (chosen = ['fort', 'clear', 'guns'].includes(e.target.value) ? 'wall' : e.target.value), did(e.target.textContent), MAKE[e.target.value]());
 press('bDo', () => deed && DO[deed[0]](deed[2]));
 press('bMap', () => setMap($('map').hidden));
 press('mapX', () => setMap(false));
@@ -3909,4 +3925,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { HOMES, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
