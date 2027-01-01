@@ -154,6 +154,7 @@ const PLANS = {
     left: [[0], []],
     right: [[0], []],
     in: [[1.5, -2.3, 1.1, 1]],
+    desk: [-2.5, 0.2], // with the computer on it
     hide: [
       [-4.3, -2.9, 'locker'],
       [4.2, 2.8, 'crate'],
@@ -459,6 +460,7 @@ export function grow(o) {
     solid: [
       ...o.core,
       ...PILES.flatMap(stack).map(([x, z]) => [x, z, 0.62, 1, 1.15]),
+      ...HOUSES.flatMap(h => (h.P.desk ? [[...turn(h, ...h.P.desk).map(r2), 0.58, 1, 1.05]] : [])),
       ...TREES,
       ...HIDES.filter(q => q[2] !== 'tree' && !FLOOR.includes(q[2])).map(([x, z]) => [x, z, 0.46, 1, 1.75]),
     ] /* the last: how high it is, if things can go over it */,

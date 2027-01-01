@@ -2628,6 +2628,7 @@ function begin(prev) {
     sim = null;
     if (prev?.host === g.host || !prev) botPlans = {};
     aims = {};
+    drag = spin = null; // a finger still down belonged to the turn before
     locked = false;
     use = {};
     view.mode = 'aim';
@@ -3833,13 +3834,12 @@ function landing(i, v, k) {
     P: g.P.map((p, n) => [p[0], p[1], p[2], n === i ? 1 : 0]),
     A: g.P.map((_, n) => (n === i ? [v[0] * f, v[1] * f] : 0)),
     S: [],
-    K: [],
+    K: g.K || [], // rocks and bumpers stand still, so the ring can tell the truth about them
     I: [],
     L: [],
     Z: null,
     U: k === GIANT || k === STONE ? [[i, k]] : [],
   });
-  m.rocks = [];
   while (!m.done) step(m);
   const b = m.B[i],
     e = { x: b.x, z: b.z, off: !b.on, thin: b.on && g.next < g.R && !onIce(MAPS[g.set.map], g.next, b.x, b.z) };
@@ -3980,7 +3980,7 @@ canvas.addEventListener('pointermove', e => {
 });
 // Down low the ice is seen edge on, where a hair's breadth of thumb is metres. So there the drag itself is the push:
 // up is straight ahead, further is harder, wherever on the screen it began.
-const howTo = () => (viewNow() ? 'Drag up to launch ahead. Further is harder' : 'Drag from a penguin to where it should land');
+const howTo = () => (viewNow() ? 'Drag up to launch ahead. Further is harder' : 'Drag toward a rival. The ring shows where you stop');
 function lowAim() {
   const x = lastXY[0] - drag.x,
     y = lastXY[1] - drag.y,
@@ -6407,7 +6407,7 @@ const HOW = [
   [
     'Penguin Slide',
     [
-      'Drag from one of your penguins to where it should land. The ring shows exactly where it stops.',
+      'Drag from one of your penguins toward a rival. The ring shows exactly where it stops.',
       'An X means it slides into the water. A flashing ring means it stops on ice that breaks next.',
       'Knock everyone else into the sea. Last player with a penguin on the ice wins the round.',
       'Slide through a mystery box to pick up a power, then tap it before you launch.',
@@ -7551,9 +7551,16 @@ $('bNext').onclick = () => {
   ask(g?.ph === 'over' ? 'start' : 'go');
 };
 $('bRoom2').onclick = () => ask('room');
+let tapper = null; // the other thumb
 function grab(e) {
   if (pend) return;
   ready();
+  if (wheel && wheel.id !== e.pointerId && now() - wheel.t > 0.05) {
+    // one thumb steers, the other one hops: it must never touch the steering
+    tapper = { id: e.pointerId, x: e.clientX, y: e.clientY, t: now() };
+    canvas.setPointerCapture(e.pointerId);
+    return e.preventDefault();
+  }
   wheel = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, t: now(), far: 0, side: 0 };
   if (!tiltLive()) anchor(e.clientX);
   else steerTo = 0; // a resting thumb leaves the steering to the tilt
@@ -7561,6 +7568,12 @@ function grab(e) {
   e.preventDefault();
 }
 canvas.addEventListener('pointermove', e => {
+  if (tapper?.id === e.pointerId) {
+    const dx = e.clientX - tapper.x,
+      dy = e.clientY - tapper.y;
+    if (Math.hypot(dx, dy) > 46 && flick(Math.abs(dy) > Math.abs(dx) ? 0 : dx > 0 ? 1 : 2)) Object.assign(tapper, { x: e.clientX, y: e.clientY, t: -9 });
+    return;
+  }
   if (!wheel || e.pointerId !== wheel.id) return;
   wheel.far = Math.max(wheel.far, Math.hypot(e.clientX - wheel.x0, e.clientY - wheel.y));
   wheel.side = Math.max(wheel.side, Math.abs(e.clientX - wheel.x0));
@@ -7675,6 +7688,11 @@ $('bTilt').onclick = e => {
 tilts();
 for (const n of ['pointerup', 'pointercancel'])
   canvas.addEventListener(n, e => {
+    if (tapper?.id === e.pointerId) {
+      if (n === 'pointerup' && now() - tapper.t < 0.3 && Math.hypot(e.clientX - tapper.x, e.clientY - tapper.y) < 14) jump();
+      tapper = null;
+      return;
+    }
     if (!wheel || e.pointerId !== wheel.id) return;
     if (n === 'pointerup' && wheel.far < 12 && now() - wheel.t < 0.3) jump();
     wheel = null;
@@ -7879,7 +7897,7 @@ function racing(t, sdt, dt) {
     });
     const r = myRace(),
       T = raceClock();
-    $('hint').style.opacity = T < -2.9 ? 0 : ''; // the name of the mountain has that spot first
+    $('hint').style.opacity = T < -2.9 || $('land').className ? 0 : ''; // the name of the mountain has that spot first
     if (r && !r.fin && !stretch && r.s > raceEndAt()) {
       stretch = 1;
       passAt = now() + 3;
@@ -9645,9 +9663,29 @@ function trail(dt) {
     x = k.x + (mate ? (mate.x - k.x) * w : 0),
     z = k.z + (mate ? (mate.z - k.z) * w : 0),
     c = (view.chase ||= [x, z, 9, 0.34]);
-  c[0] += (x - c[0]) * Math.min(1, dt * 7);
-  c[1] += (z - c[1]) * Math.min(1, dt * 7);
-  c[2] = 7.4 + (mate ? d * 0.35 : 0);
+  // and never at the cost of your own: whoever of yours is still on the ice, or on the way into the water, stays in the picture
+  const sx = Math.sin(view.az),
+    sz = -Math.cos(view.az),
+    a = [x * sx + z * sz, x * sx + z * sz],
+    b = [x * sz - z * sx, x * sz - z * sx];
+  pens.forEach((q, i) => {
+    if (g.P[i]?.[0] !== me || (q.dead && !(q.doll && !falls.find(f => f.k === q)?.wet))) return;
+    const u = q.x * sx + q.z * sz,
+      w = q.x * sz - q.z * sx;
+    (a[0] = Math.min(a[0], u)), (a[1] = Math.max(a[1], u)), (b[0] = Math.min(b[0], w)), (b[1] = Math.max(b[1], w));
+  });
+  const u = (a[0] + a[1]) / 2,
+    v1 = (b[0] + b[1]) / 2,
+    X = u * sx + v1 * sz,
+    Z = u * sz - v1 * sx,
+    asp = innerWidth / innerHeight,
+    tan = Math.tan(((asp < 1 ? 26 : 20) * Math.PI) / 180),
+    need = Math.max((a[1] - a[0] + 2.2) / 2 / (tan * asp) + (b[1] - b[0]) / 2, ((b[1] - b[0]) * 0.55) / tan),
+    D = Math.min(26, Math.max(7.4 + (mate ? d * 0.35 : 0), need));
+  c[0] += (X - c[0]) * Math.min(1, dt * 7);
+  c[1] += (Z - c[1]) * Math.min(1, dt * 7);
+  c[2] = D;
+  c[3] = 0.34 + 0.2 * Math.min(1, Math.max(0, (D - 9) / 12)); // from further off, a little more from above
 }
 // Whatever has come loose (js/heavy.js). The ground it lies on is told apart by a name, and only made again when that changes
 let floorWas = '',

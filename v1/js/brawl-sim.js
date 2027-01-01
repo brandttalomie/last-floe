@@ -2195,7 +2195,7 @@ function move(s, p, m, dt) {
       ux = m.mx / l,
       uz = m.mz / l,
       M = landOf(s.map);
-    if (l > 0.4 && floorAt(M, p.x + ux * 0.85, p.z + uz * 0.85, RH) > 0 && floorAt(M, p.x + ux * 1.5, p.z + uz * 1.5, RH) > 0) {
+    if (l > 0.4 && !(floorAt(M, p.x, p.z, RH) > 0) && floorAt(M, p.x + ux * 0.85, p.z + uz * 0.85, RH) > 0 && floorAt(M, p.x + ux * 1.5, p.z + uz * 1.5, RH) > 0) {
       // got hold of the edge of a roof: over it goes
       p.hopped = false;
       p.vy = 0;

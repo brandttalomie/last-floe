@@ -5945,7 +5945,8 @@ addEventListener('keyup', e => {
   delete keys[e.code];
   if (e.code === 'KeyF' && I.hold) {
     I.hold = false;
-    I.tap = 1;
+    if (I.block) I.block = false;
+    else I.tap = 1;
   }
 });
 $('fin').addEventListener('pointerdown', e => {
@@ -5966,6 +5967,12 @@ function input() {
     on = stick.id === null && coast.now < coast.until ? coast : { x: I.sx || 0, y: I.sy || 0 },
     [wx, wz] = down ? look.walk(kx || on.x, kz || on.y) : [kx * f1 || on.x * f1, kz * f1 || on.y * f1];
   coast.now += S.TICK;
+  // what was in the flippers ran out or was swapped while the button was down: the next one waits for a new press
+  if (I.gunWas !== p.gun) {
+    if (I.hold && I.gunWas !== undefined) I.block = true;
+    I.gunWas = p.gun;
+    if (I.block) p.chg = 0;
+  }
   if (down) sightLine(p);
   const o = {
     mx: wx,
@@ -6011,13 +6018,14 @@ function input() {
       return o;
     }
   }
-  if ((I.hold && auto) || I.tap) {
+  if ((I.hold && auto && !I.block) || I.tap) {
     if (p.cool <= 0 || W?.fuel) {
       o.fire = I.shot || (I.aim ? aimNow(p) : S.autoAim(s, p));
       I.tap = 0;
       I.shot = null;
       o.charge = false;
-    } else if (++I.tap > 24) {
+    } else if (I.tap && ++I.tap > 24) {
+      // only a real tap may wait its turn: a button that is simply held must not leave one behind
       I.tap = 0;
       I.shot = null;
     }
