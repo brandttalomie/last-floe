@@ -30,9 +30,8 @@ export const mats = {
   tree: snowy(std({ side: T.DoubleSide }), '(.6 - .32 * uOne)'),
   snow: new T.MeshStandardMaterial({ color: '#f4f9fd', roughness: 0.95 }),
   pack: std({ roughness: 0.95 }), // snow that somebody or the wind has pressed: heaps, roofs, snowmen
-  clear: new T.MeshStandardMaterial({ color: '#dff4fb', roughness: 0.08, transparent: true, opacity: 0.14, depthWrite: false }), // the great window of the card house
+  clear: new T.MeshStandardMaterial({ color: '#dff4fb', roughness: 0.08, transparent: true, opacity: 0.2, depthWrite: false }), // clear glass: a greenhouse
   timber: worn(std()), // wood indoors: no snow lies on it
-  pane: new T.MeshStandardMaterial({ color: '#dff4fb', roughness: 0.08, transparent: true, opacity: 0.2, depthWrite: false }), // clear glass: a greenhouse
   glass: new T.MeshStandardMaterial({ color: '#ffe2a0', roughness: 0.1, transparent: true, opacity: 0.85, emissive: '#ffb648', emissiveIntensity: 0.5 }),
 };
 const add = (g, m, x = 0, y = 0, z = 0, ry = 0, line = true) => {

@@ -276,8 +276,11 @@ export function build(kind, x, z, yaw) {
   return crew.wall(3.1, -3.6, 3.1, 0.1, 1.9);
 }
 // where it would go: a blue shape in front of you, in the building zone only
-const ghost = new T.Mesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new T.MeshBasicMaterial({ color: '#2f9bff', transparent: true, opacity: 0.2, depthWrite: false }));
-ghost.frustumCulled = false;
+const ghost = new T.Group(),
+  foot = new T.Mesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new T.MeshBasicMaterial({ color: '#2f9bff', transparent: true, opacity: 0.4, depthWrite: false })),
+  frame = new T.LineSegments(new T.EdgesGeometry(foot.geometry), new T.LineBasicMaterial({ color: '#1c6fd0', transparent: true, opacity: 0.75 }));
+ghost.add(foot, frame);
+foot.frustumCulled = frame.frustumCulled = false;
 ghost.visible = false;
 ghost.whole = true;
 scene.add(ghost);
@@ -288,7 +291,8 @@ export function plan(kind, me) {
   const [w, h, d] = { wall: [3.8, HEIGHTS.tall, 0.7], low: [3.8, HEIGHTS.low, 0.7], tower: [1.9, HEIGHTS.tall, 1.9], scoop: [0.5, 0.06, 0.5], pack: [0.5, 0.06, 0.5] }[kind];
   ghost.position.set(LAB.x + a, hAt(LAB.x + a, LAB.z + b) + 0.02, LAB.z + b);
   ghost.rotation.y = me.yaw;
-  ghost.scale.set(w, h, d);
+  foot.scale.set(w, min(h, 0.14), d);
+  frame.scale.set(w, h, d);
 }
 // something hits the snow hard: what was built breaks and slides down, and a blast leaves a hole
 export function wreck(x, z, r, hole = 0) {
@@ -350,12 +354,12 @@ export function list(skip) {
 let beat = 0;
 export const shown = { left: 0 };
 const LQ1 = new T.Vector3();
-export function thin(eye) {
-  if (beat++ % 12) return;
+export function thin(eye, now = false) {
+  if (beat++ % 12 && !now) return;
   shown.left = 0;
   // a clump of trees you can hardly make out has a fraction of the triangles
   for (const o of wood2) {
-    o.near1 ??= o.geometry;
+    if (o.geometry !== SPARE) o.near1 = o.geometry;
     o.boundingSphere || o.computeBoundingSphere();
     const g = LQ1.copy(o.boundingSphere.center).distanceTo(eye) - o.boundingSphere.radius > 16 ? SPARE : o.near1;
     if (o.geometry !== g) o.geometry = g;

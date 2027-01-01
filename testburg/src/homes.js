@@ -157,8 +157,8 @@ const MAKE = {
     const f = 1.7, leaf = ['#2f6b48', '#3f8355', '#5a9a5e', '#27583c'], bloom = ['#e8556f', '#ffb7c8', '#ffd76a', '#b98ad8'];
     p.door(-0.4, f, '#5a9a6e', { frame: '#ffffff', round: true });
     // roses over the door and up the corner
-    p.add('tree', P.arc('#4a3524', 0.78, 0.035, PI, -0.4, 1.55, f + 0.3), ...[-1, 1].map(s => P.rod('#4a3524', 0.035, 1.6, -0.4 + s * 0.78, 0.75, f + 0.3)), on(30, i => { const u = (i / 29) * 5 - 2.5, a = PI / 2 - max(-PI / 2, min(PI / 2, u * 1.05)), x = abs(u) > 1.5 ? -0.4 + Math.sign(u) * 0.78 : -0.4 + cos(a) * 0.78, y = abs(u) > 1.5 ? 1.55 - (abs(u) - 1.5) * 1.4 : 1.55 + sin(a) * 0.78; return [P.ball(leaf[i % 4], 0.13, x + sin(i * 2.4) * 0.05, y, f + 0.3 + cos(i * 1.7) * 0.05, 1, 0.8, 1), i % 2 ? P.ball(bloom[i % 2 ? 0 : 1], 0.065, x + cos(i * 2.1) * 0.1, y + 0.04, f + 0.42) : []]; }));
-    p.solid(-1.18, f + 0.3, 0.1).solid(0.38, f + 0.3, 0.1);
+    p.add('tree', P.arc('#4a3524', 0.78, 0.035, PI, -0.4, 1.55, f + 0.95), ...[-1, 1].map(s => P.rod('#4a3524', 0.035, 1.6, -0.4 + s * 0.78, 0.75, f + 0.95)), on(30, i => { const u = (i / 29) * 5 - 2.5, a = PI / 2 - max(-PI / 2, min(PI / 2, u * 1.05)), x = abs(u) > 1.5 ? -0.4 + Math.sign(u) * 0.78 : -0.4 + cos(a) * 0.78, y = abs(u) > 1.5 ? 1.55 - (abs(u) - 1.5) * 1.4 : 1.55 + sin(a) * 0.78; return [P.ball(leaf[i % 4], 0.13, x + sin(i * 2.4) * 0.05, y, f + 0.95 + cos(i * 1.7) * 0.05, 1, 0.8, 1), i % 2 ? P.ball(bloom[i % 2 ? 0 : 1], 0.065, x + cos(i * 2.1) * 0.1, y + 0.04, f + 1.07) : []]; }));
+    p.solid(-1.18, f + 0.95, 0.1).solid(0.38, f + 0.95, 0.1);
     // windows with boxes full of flowers
     const pot = (x, y, z, w) => { p.add('wood', P.soft('#a5683c', w, 0.2, 0.24, x, y, z)); p.add('tree', on(Math.round(w * 9), i => [P.ball(leaf[i % 4], 0.09, x - w / 2 + 0.08 + i * 0.11, y + 0.13, z + (i % 2) * 0.05), P.ball(bloom[(i * 3) % 4], 0.055, x - w / 2 + 0.1 + i * 0.11, y + 0.22 + (i % 3) * 0.02, z + 0.06)])); };
     p.window(1.25, 1.28, f - 0.02, 0.85, 0.75, 0, '#ffffff', { shut: '#7fae8b' });
@@ -170,7 +170,7 @@ const MAKE = {
     // the glass house
     const X = 3.0, W = 1.7, D = 2.6;
     p.add('wood', ...[-1, 1].flatMap(s => [P.soft('#ffffff', W, 0.5, 0.1, X, 0.25, s * D / 2), ...on(4, i => P.soft('#ffffff', 0.06, 1.25, 0.06, X - W / 2 + (i * W) / 3, 1.05, s * D / 2)), P.soft('#ffffff', W + 0.08, 0.07, 0.09, X, 1.68, s * D / 2)]), P.soft('#ffffff', 0.1, 0.5, D, X + W / 2, 0.25, 0), on(5, i => [P.soft('#ffffff', 0.06, 1.25, 0.06, X + W / 2, 1.05, -D / 2 + (i * D) / 4), P.soft('#ffffff', 1.02, 0.05, 0.05, X + 0.44, 1.97, -D / 2 + (i * D) / 4, 0, 0, -0.62), P.soft('#ffffff', 1.02, 0.05, 0.05, X - 0.44, 1.97, -D / 2 + (i * D) / 4, 0, 0, 0.62)]), P.soft('#ffffff', 0.08, 0.08, D + 0.1, X, 2.28, 0));
-    p.add('pane', ...[-1, 1].map(s => P.box('#ffffff', W, 1.2, 0.02, X, 1.08, s * D / 2)), P.box('#ffffff', 0.02, 1.2, D, X + W / 2, 1.08, 0), ...[-1, 1].map(s => P.box('#ffffff', 1.0, 0.02, D, X + s * 0.43, 1.97, 0, 0, 0, -s * 0.62)));
+    p.add('clear', ...[-1, 1].map(s => P.box('#ffffff', W, 1.2, 0.02, X, 1.08, s * D / 2)), P.box('#ffffff', 0.02, 1.2, D, X + W / 2, 1.08, 0), ...[-1, 1].map(s => P.box('#ffffff', 1.0, 0.02, D, X + s * 0.43, 1.97, 0, 0, 0, -s * 0.62)));
     p.add('tree', on(15, i => { const x = X - 0.5 + (i % 3) * 0.5, z = -1.05 + ((i / 3) | 0) * 0.52, h = 0.5 + ((i * 0.618) % 1) * 0.7; return [P.cup('#b5603a', 0.09, 0.13, 0.2, x, 0.6, z), P.rod(leaf[3], 0.02, h, x, 0.65 + h / 2, z), on(4, j => P.egg(leaf[(i + j) % 4], 0.15, 1.3, 0.35, 0.6, x + cos(j * 1.6 + i) * 0.12, 0.75 + (h * (j + 1)) / 4, z + sin(j * 1.6 + i) * 0.12, 0, j * 1.6)), P.ball(bloom[i % 4], 0.09, x, 0.72 + h, z)]; }));
     p.add('wood', on(3, i => P.soft(WOOD.pale, 0.4, 0.05, D - 0.2, X - 0.5 + i * 0.5, 0.48, 0)));
     p.solid(X, 0, W / 2 + 0.08, D / 2 + 0.08);
@@ -184,7 +184,7 @@ const MAKE = {
     p.say('Take one', 0.5, -2.2, 0.94, f + 1.6, { back: '#ffffff', ink: '#7b3a50' });
     p.solid(-2.2, f + 1.4, 0.3);
     // tubs by the path, and a watering can
-    for (const [x, z, k] of [[-1.5, f + 0.75, 0], [0.7, f + 0.75, 1]]) p.add('tree', P.cup('#b5603a', 0.2, 0.28, 0.38, x, 0.2, z), on(9, i => [P.ball(leaf[i % 4], 0.16, x + cos(i * 2.4) * 0.17, 0.46 + (i % 3) * 0.07, z + sin(i * 2.4) * 0.17), P.ball(bloom[(i + k) % 4], 0.07, x + cos(i * 2.1) * 0.22, 0.58 + (i % 3) * 0.06, z + sin(i * 2.1) * 0.22)])), p.solid(x, z, 0.3);
+    for (const [x, z, k] of [[-1.75, f + 0.6, 0], [0.62, f + 0.45, 1]]) p.add('tree', P.cup('#b5603a', 0.2, 0.28, 0.38, x, 0.2, z), on(9, i => [P.ball(leaf[i % 4], 0.16, x + cos(i * 2.4) * 0.17, 0.46 + (i % 3) * 0.07, z + sin(i * 2.4) * 0.17), P.ball(bloom[(i + k) % 4], 0.07, x + cos(i * 2.1) * 0.22, 0.58 + (i % 3) * 0.06, z + sin(i * 2.1) * 0.22)])), p.solid(x, z, 0.3);
     p.add('metal', P.cup('#6fb4c4', 0.13, 0.11, 0.24, 2.35, 0.14, f + 0.7), P.rod('#6fb4c4', 0.022, 0.3, 2.53, 0.22, f + 0.7, 0, 0, -0.9), P.arc('#6fb4c4', 0.12, 0.018, PI, 2.3, 0.24, f + 0.7, 0, 0, 0.6));
     p.solid(2.38, f + 0.7, 0.16);
   },

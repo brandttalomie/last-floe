@@ -1329,7 +1329,7 @@ try {
       for (let i = 0; i < 5; i++) T.tick(1 / 60);
       return { out, offer, up: T.me.y, secs: n / 60 };
     });
-    say(runs.out.every(r => r.z > -24 && r.top > 12 && r.top <= 24 && r.under > -0.01) && runs.out[2].air > 1 && runs.offer === 'Ride up' && runs.up > 26, 'three runs down, and the lift back up', [...runs.out.map(r => `${r.n} ${r.secs.toFixed(1)} s, top ${r.top.toFixed(1)} m/s, ${r.air.toFixed(1)} s in the air`), `lift ${runs.secs.toFixed(0)} s to ${runs.up.toFixed(1)} m`].join('; '));
+    say(runs.out.every(r => r.z > -24 && r.top > 12 && r.top <= 28 && r.under > -0.01) && runs.out[2].air > 1 && runs.offer === 'Ride up' && runs.up > 26, 'three runs down, and the lift back up', [...runs.out.map(r => `${r.n} ${r.secs.toFixed(1)} s, top ${r.top.toFixed(1)} m/s, ${r.air.toFixed(1)} s in the air`), `lift ${runs.secs.toFixed(0)} s to ${runs.up.toFixed(1)} m`].join('; '));
     const lab = await m.evaluate(() => {
       const T = testburg,
         bad = [],

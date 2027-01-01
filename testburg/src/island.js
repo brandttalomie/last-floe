@@ -23,7 +23,7 @@ export const PLACES = [
   { id: 'village', name: 'Village', x: -47.5, z: 3, r: 12, at: [-38.4, 3, -1.57], for: 'Six homes. The rooms come later', color: '#a55fd0' },
   HOUSE
     ? { id: 'cards', name: 'Card house', x: 9, z: -21.5, r: 10.5, at: [-1.9, -23.1, 1.62], for: 'Go in and play cards. Pool and dock out back', color: '#c8453c' }
-    : { id: 'cards', name: 'Card cabin', x: 2.6, z: -23.6, r: 6.5, at: [3.9, -14.2, 3.05], for: 'Cards on the porch, a warm pool over the sea', color: '#c8453c' },
+    : { id: 'cards', name: 'Card cabin', x: 2.6, z: -23.6, r: 6.5, at: [1.2, -14, 2.98], for: 'Cards on the porch, a warm pool over the sea', color: '#c8453c' },
 ];
 export const place = id => PLACES.find(p => p.id === id);
 export const HOMES = [
