@@ -1,6 +1,7 @@
 // The whole of Testburg, in one list: where each place is, what it is for, and how the ground lies there. The ground, the map, the signs and
 // travelling all read it from here, so nothing can say two different things. x is east (the sea), z is south; the town square is 0, 0.
 import { Snow } from '../snowlab/snow.mjs';
+import { DEEP, HOLES, hole } from './deeprun.js';
 const { min, max, hypot, exp, sin, sqrt, abs } = Math;
 const sm = (a, b, x) => ((x = max(0, min(1, (x - a) / (b - a)))), x * x * (3 - 2 * x));
 // The card house on its own point in the sea, or the card cabin that stood there before (switch: cardhouse). The land is made once, so the
@@ -18,6 +19,7 @@ export const PLACES = [
   { id: 'range', name: 'Weapons range', x: -3, z: 20, r: 8, at: [-1.5, 8.6, 0], for: 'Guns, on snowmen 6 to 30 meters out', color: '#f2a51f' },
   { id: 'lab', name: 'Snow lab', x: -27, z: 3, r: 9, at: [-20.7, 7.4, -1.8], for: 'The building zone: dig, pile, build forts, blow them up', color: '#2f7df0' },
   { id: 'hill', name: 'Slide hill', x: -21, z: -62, r: 30, at: [-22, -100.6, 0], for: 'Three long runs, four jumps and a chairlift', color: '#17a368' },
+  ...(DEEP ? [{ id: 'deep', name: 'Deep Run', x: HOLES.top.x, z: HOLES.top.z, r: 3.4, at: [HOLES.top.x, HOLES.top.z - 3.4, 0], for: 'Dive in: a race of 1200 meters under a hill of 80', color: '#1d7fa6' }] : []),
   { id: 'lake', name: 'Frozen lake', x: -17, z: -14, r: 6, at: [-10.4, -13, -1.6], for: 'No grip. Slide right across it', color: '#5bb8d8' },
   { id: 'woods', name: "Old Fin's camp", tag: 'Old Fin', x: -28, z: 24, r: 7, at: [-23.6, 19.6, -0.75], for: 'After dusk: a fire, a guitar, tall tales', color: '#8a5a33' },
   { id: 'village', name: 'Village', x: -47.5, z: 3, r: 12, at: [-38.4, 3, -1.57], for: 'Six homes. The rooms come later', color: '#a55fd0' },
@@ -141,6 +143,6 @@ export const onRun = (x, z) => z < HEAD + 3.5 ? x > -50 && x < -2 && z > NORTH :
 // may something stand here that is only scenery, such as a tree?
 export function free(x, z) {
   if (PLACES.some(p => p.id !== 'town' && p.id !== 'range' && p.id !== 'hill' && hypot(x - p.x, z - p.z) < p.r + (p.id === 'lab' ? 4 : 1.5))) return false;
-  if (z < -16 && onRun(x, z)) return false;
+  if ((z < -16 && onRun(x, z)) || hole(x, z, 9)) return false;
   return onPath(x, z) > 2.6 && !(z < -7 && z > -18 && x > -9) && !(z < -17 && z > -42 && x > -9 && x < (HOUSE ? 21 : 9));
 }

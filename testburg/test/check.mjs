@@ -15,7 +15,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'deep', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
   QUICK = ['lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -1818,6 +1818,133 @@ try {
   });
   say(/blocked/.test(w.state) && w.broke && w.hidden && !err.length, 'where Jolt is blocked, the town works as it did', JSON.stringify(w) + err.join());
   await m.close();
+  });
+  // the Deep Run: in at the top, down 1200 m and out at the foot, again and again. Nobody may see where one place turns into the other
+  await part('deep', async () => {
+    const m = await open(browser, url, { width: 390, height: 760, touch: true, sharp: 0.5, play: true });
+    await m.evaluate(() => {
+      // ridden by the one who rides for the others, so every run is a real one
+      window.ridden = (n = 1, draw = 0) => {
+        const T = testburg, S = T.deep.S, K = T.deep.K, out = { bad: new Set(), jump: 0, times: [], most: 0, tri: 0 };
+        for (let k = 0; k < n; k++) {
+          let was = null, line = {};
+          for (let i = 0; i < 9000; i++) {
+            if (S.ph === 'ride') {
+              // his own notes, so that yours stay as they are
+              Object.assign(line, { s: S.r.s, x: S.r.x, v: S.r.v, vx: S.r.vx, item: S.r.item, o: 1, off: 3 });
+              K.steer(T.deep.C, line, S.T);
+              T.walk.x = line.u;
+              if (S.r.jmp && S.r.a > 1.4 && S.r.va > 0) T.deep.jump();
+              if (S.r.item >= 0 && i % 90 === 0) T.deep.use();
+            } else T.walk.x = 0;
+            const crossed = S.crossed;
+            const blind = !(draw && i % draw === 0);
+            T.step(1 / 60, 1, blind);
+            if (!S.on) break;
+            const c = T.cam.position, me = T.me, o = [c.x - me.x, c.y - me.y, c.z - me.z];
+            if (![...o, me.x, me.y, me.z, c.y].every(Number.isFinite)) out.bad.add('lost count at ' + S.ph);
+            if (was && S.crossed !== crossed) out.jump = Math.max(out.jump, Math.hypot(...o.map((v, j) => v - was[j])));
+            was = o;
+            if (S.ph === 'ride') {
+              if (c.y < T.hAt(c.x, c.z) + 0.25) out.bad.add(`the camera is in the snow at ${S.r.s.toFixed(0)} m`);
+              const p = me.k.p.g.position.clone().setY(me.y + 0.5).project(T.cam);
+              if (Math.abs(p.x) > 0.92 || Math.abs(p.y) > 0.95) out.bad.add(`you are out of the picture at ${S.r.s.toFixed(0)} m`);
+            }
+            if (draw && i % draw === 0) { const f = T.info(); out.most = Math.max(out.most, f.calls); out.tri = Math.max(out.tri, f.triangles); }
+          }
+          if (S.on) { out.bad.add(`stuck in ${S.ph} at ${S.r?.s.toFixed(0)} m`); break; }
+          out.times.push([S.over?.t, S.over?.place]);
+          T.step(1 / 60, 1, true);
+          const h = T.deep.HOLES.foot, d = Math.hypot(T.me.x - h.x, T.me.z - h.z);
+          if (d > 9 || Math.abs(T.me.y - T.hAt(T.me.x, T.me.z)) > 4) out.bad.add('came out somewhere else');
+          for (let i = 0; i < 90; i++) T.step(1 / 60, 1, true);
+          T.DO.dive ? (Object.assign(T.me, { x: h.x, z: h.z - 3, y: undefined, sl: 0, air: false }), T.DO.dive()) : 0;
+        }
+        T.deep.stop();
+        return { ...out, bad: [...out.bad], jump: +out.jump.toFixed(3) };
+      };
+      testburg.travel('deep');
+      testburg.step(1 / 60, 10, true);
+      testburg.DO.dive();
+    });
+    const loops = await m.evaluate(() => ridden(6));
+    say(!loops.bad.length && loops.times.length === 6, 'the Deep Run: six times round, in at a hole and out at the foot', loops.bad.slice(0, 6).join(', ') || loops.times.map(t => `${t[0].toFixed(0)} s, ${t[1]}.`).join(' '));
+    say(loops.jump < 0.6, 'the camera changes over with you', `${(loops.jump * 100).toFixed(0)} cm in the picture of the change, falling at 20 m/s`);
+    // the last picture of one place against the first of the other, dot by dot
+    const seam = await m.evaluate(() => {
+      const T = testburg, S = T.deep.S, L = T.deep.SEAM, gl = document.getElementById('view').getContext('webgl2'), out = [];
+      const shot = () => { const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+      const pair = s => {
+        T.step(1e-5, 1);
+        S.l = L - s * S.v * 1.5e-5;
+        T.step(1e-5, 1);
+        const a = shot(), x = T.me.x;
+        T.step(1e-5, 1);
+        const b = shot();
+        let n = 0;
+        for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 24) n++;
+        out.push({ far: Math.abs(T.me.x - x), off: (n * 400) / a.length, blank: a.every(v => v === a[0]) });
+      };
+      T.travel('deep');
+      T.step(1 / 60, 10, true);
+      T.DO.dive();
+      for (let i = 0; i < 300 && !(S.ph === 'in' && S.l + S.v / 60 > L - 0.02); i++) T.step(1 / 60, 1, true);
+      pair(1);
+      for (let i = 0; i < 300 && S.ph !== 'ride'; i++) T.step(1 / 60, 1, true);
+      S.r.s = T.deep.END - 8;
+      for (let i = 0; i < 400 && !(S.ph === 'out' && S.l - S.v / 60 < L + 0.02); i++) T.step(1 / 60, 1, true);
+      pair(-1);
+      T.deep.stop();
+      return out;
+    });
+    say(seam.every(q => q.far > 500 && !q.blank && q.off < 3), 'nothing in the picture gives the change away', seam.map(q => `${q.off.toFixed(1)}% of the dots differ, ${q.far.toFixed(0)} m apart`).join('; '));
+    const cost = await m.evaluate(() => (testburg.travel('deep'), testburg.step(1 / 60, 10, true), testburg.DO.dive(), ridden(1, 45)));
+    say(cost.most <= limit.calmDraws && cost.tri <= limit.calmTriangles, 'the whole way costs no more than the town may', `${cost.most} / ${Math.round(cost.tri / 1000)}k`);
+    const ends = await m.evaluate(() => {
+      const T = testburg, S = T.deep.S, bad = [];
+      for (const [n, f] of [['the map', () => T.travel('lake')], ['Reset', () => T.reset()], ['Leave', () => document.getElementById('dQuit').click()], ['a fight', () => T.startFight('snow')]]) {
+        T.travel('deep');
+        T.step(1 / 60, 10, true);
+        T.DO.dive();
+        for (let i = 0; i < 260; i++) T.step(1 / 60, 1, true);
+        if (S.ph !== 'ride') bad.push(`${n}: never got in`);
+        f();
+        T.step(1 / 60, 3, true);
+        if (S.on || document.body.classList.contains('deep') || T.deep.below(T.me.x) || T.me.k.p.g.rotation.x || T.deep.S.bots.some(b => !b.k.hidden)) bad.push(`${n} leaves something of it behind`);
+      }
+      T.endFight();
+      return bad;
+    });
+    say(!ends.length, 'whatever takes you away ends the run', ends.join(', '));
+    say(!m.errors.length, 'no errors in the Deep Run', m.errors.join(' | '));
+    await m.close();
+    // on every phone: the buttons are on the screen, big enough, and not on top of one another
+    for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]]) {
+      const q = await open(browser, url, { width, height, touch: true, sharp: 0.3, play: true });
+      const bad = await q.evaluate(() => {
+        const T = testburg;
+        T.travel('deep');
+        T.step(1 / 60, 10, true);
+        T.DO.dive();
+        for (let i = 0; i < 200; i++) T.step(1 / 60, 1, true);
+        const R = ['dTop', 'dQuit', 'dJump', 'dItem', 'stick'].map(id => [id, document.getElementById(id).getBoundingClientRect()]), bad = [];
+        R.forEach(([a, r], i) => {
+          if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push(a + ' off the screen');
+          if (a !== 'dTop' && Math.min(r.width, r.height) < 44) bad.push(a + ' too small');
+          for (const [b, s] of R.slice(i + 1)) if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom) bad.push(`${a} over ${b}`);
+        });
+        return bad;
+      });
+      say(!bad.length, `its buttons, ${width} x ${height}`, bad.join(', '));
+      await q.close();
+    }
+    const o = await browser.newPage({ viewport: { width: 402, height: 758 }, deviceScaleFactor: 0.35 });
+    await o.addInitScript(() => (localStorage.setItem('testburg-on', '{"deep":false}'), (window.testbench = true), (window.requestAnimationFrame = () => 0)));
+    await o.goto(url);
+    await o.waitForFunction(() => document.getElementById('load').hidden, null, { timeout: 120000, polling: 200 });
+    const off = await o.evaluate(() => { const T = testburg, c = T.lands.hAt; Object.assign(T.me, { x: -28.5, z: -101.3, y: undefined }); T.step(1 / 60, 20); return [T.PLACES.some(p => p.id === 'deep'), T.deep.S.on]; });
+    say(!off[0] && !off[1], 'switched off, there is no hole in the snow', off.join());
+    await o.close();
   });
   // the card house: in and out of both doors, everything in it solid, a hand of cards played to the end, and the old cabin behind its switch
   await part('house', async () => {
