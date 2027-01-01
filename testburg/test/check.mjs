@@ -1873,11 +1873,12 @@ try {
         T.orbit.az = i * 1.3;
         key('w', 1);
         for (let k = 0; k < 420; k++) T.tick(1 / 60);
-        T.step(1 / 60, 20);
+        T.step(1 / 60, 60);
         key('w', 0);
         const { x, z } = T.me, c = T.cam.position;
         if (!(x > X && x < X + 24 && Math.abs(z - Z) < 11)) bad.push(`through the wall: ${x.toFixed(1)}, ${z.toFixed(1)}`);
-        if (!(c.x > X - 0.1 && c.x < X + 24.1 && Math.abs(c.z - Z) < 11.1 && c.y < 8.4)) bad.push(`the camera is outside: ${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}`);
+        // it may stand behind a wall, which is not there from that side, but never far off or under the floor
+        if (!(c.distanceTo(T.me.k.p.g.position) < 6.5 && c.y > 0.3 && c.y < 8.4)) bad.push(`the camera is lost: ${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}`);
       }
       // nothing in there can be walked through
       const V = T.cam.position.constructor, v = new V(), holes = [];
@@ -1912,6 +1913,76 @@ try {
       return { bad, worst };
     });
     say(!doors.bad.length && doors.worst < 0.6, 'the card house: 25 trips through both doors, and no way through a wall', [...new Set(doors.bad)].slice(0, 8).join(', ') || doors.worst.toFixed(2) + ' s to the dark');
+    // from Brandt's recording of 26: wherever you stand in the room, on a porch, by the pool or on the dock, you are in the picture
+    const seen = await m.evaluate(() => {
+      const T = testburg, L = T.lands, V = T.cam.position.constructor, h = new V(), bad = [], spots = [];
+      let n = 0;
+      const solid = (x, z) => L.wide.some(o => {
+        const q = { x, y: 0.4, z, ox: x, oy: 0.4, oz: z };
+        o.out(q, 0.33);
+        return q.x !== x || q.z !== z;
+      });
+      T.hour('day');
+      T.travel('cards');
+      for (let x = 2.8; x < 32; x += 1.9) for (let z = -26.5; z < -17; z += 1.9) if (x < 18 || (z > -22.3 && z < -18.3)) spots.push([x, z]);
+      for (let a = 0.7; a < 22; a += 2.9) for (let c = 0.7; c < 24; c += 2.9) spots.push([300 + c, -34.5 + a]);
+      for (const [x, z] of spots) {
+        if (solid(x, z)) continue;
+        for (let k = 0; k < 4; k++) {
+          Object.assign(T.me, { x, z, x0: x, z0: z, y: undefined });
+          T.orbit.az = k * 1.571 + 0.3;
+          T.me.yaw = T.orbit.az + Math.PI;
+          T.step(1 / 60, 24);
+          if (Math.hypot(T.me.x - x, T.me.z - z) > 0.6) continue;
+          n++;
+          h.copy(T.me.k.p.g.position);
+          h.y += 0.9;
+          const d = h.distanceTo(T.cam.position);
+          h.project(T.cam);
+          if (Math.abs(h.x) > 1 || h.y < -0.8 || h.y > 0.8 || d < 2.6) bad.push(`${x.toFixed(1)}, ${z.toFixed(1)}`);
+        }
+      }
+      return { n, bad };
+    });
+    say(seen.n > 250 && !seen.bad.length, 'round the house and in it, the camera always has you whole', `${seen.bad.length} of ${seen.n} out of the picture. ${seen.bad.slice(0, 6).join('; ')}`);
+    const dock = await m.evaluate(() => {
+      const T = testburg, bad = [], t = document.getElementById('crossT'), V = T.cam.position.constructor;
+      T.travel('cards');
+      // shots leave from your flippers, not from the bottom of the sea under the dock
+      for (const x of [22, 24, 28.2]) for (const az of [0.5, 1.2, 1.57, 2, -1.57]) {
+        Object.assign(T.me, { x, z: -20.3, y: undefined });
+        T.orbit.az = az;
+        T.step(1 / 60, 40);
+        if (t.textContent === 'Blocked') bad.push(`blocked on the dock at ${x}, looking ${az}`);
+      }
+      // and your feet are on the boards
+      const p = new V();
+      for (const [n, x, z, y] of [['the dock', 24, -20.3, 0.16], ['the porch', 3, -23.5, 0.22], ['the room', 306, -23.5, 0], ['the pit', 308.6, -23.5, -0.3]]) {
+        Object.assign(T.me, { x, z, y: undefined });
+        T.step(1 / 60, 30);
+        for (const f of T.me.gait.feet) if (Math.abs(p.setFromMatrixPosition(f.o.matrixWorld).y - y) > 0.12) bad.push(`feet ${(p.y - y).toFixed(2)} m off ${n}`);
+      }
+      // in the room you walk, you do not glide
+      const key = (k, d) => dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { key: k }));
+      Object.assign(T.me, { x: 303, z: -17, y: undefined });
+      T.orbit.az = -Math.PI / 2;
+      key('w', 1);
+      let up = 0;
+      for (let i = 0; i < 120; i++) T.tick(1 / 60), (up += T.me.gait.feet.some(f => f.y > 0.02));
+      key('w', 0);
+      if (up < 50) bad.push(`feet lifted in ${up} of 120 pictures`);
+      // the map in the middle of the cut
+      T.travel('cards');
+      Object.assign(T.me, { x: 2.3, z: -23.5, y: undefined });
+      T.tick(1 / 60);
+      document.getElementById('bDo').click();
+      for (let i = 0; i < 8; i++) T.tick(1 / 60);
+      T.travel('hill');
+      for (let i = 0; i < 60; i++) T.tick(1 / 60);
+      if (T.within(T.me.x)) bad.push('the door still pulls you in after the map');
+      return bad;
+    });
+    say(!dock.length, 'shots from the dock, feet on the boards, steps in the room', dock.slice(0, 6).join(', '));
     const hands = await m.evaluate(() => {
       const T = testburg, D = T.deal, bad = [];
       T.travel('cards');

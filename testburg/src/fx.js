@@ -1,6 +1,6 @@
 // Small things there are many of: brass, chunks, fish, sparks, bullet tails, holes. Each kind is one draw however many there are.
 import * as T from 'three';
-import { scene, hAt } from './world.js';
+import { scene, standAt } from './world.js';
 import { paint, fishG } from './game/brawl-kit.js';
 import { mats } from './town.js';
 import { solids } from './solids.js';
@@ -69,7 +69,7 @@ export class Loose {
             if (b.x !== x) b.vx *= -0.35;
             if (b.z !== z) b.vz *= -0.35;
           }
-        const h = hAt(b.x, b.z) + this.low * b.s;
+        const h = standAt(b.x, b.z) + this.low * b.s;
         if (b.y < h) {
           b.y = h;
           if (b.vy < -1.6) {
@@ -177,7 +177,7 @@ class Lines {
         l.x += l.vx * dt;
         l.y += l.vy * dt;
         l.z += l.vz * dt;
-        if (l.y < hAt(l.x, l.z) + 0.02 && l.vy < 0) l.vy *= -0.45;
+        if (l.y < standAt(l.x, l.z) + 0.02 && l.vy < 0) l.vy *= -0.45;
         D.set(l.vx, l.vy, l.vz);
         len = 0.02 + D.length() * 0.028;
         D.normalize();

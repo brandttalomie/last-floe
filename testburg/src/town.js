@@ -14,6 +14,7 @@ const { sin, cos, PI, hypot, max, min, abs } = Math;
 let sd = 77;
 export const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 const std = o => new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
+const kept = m => ((m.defines = { ...m.defines, KEEP: '' }), m);
 export const mats = {
   wood: worn(snowy(std())),
   log: worn(snowy(std())), // the cabin is too large to thin out as one thing (clear.js), so it has its own of each
@@ -31,6 +32,9 @@ export const mats = {
   snow: new T.MeshStandardMaterial({ color: '#f4f9fd', roughness: 0.95 }),
   pack: std({ roughness: 0.95 }), // snow that somebody or the wind has pressed: heaps, roofs, snowmen
   clear: new T.MeshStandardMaterial({ color: '#dff4fb', roughness: 0.08, transparent: true, opacity: 0.2, depthWrite: false }), // clear glass: a greenhouse
+  // what you walk on: it never thins out, however near the camera comes
+  ground: kept(worn(std())),
+  path: kept(snowy(std({ roughness: 0.85 }))),
   timber: worn(std()), // wood indoors: no snow lies on it
   glass: new T.MeshStandardMaterial({ color: '#ffe2a0', roughness: 0.1, transparent: true, opacity: 0.85, emissive: '#ffb648', emissiveIntensity: 0.5 }),
 };

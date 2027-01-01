@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { U, uPx, woven, ink } from './look.js';
-import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, follow as sheets, shoreX, SEA, POND, onIce, within, INN } from './world.js';
+import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, follow as sheets, shoreX, SEA, POND, onIce, within, INN, standAt } from './world.js';
 import { setTime, aimTime, S, now, dome, uSt, stormAir } from './sky.js';
 import { Gait } from './gait.js';
 import { tilt, aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip } from './shoulder.js';
@@ -442,7 +442,7 @@ function shoot() {
   me.yaw = atan2(aim.x - me.x, aim.z - me.z);
   if (gun === 'mackerel') return slap();
   me.pitch = level(aim);
-  const eye = first ? cam.position.clone() : V(me.x, 1.02 + hAt(me.x, me.z), me.z),
+  const eye = first ? cam.position.clone() : V(me.x, 1.02 + foot(), me.z),
     dir = aim.clone().sub(eye).normalize();
   place(0);
   const mz = muzzle();
@@ -524,12 +524,12 @@ function slabbed(x, y, z, h) {
       say(pick(['Buried!', 'Avalanche!', 'Look out below!']), x, 1.9, z, '#9fe8ff');
     }
   // it lands on you just the same: it weighs you down for a moment, and some of it stays on
-  if (y < hAt(me.x, me.z) + 1 && hypot(me.x - x, me.z - z) < 0.55 && !me.ride && t > (me.iced || 0)) {
+  if (y < foot() + 1 && hypot(me.x - x, me.z - z) < 0.55 && !me.ride && t > (me.iced || 0)) {
     me.iced = t + 2.5;
     me.dig = 0.45;
     jolt(0.16);
-    say(pick(['Brrr!', 'Right on the head!', 'Cold neck!']), me.x, hAt(me.x, me.z) + 1.9, me.z, '#9fe8ff');
-    for (let i = 0; i < 12; i++) puff(me.x + r2() * 0.3, hAt(me.x, me.z) + 1.2, me.z + r2() * 0.3, r2() * 1.6, 0.6 + random(), r2() * 1.6, 0.14, 0.7, ICY[0]);
+    say(pick(['Brrr!', 'Right on the head!', 'Cold neck!']), me.x, foot() + 1.9, me.z, '#9fe8ff');
+    for (let i = 0; i < 12; i++) puff(me.x + r2() * 0.3, foot() + 1.2, me.z + r2() * 0.3, r2() * 1.6, 0.6 + random(), r2() * 1.6, 0.14, 0.7, ICY[0]);
   }
 }
 // ---- somebody is hit -------------------------------------------------------------------------------------------------------
@@ -851,7 +851,7 @@ function chilled(b, d, hit, w, from = me) {
 }
 const palm = () => {
   if (first) return cam.position.clone().addScaledVector(C.set(1, 0, 0).applyQuaternion(cam.quaternion), 0.2).addScaledVector(UP, -0.12).addScaledVector(cam.getWorldDirection(new T.Vector3()), 0.4);
-  return throws.beside(me, me.yaw, 0.45, -0.4, 1.15 + hAt(me.x, me.z));
+  return throws.beside(me, me.yaw, 0.45, -0.4, 1.15 + foot());
 };
 // Whoever the throw is meant for: the spot to throw at so that it meets them on the way they are walking
 function meet(p, w) {
@@ -1845,6 +1845,8 @@ function inside(q, r, move) {
   return hit;
 }
 const P0 = {};
+// how high your feet are: on a dock or a porch that is not where the ground is
+const foot = () => hAt(me.x, me.z) + (me.lift || 0);
 function walkTick(dt) {
   const K = walk.keys,
     kx = (K.d ? 1 : 0) - (K.a ? 1 : 0),
@@ -1876,7 +1878,18 @@ function walkTick(dt) {
   walk.vz += ((fz * y + fx * x) * top - walk.vz) * k;
   if (me.dash) return void (walk.vx = walk.vz = 0);
   if (me.ride) return riding();
-  if (me.sit || card.busy()) return void (walk.vx = walk.vz = 0);
+  if (me.sit) return void (walk.vx = walk.vz = 0);
+  {
+    // up to the door, and a few steps in on the other side
+    const d = card.stroll(me);
+    if (d === 0) return void (walk.vx = walk.vz = 0);
+    if (d) {
+      walk.vx = d[0];
+      walk.vz = d[1];
+      if (hypot(d[0], d[1]) > 0.1) me.yaw += turn(me.yaw, atan2(d[0], d[1])) * min(1, dt * 12);
+      if (d[2]) return void ((me.x = me.x0 = me.x + d[0] * dt), (me.z = me.z0 = me.z + d[1] * dt)); // through the doorway: nothing is in the way there
+    }
+  }
   if (me.hop) {
     const h = me.hop,
       u = min(1, (h.t += dt / 0.55)),
@@ -1889,7 +1902,7 @@ function walkTick(dt) {
     return;
   }
   if (me.sl) sliding(dt, l > 0.3 ? atan2(fx * y - fz * x, fz * y + fx * x) : null, ice);
-  else if (mode === 'shoulder' && !queue && !snow.on && snow.swing > 0.25 && (aiming.want || l <= 0.08)) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 12);
+  else if (mode === 'shoulder' && !within(me.x) && !queue && !snow.on && snow.swing > 0.25 && (aiming.want || l <= 0.08)) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 12);
   const v = hypot(walk.vx, walk.vz);
   // standing still, something heavy that slides into you moves you along
   if (v < 0.02 && !heavy.list.some(p => p.w.on && !p.w.K.light && hypot(p.x - me.x, p.z - me.z) < 1.2)) return;
@@ -1950,7 +1963,7 @@ function walkTick(dt) {
   me.x = me.x0 = q.x;
   me.z = me.z0 = q.z;
   // over the shoulder the body stays on the cross, whichever way the feet go: a shooter that turns its back on what it aims at cannot aim
-  if (mode === 'shoulder' && l > 0.08 && !me.sl && !queue && !snow.on && snow.swing > 0.25) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 14);
+  if (mode === 'shoulder' && !within(me.x) && l > 0.08 && !me.sl && !queue && !snow.on && snow.swing > 0.25) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 14);
   else if (!first && l > 0.08 && !me.sl && !queue && !snow.on && snow.swing > 0.25 && !aimed()) me.yaw += turn(me.yaw, atan2(walk.vx, walk.vz)) * min(1, dt * 10);
   // it swings round behind you by itself, unless you are looking about
   if (!first && !ptr && l > 0.08 && !me.sl && !aimed()) orbit.az += turn(orbit.az, (mode === 'shoulder' ? atan2(walk.vx, walk.vz) : me.yaw) + PI) * min(1, dt * 0.9) * (fight.F.on ? 0.3 : 1) * (0.35 * abs(x) + max(0, y));
@@ -1988,7 +2001,7 @@ function place(dt) {
   if (on('steps') && dt > 0) me.gait.walk(dt, ...mv, onIce(me.x, me.z)), me.gait.body(t);
   if (within(me.x)) {
     if (me.sit) for (const s of [0, 1]) p.fl[s].rotation.set(-1.1, 0, (s ? -1 : 1) * 0.3);
-    return void me.gait.place(1, !k.hidden);
+    return void me.gait.place(me.sit || !on('steps') ? 1 : 0, !k.hidden); // it walks there as it does outside, with nothing in its flippers
   }
   const H = HOLD[gun];
   hand.position.set(...H);
@@ -2105,6 +2118,8 @@ let lifted = 0,
   walls = [];
 function setView(m) {
   if (m === 'first') range.leave?.();
+  // those two look at the town: you come out of the house for them
+  if ((m === 'town' || m === 'follow') && within(me.x)) Object.assign(me, { x: card.WAY.front[0], z: card.WAY.front[1], yaw: card.WAY.front[2], px: undefined, y: undefined }), (me.x0 = me.x), (me.z0 = me.z), indoors();
   cut.p.copy(range.on ? cam.position : lens.eye);
   cut.q.copy(cam.quaternion);
   cut.k = on('camera') && !calm ? 0 : 1;
@@ -2269,7 +2284,7 @@ function look(dt) {
         return ray.intersectObjects(on('clear') ? walls : [...walls, ...props.filter(p => !p.dead && p.r >= 0.4 && p.body).map(p => p.m)], false)[0]?.distance ?? 99;
       }, glide, on('clear'), on('frame'));
       // without that: with your back to something the camera has nowhere to go, and you step out of its way
-      if (!on('clear')) me.k.p.g.visible &&= hypot(cam.position.x - me.x, cam.position.z - me.z) > 1.3 + 0.3 * aiming.a || cam.position.y > hAt(me.x, me.z) + 1.9;
+      if (!on('clear')) me.k.p.g.visible &&= hypot(cam.position.x - me.x, cam.position.z - me.z) > 1.3 + 0.3 * aiming.a || cam.position.y > foot() + 1.9;
     } else {
       cam.position.copy(B).addScaledVector(A, min(n.d, n.wall));
       cam.position.y = max(hAt(cam.position.x, cam.position.z) + 0.4, cam.position.y - (f ? 0 : 0.25));
@@ -2313,7 +2328,7 @@ function look(dt) {
   if (window.testburg.meLook) {
     // tests only: a close look at how you hold it
     const [az, h, d] = window.testburg.meLook,
-      y = hAt(me.x, me.z);
+      y = foot();
     cam.fov = 40;
     cam.position.set(me.x + sin(me.yaw + az) * d, y + h, me.z + cos(me.yaw + az) * d);
     cam.lookAt(me.x + sin(me.yaw) * 0.25, y + 0.8, me.z + cos(me.yaw) * 0.25);
@@ -2369,7 +2384,7 @@ let told = '',
 // Something between you and what the cross is on: the camera sees round it, the shot does not
 function blockedShot(p, bird) {
   if (throws.LOB[gun] || gun === 'snowball' || gun === 'mackerel') return false; // these go over, or walk there
-  const o = first ? cam.position : A.set(me.x, 1.02 + hAt(me.x, me.z), me.z).clone(),
+  const o = first ? cam.position : A.set(me.x, 1.02 + foot(), me.z).clone(),
     d = p.clone().sub(o),
     far = d.length(),
     h = cast(o, d.divideScalar(far), far);
@@ -2506,12 +2521,12 @@ const SX = V(0, 0, 0),
 function shade() {
   const T0 = sun.target.position,
     home = hypot(me.x, me.z) < 9 || range.on || !walk.roam;
-  if (home ? !T0.x && T0.z === -1 && !T0.y : hypot(me.x - T0.x, me.z - T0.z) < 4.5 && abs(hAt(me.x, me.z) - T0.y) < 3) return;
+  if (home ? !T0.x && T0.z === -1 && !T0.y : hypot(me.x - T0.x, me.z - T0.z) < 4.5 && abs(standAt(me.x, me.z) - T0.y) < 3) return;
   if (home) T0.set(0, 0, -1);
   else {
     const d = cam.getWorldDirection(A),
       k = 22 / sun.shadow.mapSize.x;
-    T0.set(me.x + d.x * 2.5, hAt(me.x, me.z), me.z + d.z * 2.5);
+    T0.set(me.x + d.x * 2.5, standAt(me.x, me.z), me.z + d.z * 2.5);
     SX.set(0, 1, 0).cross(sun.dir).normalize();
     SY.copy(sun.dir).cross(SX);
     for (const v of [SX, SY]) T0.addScaledVector(v, round(T0.dot(v) / k) * k - T0.dot(v));
@@ -2562,10 +2577,13 @@ function indoors() {
     unwind(false);
     queue = null;
     hud1();
+    // it is another place: the camera does not fly there
+    Object.assign(now1, { x: me.x, y: standAt(me.x, me.z) + 0.95, z: me.z, az: orbit.az, wall: 99 });
+    cut.k = 1;
   }
   if (!v) return;
   if (scene.environment !== roomLight(hour)) scene.environment = roomLight(hour);
-  sun.intensity = base.i * { day: 0.75, dusk: 0.8, alpen: 0.8, night: 0.35 }[hour] * sky.dim;
+  sun.intensity = base.i * { day: 0.7, dusk: 0.45, alpen: 0.45, night: 0.35 }[hour] * sky.dim;
   scene.environmentIntensity = 1;
   // lamplight, not the blue of the snow
   const [a, b] = { day: [[0.48, 0.385, 0.285], [0.64, 0.55, 0.44]], dusk: [[0.45, 0.33, 0.235], [0.56, 0.43, 0.32]], alpen: [[0.45, 0.335, 0.25], [0.56, 0.44, 0.35]], night: [[0.37, 0.265, 0.175], [0.46, 0.34, 0.235]] }[hour];
@@ -2581,6 +2599,7 @@ function rise(v = true) {
   document.body.classList.remove('dealt');
 }
 function reset() {
+  card.leave();
   endFight();
   for (const p of props) {
     mend(p);
@@ -2688,7 +2707,7 @@ function tick(dt) {
   heavy.tick(
     dt,
     on,
-    [range.on || me.k.hidden ? null : { x: me.x, y: hAt(me.x, me.z), z: me.z }, ...birds.map(b => (b.k.hidden || b.rag || b.old || b.st !== 'stand' ? null : { x: b.x, y: hAt(b.x, b.z), z: b.z }))],
+    [range.on || me.k.hidden ? null : { x: me.x, y: foot(), z: me.z }, ...birds.map(b => (b.k.hidden || b.rag || b.old || b.st !== 'stand' ? null : { x: b.x, y: hAt(b.x, b.z), z: b.z }))],
     (p, v) => {
       const n = near(p.x, p.z) * min(1, v / 7);
       p.kind === 'ball' ? snd.pop(0.25 * n) : p.mat === 'snow' ? snd.snow() : snd.thud(0.25 + 0.7 * n);
@@ -3269,6 +3288,7 @@ function problem() {
 // ---- the snowman range and the town, and the way between them
 let there = false;
 function go(v) {
+  card.leave();
   there = v && on('lane');
   Object.assign(me, there ? { x: lane.LINE.x, z: lane.LINE.z, yaw: 0 } : { x: START.x, z: START.z, yaw: PI }, { px: undefined, dash: 0, y: undefined, ride: null, hop: null, run: null, sl: 0, air: false });
   me.x0 = me.x;
@@ -3529,6 +3549,7 @@ function setMap(v) {
   } else $('bMap').focus({ preventScroll: true });
 }
 function travel(id) {
+  card.leave();
   const p = spot(id);
   if (!p || fight.F.on) return;
   if (range.on || range.out) range.leave?.();
@@ -3541,7 +3562,7 @@ function travel(id) {
     me.gait.reset();
   }
   cut.k = 1; // it is not flown there: the camera would go through a hill
-  Object.assign(now1, { x: me.x, y: hAt(me.x, me.z) + 0.95, z: me.z, az: orbit.az });
+  Object.assign(now1, { x: me.x, y: standAt(me.x, me.z) + 0.95, z: me.z, az: orbit.az });
   was = null;
   toast(p.name + '. ' + p.for);
 }
@@ -3594,6 +3615,9 @@ const DO = {
       orbit.az = yaw + PI;
       eye.yaw = yaw;
       aiming.pitch = within(x) ? -0.12 : -0.07;
+      was = within(x) ? undefined : spot('cards'); // you know where you are
+      aiming.b = 1;
+      tilt.v = 0;
       me.gait.reset();
       walk.vx = walk.vz = 0;
       cut.k = 1;
@@ -3738,7 +3762,7 @@ fight.init({
 // does a shot from o meet you before `far`? Lying down you are half as tall
 function struckMe(o, d, far) {
   if (me.out) return 0;
-  const y0 = hAt(me.x, me.z);
+  const y0 = foot();
   for (const [y, r] of me.k.lie > 0.5 ? [[0.3, 0.32]] : [[0.4, 0.35], [0.8, 0.33], [1.2, 0.27]]) {
     A.set(me.x - o.x, y0 + y - o.y, me.z - o.z);
     const u = A.dot(d),
@@ -4076,7 +4100,7 @@ async function start() {
   solidsM.forEach(o => o.roof || quicken(o)); // all but the snow on the roof, which changes shape
   walls = solidsM.filter(o => {
     o.geometry.computeBoundingSphere();
-    return !o.prop && !trees.includes(o) && o.parent === scene && !shots.length && o.geometry.boundingSphere.radius * o.scale.x > 0.9 && !wash1.some(c => c.m === o);
+    return !o.prop && !o.airy && !trees.includes(o) && o.parent === scene && !shots.length && o.geometry.boundingSphere.radius * o.scale.x > 0.9 && !wash1.some(c => c.m === o);
   });
   // the cabin as one plain block, so the camera cannot slip in through a window
   const block = new T.Mesh(new T.BoxGeometry(5, 3.4, 3.8), new T.MeshBasicMaterial());

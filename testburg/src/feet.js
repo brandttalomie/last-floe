@@ -1,7 +1,7 @@
 // The soft dark patch right under whoever stands on the snow. Sun shadows fall away to the side, so without it penguins seem to float,
 // most of all in the shade and in a storm. One draw for all of them. It fades as somebody leaves the ground.
 import * as T from 'three';
-import { scene, hAt, norm } from './world.js';
+import { scene, standAt, over, norm } from './world.js';
 const N = 40,
   o = new T.InstancedMesh(
     new T.CircleGeometry(1, 16),
@@ -28,10 +28,10 @@ o.renderOrder = 1.5; // on the snow, under everything see-through
 o.setColorAt(0, c);
 scene.add(o);
 const put = (i, x, z, y, r, k) => {
-  const g = hAt(x, z),
+  const g = standAt(x, z),
     a = k * Math.max(0, 1 - Math.max(0, y - g) / 0.9);
   if (a < 0.02) return i;
-  norm(x, z, UP);
+  over.f?.(x, z) ? UP.set(0, 1, 0) : norm(x, z, UP);
   M.compose(P.set(x, g + 0.012, z), Q.setFromUnitVectors(Z, UP), S.set(r, r, 1));
   o.setMatrixAt(i, M);
   o.setColorAt(i, c.setRGB(a, a, a));
