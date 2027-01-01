@@ -5304,7 +5304,8 @@ function dye() {
 function open(o) {
   clearBeasts();
   if (o?.uv) readyBeasts();
-  bits.forEach(b => drop3(b.o));
+  bits.forEach(b => (b.body && Heavy.drop(b.body), drop3(b.o))); // out of the engine too: what stays behind in there adds up, and a full engine hangs the page
+  clearLoose();
   marks.forEach(b => drop3(b.o));
   tracers.forEach(b => drop3(b.o));
   shots.forEach(m => drop3(m));
