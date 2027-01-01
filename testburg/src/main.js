@@ -1005,7 +1005,7 @@ function snowTick(q, dt) {
   else if (hit.folk) lands.bump(hit.folk, d.x, d.z, 0.5 + (q.w?.k || 0.3) * 0.6), say('Splat!', p.x, p.y + 0.9, p.z, '#9fe8ff');
   else if (hit.mat === 'ground' && lands.packed(p.x + d.x * 0.15, p.z + d.z * 0.15)) {
     // a soft one sticks and makes the wall a little thicker, a hard one knocks a piece out of it
-    if (q.w?.k > 0.35) lands.wreck(p.x, p.z, 0.2 + 0.24 * q.w.k), crumbs(p.x, p.z, 8);
+    if (q.w?.k > 0.35) lands.wreck(p.x + d.x * 0.2, p.z + d.z * 0.2, 0.34 + 0.34 * q.w.k), crumbs(p.x, p.z, 12);
     else lands.stick(p.x - d.x * 0.1, p.z - d.z * 0.1);
   } else if (hit.roof) roofed(hit, d, q.w ? 2.2 + 3.4 * q.w.k * (q.w.best ? 1.5 : 1) : 2, 0.22, q.w?.k > 0.4 ? 0 : 0.05);
   else if (hit.prop) {
@@ -1035,7 +1035,7 @@ function spray(mz, d, w) {
   if (hit.folk) lands.bump(hit.folk, d.x, d.z, 0.7);
   // heat eats a snow wall away from the front
   if (hit.mat === 'ground' && lands.packed(hit.p.x + d.x * 0.15, hit.p.z + d.z * 0.15)) {
-    lands.wreck(hit.p.x, hit.p.z, 0.24);
+    lands.wreck(hit.p.x + d.x * 0.15, hit.p.z + d.z * 0.15, 0.36);
     for (let i = 0; i < 2; i++) puff(hit.p.x + r2() * 0.2, hit.p.y + 0.1, hit.p.z + r2() * 0.2, r2() * 0.4, 1.2, r2() * 0.4, 0.26, 1.1, SMOKE[0], -0.4, 0.4);
   }
   if (hit.mat === 'ground' && on('trails')) trails.add(hit.p.x + r2() * 0.3, hit.p.z + r2() * 0.3, 0.4, 0, [1, 1, 1], 0.3);
@@ -1111,7 +1111,7 @@ function dashTick(dt) {
     if (G.air) {
       const px = me.x + ux * 0.9,
         pz = me.z + uz * 0.9;
-      if (lands.packed(px, pz) && lands.wreck(px, pz, 0.5)) crumbs(px, pz, 18);
+      if (lands.packed(px, pz) && lands.wreck(px, pz, 0.8)) crumbs(px, pz, 24);
       lands.hitFolk(px, pz, 0.9, ux, uz, 1);
     } else if (G.k) {
       const at = V(x, 1, z);
@@ -1196,7 +1196,7 @@ function shotTick(dt) {
         }
         q.p.copy(hit.p).addScaledVector(q.d, 0.1);
         if (hit.mat === 'ground') surface('ground', hit.p, hit.n, q.d);
-        if (hit.mat === 'ground' && lands.packed(hit.p.x + q.d.x * 0.15, hit.p.z + q.d.z * 0.15)) lands.wreck(hit.p.x, hit.p.z, 0.42), crumbs(hit.p.x, hit.p.z, 12);
+        if (hit.mat === 'ground' && lands.packed(hit.p.x + q.d.x * 0.15, hit.p.z + q.d.z * 0.15)) lands.wreck(hit.p.x + q.d.x * 0.3, hit.p.z + q.d.z * 0.3, 0.62), crumbs(hit.p.x, hit.p.z, 12);
         if (hit.folk) lands.bump(hit.folk, q.d.x, q.d.z, 1.4), (q.t = 9);
         if (hit.roof) roofed(hit, q.d, 9);
         if (q.b?.rag) say('Pinned!', q.p.x, q.p.y + 0.9, q.p.z, '#ffd83d');
@@ -2217,7 +2217,7 @@ function look(dt) {
     n.az += (orbit.az - n.az) * e(mode === 'shoulder' ? 24 : 11);
     n.el += (orbit.el - n.el) * e(11);
     n.d += (orbit.d - n.d) * e(8);
-    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? (me.ride || me.sl ? 45 : 16) : walk.roam && !f ? 9 : 5)));
+    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? (me.ride || me.sl || me.air ? 45 : 16) : walk.roam && !f ? 9 : 5)));
     const el = lean(n.el, n.x, n.z, n.az, n.d + lens.skip, soft ? dt : 0),
       c = cos(el);
     A.set(sin(n.az) * c, sin(el), cos(n.az) * c);
@@ -2232,9 +2232,10 @@ function look(dt) {
     } else n.wall = 99;
     if (mode === 'shoulder') {
       // down a hill the view goes down with you, or you would slide out of the bottom of it
-      const dip = me.sl || me.air ? max(-0.62, min(0.3, Math.atan(me.air ? (me.vy || 0) / max(4, me.sv) * 0.6 : me.fall || 0) * 0.85)) : 0;
+      const dip = me.air && me.sl ? max(-0.5, tilt.v) : me.sl ? max(-0.62, min(0.12, Math.atan(me.fall || 0) * 0.85)) : 0; // in the air it holds still
+      tilt.sit += ((me.ride ? 1 : 0) - tilt.sit) * (calm ? 1 : 1 - Math.exp(-4 * dt));
       tilt.v += (dip - tilt.v) * (calm ? 1 : 1 - Math.exp(-5 * dt));
-      tilt.fast += ((me.sl ? min(1, max(0, me.sv - 7) / 13) : 0) - tilt.fast) * (calm ? 1 : 1 - Math.exp(-3 * dt));
+      tilt.fast += ((me.sl ? min(1, max(0, (me.sv || 0) - 7) / 13) : 0) - tilt.fast) * (calm ? 1 : 1 - Math.exp(-3 * dt));
       eye.k += (0 - eye.k) * min(1, dt * 6);
       behind(n, n.az, gun, tall, cam.aspect, (o, d, far) => {
         ray.set(o, d);
@@ -2383,6 +2384,7 @@ function apply() {
   U.uF3.value.x = n('sparkle');
   POND.on = uG.w.value.x = n('pond');
   wear(on('whole'));
+  lands.thin(cam.position, true); // what is far off keeps its plain shape
   U.uOne.value = n('whole');
   for (const b of birds) if (b.form && (b.form.h !== 1 || b.form.w !== 1) !== on('bodies')) shape(b, on('bodies'));
   if (on('lives') !== wasLive) {
@@ -3265,8 +3267,8 @@ function sliding(dt, to, ice) {
     hill = hypot(fall, side) > 0.1;
   me.fall = fall;
   if (!me.air) {
-    me.sv *= Math.exp(-(ice ? (onLake(me.x, me.z) ? 0.22 : 0.45) : fall < -0.06 ? 0.14 : me.fast ? 0.55 : 1.5) * dt);
-    if (hill) (me.sv = min(22, max(0, me.sv - (fall / hypot(1, fall)) * 17 * dt))), (me.sa -= max(-1, min(1, side)) * 1.5 * dt);
+    me.sv *= Math.exp(-(ice ? (onLake(me.x, me.z) ? 0.22 : 0.45) : fall < -0.06 ? 0.14 : me.fast ? (me.z > FOOT + 2 ? 3.4 : 0.55) : 1.5) * dt);
+    if (hill) (me.sv = min(28, max(0, me.sv - (fall / hypot(1, fall)) * 17 * dt))), (me.sa -= max(-1, min(1, side)) * 1.5 * dt);
   }
   if (to !== null) me.sa += max(-1.8 * dt, min(1.8 * dt, turn(me.sa, to))); // it can be bent a little
   me.yaw = me.sa;
@@ -3293,7 +3295,7 @@ function heights(dt) {
     if (me.y <= g) {
       me.y = g;
       me.air = false;
-      if (me.sl) me.sv = min(22, me.sv + max(0, -me.vy) * min(0.4, max(0, -(me.fall || 0)))); // come down on a slope and the drop turns into speed
+      if (me.sl) me.sv = min(28, me.sv + max(0, -me.vy) * min(0.4, max(0, -(me.fall || 0)))); // come down on a slope and the drop turns into speed
       for (let i = 0; i < 16; i++) puff(me.x + r2() * 0.4, g + 0.08, me.z + r2() * 0.4, r2() * 2 + walk.vx * 0.2, 0.8 + random() * 1.6, r2() * 2 + walk.vz * 0.2, 0.1 + random() * 0.12, 0.6, ICY[0]);
       snd.thud(0.5);
       jolt(0.18);
@@ -3311,17 +3313,21 @@ function heights(dt) {
   if (me.run) {
     const r = me.run;
     r.t += dt;
-    r.x += me.x;
     r.n++;
+    // which run you are on is settled near the top. Leave it for another, and there is no time
+    const on1 = q => abs(me.x - q.x - (q.name === 'Switchback' ? weave(me.z) * 0.5 : 0)) < q.wide + 2.5;
+    if (!r.w && me.z > HEAD + 12) r.w = RUNS.find(on1) || 'none';
+    if (r.w && me.z < FOOT - 9 && (r.w === 'none' || !on1(r.w)) && !r.off) (r.off = true), toast('Off the run. No time this way', 2.5);
     if (me.sl) me.fast = true;
     if (r.t > 45 || (!me.sl && !me.air) || me.z < NORTH) me.run = null;
+    else if (me.z > FOOT - 4 && (r.off || !r.w || r.w === 'none')) me.run = null;
     else if (me.z > FOOT - 4) {
-      const w = RUNS.reduce((a, b) => (abs(b.x - r.x / r.n) < abs(a.x - r.x / r.n) ? b : a)),
+      const w = r.w,
         best = store.get('runs', {}),
         old = best[w.name];
       me.run = null;
       if (!old || r.t < old) store.set('runs', { ...best, [w.name]: +r.t.toFixed(2) });
-      toast(`${w.name}: ${r.t.toFixed(1)} s. ${old ? (r.t < old ? `Your best by ${(old - r.t).toFixed(1)}!` : `Best ${old.toFixed(1)}`) : 'That is the time to beat'}`);
+      toast(`${w.name}: ${r.t.toFixed(1)} s. ${old ? (r.t < old ? `Your best by ${(old - r.t).toFixed(1)}!` : `Best ${old.toFixed(1)}`) : 'That is the time to beat'}`, 5);
     }
   }
 }
@@ -3433,8 +3439,9 @@ function setMap(v) {
     mapped = true;
     drawMap();
     $('mapP').innerHTML = PLACES.map(p => `<button value="${p.id}" style="left:${at(p.x, p.z)[0]}%;top:${at(p.x, p.z)[1]}%;--k:${p.color}">${p.tag || p.name}</button>`).join('');
-    $('mapL').innerHTML = PLACES.map(p => `<li><b style="--k:${p.color}">${p.name}</b> ${p.for}</li>`).join('');
-    $('mapP').onclick = e => e.target.value && (setMap(false), travel(e.target.value));
+    $('mapL').innerHTML = PLACES.map(p => `<li><button value="${p.id}" style="--k:${p.color}"><b>${p.name}</b> <span>${p.for}</span></button></li>`).join('');
+    for (const e of $('mapL').querySelectorAll('button > *')) e.style.pointerEvents = 'none';
+    $('mapL').onclick = $('mapP').onclick = e => e.target.value && (setMap(false), travel(e.target.value));
   }
   $('map').hidden = !v;
   $('bMap').setAttribute('aria-expanded', String(v));
@@ -3488,7 +3495,8 @@ const DARK = () => hour !== 'day';
 function around(dt) {
   if (toastT > 0 && (toastT -= dt) <= 0 && !lands.telling()) toast('');
   const p = PLACES.find(q => hypot(q.x - me.x, q.z - me.z) < q.r + (q.id === was?.id ? 1.5 : 0));
-  if (p && p !== was) {
+  // what you were just told comes first: a name can wait
+  if (p && p !== was && (toastT <= 0 || was === null)) {
     if (was !== null && p.id !== 'lake') toast(p.name + '. ' + p.for);
     was = p;
   } else if (!p && was) was = undefined;

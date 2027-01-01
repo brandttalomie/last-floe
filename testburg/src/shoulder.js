@@ -8,7 +8,7 @@ const { sin, cos, tan, atan, exp, log, max, min, abs, PI } = Math;
 export const MM = { rest: 35, aim: 85, scope: 200, most: 320 };
 export const aiming = { want: false, a: 0, zoom: 1, side: 1, swing: 1, pitch: -0.07, dist: 12, focus: 12, hit: null, b: 4, u: null };
 const half = (mm, tall) => (tall ? 18 : 12) / mm; // tan of half the height a lens takes in, on a full frame camera
-export const tilt = { v: 0, fast: 0 }; // how far the view leans with a slope, and how fast you go down it
+export const tilt = { v: 0, fast: 0, sit: 0 }; // how far the view leans with a slope, and how fast you go down it
 const A = aiming,
   pivot = V(0, 0, 0),
   F = V(0, 0, 0),
@@ -41,7 +41,7 @@ export function behind(n, yaw, gun, tall, asp, blocked, dt, roomy, high) {
     rest = 4.1 + 0.55 * up,
     b = rest + (1.75 - rest) * a,
     // at rest you stand left of the middle. Aiming, a sliver of shoulder stays at the edge, whatever the shape of the screen
-    r = min(1.15, w * b * (0.44 + 0.07 * up) * (1 - a) + (0.36 + w * b * 0.6) * a) * A.swing;
+    r = min(1.15, w * b * (0.44 + 0.07 * up) * (1 - a) + (0.36 + w * b * 0.6) * a) * A.swing * (1 - 0.75 * tilt.sit);
   F.set(-sin(yaw) * cos(lean), sin(lean), -cos(yaw) * cos(lean));
   pivot.set(n.x, n.y + 0.5 - 0.17 * a + 0.42 * up, n.z);
   Q.copy(pivot).addScaledVector(F, -b);
@@ -76,8 +76,9 @@ export function behind(n, yaw, gun, tall, asp, blocked, dt, roomy, high) {
   const flat = Math.hypot(d.x, d.z),
     to = Math.atan2(d.y, max(0.12, flat)),
     low = lean - atan(h) * 0.8,
-    more = (to - low) * (1 - a);
-  if (more < 0 && (roomy || tilt.v)) {
+    // only then: out in the open the picture stays as it was framed
+    more = (to - low) * (1 - a) * max(roomy ? max(0, min(1, (0.55 - A.b) * 5)) : 0, min(1, abs(tilt.v) * 8));
+  if (more < 0) {
     const e = max(tilt.v < -0.05 ? -1.35 : lean - 0.28, lean + more);
     Q.copy(cam.position).add(F.set(-sin(yaw) * cos(e), sin(e), -cos(yaw) * cos(e)));
   }

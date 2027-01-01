@@ -12,7 +12,7 @@ export const PLACES = [
   { id: 'lake', name: 'Frozen lake', x: -17, z: -14, r: 6, at: [-10.4, -13, -1.6], for: 'No grip. Slide right across it', color: '#5bb8d8' },
   { id: 'woods', name: "Old Fin's camp", tag: 'Old Fin', x: -28, z: 24, r: 7, at: [-23.6, 19.6, -0.75], for: 'After dusk: a fire, a guitar, tall tales', color: '#8a5a33' },
   { id: 'village', name: 'Village', x: -47.5, z: 3, r: 12, at: [-38.4, 3, -1.57], for: 'Six homes. The rooms come later', color: '#a55fd0' },
-  { id: 'cards', name: 'Card cabin', x: 2.6, z: -23.6, r: 6.5, at: [3.9, -14.2, 3.05], for: 'Cards on the porch, a warm pool over the sea', color: '#c8453c' },
+  { id: 'cards', name: 'Card cabin', x: 2.6, z: -23.6, r: 6.5, at: [1.2, -14, 2.98], for: 'Cards on the porch, a warm pool over the sea', color: '#c8453c' },
 ];
 export const place = id => PLACES.find(p => p.id === id);
 export const HOMES = [

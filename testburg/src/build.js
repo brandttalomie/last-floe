@@ -237,8 +237,8 @@ export class Plot {
     for (const [k, L] of Object.entries(this.L)) {
       const g = all(L);
       if (['log', 'wood', 'iron', 'metal'].includes(k)) corners(g);
-      const o = add(g, mats[k], this.x, this.y, this.z, this.yaw, !['glass', 'pane', 'icicle', 'drift', 'pack'].includes(k));
-      if (k === 'glass' || k === 'pane') o.castShadow = false;
+      const o = add(g, mats[k], this.x, this.y, this.z, this.yaw, !['glass', 'clear', 'icicle', 'drift', 'pack'].includes(k));
+      if (k === 'glass' || k === 'clear') o.castShadow = false;
       if (['iron', 'metal', 'floor', 'indoor', 'icicle', 'rock', 'drift', 'tree'].includes(k)) o.near = 27; // no use from farther off
       here.push(o);
       sm.push(o);
