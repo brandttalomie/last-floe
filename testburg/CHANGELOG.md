@@ -1,5 +1,24 @@
 # Versions
 
+## 24 (31 December 2026)
+Asked for by Brandt: find out how his graphic designer would make it ten times faster, and do it; bring the snow lab back, as a place in Testburg; and start on the whole plan, everything mapped out. Built on 23 and 22 (`testburg-v1`) together, on the branch `testburg-island`. This is the first round of M3 in the manager's handoff (V2-A, the graybox, with the outdoor parts already working).
+
+Speed:
+- **Still things are baked.** Shadows of everything that keeps still are drawn once and kept (`src/shade.js`, switch `baked`). The shadow picture costs 62% less to draw, and looks the same
+- The land is one net cut into 36 tiles, and the wood into clumps: what is behind you is not drawn. Small things are left out when they are too far to make out, and the town stands still when you are far from it. So an island fifteen times as large costs no more than the town did
+- Snow, wool and wood no longer work out a shine they do not have
+- There is no single thing left that would make it ten times faster: what is left is spread out over many parts. Whole pictures timed on the test computer, which draws in software: 11% less time than 21 in a calm town, 14% less in blasts, 18% less in a blizzard, with the new look of 23 in them. That is no measure of a phone
+- What has faded out with distance is not looked up in the ground's shader: a tenth off in the snow lab
+
+The island (switch `island`). Press Map, or walk:
+- **Snow lab**, west of the square, in the town's own ground: scoop, pack, or have the crew build a wall, a tower or a fort. You stop at a wall, a slide goes through it, shots bite into it, a blast takes it down. The page with every tool is in Menu, Town, Snow park
+- **Slide hill**, 11 m high: Easy, Switchback (a trough that winds down) and Steep (with a jump). Slide picks up speed downhill, each run is timed, a chairlift takes you back up
+- **Frozen lake** at its foot, **Old Fin's camp** in the woods (after dusk: a fire, a guitar, eight tales of his own), a **village** of six homes, the **card cabin** with its pool and dock
+- One list, `src/island.js`, decides the ground, the map and the signs
+- Footprints, soot and shadows follow you wherever you go
+
+Not in here yet: rooms behind the doors, the card table, zipline, ice cave, fishing, doors to the real games. **Not measured on a phone yet.**
+
 ## 23 (31 December 2026)
 Asked for by Brandt: an independent review of 21 (66 out of 100, not passed), what makes it look less than it could, and his speed test of 21: calm 45, slowest 37; fights 42, slowest 20. Built on 21. 22 (`testburg-v1`, with Snow Park) is not in here.
 

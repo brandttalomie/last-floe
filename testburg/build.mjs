@@ -10,6 +10,8 @@ const here = path.dirname(fileURLToPath(import.meta.url)),
 const shared = {
   name: 'game-files',
   setup(b) {
+    // the snow lab's files have a three.js of their own next to them. Two copies would not share the look
+    b.onResolve({ filter: /^three($|\/)/ }, a => (a.pluginData === 'own' ? undefined : b.resolve(a.path, { resolveDir: here, kind: a.kind, pluginData: 'own' })));
     // src asks for ./game/penguin.js: that is the game's own file
     b.onResolve({ filter: /^\.\/game\// }, a => ({ path: path.join(game, a.path.slice(7)) }));
     // the game's files ask for ./look.js and ./world.js: here they get Testburg's

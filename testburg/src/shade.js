@@ -52,12 +52,13 @@ export function bake(R, sun) {
     if (now !== sunWas) (sunWas = now), (good = false);
     const visit = (o, hidden) => {
       if (!o.visible) hidden = true;
-      if (o.isMesh && o.castShadow && !hidden) {
+      if (o.isMesh && o.castShadow && !hidden && o.layers.test(cam.layers)) {
         let s = seen.get(o);
         if (!s) seen.set(o, (s = { v: new Float64Array(8), n: 0, kept: false, at: round }));
         mark(o);
         let same = s.at >= round - 1;
         for (let i = 0; i < 8; i++) if (s.v[i] !== E[i]) (same = false), (s.v[i] = E[i]);
+        if (o.isSkinnedMesh) same = false; // its bones move while it stays where it is
         s.n = same ? s.n + 1 : 0;
         s.at = round;
         if (!same && s.kept) (s.kept = false), (good = false);

@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { bump, U } from './look.js';
 import { setHome } from './game/batch.js';
+import { ground as lie, onLake, inLab, plot, LAB } from './island.js';
 export const scene = new T.Scene(),
   deck = new T.Group(),
   cam = new T.PerspectiveCamera(48, 1, 0.05, 400);
@@ -27,11 +28,14 @@ export function hAt(x, z) {
     d = x - shoreX(z);
   let y = out * (bump(x / 34, z / 34) - 0.42) * 3.4 + sm(12, 30, Math.hypot(x, z)) * 1.6;
   y = y * (1 - sm(-3.5, 0, d)) - sm(-0.6, 1.1, d) * 0.75 - sm(0.6, 9, d) * 2.4;
-  return y;
+  return lie(x, z, y, d);
 }
 // The frozen pond in the street. No grip on it, and no tracks
 export const POND = { x: 0.2, z: 2.95, a: 2.5, b: 1.2, on: 1 };
-export const onIce = (x, z) => (POND.on && ((x - POND.x) / POND.a) ** 2 + ((z - POND.z) / POND.b) ** 2 < 0.92) || (x > shoreX(z) - 1.1 && x < shoreX(z) + 0.2);
+export const onIce = (x, z) =>
+  (POND.on && ((x - POND.x) / POND.a) ** 2 + ((z - POND.z) / POND.b) ** 2 < 0.92) || (x > shoreX(z) - 1.1 && x < shoreX(z) + 0.2) ||
+  onLake(x, z) ||
+  (inLab(x, z) && plot.onIce(x - LAB.x, z - LAB.z));
 export const norm = (x, z, v = new T.Vector3()) => v.set(hAt(x - 0.1, z) - hAt(x + 0.1, z), 0.2, hAt(x, z - 0.1) - hAt(x, z + 0.1)).normalize();
 // ---- particles ----------------------------------------------------------------------------------------------------------
 const NP = 1400,
@@ -206,10 +210,24 @@ export function puffs(dt, land) {
   for (const n of ['at', 'c', 'k', 'q', 'v']) pg.attributes[n].needsUpdate = true;
 }
 // ---- marks on the ground: drawn once into a picture that lies over the town, so any number of them costs the same -----------
-export const SPAN = 26; // metres of ground the pictures cover
+// They follow you about: the picture lies over the ground like a tile that repeats, only the 13 metres round `mid` are shown, and when mid
+// moves on, the strip that comes into view is wiped. In the town mid stays where it always was
+export const SPAN = 26, // metres of ground the pictures cover
+  mid = { value: new T.Vector2() };
+const wrap = v => v - SPAN * Math.round(v / SPAN);
+export function follow(x, z) {
+  const go = (v, m) => (Math.abs(v - m) > 9 ? 2 * Math.round((v - Math.sign(v - m) * 7) / 2) : m),
+    home = Math.hypot(x, z) < 9.5,
+    a = home ? 0 : go(x, mid.value.x),
+    b = home ? 0 : go(z, mid.value.y);
+  if (a === mid.value.x && b === mid.value.y) return;
+  trails.shift(a - mid.value.x, b - mid.value.y, a, b);
+  blood.shift(a - mid.value.x, b - mid.value.y, a, b);
+  mid.value.set(a, b);
+}
 const cam2 = new T.OrthographicCamera(-SPAN / 2, SPAN / 2, SPAN / 2, -SPAN / 2, -1, 1);
 function sheet(size, blood) {
-  const rt = new T.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: false }),
+  const rt = new T.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: false, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }),
     sc = new T.Scene(),
     n = 200,
     g = new T.InstancedBufferGeometry();
@@ -246,15 +264,32 @@ function sheet(size, blood) {
   fs.add(fq);
   let q = 0,
     fade = 0,
-    wipe = true;
+    wipe = true,
+    strips = [];
   return {
     t: rt.texture,
     // seed below 0: a soft round dent. Otherwise a ragged splat, a different one for each seed
     add(x, z, r, rot, col, a, seed = -1, long = 1) {
-      if (q >= n) return;
-      A.setXYZW(q, x, z, r, rot);
-      B.setXYZW(q, col[0], col[1], col[2], a);
-      D.setXY(q++, seed, long);
+      const H = SPAN / 2;
+      if (Math.abs(x - mid.value.x) > H + r || Math.abs(z - mid.value.y) > H + r) return;
+      x = wrap(x);
+      z = wrap(z);
+      // over the edge of the tile it goes on at the other side
+      const X = x > H - r ? [x, x - SPAN] : x < r - H ? [x, x + SPAN] : [x],
+        Z = z > H - r ? [z, z - SPAN] : z < r - H ? [z, z + SPAN] : [z];
+      for (const a1 of X)
+        for (const b1 of Z) {
+          if (q >= n) return;
+          A.setXYZW(q, a1, b1, r, rot);
+          B.setXYZW(q, col[0], col[1], col[2], a);
+          D.setXY(q++, seed, long);
+        }
+    },
+    shift(dx, dz, x, z) {
+      if (Math.abs(dx) >= SPAN || Math.abs(dz) >= SPAN) return void this.clear();
+      const H = SPAN / 2;
+      if (dx) strips.push([dx > 0 ? x + H - dx : x - H, Math.abs(dx), 0]);
+      if (dz) strips.push([dz > 0 ? z + H - dz : z - H, Math.abs(dz), 1]);
     },
     fade(k) {
       fade += k;
@@ -264,7 +299,7 @@ function sheet(size, blood) {
       wipe = true;
     },
     draw(R) {
-      if (!q && !wipe && fade < 0.035) return;
+      if (!q && !wipe && !strips.length && fade < 0.035) return;
       g.instanceCount = q;
       A.needsUpdate = B.needsUpdate = D.needsUpdate = true;
       const ac = R.autoClear,
@@ -275,6 +310,25 @@ function sheet(size, blood) {
         R.setClearColor(0, 0);
         R.clear();
       }
+      for (const [at, wide, down] of wipe ? [] : strips) {
+        // z runs down the ground and up the picture
+        const px = v => Math.round((((((v + SPAN / 2) % SPAN) + SPAN) % SPAN) / SPAN) * size),
+          a = px(down ? -at - wide : at),
+          w = Math.ceil((wide / SPAN) * size) + 1;
+        R.setClearColor(0, 0);
+        rt.scissorTest = true;
+        for (const o of [a, a - size]) {
+          const lo = Math.max(0, o),
+            hi = Math.min(size, o + w);
+          if (hi <= lo) continue;
+          down ? rt.scissor.set(0, lo, size, hi - lo) : rt.scissor.set(lo, 0, hi - lo, size);
+          R.setRenderTarget(rt);
+          R.clear();
+        }
+        rt.scissorTest = false;
+        R.setRenderTarget(rt);
+      }
+      strips.length = 0;
       if (fade >= 0.035) (fm.uniforms.a.value = Math.min(1, fade)), R.render(fs, cam2), (fade = 0);
       if (q) R.render(sc, cam2);
       R.setRenderTarget(old);

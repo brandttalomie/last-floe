@@ -74,6 +74,7 @@ export function hum(id, f, q, vol, type = 'lowpass') {
   L.g.gain.setTargetAtTime(audio.on ? vol : 0, ac.currentTime, 0.15);
 }
 export const snd = {
+  pluck: (f, v) => (tone(f, f * 0.995, 0.9, 0.16 * v, 'triangle'), tone(f * 2, f * 1.99, 0.35, 0.05 * v, 'sine')), // a string
   step: (v, ice) => (ice ? tone(900 * j(), 500, 0.04, 0.05 * v, 'triangle') : (noise(1500 * j(), 0.8, 0.07, 0.2 * v, 500), noise(3600 * j(), 1.4, 0.05, 0.07 * v, 1800, 'bandpass'))),
   crackle: v => noise(3000 + Math.random() * 3000, 3, 0.03, 0.28 * v, 1500, 'bandpass'),
   chirp: v => tone(520 * j(), 860 * j(), 0.09, 0.07 * v, 'triangle'),
