@@ -6,6 +6,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { U, bump, snowy, worn, icy, ink, HAZE, DECL } from './look.js';
 import { scene, hAt, norm, shoreX, SEA, SPAN, mid, trails, blood } from './world.js';
 import { LAKE, LAB, NORTH, WEST, HOUSE, free, onRun, swing } from './island.js';
+import { hole } from './deeprun.js';
 import { S, SKYF } from './sky.js';
 import { V } from './util.js';
 import { box, drum } from './solids.js';
@@ -161,6 +162,7 @@ export const tiles = [];
           const x = (X[i] + X[i + 1]) / 2 - LAB.x,
             z = (Z[j] + Z[j + 1]) / 2 - LAB.z,
             k = (j - j0) * w + i - i0;
+          if (hole(x + LAB.x, z + LAB.z, 1.95)) continue; // the ways into the Deep Run
           if (abs(x) < e - 0.8 && abs(z) < e - 0.8) continue; // that ground is the snow lab's own
           I.push(...((i + j) & 1 ? [k, k + w, k + 1, k + 1, k + w, k + w + 1] : [k, k + w, k + w + 1, k, k + w + 1, k + 1]));
         }

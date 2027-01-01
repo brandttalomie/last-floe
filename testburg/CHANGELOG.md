@@ -1,5 +1,17 @@
 # Versions
 
+## 27 (1 January 2027)
+Asked for by Brandt: a longer downhill through a space that could not exist, that you dive into and ride with the mechanics of Downhill Dash. Built on `main` (26), on the branch `deep-run`.
+
+- **The Deep Run** (`deeprun.js`, `deep.js`, switch `deep`): a hole on the summit, a hole at the foot, 80 m apart. Between them lie 1200 m and a drop of 250. Map, Deep Run, and walk, slide or jump in
+- **The dive**: up, over, and head first down a shaft of ice. Halfway down you change from one place to the other. The same shaft stands in both, and in there you see 9 m, so neither end can give it away. A check compares the last picture of one with the first of the other
+- **Downhill Dash's own riding**, not a copy: steering, carving for a push, jumps and tricks, boosts, gifts, fish, falling ice. Five gifts work here: rocket, life ring, giant, ghost and snowball
+- **New, to try out for Dash**: you come in behind Chef, Sunny and Scarlet at the speed of the fall and have to catch them; brushing past a tree or a rock gives a little push (So close!); your time at 300, 600 and 900 m against your best; the view opens up as you get faster
+- **Three stretches**: a gorge of ice, an open slope through the bones of a whale, a hall of arches
+- **The way out** shoots you from the hole at the foot of the hill. That hole leads back to the top, so it goes downhill for ever
+- New checks (`npm run check -- deep`): six times round, both changes dot by dot, what it costs, leaving halfway, the buttons on four screens
+- Not in here: other players, the rest of Dash's gifts, a shot at somebody from the saddle. **Not measured on a phone, and not reviewed by another chat yet**
+
 ## 26 (1 January 2027)
 Asked for by Brandt: the card house after photos of a real lake house, with its dock, and an open floor inside that is much larger than the outside, reached by a cut. Built on 25, on the branch `card-house`. The plan, with a floor plan: https://claude.ai/artifact/RW1AnF3UVfivbSeLhi1QHz (only its owner can open it).
 

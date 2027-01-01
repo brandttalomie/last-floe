@@ -29,7 +29,7 @@ const put = (L, m, x, z, ry = 0, y = hAt(x, z), line = true) => {
 const bx = (c, w, h, d, x = 0, y = 0, z = 0) => paint(new BoxGeometry(w, h, d).translate(x, y, z), c),
   slab = (c, w, h, d, x, y, z, rz) => paint(new BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z), c);
 // ---- signs ---------------------------------------------------------------------------------------------------------------------------------
-for (const [id, x, z, yaw] of [['lab', -18.2, 5.6, 1.25], ['village', -36.9, 0.4, 1.4], ['woods', -22.6, 16.6, 0.9], ['cards', -6.4, -11.6, 0.5], ['lake', -11.2, -10.6, 0.5], ['hill', -40.5, -14.6, 0.3]]) sign(place(id).name, x, z, yaw, { edge: place(id).color });
+for (const [id, x, z, yaw] of [['lab', -18.2, 5.6, 1.25], ['village', -36.9, 0.4, 1.4], ['woods', -22.6, 16.6, 0.9], ['cards', -6.4, -11.6, 0.5], ['lake', -11.2, -10.6, 0.5], ['hill', -40.5, -14.6, 0.3], ...(place('deep') ? [['deep', -25.4, -101.6, PI - 0.35], ['deep', -33.3, -15.2, 0.35]] : [])]) sign(place(id).name, x, z, yaw, { edge: place(id).color });
 for (const q of RUNS) sign(q.name, q.x + 3, HEAD + 2.2, PI, { h: 1.5, w: 1.5, edge: q.color });
 {
   // the green in the middle of the village: a tree with lamps on it, benches round it
