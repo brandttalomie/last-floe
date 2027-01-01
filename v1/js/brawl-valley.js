@@ -1,5 +1,6 @@
 // Crash Valley on screen: snow, forest, the wreck, loot on the ground, footprints, pedestals and the storm wall.
 import { fir } from './trees.js';
+import { lite } from './frail.js';
 import * as Air from './air.js';
 import { real as REAL, snowy, windy } from './look.js';
 import * as T from 'three';
@@ -401,7 +402,8 @@ function build() {
   ground.receiveShadow = true;
   ground.frustumCulled = false;
   G.add(ground);
-  const A = REAL ? [fir(1, 6, 18), fir(4, 6, 18)] : [pine(1), pine(4)],
+  const far = REAL && fir(2, 4, 9), // the wood behind is never seen from close by
+    A = REAL ? (lite ? [fir(1, 4, 11), fir(4, 4, 11)] : [fir(1, 6, 14), fir(4, 6, 14)]) : [pine(1), pine(4)],
     out = [];
   let q = 991;
   const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
@@ -446,7 +448,7 @@ function build() {
     ])
       strips(
         L.filter((_, i) => i % 2 === v),
-        g,
+        far && !sh ? far : g,
         treeM,
         ([x, z, y, k]) => {
           O.position.set(x, y, z);

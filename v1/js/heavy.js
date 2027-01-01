@@ -4,6 +4,7 @@
 // has its own, and nothing here decides a game. The engine arrives once the island is on the screen; until then, or where a page
 // does not allow it, each game's own simple falling is used.
 import * as T from 'three';
+import { lite } from './frail.js';
 const { min, max, hypot, exp } = Math;
 let J = null,
   jolt = null,
@@ -11,7 +12,9 @@ let J = null,
   t1, t2, r1, q1,
   land = null,
   key = '',
-  fixed = [];
+  wallKey = '',
+  fixed = [],
+  walls = [];
 const L = { still: 0, moves: 1, walker: 2 },
   bodies = new Set(),
   walkers = [],
@@ -20,6 +23,7 @@ export let state = 'not yet';
 export const running = () => !!B && !!land;
 export const awake = () => (B ? [...bodies].filter(b => B.IsActive(b.id)).length : 0);
 export async function load() {
+  if (lite) state = 'left out';
   if (J || state !== 'not yet') return !!B;
   state = 'loading';
   try {
@@ -40,6 +44,9 @@ function begin() {
     b = new J.BroadPhaseLayerInterfaceTable(3, 2);
   for (const [a, c] of [[0, 1], [1, 1], [1, 2]]) f.EnableCollision(a, c);
   for (let i = 0; i < 3; i++) b.MapObjectToBroadPhaseLayer(i, new J.BroadPhaseLayer(i ? 1 : 0));
+  s.mMaxBodies = 512;
+  s.mMaxBodyPairs = 2048;
+  s.mMaxContactConstraints = 1024;
   s.mObjectLayerPairFilter = f;
   s.mBroadPhaseLayerInterface = b;
   s.mObjectVsBroadPhaseLayerFilter = new J.ObjectVsBroadPhaseLayerFilterTable(b, 2, f, 3);
@@ -76,6 +83,7 @@ export function ground(id, o) {
   for (const f of fixed) B.RemoveBody(f), B.DestroyBody(f);
   fixed = [];
   land = o;
+  wallKey = '';
   if (!o) return;
   const put = (shape, x, y, z, q, k) => {
     const id = make(shape, x, y, z, q, J.EMotionType_Static, L.still, c => (c.mFriction = k));
@@ -97,7 +105,20 @@ export function ground(id, o) {
     if (!r.HasError()) put(r.Get(), 0, 0, 0, I, o.grip ?? 0.25);
     J.destroy(g);
   }
-  for (const [x, y, z, h, a] of o.boxes || []) t1.Set(...h.map(v => max(0.03, v))), put(new J.BoxShape(t1, 0.01), x, y, z, a?.isQuaternion ? a : new T.Quaternion().setFromAxisAngle(UP, a || 0), 0.4);
+  if (o.boxes) stand(id, o.boxes);
+}
+// What stands on it, apart from the ground, because snow walls lose a brick every few seconds and the ground stays
+export function stand(id, list) {
+  if (!B || id === wallKey) return;
+  wallKey = id;
+  for (const f of walls) B.RemoveBody(f), B.DestroyBody(f);
+  walls = [];
+  const put = (shape, x, y, z, q, k) => {
+    const id = make(shape, x, y, z, q, J.EMotionType_Static, L.still, c => (c.mFriction = k));
+    B.AddBody(id, J.EActivation_DontActivate);
+    walls.push(id);
+  };
+  for (const [x, y, z, h, a] of list) t1.Set(...h.map(v => max(0.03, v))), put(new J.BoxShape(t1, 0.01), x, y, z, a?.isQuaternion ? a : new T.Quaternion().setFromAxisAngle(UP, a || 0), 0.4);
 }
 const shapeOf = (half, round) => {
   const k = half.map(v => v.toFixed(2)) + (round || '');

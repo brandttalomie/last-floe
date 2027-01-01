@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { story, real, tune, inkOn, uPx, U, madeOf, scenic } from './look.js';
 import * as Air from './air.js';
-import { develop, lens } from './film.js';
+import { lite, tooMuch } from './frail.js';
+import { develop, lens, use as film } from './film.js';
 import { tex, pic, textures } from './assets.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -34,7 +35,8 @@ export const setTile = n => {
 }; // metres of ice one picture covers
 const canvas = document.getElementById('view');
 export const phone = matchMedia('(pointer:coarse)').matches;
-export const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export const renderer = new T.WebGLRenderer({ canvas, antialias: !real, // the real look smooths its edges in js/film.js, and twice would cost a phone its memory
+  powerPreference: 'high-performance' });
 const R = renderer;
 R.toneMapping = story ? T.NoToneMapping : T.ACESFilmicToneMapping; // painted colours go to the screen as they are
 R.toneMappingExposure = 0.95;
@@ -1609,6 +1611,8 @@ function level(n) {
     sun.shadow.map = null;
   }
   stats.level = lvl;
+  film.soft = lvl < 3 && !lite;
+  film.samples = lite ? 0 : phone ? 2 : 4;
   quality.ink = lvl < 3 && !real;
   inkOn(quality.ink);
 }
@@ -1618,6 +1622,7 @@ export function setGraphics(m, start) {
   dud = was = slow = 0;
   avg = 0.016;
   warm = 1;
+  if (lite && m !== 'sharp') return level(LOW - 1);
   level(m === 'sharp' ? 0 : m === 'smooth' ? LOW - 1 : start !== undefined ? Math.max(phone ? 1 : 0, start - 1) : phone ? 1 : 0);
 }
 // Behind the loading screen: time a few real frames and settle on the sharpest picture this phone draws with room to spare.
@@ -1653,7 +1658,7 @@ function pace(dt) {
   if (slow < 0.6) return;
   slow = 0;
   warm = -0.4;
-  if (was && avg > was * 0.93 && ++dud > 1) {
+  if (was && avg > was * 0.93 && avg < 0.036 && ++dud > 1) {
     level(phone ? 1 : 0);
     fixed = true;
     return;
@@ -1798,7 +1803,7 @@ export function frame(t, dt) {
       cam.position.lerp(trackV.set(...k.p), k.w);
       trackL.set(c.tx, c.ty, c.tz).lerp(trackV.set(...k.l), k.w);
       cam.lookAt(trackL);
-      cam.fov = view.mode === 'race' ? view.fovR || 60 : k.fov ? c.fov + (k.fov - c.fov) * k.w : c.fov + 9 * k.w;
+      cam.fov = view.mode === 'race' ? (view.fovR || 60) * (1 - view.punch) : k.fov ? c.fov + (k.fov - c.fov) * k.w : c.fov + 9 * k.w;
       if (k.roll) cam.rotateZ(k.roll * k.w);
     } else cam.lookAt(c.tx, c.ty, c.tz);
   }
@@ -1908,6 +1913,7 @@ addEventListener('pagehide', () => {
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   if (gone) return;
+  tooMuch();
   setTimeout(() => location.reload(), 400);
 });
 

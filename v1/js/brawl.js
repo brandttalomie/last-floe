@@ -394,18 +394,22 @@ function bit(kind, x, y, z, vx, vy, vz, life = 2.2, sc = 1) {
 }
 const HARD = { brick: [0.17, 0.13, 0.16], casing: [0.03, 0.05, 0.03], shellr: [0.045, 0.045, 0.06], drum: [0.11, 0.13, 0.11] };
 let floorWas = '',
+  wallsWas = '',
   heavyT = 0;
 function heavyTick(dt) {
   if (!REAL) return;
-  if (Heavy.state === 'not yet' && document.body.classList.contains('on') && (heavyT += dt) > 1.5) Heavy.load();
+  if (Heavy.state === 'not yet' && !demo && stats.level < 3 && (heavyT += dt) > 4) Heavy.load();
   if (!s || (!Heavy.running() && Heavy.state !== 'ready')) return;
   const big = solo(),
-    id = [s.map, big, big ? 0 : S.rim(s, 1, 0).toFixed(1), s.C.filter(c => c.h > 0).length, s.C.reduce((n, c) => n + c.h, 0)].join();
-  if (id !== floorWas) {
+    id = [s.map, big, big ? 0 : S.rim(s, 1, 0).toFixed(1)].join(),
+    walls = id + s.C.reduce((n, c) => n + c.h, 0);
+  if (id !== floorWas) Heavy.ground(id, { ...(big ? { flat: true } : { h: (x, z) => (S.onIce(s, x, z) ? 0 : -9), size: S.TUNE.R * 1.35 }), sea: -0.42, wet: (x, z) => !big && !S.onIce(s, x, z) });
+  if (walls !== wallsWas || id !== floorWas) {
     floorWas = id;
+    wallsWas = walls;
     const boxes = s.C.filter(c => c.h > 0).map(c => [c.x, c.h * 0.2, c.z, [0.4, c.h * 0.21, 0.42], c.a]);
     for (const w of s.wall) if (w.hu) boxes.push([w.x, 1.5, w.z, [w.hu, 1.6, w.hw], w.a || 0]);
-    Heavy.ground(id, { ...(big ? { flat: true } : { h: (x, z) => (S.onIce(s, x, z) ? 0 : -9), size: S.TUNE.R * 1.35 }), boxes, sea: -0.42, wet: (x, z) => !big && !S.onIce(s, x, z) });
+    Heavy.stand(walls, boxes);
   }
   Heavy.step(min(dt, 0.05), about());
   looseTick(dt);
@@ -436,6 +440,7 @@ function tracer(e) {
 }
 function litter(dt) {
   heavyTick(dt);
+  impactTick(dt);
   bits = bits.filter(b => {
     b.t += dt;
     const p = b.o.position;
@@ -819,11 +824,17 @@ function keepScore(e) {
 }
 // The little cross that says a shot landed. how: '' a hit, 'hd' the head, 'ko' that was the last of them.
 let markT = 0;
-function hitMark(how) {
+function hitMark(how, v, y = 0.9, k = 0.4) {
   if (demo || rep || (how !== 'ko' && nowT < markT)) return;
   if (how === 'ko') markT = nowT + 0.3;
   const m = $('hm');
-  if (!downNow) return;
+  if (!downNow && !(REAL && v)) return;
+  if (REAL) {
+    hmAt = v ? { v, y, t: 0 } : null;
+    if (!v) m.style.left = m.style.top = '';
+    m.style.scale = (1 + 0.55 * k).toFixed(2);
+    if (v) impactTick(0);
+  }
   m.className = '';
   void m.offsetWidth;
   m.className = 'go ' + how;
@@ -901,9 +912,15 @@ function happened(e) {
         for (let i = 0; i < 12; i++) puff(p.x, 1.1, p.z, r2() * 5, 1 + r2() * 3, r2() * 5, 0.1, 0.3, GOLD, 1);
       }
       if (e.big) v.k.bonk(3);
+      if (REAL && p) {
+        // a little snow off the flipper, and the camera goes with your own
+        for (let i = 0; i < 5; i++) puff(p.x + sin(p.yaw) * 0.5, 1.2 + max(0, p.y), p.z + cos(p.yaw) * 0.5, sin(p.yaw) * 3 + r2(), 0.6 + r2(), cos(p.yaw) * 3 + r2(), 0.07 + 0.06 * (e.c || 0), 0.3);
+        if (mine && !calm) view.punch = max(view.punch || 0, 0.012 + 0.028 * (e.c || 0));
+      }
       break;
     case 'splat':
       snowPop(e.x, e.y, e.z, e.big ? 40 : 20, e.big ? 5 : 3);
+      impact(e.x, e.y, e.z, e.big ? 1 : 0.15);
       snd.splat(L);
       jolt(e.big ? 0.35 : 0.1, e.x, e.z);
       if (e.big) pop('Wham!', e.x, 1.9, e.z, '#fff', 34);
@@ -1336,9 +1353,11 @@ function happened(e) {
       }
       if (e.by === me && !demo) {
         snd.tag(e.c ?? p.chill);
-        hitMark(e.head ? 'hd' : '');
+        hitMark(e.head || e.perfect ? 'hd' : '', v, e.head ? 1.3 : 0.9, min(1, e.n / 50));
         if (e.head) snd.tick(true);
       }
+      if (!mine || !downNow) impact(p.x - (e.ux || 0) * 0.35, (e.head ? 1.3 : 0.85) + max(0, p.y), p.z - (e.uz || 0) * 0.35, min(1, e.n / 45), e.head || e.perfect);
+      snowOn(v, e.ux || 0, e.uz || 0, e.head, min(1, e.n / 45));
       snd.hurt(L);
       if (mine) {
         buzz(30);
@@ -1351,12 +1370,12 @@ function happened(e) {
           1.8,
           p.z,
           mine ? '#ff8f7a' : e.head || e.perfect ? '#ffd83d' : '#fff', // gold is for what you did, red for what was done to you
-          e.head || e.perfect ? 32 : 20,
+          REAL ? (e.head || e.perfect ? 38 : 24 + min(10, e.n * 0.25)) : e.head || e.perfect ? 32 : 20,
         );
       break;
     case 'freeze':
       if (e.by === me && !mine) {
-        hitMark('ko');
+        hitMark('ko', v, 0.9, 1);
         snd.down();
       }
       v.ice = 0;
@@ -3782,6 +3801,82 @@ function cutCam(dt) {
   view.fovR = tall ? 50 : 40;
   return true;
 }
+// ---- a hit you can see: a ring at the spot, snow that sticks to whoever was hit, and the mark where it happened --------------------
+const tailUp = new T.Vector3(0, 1, 0),
+  tailG = new T.ConeGeometry(0.9, 1, 12, 1, true).translate(0, 0.5, 0),
+  tailM = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.42, depthWrite: false, side: T.DoubleSide, toneMapped: false }),
+  tailHot = new T.MeshBasicMaterial({ color: '#ffb13d', transparent: true, opacity: 0.55, depthWrite: false, side: T.DoubleSide, toneMapped: false }),
+  ringFx = [1, 0.7, 0.45, 0.2].map(o => [new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: o * 0.9, depthWrite: false, side: T.DoubleSide, toneMapped: false }), new T.MeshBasicMaterial({ color: '#ffd83d', transparent: true, opacity: o, depthWrite: false, side: T.DoubleSide, toneMapped: false })]),
+  ringFxG = new T.RingGeometry(0.72, 1, 30),
+  patchG = (() => {
+    const g = new T.SphereGeometry(1, 10, 7),
+      q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) {
+      const k = 0.78 + 0.3 * abs(sin(q.getX(i) * 7 + q.getY(i) * 5));
+      q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * 0.34);
+    }
+    g.computeVertexNormals();
+    return g;
+  })();
+let impacts = [],
+  patches = [];
+function impact(x, y, z, k, gold) {
+  if (!REAL || demo) return;
+  if (impacts.length > 7) drop3(impacts.shift().o);
+  const o = track3(stand(ringFxG, ringFx[0][gold ? 1 : 0], { order: 8 }));
+  impacts.push({ o, t: 0, k, gold: gold ? 1 : 0 });
+  o.position.set(x, y, z);
+  o.scale.setScalar(0.01);
+}
+function snowOn(v, ux, uz, head, k) {
+  if (!REAL || demo || v.k.hidden || v.k.doll) return;
+  const P = v.k.p,
+    to = head ? P.head : P.torso,
+    a = atan2(-ux, -uz) - v.k.yaw, // the side it came from, as the one who was hit sees it
+    n = 1 + Math.round(k * 2);
+  for (let i = 0; i < n; i++) {
+    const o = stand(patchG, Q.M.snow, { cast: false }),
+      b = a + r2() * 0.9,
+      y = head ? 0.2 + r2() * 0.16 : 0.62 + r2() * 0.34,
+      r = head ? 0.19 : 0.37 - max(0, y - 0.62) * 0.35;
+    o.position.set(sin(b) * r, y, cos(b) * r + (head ? 0.03 : 0.03));
+    o.rotation.y = b;
+    const size = (0.075 + 0.075 * k) * (1 - i * 0.2) * (0.8 + rnd() * 0.4);
+    o.scale.setScalar(size);
+    to.add(o);
+    patches.push({ o, size, t: 0, life: 3.5 + rnd() * 2.5 });
+  }
+  while (patches.length > 26) patches.shift().o.removeFromParent();
+}
+let hmAt = null;
+function impactTick(dt) {
+  impacts = impacts.filter(q => {
+    q.t += dt;
+    const u = q.t / 0.26;
+    if (u >= 1) return drop3(q.o), false;
+    q.o.mat = ringFx[min(3, (u * 4) | 0)][q.gold];
+    q.o.quaternion.copy(cam.quaternion);
+    q.o.scale.setScalar((0.2 + 0.7 * (1 - (1 - u) ** 3)) * (0.5 + 0.5 * q.k));
+    return true;
+  });
+  patches = patches.filter(q => {
+    q.t += dt;
+    if (q.t > q.life) return q.o.removeFromParent(), false;
+    q.o.scale.setScalar(q.size * min(1, q.t * 14) * min(1, (q.life - q.t) * 1.2));
+    return true;
+  });
+  if (!hmAt) return;
+  // the mark stays on whoever was hit, and not in the middle of the screen, which has moved on by the time a snowball lands
+  hmAt.t += dt;
+  const m = $('hm');
+  if (hmAt.t > 0.6) {
+    hmAt = null;
+    m.style.left = m.style.top = '';
+    return;
+  }
+  const [x, y] = shown(hmAt.v.k.x, hmAt.v.k.y + hmAt.y, hmAt.v.k.z);
+  if (x > -900) (m.style.left = x + 'px'), (m.style.top = y + 'px');
+}
 // ---- things in the air -----------------------------------------------------------------
 function flying(a, dt, L = s.B) {
   const live = new Set();
@@ -3797,12 +3892,21 @@ function flying(a, dt, L = s.B) {
             : stand(Q.ballG, Q.M.snow, { cast: true }),
       );
       if (b.k === 'cannon') m.mat = Q.M.iron;
-      if (b.k === 'snow' || b.k === 'giant' || b.k === 'cannon') m.scale.setScalar(b.r * 1.1);
+      if (b.k === 'snow' || b.k === 'giant' || b.k === 'cannon') m.scale.setScalar(b.r * (REAL && b.k === 'snow' ? 1.35 : 1.1));
+      if (REAL && b.k === 'snow') m.tail = track3(stand(tailG, b.lv ? tailHot : tailM, { order: 5 }));
       shots.set(b.id, m);
       m.n = 0;
     }
     const q = (a - 1) * S.TICK;
     m.position.set(b.x + b.vx * q, b.y + b.vy * q, b.z + b.vz * q);
+    if (m.tail) {
+      // a streak behind it, longer the harder it was thrown, so you can follow it there
+      const v = hypot(b.vx, b.vy, b.vz) || 1;
+      m.age = (m.age || 0) + dt;
+      m.tail.position.copy(m.position);
+      m.tail.quaternion.setFromUnitVectors(tailUp, v3.set(-b.vx / v, -b.vy / v, -b.vz / v));
+      m.tail.scale.set(b.r * 1.2, min(m.age, 0.085) * v, b.r * 1.2);
+    }
     if (b.k === 'rocket') {
       m.rotation.set(0, atan2(b.vx, b.vz), 0);
       if ((m.n += dt) > 0.012) {
@@ -3825,6 +3929,7 @@ function flying(a, dt, L = s.B) {
   for (const [id, m] of shots)
     if (!live.has(id)) {
       drop3(m);
+      if (m.tail) drop3(m.tail);
       shots.delete(id);
     }
 }
@@ -3853,8 +3958,10 @@ function fishes(t) {
     }
 }
 // ---- aiming marks ------------------------------------------------------------------------
-const dots = Array.from({ length: 16 }, (_, i) => {
-    const o = track3(stand(Q.ballG, meM, { order: 6 }));
+// dark, to be seen on snow
+const arcM = Q.M.basic(REAL ? '#15355a' : '#ffffff'),
+  dots = Array.from({ length: 16 }, (_, i) => {
+    const o = track3(stand(Q.ballG, arcM, { order: 6 }));
     o.scale.setScalar(0.085 - i * 0.002);
     o.visible = false;
     return o;
@@ -3903,7 +4010,8 @@ function arcMarks(p) {
       a = L[k],
       b = L[k + 1],
       d = dots[i];
-    d.mat = w.perfect ? hotM : hit ? lateM : meM;
+    d.mat = w.perfect ? hotM : hit ? lateM : arcM;
+    d.scale.setScalar((REAL ? 0.1 : 0.085) * (REAL ? 1 + 0.1 * hypot(a[0] - p.x, a[2] - p.z) : 1 - i * 0.02) * (0.85 + 0.3 * w.c));
     d.visible = true;
     // seen from behind it starts at the flipper with the ball in it, or the whole arc would lie on one spot behind the mark
     const side = (downNow === 1 ? -0.42 : downNow === 2 ? 0.4 : 0) * (1 - i / (n - 1)) ** 1.5;
@@ -4414,7 +4522,7 @@ function stepAside() {
     v.am.scale.setScalar(downNow ? min(1, 90 / px) : 1);
     if (v.crown) v.crown.scale.setScalar(downNow && !pod ? min(1, 50 / (px * 0.6)) : 1);
     if (i === me && !demo) return;
-    const near = downNow > 0 && !demo && !v.k.hidden && hypot(v.k.x - eyeCam.position.x, v.k.z - eyeCam.position.z) < 1.25 && abs(v.k.y - eyeCam.position.y) < 2.6;
+    const near = downNow > 0 && !demo && !v.k.hidden && hypot(v.k.x - eyeCam.position.x, v.k.z - eyeCam.position.z) < (REAL ? 1.9 : 1.25) && abs(v.k.y - eyeCam.position.y) < 2.6;
     if (near && v.crown) v.crown.visible = false;
     if (near) v.k.p.g.visible = v.tag.visible = false;
     else if (v.aside) v.k.p.g.visible = true;

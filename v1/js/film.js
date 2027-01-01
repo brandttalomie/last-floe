@@ -45,24 +45,25 @@ sc.add(sheet);
 let big = null,
   half = null;
 const at = new T.Vector2();
-export const use = { film: 1, real: 1 };
+export const use = { film: 1, real: 1, soft: true, samples: 2 }; // soft: blur and contact shade, the dear half of it. samples: how smooth edges are
 export function develop(R, scene, cam, t) {
   if (!use.film && !use.real && !lens.blur) return R.render(scene, cam);
   R.getDrawingBufferSize(at);
   if (!big) {
-    big = new T.WebGLRenderTarget(1, 1, { samples: 4, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) });
+    big = new T.WebGLRenderTarget(1, 1, { samples: use.samples, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) });
     big.texture.colorSpace = T.SRGBColorSpace;
     big.texture.internalFormat = 'RGBA8'; // plain numbers, not decoded again when they are read
     big.isXRRenderTarget = true; // three.js then writes the very same numbers here as it would to the screen
     half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   }
+  if (big.samples !== use.samples) (big.samples = use.samples), big.dispose();
   if (big.width !== at.x || big.height !== at.y) big.setSize(at.x, at.y), half.setSize(Math.max(1, at.x >> 1), Math.max(1, at.y >> 1));
   R.setRenderTarget(big);
   R.render(scene, cam);
   const n = { ...R.info.render },
     s = R.shadowMap.autoUpdate;
   R.shadowMap.autoUpdate = false;
-  const both = lens.blur > 0 || use.real;
+  const both = use.soft && (lens.blur > 0 || use.real);
   for (const m of [softM, showM]) {
     const q = m.uniforms;
     q.tC.value = big.texture;
@@ -70,7 +71,7 @@ export function develop(R, scene, cam, t) {
     q.tB.value = half.texture;
     q.px.value.set(1.5 / half.width, 1.5 / half.height);
     q.cam.value.set(cam.near, cam.far, Math.tan((cam.fov * Math.PI) / 360), cam.aspect);
-    q.len.value.set(lens.focus, lens.blur, use.real ? 0.75 : 0, at.y);
+    q.len.value.set(lens.focus, both ? lens.blur : 0, both && use.real ? 0.75 : 0, at.y);
     q.film.value = use.film;
     q.t.value = t % 100;
   }

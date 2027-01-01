@@ -420,6 +420,7 @@ export function crowd(t, dt, demos, folk, o) {
         const f = Math.exp(-3.1 * dt);
         h.sx *= f;
         h.sz *= f;
+        h.go = 0;
         if (hypot(h.sx, h.sz) <= 0.35) {
           h.sx = h.sz = 0;
           h.tx = h.x;
@@ -431,15 +432,18 @@ export function crowd(t, dt, demos, folk, o) {
           dz = h.tz - h.z,
           d = hypot(dx, dz);
         if (d > 0.06) {
-          h.fast = d > 1.9 || (h.fast && d > 0.55);
-          const v = min(h.fast ? 6.4 : 1.19, d * 5 + 0.25);
+          // off at a run and onto its belly for anything far, slowing in good time, and only then back on its feet
+          h.fast = d > 1.9 || (h.fast && d > 0.12);
+          const top = h.fast ? max(1.3, min(6.4, Math.sqrt(2 * 5.5 * d))) : min(1.19, d * 5 + 0.25);
+          h.go = h.go > top ? max(top, h.go - dt * 16) : min(top, (h.go || 0) + dt * (h.fast ? 11 : 5));
+          const v = h.go;
           vx = (dx / d) * v;
           vz = (dz / d) * v;
           const m = min(1, (v * dt) / d);
           h.x += dx * m;
           h.z += dz * m;
           if (v > 3 && Math.random() < dt * 26) spray(h.x, h.z, -vx, -vz);
-        } else h.fast = false;
+        } else h.fast = h.go = 0;
       }
       // room for everybody, and nobody in the fire
       L.forEach((q, j) => {

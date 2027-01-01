@@ -146,6 +146,16 @@ const ADM = /ADMIN = '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'js/shelf.js'
   ok('a held picture lets go again', held <= 0, String(held));
   await p.close();
 }
+{
+  // a page the phone had to close is drawn the light way next time, and one that was left properly is not
+  const p = await phone(OLD);
+  await p.open();
+  ok('a page left properly stays as it is', !(await p.see("localStorage.getItem('lf-lite-index')")));
+  await p.see("window.addEventListener('pagehide',()=>sessionStorage.setItem('lf-alive-index',Date.now()))");
+  await p.open();
+  ok('a page that died comes back lighter', !!(await p.see("localStorage.getItem('lf-lite-index')")));
+  await p.close();
+}
 for (const [id, name] of [['ink', 'Storybook'], ['classic', 'Classic']]) {
   const p = await phone({ ...OLD, 'lf-look': id });
   await p.open();

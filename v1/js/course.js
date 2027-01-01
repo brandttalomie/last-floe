@@ -527,7 +527,12 @@ export function ride(C, r, dt, T, luck) {
   const g = 14 * Math.sin(pitch(C, s)),
     down = r.a <= 0,
     sled = r.sled > 0 && !done;
-  if (sled) steer(C, r, T);
+  if (sled) {
+    // it picks a new line several times a second; the handlebar follows at its own pace, or the whole machine twitches
+    steer(C, r, T);
+    r.su = (r.su || 0) + (r.u - (r.su || 0)) * Math.min(1, dt * 6);
+    r.u = r.su;
+  } else r.su = 0;
   const u = r.tum > 0 || done ? 0 : clamp(r.u, -1, 1);
   carve(C, r, u, dt, W);
   if (r.tum > 0) r.v += (Math.min(r.v, 5) - r.v) * Math.min(1, dt * 3) + (r.tum < 0.5 ? dt * 5 : 0);

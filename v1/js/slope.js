@@ -356,7 +356,7 @@ function kit() {
     pad,
     banner,
     check,
-    pines: REAL ? [fir(1, 6, 18), fir(4.2, 6, 18)].map(g => g.clone().scale(1.32, 1.45, 1.32)) : [pine(1), pine(4.2)],
+    pines: REAL ? [fir(1, 6, 13), fir(4.2, 6, 13)].map(g => g.clone().scale(1.32, 1.45, 1.32)) : [pine(1), pine(4.2)],
     pole,
     stone,
     man,
@@ -2416,22 +2416,26 @@ function dressed(k, r, t, dt) {
   if (k.gt === undefined) k.effect(r.ghost > 0 ? 'ghost' : '');
   if (r.boost > 0.3 && k.gt === undefined && !(k.mindT > 0)) k.feel('smug', 0.3);
   k.ringOn = !!r.ring;
-  const drift = clamp(r.vx / 14, -0.9, 0.9),
+  // on the snowmobile you sit: the machine turns under you, calmly, and you hold on to the bar
+  const ridden = REAL && r.sled > 0 && !r.fin;
+  k.sit = clamp((k.sit || 0) + (ridden ? dt * 5 : -dt * 4));
+  k.sd = (k.sd || 0) + (clamp(r.vx / 16, -0.5, 0.5) - (k.sd || 0)) * Math.min(1, dt * 5);
+  const drift = ridden ? k.sd : clamp(r.vx / 14, -0.9, 0.9),
     yaw = o.h - drift * 0.9 - (k.dy = (k.dy || 0) + ((r.dr || 0) * 0.5 - (k.dy || 0)) * Math.min(1, dt * 9));
   k.scared = r.tum > 0 ? 1 : 0;
   k.yaw = yaw;
   k.cheer = r.fin && r.v < 4 && ranks()[0] === r.o ? 1 : 0;
   k.face = Math.atan2((cam?.p[0] ?? 0) - k.x, (cam?.p[2] ?? 0) - k.z);
   if (r.fin && r.v < 1.5) k.yaw = k.face;
-  const slow = (r.v < 1.5 && clock < 0) || (r.fin && r.v < 3);
+  const slow = (r.v < 1.5 && clock < 0) || (r.fin && r.v < 3) || ridden;
   k.pose(t, dt, slow ? 0 : Math.sin(yaw) * Math.max(3, r.v), slow ? 0 : Math.cos(yaw) * Math.max(3, r.v));
-  if (!slow) k.yaw = yaw;
-  k.lean = (k.lean || 0) + ((on ? clamp(r.vx / 10, -1, 1) * 0.5 + (r.dr || 0) * 0.3 : 0) - (k.lean || 0)) * Math.min(1, dt * 8);
+  if (!slow || ridden) k.yaw = yaw;
+  k.lean = (k.lean || 0) + ((ridden ? k.sd * 0.5 : on ? clamp(r.vx / 10, -1, 1) * 0.5 + (r.dr || 0) * 0.3 : 0) - (k.lean || 0)) * Math.min(1, dt * 8);
   normalAt(r.s, r.x, N1);
   k.n ||= N1.clone();
-  k.n.lerp(on ? N1 : UP, Math.min(1, dt * (on ? 14 : 2))).normalize();
+  k.n.lerp(on ? N1 : UP, Math.min(1, dt * (ridden ? 7 : on ? 14 : 2))).normalize();
   Q1.setFromUnitVectors(UP, k.n);
-  Q2.setFromAxisAngle(UP, k.dk > 0.3 || slow ? k.p.g.rotation.y : yaw);
+  Q2.setFromAxisAngle(UP, (k.dk > 0.3 || slow) && !ridden ? k.p.g.rotation.y : yaw);
   Q3.setFromAxisAngle(FW, k.lean);
   groove(k, r, on && r.v > 3 && !(landNow === 2));
   const g = k.p.g;
@@ -2486,8 +2490,30 @@ function dressed(k, r, t, dt) {
     k.sledO.position.set(o.x, o.y, o.z);
     k.sledO.quaternion.copy(g.quaternion);
     k.sledO.scale.setScalar(1.15);
-    e2.set(0, 0.78, -0.25).applyQuaternion(g.quaternion);
-    g.position.add(e2);
+    if (REAL) {
+      const jog = on ? 0.022 * Math.sin(t * 37) + 0.016 * Math.sin(t * 23 + 1) : 0.05,
+        p = k.p,
+        q = k.sit;
+      k.sledO.position.y += jog * 0.6;
+      e2.set(0, 0.56 + jog, -0.34).applyQuaternion(g.quaternion);
+      g.position.set(o.x, o.y, o.z).add(e2);
+      p.tilt.position.set(0, 0, 0);
+      p.tilt.rotation.set(0.3 * q, 0, -k.sd * 0.5);
+      p.head.rotation.x = -0.18 * q;
+      p.fl.forEach((f, i) => f.rotation.set(-1.15 * q, 0, (i ? 1 : -1) * 0.22)); // both on the bar
+      p.all[1].rotation.x = -0.9 * q;
+      if (on && Math.abs(r.s - (cam?.s ?? 0)) < 60)
+        for (let i = 0; i < 4; i++)
+          if (Math.random() < dt * 60) {
+            // a plume off the track, and a wing of snow from each ski
+            const ski = i < 2 ? (i ? 1 : -1) : 0;
+            e2.set(ski * 0.55, 0.1, ski ? 1.1 : -1.5).applyQuaternion(g.quaternion);
+            puff(o.x + e2.x, o.y + e2.y, o.z + e2.z, Math.cos(o.h) * ski * 3 + rn() * 2 + Math.sin(o.h) * r.v * (ski ? 0.5 : 0.3), ski ? 1.2 : 2.5 + Math.random() * 2.5, -Math.sin(o.h) * ski * 3 + rn() * 2 + Math.cos(o.h) * r.v * (ski ? 0.5 : 0.3), ski ? 0.13 : 0.3, ski ? 0.35 : 0.6);
+          }
+    } else {
+      e2.set(0, 0.78, -0.25).applyQuaternion(g.quaternion);
+      g.position.add(e2);
+    }
   } else if (k.sledO?.parent) deck.remove(k.sledO);
   if (r.dr && on && Math.abs(r.s - (cam?.s ?? 0)) < 60) {
     const l = K.level(r),
@@ -2569,7 +2595,8 @@ const soft = (s, x) => {
 // Which view the rider has picked: 0 far, 1 close, 2 through the eyes. near eases between them; seat is how much of it is eyes.
 let picked = 0,
   near3 = 0,
-  seat3 = 0;
+  seat3 = 0,
+  sat3 = 0; // on a snowmobile there is more to fit in the picture
 export const watch = n => (picked = n);
 function shoot(t, dt) {
   // the chase camera: behind and above, swinging a little late through the bends
@@ -2586,7 +2613,8 @@ function shoot(t, dt) {
     eyes = picked === 2 && steady ? 1 : 0;
   near3 += ((picked ? 1 : 0) - near3) * Math.min(1, dt * 5);
   seat3 += (eyes - seat3) * Math.min(1, dt * (eyes ? 6 : 12));
-  const back = (REAL ? (asp < 1 ? 3.9 : 3.9) + fast * 1.1 : (asp < 1 ? 8.2 : 6.8) + fast * 1.6) * (1 - (REAL ? 0.28 : 0.45) * near3) * (1 - seat3) - 0.35 * seat3,
+  sat3 += ((r.sled > 0 && !r.fin ? 1 : 0) - sat3) * Math.min(1, dt * 3);
+  const back = (REAL ? 3.9 + sat3 * 2.1 + fast * 1.1 : (asp < 1 ? 8.2 : 6.8) + fast * 1.6) * (1 - (REAL ? 0.28 : 0.45) * near3) * (1 - seat3) - 0.35 * seat3,
     first = !cam;
   cam ||= { x: r.x, up: 0, h: head(C, r.s), s: r.s, p: [0, 0, 0], l: [0, 0, 0], f: 60 };
   const e = first ? 1 : Math.min(1, dt * 5);
@@ -2613,7 +2641,7 @@ function shoot(t, dt) {
     ox = m.x + Math.sin(an) * rad,
     oz = m.z + Math.cos(an) * rad,
     w = Math.max(intro > 0 ? Math.min(1, intro * 3) : 0, clamp(fin * 5)),
-    h = (REAL ? 1.95 + fast * 0.35 : 4.3 + fast * 0.5) * (1 - (REAL ? 0.2 : 0.36) * near3) * (1 - seat3) + 1.4 * seat3 + cam.up * (0.62 + 0.38 * seat3);
+    h = (REAL ? 1.95 + sat3 * 0.9 + fast * 0.35 : 4.3 + fast * 0.5) * (1 - (REAL ? 0.2 : 0.36) * near3) * (1 - seat3) + 1.4 * seat3 + cam.up * (0.62 + 0.38 * seat3);
   const px = bx + (ox - bx) * w,
     pz = bz + (oz - bz) * w,
     py = Math.max(by, m.y - 0.5 * w) + h - w * 0.9;
