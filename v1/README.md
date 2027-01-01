@@ -70,6 +70,13 @@ The twelve-penguin maps and what is on them:
 - `offer()` and `grabGun()` in `js/brawl-sim.js` are the Take button; `stung()` in `js/brawl-games.js` is what bots do when hit from far away. What blades and blasts may not go through is under What stops what
 - Tilt steering in Downhill Dash is offered on the start line (`tilts()` in `js/main.js`). Test: `tools/tests/tilt.mjs`
 
+### The opening
+- `js/opening.js` is the film: six shots, their times in `AT`, each shot one `shot(...)` with its own focus, and `act()` for what each penguin does. `js/stage.js` brings the title down when it says so. Somebody who has seen it in this visit gets only the title. A tap skips it; reduced motion leaves it out
+- The loading screen is in `index.html` (`#load`). Its pictures come out of the game: `tools/keyart.sh` (raise `PICS` in `js/assets.js` after changing them). On a first visit it asks for a tap, which is also what lets a phone play sound, and goes on by itself after six seconds; an invited friend is not asked
+
+### Things with weight
+`js/heavy.js` has room for `ROOM` bodies. Whoever calls `Heavy.add` must `Heavy.drop` it: what is left behind adds up over matches, and a full engine used to hang the page. Test: `tools/tests/heavy.mjs`
+
 ### One trigger
 `js/hold.js` is the rule for every throw and shot in every game: a tap is quick, a hold is stronger up to 0.6 s, and letting go inside the gold (0.6 to 0.8 s) is best. Snowbrawl's `TUNE` reads its times from there, `load()` is what winding up does for a weapon (`winds()` in `js/brawl-sim.js` says which ones), and `trigger()` makes any button on a page work that way: the item button in Downhill Dash uses it (`HOLDS` in `js/slope.js`). Anything new that is thrown or fired should use it too. Bots fire at tap strength. Test: `tools/tests/hold.mjs`
 
