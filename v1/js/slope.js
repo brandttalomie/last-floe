@@ -1,5 +1,6 @@
 // Downhill Dash on screen: the snow, the trees and everything on the piste, and the race as this phone sees it. Each
 // phone rides its own penguin and tells the others where it is about eight times a second; whoever runs the room rides the bots.
+import { slack } from './frame.js';
 import * as Shelf from './shelf.js';
 import { fir } from './trees.js';
 import * as Heavy from './heavy.js';
@@ -2156,6 +2157,7 @@ function spill(k, r) {
 function wipe(k, r) {
   // it starts
   k.gt = 0;
+  k.at = null;
   k.g = r.gag || 0;
   k.red = 0;
   if (!r.gag) return void spill(k, r);
@@ -2233,6 +2235,7 @@ function mend(k, r) {
   if (k.g) k.feel(Math.random() < 0.5 ? 'angry' : 'ko', 1.3);
   k.gt = undefined;
   k.g = 0;
+  k.at = null;
 }
 function gag(k, r, o, t, dt, g) {
   // every frame of it, after the ordinary pose
@@ -2241,7 +2244,12 @@ function gag(k, r, o, t, dt, g) {
     const u = k.under;
     u.n.copy(N1);
     Object.assign(u, { x: ground(r.s, r.x).x, y: O.y, z: O.z });
-    k.doll.toward(O.x, k.doll.y, O.z, 1 - Math.exp(-dt * (k.g0 === 5 ? 9 : 5)));
+    // in an avalanche the race goes on at full speed: the snow takes the body along, or it would be left behind, out of the picture
+    const c = clamp((r.v - 12) / 10),
+      w = k.at || [O.x, O.y, O.z];
+    if (c && k.at) k.doll.toward(k.doll.P[0].x + (O.x - w[0]) * c, k.doll.P[0].y + (O.y - w[1]) * c, k.doll.P[0].z + (O.z - w[2]) * c, 1);
+    k.at = [O.x, O.y, O.z];
+    k.doll.toward(O.x, c > 0.5 ? Math.max(O.y + 0.3, Math.min(O.y + 2.2, k.doll.y)) : k.doll.y, O.z, 1 - Math.exp(-dt * (k.g0 === 5 ? 9 : 5)));
     const hard = k.doll.hard;
     k.tumble(t, dt);
     if (k.doll.hard > 3 && k.doll.hard !== hard) {
@@ -2609,6 +2617,14 @@ let picked = 0,
   seat3 = 0,
   sat3 = 0; // on a snowmobile there is more to fit in the picture
 export const watch = n => (picked = n);
+// your own rider, for the camera check: where it is in the world, or null while there is none
+export const rider = () => {
+  const k = pens[me];
+  if (!k || k.hidden) return null;
+  if (k.doll || k.up) return { x: k.x, y: k.y, z: k.z };
+  const e = k.p.g.matrixWorld.elements;
+  return { x: e[12], y: e[13], z: e[14] };
+};
 function shoot(t, dt) {
   // the chase camera: behind and above, swinging a little late through the bends
   let r = Rc[me];
@@ -2625,15 +2641,16 @@ function shoot(t, dt) {
   near3 += ((picked ? 1 : 0) - near3) * Math.min(1, dt * 5);
   seat3 += (eyes - seat3) * Math.min(1, dt * (eyes ? 6 : 12));
   sat3 += ((r.sled > 0 && !r.fin ? 1 : 0) - sat3) * Math.min(1, dt * 3);
-  const back = (REAL ? 3.9 + sat3 * 2.1 + fast * 1.1 : (asp < 1 ? 8.2 : 6.8) + fast * 1.6) * (1 - (REAL ? 0.28 : 0.45) * near3) * (1 - seat3) - 0.35 * seat3,
+  const back = (REAL ? (asp < 1 ? 4.9 : 4.2) + sat3 * 2.1 + fast * 1.1 : (asp < 1 ? 8.2 : 6.8) + fast * 1.6) * (1 - (REAL ? 0.28 : 0.45) * near3) * (1 - seat3) - 0.35 * seat3,
     first = !cam;
   cam ||= { x: r.x, up: 0, h: head(C, r.s), s: r.s, p: [0, 0, 0], l: [0, 0, 0], f: 60 };
-  const e = first ? 1 : Math.min(1, dt * 5);
+  const e = first ? 1 : Math.min(1, dt * (REAL ? 8 : 5));
   cam.v = (cam.v ?? r.v) + (r.v - (cam.v ?? r.v)) * Math.min(1, dt * 11);
   cam.s += cam.v * dt;
   cam.s += (r.s - cam.s) * Math.min(1, dt * (Math.abs(r.s - cam.s) > 30 ? 3 : 10));
-  // held upright the picture is narrow: the camera goes all the way out to the bank with its penguin, and never lets it near the edge
-  const near1 = asp < 1 ? 0.75 : 1.6;
+  // held upright the picture is narrow: the camera goes all the way out to the bank with its penguin, and all of it stays in the picture,
+  // flippers too. The nearer the camera, the less it may lag behind
+  const near1 = REAL ? slack(cam.f, asp, back) : asp < 1 ? 0.75 : 1.6;
   cam.x += (r.x - cam.x) * e;
   if (!first) cam.x = Math.max(r.x - near1, Math.min(r.x + near1, cam.x));
   cam.up += (r.a - cam.up) * Math.min(1, dt * 4);

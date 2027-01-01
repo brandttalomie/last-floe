@@ -148,6 +148,7 @@ import { stand, track3, drop3, dulls } from './batch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { teeter, CREEP, SPAN, EXTRA } from './edge.js';
 import { trigger } from './hold.js';
+import * as Frame from './frame.js';
 import { cues as filmCues, reveal as filmReveal } from './opening.js';
 import { stage as scenery, title, opening, cutShort, poke, spot, isBack, tagAt, stageMat } from './stage.js';
 
@@ -176,6 +177,7 @@ import {
   stand as podiumUp,
   COUNT,
   watch as raceWatch,
+  rider,
 } from './slope.js';
 import { ITEMS, LENGTHS, LANDS } from './course.js';
 import * as Tester from './tester.js';
@@ -9652,62 +9654,36 @@ function chatter(dt) {
   const o = pick(O);
   talk(o, lineFor(g ? g.pl[o].n : ['', 'Biscuit', 'Admiral', 'Squid', 'Waffles', 'Pebble'][o], pick(['idle', 'idle', 'hi'])));
 }
-// Aim from overhead. Once they are off, the camera drops down beside whoever matters: your own that is moving most, and what it is about to hit
-let tailing = null;
+// Aim from overhead. Once they are off, the camera drops down and frames your own and whoever is about to go over the edge (js/frame.js)
+let film = null;
 function trail(dt) {
-  if (!real || !sim || lead > 0 || view.mode !== 'slide' || g?.set.view === 'top') {
-    if (!sim) tailing = null;
-    return void (view.chase = tailing && view.mode === 'slide' ? view.chase : null);
+  const on = real && sim && !rep && lead <= 0 && view.mode === 'slide' && g?.set.view !== 'top';
+  if (on && film?.sim !== sim) film = { sim, t: 0, plan: Frame.scout(g, mine(), innerWidth / innerHeight), w: film?.w || 0, c: null };
+  if (!film) return;
+  if (rep || (view.track && !view.track.slide)) return void (film = null); // the replay has a camera of its own
+  const wait = film.c && (view.mode === 'slide' || (view.mode === 'aim' && film.t < film.plan.end + 2.5)) && falls.some(f => !f.wet); // the slide is over, but somebody is still in the air
+  film.w = Math.min(1, Math.max(0, film.w + (on || wait ? dt / 0.5 : -dt / 0.55)));
+  if (!film.w) {
+    film = null;
+    view.track = null;
+    return;
   }
-  const me = mine();
-  let best = null,
-    top = -1;
-  for (const b of sim.B) {
-    if (b.ball) continue;
-    const k = pens[b.i],
-      sp = Math.hypot(b.vx, b.vz),
-      going = k.dead && k.doll && !falls.find(f => f.k === k)?.wet;
-    if (k.dead && !going) continue;
-    const v = (going ? 7 : sp) * (g.P[b.i]?.[0] === me ? 1.8 : 1) + (tailing === b.i ? 1.2 : 0);
-    if (v > top) (top = v), (best = b);
+  if (on || wait) {
+    film.t = film.sim.done ? film.t + dt : film.sim.t;
+    const asp = innerWidth / innerHeight,
+      L = Frame.cast(
+        film.plan,
+        film.t,
+        i => [pens[i].x, Math.max(-0.6, pens[i].y), pens[i].z],
+        i => pens[i].dead && (!!pens[i].floating || (falls.find(f => f.k === pens[i])?.wet ?? true)),
+      );
+    film.c = Frame.shoot(film.c, L, view.az, asp, dt);
+    film.fov = Frame.lens(asp);
   }
-  if (!best || top < 0.5) return;
-  tailing = best.i;
-  const k = pens[best.i];
-  let mate = null,
-    d = 5;
-  for (const b of sim.B) {
-    if (b === best || (!b.ball && pens[b.i].dead)) continue;
-    const q = Math.hypot(b.x - k.x, b.z - k.z);
-    if (q < d) (d = q), (mate = b);
-  }
-  const w = mate ? 0.42 * (1 - d / 5) : 0,
-    x = k.x + (mate ? (mate.x - k.x) * w : 0),
-    z = k.z + (mate ? (mate.z - k.z) * w : 0),
-    c = (view.chase ||= [x, z, 9, 0.34]);
-  // and never at the cost of your own: whoever of yours is still on the ice, or on the way into the water, stays in the picture
-  const sx = Math.sin(view.az),
-    sz = -Math.cos(view.az),
-    a = [x * sx + z * sz, x * sx + z * sz],
-    b = [x * sz - z * sx, x * sz - z * sx];
-  pens.forEach((q, i) => {
-    if (g.P[i]?.[0] !== me || (q.dead && !(q.doll && !falls.find(f => f.k === q)?.wet))) return;
-    const u = q.x * sx + q.z * sz,
-      w = q.x * sz - q.z * sx;
-    (a[0] = Math.min(a[0], u)), (a[1] = Math.max(a[1], u)), (b[0] = Math.min(b[0], w)), (b[1] = Math.max(b[1], w));
-  });
-  const u = (a[0] + a[1]) / 2,
-    v1 = (b[0] + b[1]) / 2,
-    X = u * sx + v1 * sz,
-    Z = u * sz - v1 * sx,
-    asp = innerWidth / innerHeight,
-    tan = Math.tan(((asp < 1 ? 26 : 20) * Math.PI) / 180),
-    need = Math.max((a[1] - a[0] + 2.2) / 2 / (tan * asp) + (b[1] - b[0]) / 2, ((b[1] - b[0]) * 0.55) / tan),
-    D = Math.min(26, Math.max(7.4 + (mate ? d * 0.35 : 0), need));
-  c[0] += (X - c[0]) * Math.min(1, dt * 7);
-  c[1] += (Z - c[1]) * Math.min(1, dt * 7);
-  c[2] = D;
-  c[3] = 0.34 + 0.2 * Math.min(1, Math.max(0, (D - 9) / 12)); // from further off, a little more from above
+  const w = film.w * film.w * (3 - 2 * film.w),
+    q = view.shake * 0.4,
+    r = () => (Math.random() - 0.5) * q;
+  view.track = { slide: true, p: film.c.p.map(x => x + r()), l: film.c.l, fov: film.fov, w };
 }
 // Whatever has come loose (js/heavy.js). The ground it lies on is told apart by a name, and only made again when that changes
 let floorWas = '',
@@ -10287,6 +10263,21 @@ window.__lf = {
     },
   },
   race: racers,
+  // for the camera check: a penguin's feet and head on the screen, 0 to 1 from the top left, and whether it has gone over the edge.
+  // Without a number, your own rider in the race. null while it is not drawn
+  spot(i) {
+    const k = i === undefined ? rider() : pens[i];
+    if (!k || (k.hidden && i !== undefined)) return null;
+    const on = (x, y, z) => {
+        const v = new T.Vector3(x, y, z);
+        if (i !== undefined) deck.localToWorld(v);
+        v.project(cam);
+        return [v.x * 0.5 + 0.5, -v.y * 0.5 + 0.5, v.z < 1];
+      },
+      a = on(k.x, k.y, k.z),
+      b = on(k.x, k.y + 1.5, k.z);
+    return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, tall: Math.abs(a[1] - b[1]), ahead: a[2] && b[2], gone: !!k.dead, wet: !!falls.find(f => f.k === k)?.wet };
+  },
   self() {
     // where this phone's own penguin is on the screen, 0 to 1
     const k = demos[g?.ph === 'lobby' ? meAt() : meDemo()];
