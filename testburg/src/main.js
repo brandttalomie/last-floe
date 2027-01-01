@@ -2635,7 +2635,8 @@ let last = 0,
   still = 0;
 // Another size wipes the picture. So it waits until just before the next one is drawn: done at once, the page behind it showed for a moment,
 // as a blue flash, each time a phone that could not keep up was given fewer pixels
-let resized = true;
+let loading = true,
+  resized = true;
 const size = () => (resized = true);
 function fit() {
   resized = false;
@@ -2836,9 +2837,9 @@ export function draw(dt, real = dt) {
     if (w.t > 1.3 || A.z > 1) w.e.remove(), words.splice(words.indexOf(w), 1);
   }
   feet.tick(on('finish') && !range.on, [...birds, me], heavy.list);
-  // penguins that cannot be in the picture stay out of it, with all they wear, and are put back right after
+  // Penguins that cannot be in the picture stay out of it, with all they wear, and are put back right after
   const away1 = [];
-  if (on('unseen')) {
+  if (on('unseen') && !loading) { // behind the loading screen everything has to be drawn once
     cull.look(cam, sun.dir);
     const leave = o => o?.visible && ((o.visible = false), away1.push(o));
     for (const b of birds)
@@ -4169,6 +4170,8 @@ async function start() {
   // what a visitor gets is the game: over the shoulder, no tools. The checks ask for the test bench
   tools(!!window.testbench || !!keep1.tools);
   if (!window.testbench && on('shoulder') && on('walk')) go(!keep1.town), (cut.k = 1), draw(0.016);
+  draw(0.016); // in the clothes they really wear
+  loading = false;
   const code = /[#&]s=([\w-]+)/.exec(location.hash)?.[1];
   if (code) tools(true), restore(code), draw(0.016);
   if (window.testbench) await heavy.load();
