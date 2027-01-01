@@ -373,7 +373,7 @@ for (const id of [...LANDS, ...TRIALS]) Object.defineProperty(MAPS, id, { get: (
 export const MODES = { freeze: 'Deep Freeze', dm: 'Deathmatch', fish: 'Fish Grab', games: 'The Flipper Games', seek: 'Hide and Seek' },
   LEN = { freeze: 120, dm: 240, fish: 180, games: 360 };
 export { GEAR, FROST, seen, ray, roofAt };
-export const label = (s, k) => (!s.uv && FROST[k]) || (WEAPONS[k] || POWERS[k] || GEAR[k]).name;
+export const label = (s, k) => (!s.uv && FROST[k]) || (WEAPONS[k] || POWERS[k] || GEAR[k] || { name: { cannon: 'Cannon', rocket: 'Bazooka', barrel: 'Barrel', blast: 'Blast' }[k] || 'Something' }).name;
 const hyp = Math.hypot,
   clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   wrap = d => ((((d + Math.PI) % 6.28318531) + 6.28318531) % 6.28318531) - Math.PI;
@@ -1077,7 +1077,7 @@ function shoot(s, p, ax, az, ux, uz) {
   }
   if (k === 'shotgun') {
     for (let n = 0; n < 8; n++)
-      bullet(s, p, Math.atan2(ux, uz) + ((n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05) * (0.4 + 0.6 * w.loose), W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
+      bullet(s, p, Math.atan2(ux, uz) + ((n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05) * (0.7 + 0.3 * w.loose), W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
   } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, 6 * A * even(s, k), 0.35, stray());
   else if (W.dmg && !W.melee) bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, W.dmg * A * even(s, k), k === 'sniper' ? 5 : 0.5, stray());
   else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 62 * A * even(s, k), 4);
@@ -1933,6 +1933,7 @@ export function step(s, I = {}) {
       } else if (!m.fire) p.chg = 0;
     } else p.chg = 0;
     if (m.quick) p.chg = 0; // the left thumb never winds up
+    if (m.charge && winds(p) && clip(p)?.n === 0) reload(s, p), (p.chg = 0); // nothing in it to wind up
     if (m.fire) fire(s, p, m.fire[0], m.fire[1]);
     p.aim = m.aim || null;
     if (p.trip) tick1(s, p, dt);
@@ -2750,7 +2751,7 @@ function edge(s, p) {
   const out = p.vx * ux + p.vz * uz;
   if (MAPS[s.map].boards) {
     // a long way out (off the ski lift half way): carried back in, not put there
-    const k = r - lim > 0.6 ? 1 - 0.25 / r : lim / r;
+    const k = r - lim > 0.3 && s.t < (p.glide || 0) ? 1 - 0.25 / r : lim / r;
     p.x *= k;
     p.z *= k;
     if (out > 0) {

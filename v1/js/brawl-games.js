@@ -330,6 +330,7 @@ function peekIn(s, p) {
   if (hyp(x - p.x, z - p.z) > 1.9) return;
   const q = s.P.find(q => q !== p && alive(q) && q.nest === n);
   if (!q && p.bot && p.brain.snoop > s.t) return void (p.brain.snoop = 0);
+  if (!q && s.seek && p.team === 0) return; // hunters only look, from where they stand
   if (!q) {
     p.nest = n;
     p.vx = p.vz = 0;
@@ -338,13 +339,6 @@ function peekIn(s, p) {
     p.y = LAND.hides[n][4] || 0;
     p.vy = 0;
     p.hidAt = s.t;
-    if (s.seek && p.team === 0) {
-      // hunters only look
-      p.nest = -1;
-      p.x = x + Math.sin(p.yaw + 3.14) * 1.05;
-      p.z = z + Math.cos(p.yaw + 3.14) * 1.05;
-      return;
-    }
     s.events.push({ k: 'climb', i: p.i, n });
     return;
   }

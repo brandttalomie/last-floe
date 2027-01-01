@@ -1776,7 +1776,7 @@ export function frame(t, dt) {
             ? asp < 1
               ? -1.15 - (view.lift || 0) * 0.0062 - Math.max(0, 780 - innerHeight) * 0.0062
               : -0.2
-            : (asp < 1 ? -3 : 0) - Math.min(2, tight) * 0.5
+            : (asp < 1 ? -3 : wide ? 1.15 : 0) - Math.min(2, tight) * 0.5
           : 0) -
       c.ty) *
     e;

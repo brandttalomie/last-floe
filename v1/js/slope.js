@@ -995,7 +995,8 @@ export function fire(o = me, w = { c: 0, best: false }) {
     H.item(i);
   }
   const c = Math.round(w.c * 100);
-  if (o === me && w.best && HOLDS.includes(i)) H.pop('Perfect!');
+  const fine = w.best ? 'Perfect! ' : '';
+  if (o === me && fine && (i === K.SNOW || i === K.TRIPLE)) H.pop('Perfect!');
   if (i === K.SNOW && to >= 0) say('ball', o, to, c, w.best ? 1 : 0);
   if (i === K.HAWK) {
     const l = leader();
@@ -1003,8 +1004,8 @@ export function fire(o = me, w = { c: 0, best: false }) {
   }
   if (i === K.STORM) say('storm', o, -1, 0, 0);
   if (o === me) {
-    if (i === K.SLICK || i === K.FAKE) H.pop(w.c > 0.05 ? 'Thrown ahead!' : 'Dropped!');
-    if (i === K.HOOK) H.pop('Hooked!');
+    if (i === K.SLICK || i === K.FAKE) H.pop(fine + (w.c > 0.05 ? 'Thrown ahead!' : 'Dropped!'));
+    if (i === K.HOOK) H.pop(fine + 'Hooked!');
     if (i === K.GHOST) H.pop('Ghost!');
     if (i === K.BIG) H.pop('GIANT!');
     if (i === K.SLED) H.pop('Hold on!');
@@ -2632,17 +2633,17 @@ function shoot(t, dt) {
   cam.s += cam.v * dt;
   cam.s += (r.s - cam.s) * Math.min(1, dt * (Math.abs(r.s - cam.s) > 30 ? 3 : 10));
   // held upright the picture is narrow: the camera goes all the way out to the bank with its penguin, and never lets it near the edge
-  const slim = asp < 1;
-  cam.x += (r.x * (slim ? 1 : 0.9) - cam.x) * e;
-  if (slim && !first) cam.x = Math.max(r.x - 0.75, Math.min(r.x + 0.75, cam.x));
+  const near1 = asp < 1 ? 0.75 : 1.6;
+  cam.x += (r.x - cam.x) * e;
+  if (!first) cam.x = Math.max(r.x - near1, Math.min(r.x + near1, cam.x));
   cam.up += (r.a - cam.up) * Math.min(1, dt * 4);
   cam.f += ((asp < 1 ? 64 : 54) + fast * 11 + (r.boost > 0 ? 8 : 0) - cam.f) * Math.min(1, dt * 4);
   const intro = clamp(-clock / 3.6),
-    b = soft(cam.s - back, cam.x * (slim ? 1 : 0.94)),
+    b = soft(cam.s - back, cam.x),
     by = b.y,
     bx = b.x,
     bz = b.z,
-    a = soft(cam.s + 7 + fast * 5, cam.x * (slim ? 0.97 : 0.86)),
+    a = soft(cam.s + 7 + fast * 5, cam.x * 0.97),
     lx = a.x,
     ly = a.y,
     lz = a.z,

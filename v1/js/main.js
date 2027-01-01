@@ -3844,9 +3844,18 @@ function landing(i, v, k) {
     Z: null,
     U: k === GIANT || k === STONE ? [[i, k]] : [],
   });
-  while (!m.done) step(m);
-  const b = m.B[i],
-    e = { x: b.x, z: b.z, off: !b.on, thin: b.on && g.next < g.R && !onIce(MAPS[g.set.map], g.next, b.x, b.z) };
+  const b = m.B[i];
+  let turn = null, // where a rock or a bumper sends it another way: the arrow goes that far, the ring is at the end
+    vx = b.vx,
+    vz = b.vz;
+  while (!m.done) {
+    step(m);
+    const q = Math.hypot(vx, vz) * Math.hypot(b.vx, b.vz);
+    if (!turn && q > 0.05 && (vx * b.vx + vz * b.vz) / q < 0.985) turn = { x: b.x, z: b.z };
+    vx = b.vx;
+    vz = b.vz;
+  }
+  const e = { x: b.x, z: b.z, turn, off: !b.on, thin: b.on && g.next < g.R && !onIce(MAPS[g.set.map], g.next, b.x, b.z) };
   land.set(id, e);
   return e;
 }
@@ -3878,7 +3887,8 @@ function setArrow(n, x, z, v, col, i = -1, k = -1) {
       : i >= 0
         ? landing(i, v, k)
         : { x: x + (v[0] * p) / (1.4 * friction(g.set)), z: z + (v[1] * p) / (1.4 * friction(g.set)) },
-    L = Math.max(0.75, Math.hypot(e.x - x, e.z - z)),
+    to = e.turn || e,
+    L = Math.max(0.75, Math.hypot(to.x - x, to.z - z)),
     q = a.geometry.attributes.position,
     s = arrG.attributes.position;
   for (let m = 0; m < q.count; m++) {
@@ -3889,7 +3899,7 @@ function setArrow(n, x, z, v, col, i = -1, k = -1) {
   a.geometry.boundingSphere = null;
   a.frustumCulled = false;
   a.position.set(x, 0.035, z);
-  a.rotation.y = Math.atan2(e.x - x, e.z - z);
+  a.rotation.y = Math.atan2(to.x - x, to.z - z);
   a.material.color.set(col);
   a.spot.position.x = e.x;
   a.spot.position.z = e.z;

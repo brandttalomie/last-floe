@@ -91,6 +91,7 @@ export const LANDS = [
     bend: 46,
     grip: 0.62,
     pipe: 0.036,
+    edge: 1.5,
     mix: ['trees', 'fall', 'ramp', 'fish', 'pad', 'rocks', 'fork', 'fall', 'swing'],
   },
   {

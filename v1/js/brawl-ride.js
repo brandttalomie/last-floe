@@ -100,6 +100,7 @@ export function travel(s, p, m, dt) {
     say(s, { k: 'hopoff', i: p.i });
   } else if ((m.dash || m.hide) && t.u > 0.06 && R && R.k !== 'ladder') {
     off();
+    p.glide = s.t + 2.5; // a lift can hang out over the edge: edge() brings it back in gently
     p.vy = 1.5;
     p.vx *= 0.8;
     p.vz *= 0.8;
