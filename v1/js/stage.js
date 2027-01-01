@@ -1,7 +1,8 @@
 // The menu stage: the title built from big painted letters standing on the ice, and the penguins who live around it.
 import * as T from 'three';
 import { stand, track3 } from './batch.js';
-import { deck, spray, splash, puff, cam, view } from './world.js';
+import { deck, spray, puff, cam, view } from './world.js';
+import * as Film from './opening.js';
 const GLYPH = {
   P: [
     0.629,
@@ -125,10 +126,7 @@ function build() {
 // Title on: letters fall in one at a time. Off: they are flung away, or simply gone when a match starts.
 export function title(on, now) {
   if (!on) {
-    if (op) view.slow = 1;
-    op = null;
-    view.track = null;
-    L?.forEach(l => (l.grow = undefined));
+    if (Film.on()) Film.stop();
   }
   if (!L) {
     if (!on) return;
@@ -159,174 +157,28 @@ export function title(on, now) {
   clock = 0;
 }
 export const titleUp = () => shown;
-// ---- the opening, in three shots: racing three penguins across the open sea; from the ice as they burst out of the
-// water and sail over the lens in slow motion; and the landing, whose shock punches the title up as the camera cranes
-// back into the menu. `d` is film time, which runs slow at the top of the leap.
-const T1 = 1.55,
-  AIR = 0.95,
-  CREW = [
-    [0, -0.35, 0, 1.7],
-    [1, 1.75, 0.17, 3.3],
-    [3, -2.5, 0.3, 2.7],
-  ];
-let op = null;
-const mix = (a, b, u) => a + (b - a) * u,
-  ez = u => ((u = Math.min(1, Math.max(0, u))), u * u * (3 - 2 * u));
+// ---- the opening film (js/opening.js) brings the title down at its end, and hands the picture to the menu ------------------
 export function opening(short) {
-  op = { d: short ? T1 - 0.3 : 0, hits: 0, me: {} };
   L?.forEach(l => {
     l.at = 1e9;
     l.wait = true;
     l.root.visible = false;
-    l.y = l.y0;
+    l.y = 11;
     l.down = false;
-    l.grow = 0;
+    l.grow = undefined;
   });
+  Film.begin(short, { title: slamDown, menu: () => stage.onMenu?.() });
 }
-export function cutShort() {
-  if (!op || op.d < 0.2) return false;
-  if (!op.hits) rise();
-  op = null;
-  view.track = null;
-  view.slow = 1;
-  return true;
-}
-function rise() {
+export const cutShort = () => Film.canSkip() && Film.stop(true);
+// Hard and fast, from just above the picture: ISLAND first, then PEN on top of it
+function slamDown() {
   clock = 0;
   L?.forEach(l => {
-    l.at = 0.06 + Math.abs(l.x) * 0.055 + (l.row ? 0.3 : 0);
+    l.at = 0.02 + l.i * 0.055 + (l.row ? 0.42 + l.i * 0.07 : 0);
+    l.y = l.y0 + 5.5;
+    l.vy = -13;
+    l.hard = true;
   });
-}
-function film(dt, demos) {
-  // once a frame, before anybody is posed
-  const b = (op.d - T1 - 0.06) / AIR,
-    rate = b > 0 && b < 1 ? 1 - 0.74 * Math.pow(Math.sin(Math.PI * Math.min(1, b * 1.3)), 2) : 1;
-  op.dt = dt * rate;
-  view.slow = rate;
-  const d = (op.d += op.dt),
-    z = 8 + (T1 - d) * 13;
-  if (d < T1 - 0.02) {
-    const u = d / T1;
-    view.track = {
-      p: [mix(4, 2.2, ez(u)), mix(0.7, 1.2, u), z - mix(7, 4.6, ez(u))],
-      l: [mix(-0.7, -0.35, u), 0.15, z + 0.6],
-      w: 1,
-      fov: 58,
-      roll: mix(-0.07, 0.03, u),
-    };
-    return;
-  }
-  if (d < T1 + AIR) {
-    const u = Math.max(0, (d - T1) / AIR),
-      k = demos[0],
-      e = ez(u * 1.15);
-    view.track = {
-      p: [mix(1.15, 2.3, u), mix(0.5, 0.8, u), mix(1.7, -0.2, u)],
-      l: [mix(0.1, k.x * 0.8, e), mix(0.7, k.y + 0.55, e), mix(8, Math.max(k.z, 2.9), e)],
-      w: 1,
-      fov: 66,
-      roll: mix(0.05, -0.03, u),
-    };
-    return;
-  }
-  const u = (d - T1 - AIR) / 1.25,
-    w = 1 - ez(u);
-  view.track = w > 0.001 ? { p: [mix(2.3, 1, u), mix(1.3, 2, u), mix(7.8, 9, u)], l: [0, mix(0.7, 1.5, u), -0.2], w, fov: 52, roll: 0.03 * w } : null;
-  if (u > 1.05) {
-    op = null;
-    view.track = null;
-    view.slow = 1;
-  }
-}
-function act1(k, c, t, demos) {
-  const [, x, late, land] = c,
-    d = op.d - late,
-    dt = op.dt,
-    m = (op.me[c[0]] ||= { wet: true }),
-    T2 = T1 + AIR;
-  k.fast = true;
-  k.yaw = Math.PI;
-  k.blob.visible = d > T2;
-  if (d < T2) k.lie = 1;
-  if (d < T1) {
-    const z = 8 + (T1 - d) * 13,
-      a = d * 6.1 + late * 7 + 0.5,
-      y = -0.95 + 1.3 * Math.abs(Math.sin(a)),
-      wet = y < -0.42;
-    if (wet !== m.wet) {
-      splash(k.x, z);
-      m.wet = wet;
-    }
-    k.x = x + 0.3 * Math.sin(d * 3.4 + late * 9);
-    k.z = z;
-    k.y = y;
-    k.pose(t, dt, 0, -13);
-    k.p.tilt.rotation.x += -0.6 * Math.cos(a) * Math.sign(Math.sin(a));
-    spray(k.x, z + 0.55, 0, wet ? 2 : 6, wet ? 2 : 1, wet ? 1.1 : 0.8);
-    return true;
-  }
-  if (d < T2) {
-    if (!m.up) {
-      m.up = true;
-      splash(k.x, 7.9);
-      splash(k.x, 7.6);
-      spray(k.x, 7.4, 0, -14, 22, 2.2);
-      if (!c[0]) stage.onLeap?.();
-    }
-    const u = (d - T1) / AIR;
-    k.x = mix(k.x, x, 0.1);
-    k.z = mix(8, land, u);
-    k.y = -0.3 * (1 - u) + (c[0] ? 9.4 : 11) * u * (1 - u);
-    k.pose(t, dt, 0, -13);
-    k.p.tilt.rotation.x -= c[0] ? 0.9 * Math.cos(Math.PI * u) * -1 : 6.28318 * ez(u);
-    k.p.tilt.rotation.z += c[0] ? Math.sin(Math.PI * u) * (c[0] === 1 ? -0.6 : 0.6) : 0;
-    if (u < 0.5) spray(k.x, k.z + 0.4, 0, 1, 1, 0.5);
-    return true;
-  }
-  if (!m.hit) {
-    m.hit = true;
-    k.y = 0;
-    k.sv = -10;
-    op.hits++;
-    for (let i = 0; i < 40; i++) {
-      const q = (i / 40) * 6.2832,
-        f = (c[0] ? 2.6 : 4.4) * (0.6 + Math.random() * 0.6);
-      puff(
-        k.x + Math.cos(q) * 0.5,
-        0.06,
-        land + Math.sin(q) * 0.6,
-        Math.cos(q) * f,
-        0.4 + Math.random() * 1.6,
-        Math.sin(q) * f,
-        0.08 + Math.random() * 0.16,
-        0.45 + Math.random() * 0.4,
-      );
-    }
-    view.shake = c[0] ? Math.max(view.shake, 0.12) : 0.3;
-    view.dv -= c[0] ? 0.7 : 1.6;
-    if (!c[0]) {
-      k.dizzy = 1;
-      stage.onSlam?.();
-      rise();
-      demos.forEach((o, i) => {
-        if (i > 3 && !o.hidden) {
-          o.sv -= 7;
-          o.hop = 0.45;
-        }
-      });
-    }
-  }
-  if (d < T2 + 0.6) {
-    const u = (d - T2) / 0.6;
-    k.z = land - 1.1 * (1 - (1 - u) * (1 - u));
-    k.y = 0;
-    k.pose(t, dt, 0, -6 * (1 - u) - 0.1);
-    k.blob.position.x = k.x;
-    k.blob.position.z = k.z;
-    if (u < 0.5) spray(k.x, k.z, 0, -4, 1, 0.8);
-    return true;
-  }
-  return false;
 }
 function ripple(x, dir, f) {
   L?.forEach(l => {
@@ -405,21 +257,15 @@ const face = (k, a, dt) => {
 export function stage(t, dt, demos, n, lobby, still) {
   lob = lobby;
   clock += dt;
-  if (op) {
-    if (lobby) cutShort();
-    else film(dt, demos);
+  if (Film.on()) {
+    if (lobby) Film.stop();
+    else Film.film(dt, t);
   }
   if (L)
     for (const l of L) {
       if (l.wait && shown && clock > l.at) {
         l.wait = false;
         l.root.visible = true;
-        if (l.grow === 0) {
-          l.grow = 0.001;
-          l.down = true;
-          for (let n = 0; n < 3; n++) spray(l.x + (n - 1) * l.w * 0.3, Z + 0.35, 0, 3, 3, 1);
-          stage.onLetter?.();
-        }
       }
       if (!l.root.visible) continue;
       if (clock > l.at) {
@@ -432,6 +278,18 @@ export function stage(t, dt, demos, n, lobby, still) {
               if (!l.down) {
                 l.down = true;
                 l.qv = -5.5;
+                if (l.hard) {
+                  // the opening: every letter lands like something that weighs a ton
+                  l.hard = false;
+                  l.qv = -8;
+                  view.shake = Math.max(view.shake, l.row ? 0.2 : 0.1);
+                  for (let n = 0; n < (l.row ? 16 : 9); n++) {
+                    const q = Math.random() * 6.283,
+                      f = 1.5 + Math.random() * 3;
+                    puff(l.x + Math.cos(q) * l.w * 0.4, l.y0 + 0.05, Z + 0.3, Math.cos(q) * f, 0.4 + Math.random() * 2.6, Math.abs(Math.sin(q)) * f, 0.06 + Math.random() * 0.17, 0.5 + Math.random() * 0.5);
+                  }
+                  stage.onLetter?.(l.row);
+                }
                 if (!still) {
                   view.dv -= l.row ? 0.5 : 0.22;
                   view.shake = Math.max(view.shake, l.row ? 0.07 : 0.03);
@@ -474,20 +332,12 @@ export function stage(t, dt, demos, n, lobby, still) {
       const under = l.row && L[l.i * 2 + 1] ? L[l.i * 2 + 1].q * -0.35 : 0;
       l.root.position.set(l.x - Math.sin(l.r) * l.h * 0.5, l.y - under * 0.3, Z);
       l.root.rotation.z = l.r;
-      let up = 1;
-      if (l.grow) {
-        l.grow += dt;
-        const e = l.grow / 0.62;
-        if (e >= 1) l.grow = undefined;
-        else up = 1 - Math.pow(2, -9 * e) * Math.cos(e * 11);
-      }
-      l.root.scale.set((1 - l.q * 0.5) * Math.min(1, 0.55 + up * 0.45), Math.max(0.01, (1 + l.q) * up), 1);
+      l.root.scale.set(1 - l.q * 0.5, 1 + l.q, 1);
     }
   gag -= dt;
   demos.forEach((k, i) => {
     if (k.hidden) return;
-    const cast = op && CREW.find(c => c[0] === i);
-    if (cast && act1(k, cast, t, demos)) return;
+    if (Film.act(k, i, t)) return;
     const s = spot(i, n, lobby);
     let [x, z, y = 0] = s;
     if (!lobby && i === 5) {
@@ -519,6 +369,18 @@ export function stage(t, dt, demos, n, lobby, still) {
           gag = 7 + Math.random() * 5;
         }
       }
+    }
+    if (!lobby && Film.alone()) {
+      // the rest wait outside the picture until the title is down
+      k.p.g.visible = k.blob.visible = false;
+      k.out = true;
+      return;
+    }
+    if (k.out) {
+      // and then they drop in, one after the other
+      k.out = false;
+      k.p.g.visible = true;
+      if (i !== 2) [k.x, k.z] = spot(i, n, false), (k.y = 5 + i * 0.9), (k.sv = -6), (k.fast = false), (k.lie = 0), (k.mindT = 0);
     }
     if (i === 2 && !lobby && !(shown && L?.every(l => l.down))) {
       y = 0;

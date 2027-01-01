@@ -147,6 +147,7 @@ const breath = (x, y, z, a, b, c, s, l) => puff(x, y, z, a, b, c, s, l, undefine
 import { stand, track3, drop3, dulls } from './batch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { teeter, CREEP, SPAN, EXTRA } from './edge.js';
+import { cues as filmCues, reveal as filmReveal } from './opening.js';
 import { stage as scenery, title, opening, cutShort, poke, spot, isBack, tagAt, stageMat } from './stage.js';
 
 import {
@@ -4777,15 +4778,11 @@ function tags() {
     a.d.style.transform = `translate(${a.x.toFixed(1)}px,${(a.y + a.d.up).toFixed(1)}px) translate(-50%,-100%)`;
   });
 }
-scenery.onLeap = () => {
-  snd.splash();
+filmCues.on = n => snd.film(n);
+scenery.onLetter = top => {
+  snd.thud(top ? 9 : 6);
 };
-scenery.onSlam = () => {
-  snd.blast();
-};
-scenery.onLetter = () => {
-  snd.thud(3);
-};
+scenery.onMenu = () => document.body.classList.add('on');
 scenery.onBonk = () => {
   snd.thud(8);
   view.shake = Math.max(view.shake, 0.1);
@@ -6306,8 +6303,10 @@ function redemo() {
           ? null
           : i
             ? {
-                h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i],
-                p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i],
+                h: ['', 'viking', 'party', 'trapper', 'prop', 'crown'][i],
+                p: ['', 'race', 'dots', 'solid', 'check', 'stripe'][i],
+                x: ['', 'cape', 'none', 'jet', 'none', 'none'][i],
+                e: ['', 'none', 'none', 'goggles', 'none', 'none'][i],
                 c: i === fit.c ? 0 : i,
               }
             : { ...fit, c: okC(fit.c) ? fit.c : 0 },
@@ -6924,6 +6923,36 @@ function tone(f, f2, len, vol, at = 0, type = 'sine') {
   o.stop(t + len);
 }
 const snd = {
+  // the opening film, shot by shot. Heard only if the phone has been touched: browsers keep quiet until then
+  film: n => {
+    if (n === 'wind') {
+      hiss(520, 3.9, 0.2, 0, 900);
+      hiss(210, 3.9, 0.34, 0, 320);
+      for (const [f, at] of [[73.4, 0], [110, 0], [146.8, 0.65], [174.6, 1.3], [220, 1.95]]) tone(f, f, 3.7 - at, 0.05, at, 'sawtooth');
+    } else if (n === 'swoop') hiss(600, 0.7, 0.35, 0, 2600);
+    else if (n === 'dive') {
+      hiss(300, 1.35, 0.5, 0, 3400);
+      tone(110, 520, 1.3, 0.09, 0, 'sawtooth');
+      tone(220, 1040, 1.3, 0.05, 0, 'triangle');
+    } else if (n === 'hush') hiss(2400, 0.22, 0.3, 0, 700);
+    else if (n === 'slam') {
+      tone(120, 26, 1.3, 0.85);
+      tone(62, 30, 1.6, 0.5, 0.02, 'triangle');
+      noise(700, 0.4, 0.9, 0.85, 'lowpass', 50);
+      noise(4200, 0.7, 0.3, 0.3);
+      hiss(1500, 1.5, 0.12, 0.12, 300);
+      for (let i = 0; i < 4; i++) hiss(2600 + i * 500, 0.06, 0.2, 0.06 + i * 0.05);
+    } else if (n === 'land') {
+      tone(110, 36, 0.35, 0.4);
+      noise(600, 0.5, 0.3, 0.35, 'lowpass', 80);
+    } else if (n === 'windup') tone(260, 620, 0.36, 0.06, 0, 'triangle');
+    else if (n === 'throw') noise(700, 0.8, 0.26, 0.5, 'bandpass', 3200);
+    else if (n === 'title') {
+      noise(1800, 0.5, 0.35, 0.7, 'lowpass', 200);
+      for (const f of [73.4, 146.8, 220, 293.7, 370, 440]) tone(f, f, 1.9, f < 100 ? 0.16 : 0.055, 0.5, 'sawtooth');
+      tone(98, 32, 0.8, 0.6, 0.5);
+    }
+  },
   dance: i => danceTune(i, tone, noise, hiss),
   squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, 0.1, 0.12, 0, 'triangle'),
   train: () => {
@@ -10073,24 +10102,27 @@ async function boot(d) {
     ],
     v => L.p(0.65 + 0.35 * v),
   );
-  const again = keep(sessionStorage, 'lf-seen');
-  if (!g && !calmly) {
+  const again = keep(sessionStorage, 'lf-seen'),
+    movie = !g && !calmly;
+  if (movie) {
     keep(sessionStorage, 'lf-seen', 1);
     flyIn();
     opening(!!again);
   }
   last = now();
   draw(last, 0);
-  await L.done();
+  // the first time, the loading screen asks for a tap, which is also what lets a phone play sound. Nobody has to: it goes on by itself
+  await L.done({ movie, ask: movie && !again && !invite(), tap: () => audio() });
+  if (movie) filmReveal();
   last = now();
   requestAnimationFrame(loop);
   setInterval(tick, 100);
   Count.begin();
-  setTimeout(() => document.body.classList.add('on'), g || calmly ? 0 : again ? 2300 : 4000);
+  if (!movie) document.body.classList.add('on');
   addEventListener(
     'pointerdown',
     () => {
-      if (cutShort()) setTimeout(() => document.body.classList.add('on'), 250);
+      cutShort();
     },
     true,
   );

@@ -569,6 +569,7 @@ export function showWarn(r) {
 const pm = new T.PMREMGenerator(R),
   skies = {};
 let skyId = 'day';
+export const skyNow = () => skyId;
 export let skyReady = Promise.resolve();
 export function setSky(id) {
   if (id === curSky) return;
@@ -1572,6 +1573,7 @@ if (real) Air.begin(R, scene);
 else scene.add(snow);
 
 // ---- camera and frame loop ---------------------------------------------------
+const mixN = (a, b, u) => a + (b - a) * u;
 const pd = { t: 0, b: 0, r: 0 },
   trackV = new T.Vector3(),
   trackL = new T.Vector3();
@@ -1882,6 +1884,11 @@ export function frame(t, dt) {
     lens.blur += (bl - lens.blur) * Math.min(1, dt * 3);
     if (lens.blur < 0.0006 && !bl) lens.blur = 0;
     lens.focus = hidden ? view.near3 || 5 : c.d;
+    if (view.track?.focus) {
+      // a film shot says for itself what is sharp, and how soft the rest is
+      lens.focus = mixN(lens.focus, view.track.focus, view.track.w);
+      lens.blur = mixN(bl, view.track.blur, view.track.w);
+    }
     // loose snow running along the ground with the wind
     if (dt > 0 && (!hidden || Air.place.far > 1) && Math.random() < dt * 9 * Air.wind()) {
       const a = Math.random() * 6.28,
