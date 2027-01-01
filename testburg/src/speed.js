@@ -48,6 +48,7 @@ export async function speed(k1 = 1) {
     ['Everything on', () => (app.after = true)],
     ['Without the new parts', () => ((app.after = true), NEW.forEach(f => (F[f.key] = false)))],
     ['Before', () => (app.after = false)],
+    ['With nothing thinned out', () => ((app.after = true), (F.clear = false))], // the one part suspected of costing something even when it does nothing
     ['Blizzard', () => ((app.after = true), weather('blizzard'))],
     ['Rough (blizzard and explosions)', () => (app.after = true), 12],
   ]) {
@@ -55,7 +56,7 @@ export async function speed(k1 = 1) {
     f();
     apply();
     $('resT').textContent = `Testing: ${n}. Please leave the phone alone for a moment.`;
-    await rest(k1 * (n === 'Blizzard' ? 4 : 1.2)); // a storm takes a few seconds to blow up
+    await rest(k1 * (n === 'Blizzard' ? 5 : 3)); // a storm takes a few seconds to blow up, and a phone a moment to put its shaders together again
     perf.clear();
     if (!rough) await rest(5 * k1);
     else {

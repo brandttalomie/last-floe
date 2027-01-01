@@ -70,7 +70,9 @@ const BUILD = {
   // a grip behind the motor for the right flipper. The left one keeps the bar on top
   minigun: () => [mergeGeometries([mirror(flat(GUNS.minigun)), bar('#14181b', 0.045, 0.26, 0, 0.02, -0.37), slab('#30373d', 0.06, 0.05, 0.12, 0, 0.12, -0.31), slab('#30373d', 0.06, 0.05, 0.12, 0, -0.08, -0.31)])],
   // a second handle further forward
-  bazooka: () => split(mergeGeometries([mirror(flat(GUNS.bazooka)), slab('#30373d', 0.05, 0.05, 0.1, 0.12, 0.1, 0.18), slab('#30373d', 0.07, 0.2, 0.09, 0, -0.2, 0.46)]), is('e8413c', 'f7f3e6')),
+  bazooka: () => split(mergeGeometries([mirror(flat(GUNS.bazooka)), slab('#30373d', 0.05, 0.05, 0.1, 0.12, 0.1, 0.18), slab('#30373d', 0.07, 0.2, 0.09, 0, -0.2, 0.46),
+    // the end you look at all the time: a round, light rim with a dark hole in it, and not a black disc with corners
+    flat(paint(new T.TorusGeometry(0.2, 0.034, 10, 28).translate(0, 0, -0.665), '#8a9c66')), flat(paint(new T.CircleGeometry(0.185, 28).rotateY(PI).translate(0, 0, -0.674), '#12160f')), flat(paint(new T.TorusGeometry(0.12, 0.012, 6, 24).translate(0, 0, -0.68), '#4d5a38'))]), is('e8413c', 'f7f3e6')),
   flame: () => {
     // the tanks stay on the back. Only the lance is in the flippers
     const [a, tanks] = split(mirror(flat(GUNS.flame)), (h, x, y, z) => z < -0.5);
@@ -220,6 +222,14 @@ export function pose(p, hand, kick, m) {
   if (m.gun === 'snowball') return ball(p, hand, m);
   eased = m.H?.eased || mine;
   blend(G.carry, G.ready, up);
+  if (m.side && m.gun !== 'mackerel' && m.gun !== 'bazooka') {
+    // over the shoulder: held out on the side the camera is on, so that you can see what you have in your flippers
+    S.p[0] -= 0.21 * m.side;
+    S.p[2] -= 0.05 * m.side;
+    S.turn -= 0.22 * m.side;
+    S.r[1] *= 1 - 0.75 * m.side;
+    S.r[0] *= 1 - 0.4 * m.side;
+  }
   const bob = (1 - up) * m.walk;
   S.p[1] += sin(m.t * 9) * 0.018 * bob + sin(m.t * 1.7) * 0.006;
   S.r[1] += sin(m.t * 4.5) * 0.05 * bob;

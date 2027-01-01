@@ -4,7 +4,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { U, bump, snowy, worn, icy, ink, HAZE, DECL } from './look.js';
-import { scene, hAt, shoreX, SEA, SPAN, trails, blood } from './world.js';
+import { scene, hAt, norm, shoreX, SEA, SPAN, mid, trails, blood } from './world.js';
+import { LAKE, LAB, free } from './island.js';
 import { S, SKYF } from './sky.js';
 import { V } from './util.js';
 import { box, drum } from './solids.js';
@@ -43,54 +44,50 @@ const rb = (c, w, h, d, x = 0, y = 0, z = 0, r = 0.04) => paint(new RoundedBoxGe
   up = (c, r, l, x = 0, y = 0, z = 0, r2 = r, n = 14) => paint(new T.CylinderGeometry(r2, r, l, n).translate(x, y, z), c),
   ob = (c, r, x = 0, y = 0, z = 0, a = 1, b = 1, d = 1) => paint(new T.SphereGeometry(r, 18, 14).scale(a, b, d).translate(x, y, z), c),
   all = L => mergeGeometries(L.map(g => (g.deleteAttribute('uv'), g.index ? g.toNonIndexed() : g)));
+export let groundM;
 // ---- ground -------------------------------------------------------------------------------------------------------------
 export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { value: new T.Vector4(1, 1, 1, 1) }, w: { value: new T.Vector4(1, 1, 1, 1) } };
 // k: blended materials, trails, blood, caustics
 {
-  const n = 170,
-    R = 46,
-    g = new T.PlaneGeometry(2, 2, n, n).rotateX(-PI / 2),
-    p = g.attributes.position,
-    sh = new Float32Array(p.count);
-  for (let i = 0; i < p.count; i++) {
-    const f = q => Math.sign(q) * (abs(q) * 0.45 + abs(q) ** 3 * 0.55) * R,
-      x = f(p.getX(i)),
-      z = f(p.getZ(i));
-    p.setXYZ(i, x, hAt(x, z), z);
-    sh[i] = x - shoreX(z);
-  }
-  g.setAttribute('sh', new T.BufferAttribute(sh, 1));
-  g.computeVertexNormals();
   const m = new T.MeshStandardMaterial({ color: '#eef5fb', roughness: 0.93 });
   m.defines.GROUND = '';
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTr: uG.trail, uBl: uG.blood, uGk: uG.k, uGw: uG.w });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sh; varying float vSh; varying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vSh = sh; vWp = position;');
+    Object.assign(s.uniforms, { uTr: uG.trail, uBl: uG.blood, uGk: uG.k, uGw: uG.w, uMid: mid });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sh; varying float vSh; varying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vSh = sh; vWp = (modelMatrix * vec4(position, 1.)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSh; varying vec3 vWp; uniform sampler2D uTr, uBl; uniform vec4 uGk, uGw; float gRock, gIce, gPond; vec2 gSl;')
+      .replace('#include <common>', '#include <common>\nvarying float vSh; varying vec3 vWp; uniform sampler2D uTr, uBl; uniform vec4 uGk, uGw; uniform vec2 uMid; float gRock, gIce, gPond; vec2 gSl;')
       .replace(
         '#include <map_fragment>',
-        `vec2 q = vWp.xz; vec4 a1 = vec4(.5); if (uF1.z > 0.) a1 = texture2D(uWarp, q * .058); vec4 a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = texture2D(uWarp, q * .9);
+        `vec2 q = vWp.xz, qx = dFdx(q), qy = dFdy(q); vec4 a1 = vec4(.5); if (uF1.z > 0.) a1 = texture2D(uWarp, q * .058); vec4 a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = vec4(.5, .5, .47, 1.); float eyeD = length(vViewPosition) - uLn.x;
+        // what has faded out at that distance is not looked up. How fine it is has to be worked out before any branch, or its edge would shimmer
+        if (eyeD < 24.) a3 = mix(textureGrad(uWarp, q * .9, qx * .9, qy * .9), a3, smoothstep(16., 24., eyeD));
         gSl = ((a1.xy - .5) * 1.5 + (a2.yx - .5) * .6 + (a3.xy - .5) * .22 * smoothstep(16., 3., length(vViewPosition) - uLn.x)) * uF1.z;
         diffuseColor.rgb *= 1. + (a1.b - .47) * .3 * uF1.z;
+        // finished: ripples the wind has drawn across the snow, long and low, in patches, with blue in the hollows. They fade out before they
+        // could shimmer. This is what the empty part of the picture is made of, so it has to be worth looking at
+        float rip = 0.;
+        if (uFin > 0.) { float far = smoothstep(17., 4., length(vViewPosition) - uLn.x * .9); vec2 rq = vec2(q.x * .28 + q.y * .1, q.y * 1.15 - q.x * .32) + (a1.xy - .5) * .5;
+          rip = uFin * smoothstep(.3, .5, a2.b * .5 + a1.b * .5); vec2 rx = dFdx(rq), ry = dFdy(rq); if (rip > .003) { vec4 r1 = textureGrad(uWarp, rq * .5, rx * .5, ry * .5), r2 = textureGrad(uWarp, rq * 1.3 + .3, rx * 1.3, ry * 1.3);
+          gSl += (vec2(.12, -.95) * ((r1.g - .5) * 2.4 + (r2.g - .5) * 1.1) * (.35 + .65 * far) + (r1.xy - .5) * .2) * rip;
+          diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.70, .80, .95), vec3(1.05), smoothstep(.36, .56, r1.b * .6 + r2.b * .4)), rip * (.4 + .6 * far)); }
+          diffuseColor.rgb *= mix(vec3(1.), vec3(.86, .91, .985), uFin * .8 * smoothstep(.56, .34, a1.b)); }
         // packed snow along the street, bare ice by the water, rock where it is steep: blended by height, so one shows through the other
         float lane = smoothstep(1.9, .9, abs(q.y - 1.2 - sin(q.x * .4) * .5) + (a2.b - .5) * 1.6) * smoothstep(9., 5., abs(q.x));
         gIce = smoothstep(-1.5, -.7, vSh + (a2.b - .5) * 2.2) * smoothstep(.9, .2, vSh); gRock = smoothstep(.2, .55, vSh + (a2.b - .5) * .9);
         // the pond: an oval with a wandering edge, deep blue in the middle, white scratches and trapped cracks
-        float pd = length((q - vec2(.2, 2.95)) / vec2(2.5, 1.2)) + (a2.b - .47) * .42, pond = smoothstep(1.02, .94, pd) * uGw.x, rim = smoothstep(1.16, 1.0, pd) * (1. - pond) * uGw.x; lane *= 1. - pond;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .73, .85) * (.86 + .3 * a3.b), lane * .62 * uGk.x);
+        float pd = min(length((q - vec2(.2, 2.95)) / vec2(2.5, 1.2)), length((q - vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)})) / vec2(${LAKE.a.toFixed(1)}, ${LAKE.b.toFixed(1)}))) + (a2.b - .47) * .42, pond = smoothstep(1.02, .94, pd) * uGw.x, rim = smoothstep(1.16, 1.0, pd) * (1. - pond) * uGw.x; lane *= 1. - pond;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .73, .85) * (.86 + .3 * a3.b), lane * .62 * uGk.x); gSl *= 1. - .5 * rip * lane;
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30, .62, .78), vec3(.62, .86, .94), smoothstep(.4, .62, a2.b)), gIce * uGk.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .33, .40) * (.6 + a3.b), gRock * uGk.x);
         // its cracks and scratches are looked up on the pond only. How fine they are is worked out before the branch, or its edge would shimmer
-        vec2 qx = dFdx(q), qy = dFdy(q);
         if (pond > 0. || rim > 0.) { float ck = smoothstep(.016, .0, abs(textureGrad(uWarp, q * .16 + .3, qx * .16, qy * .16).b - .5)) + .7 * smoothstep(.012, .0, abs(textureGrad(uWarp, q.yx * .31, qx.yx * .31, qy.yx * .31).b - .46)), sc = smoothstep(.62, .75, textureGrad(uWarp, vec2(q.x * .9 + q.y * .5, q.y * 3.1 - q.x * .7), vec2(qx.x * .9 + qx.y * .5, qx.y * 3.1 - qx.x * .7), vec2(qy.x * .9 + qy.y * .5, qy.y * 3.1 - qy.x * .7)).b);
           vec3 ic = mix(vec3(.55, .84, .95), vec3(.16, .46, .68), smoothstep(1., .25, pd)); ic = mix(ic, vec3(.93, .98, 1.), min(1., ck * .65 + sc * .3)); diffuseColor.rgb = mix(diffuseColor.rgb, ic, pond); diffuseColor.rgb *= 1. + rim * .1; }
         gSl *= 1. - .6 * max(lane, gIce) * uGk.x; gSl *= 1. - .9 * pond;
-        vec2 u = vec2(q.x, -q.y) / ${SPAN.toFixed(1)} + .5, e = vec2(1. / 1024., 0.); float inside = step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
+        vec2 u = vec2(q.x, -q.y) / ${SPAN.toFixed(1)} + .5, e = vec2(1. / 1024., 0.); vec2 near2 = step(abs(q - uMid), vec2(${(SPAN / 2).toFixed(1)})); float inside = near2.x * near2.y;
         // trails: a dent in the snow with a rim pushed up round it
-        if (uGk.y > 0.) { inside *= 1. - .92 * pond; float t0 = texture2D(uTr, u).a, tx = texture2D(uTr, u + e * 1.5).a - texture2D(uTr, u - e * 1.5).a, ty = texture2D(uTr, u + e.yx * 1.5).a - texture2D(uTr, u - e.yx * 1.5).a;
+        if (uGk.y > 0. && inside > 0.) { inside *= 1. - .92 * pond; float t0 = texture2D(uTr, u).a, tx = texture2D(uTr, u + e * 1.5).a - texture2D(uTr, u - e * 1.5).a, ty = texture2D(uTr, u + e.yx * 1.5).a - texture2D(uTr, u - e.yx * 1.5).a;
         gSl += vec2(-tx, ty) * 2.6 * uGk.y * inside * (1. - gRock); diffuseColor.rgb *= 1. - vec3(.32, .2, .1) * t0 * uGk.y * inside; }
-        vec4 b = vec4(0.); if (uGk.z > 0.) b = texture2D(uBl, u) * step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.) * uGk.z; gPond = pond; float wet = smoothstep(.25, .6, b.a); vec3 bc = b.rgb / max(b.a, .001);
+        vec4 b = vec4(0.); if (uGk.z > 0. && near2.x * near2.y > 0.) b = texture2D(uBl, u) * near2.x * near2.y * uGk.z; gPond = pond; float wet = smoothstep(.25, .6, b.a); vec3 bc = b.rgb / max(b.a, .001);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * mix(vec3(1.), bc, .75) , bc, wet * .9), min(1., b.a * 1.5));
         // light bent by the waves, dancing on the bottom: the darker of two moving nets, so it never looks like a pattern sliding by
         if (uGk.w > 0. && vWp.y < ${SEA.toFixed(2)}) { vec2 cq = q * .23; vec2 cb = (texture2D(uWarp, q * .07 + uF3.z * .012).rg - .5) * .5;
@@ -106,14 +103,77 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
         '#include <opaque_fragment>',
         `{ vec2 cell = floor(vWp.xz * 46.); float hh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); vec3 vd = normalize(vViewPosition); vec2 cf = fract(vWp.xz * 46.) - .5;
         float fr = pow(1. - max(0., dot(normalize(normal), vd)), 3.); outgoingLight = mix(outgoingLight, mix(uHc, uHw, .35) * 1.05, gPond * fr * .75);
-        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * step(.975, fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(.34, .1, length(cf)) * smoothstep(17., 5., vViewPosition.z - uLn.x) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
+        if (uF3.x > 0.) outgoingLight += vec3(1.1, 1.15, 1.25) * step(mix(.975, .988, uFin), fract(hh * 17. + dot(vd, vec3(5., 9., 3.)))) * smoothstep(mix(.34, .2, uFin), .06, length(cf)) * smoothstep(17., 5., vViewPosition.z - uLn.x) * uF3.x * (1. - gRock) * (1. - wet) * (1. - gPond); }
         #include <opaque_fragment>`,
       );
   };
-  const o = new T.Mesh(g, m);
-  o.receiveShadow = true;
-  o.renderOrder = 1; // after whatever stands on it: what is hidden behind a penguin is never worked out
-  scene.add(o);
+  groundM = m;
+}
+// ---- tiles --------------------------------------------------------------------------------------------------------------
+// The land is one net, close where penguins stand and wide far off, cut into tiles. What you are not looking at is not drawn, so a bigger
+// island costs no more than a small one. The tiles share the points along their edges, so nothing shows between them.
+export const tiles = [];
+{
+  const line = (...L) => {
+      const P = [L[0]];
+      for (let i = 1; i < L.length; i += 2) {
+        const a = P.at(-1),
+          k = Math.round((L[i + 1] - a) / L[i]);
+        for (let j = 1; j <= k; j++) P.push(a + ((L[i + 1] - a) * j) / k);
+      }
+      return P;
+    },
+    e = LAB.e,
+    X = line(-74, 2, -58, 0.62, LAB.x - e, 0.62, LAB.x + e, 0.55, -9, 0.3, 9, 0.7, 14, 2.4, 46),
+    Z = line(-70, 2, -54, 0.62, -10, 0.4, LAB.z - e, 0.3, 7, 0.4, LAB.z + e, 0.62, 34, 2, 46),
+    nx = X.length,
+    H = (x, z) => hAt(x, z),
+    v = V(0, 0, 0),
+    TX = 6,
+    TZ = 6;
+  for (let a = 0; a < TX; a++)
+    for (let b = 0; b < TZ; b++) {
+      const cut = (L, n, i) => Math.round(((L.length - 1) * i) / n),
+        i0 = cut(X, TX, a),
+        i1 = cut(X, TX, a + 1),
+        j0 = cut(Z, TZ, b),
+        j1 = cut(Z, TZ, b + 1),
+        w = i1 - i0 + 1,
+        P = [],
+        N = [],
+        S = [],
+        I = [];
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          const x = X[i],
+            z = Z[j],
+            under = abs(x - LAB.x) < e - 0.01 && abs(z - LAB.z) < e - 0.01; // tucked in under the edge of the snow lab
+          P.push(x, H(x, z) - (under ? 0.35 : 0), z);
+          norm(x, z, v);
+          N.push(v.x, v.y, v.z);
+          S.push(x - shoreX(z));
+        }
+      for (let j = j0; j < j1; j++)
+        for (let i = i0; i < i1; i++) {
+          const x = (X[i] + X[i + 1]) / 2 - LAB.x,
+            z = (Z[j] + Z[j + 1]) / 2 - LAB.z,
+            k = (j - j0) * w + i - i0;
+          if (abs(x) < e - 0.8 && abs(z) < e - 0.8) continue; // that ground is the snow lab's own
+          I.push(...((i + j) & 1 ? [k, k + w, k + 1, k + 1, k + w, k + w + 1] : [k, k + w, k + w + 1, k, k + w + 1, k + 1]));
+        }
+      if (!I.length) continue;
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
+      g.setAttribute('sh', new T.Float32BufferAttribute(S, 1));
+      g.setIndex(I);
+      const o = new T.Mesh(g, groundM);
+      o.receiveShadow = true;
+      o.renderOrder = 1; // after whatever stands on it: what is hidden behind a penguin is never worked out
+      o.isLand = true;
+      scene.add(o);
+      tiles.push(o);
+    }
 }
 // ---- sea ------------------------------------------------------------------------------------------------------------------
 export const uW = { ...S, uWk: { value: new T.Vector4(1, 1, 1, 1) } }; // depth colour, flow and foam, mirror, -
@@ -378,7 +438,8 @@ mats.tree.onBeforeCompile = s => {
   );
 };
 const PINE = [pine(1), pine(4)];
-export let wood2; // the wood behind the town, one draw
+export const stems = []; // the ones you can walk into
+export const wood2 = []; // the wood behind the town and all over the island
 export const trees = [];
 export const tree = (x, z, k, i = 0, solid = true) => {
   const o = add(PINE[i % 2], mats.tree, x, hAt(x, z) - 0.05, z, i * 2.1, false);
@@ -409,10 +470,32 @@ for (const [x, z, k] of [
     if (x - shoreX(z) > -3.5 || (z > 9 && abs(x) < 9) || (z < -7 && x > -8.5 - abs(z) * 0.12)) continue;
     L.push([x, z]);
   }
-  const o = new T.InstancedMesh(PINE[0], snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '(.6 - .32 * uOne)'), L.length),
-    m = new T.Matrix4();
-  L.forEach(([x, z], i) => o.setMatrixAt(i, m.compose(V(x, hAt(x, z) - 0.1, z), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), i), V(1, 1, 1).multiplyScalar(1.1 + (i % 7) * 0.13))));
-  scene.add((wood2 = o));
+  // none where there is a place now, and more of them all over the island
+  for (let i = L.length; i--; ) free(...L[i]) || L.splice(i, 1);
+  let q = 5;
+  const more = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2600 && L.length < 230; i++) {
+    const x = -66 + more() * 70,
+      z = -62 + more() * 102;
+    if (hypot(x, z) < 17 || (z > 0 && x > -20) || x - shoreX(z) > -4 || !free(x, z) || L.some(p => hypot(p[0] - x, p[1] - z) < 2)) continue;
+    L.push([x, z]);
+    if (x > -57 && z > -53) stems.push([x, z]);
+  }
+  // one draw for each part of the island, so the trees behind your back are left out
+  const M = snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '(.6 - .32 * uOne)'),
+    m = new T.Matrix4(),
+    parts = new Map();
+  L.forEach(([x, z], i) => {
+    const k = Math.floor((x + 70) / 27) + ',' + Math.floor((z + 65) / 27);
+    parts.has(k) || parts.set(k, []);
+    parts.get(k).push(m.clone().compose(V(x, hAt(x, z) - 0.1, z), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), i), V(1, 1, 1).multiplyScalar(1.1 + (i % 7) * 0.13)));
+  });
+  for (const P of parts.values()) {
+    const o = new T.InstancedMesh(PINE[0], M, P.length);
+    P.forEach((q, i) => o.setMatrixAt(i, q));
+    scene.add(o);
+    wood2.push(o);
+  }
 }
 // ---- fire -----------------------------------------------------------------------------------------------------------------
 export const FIRE = [1.5, -2.6];
@@ -547,4 +630,4 @@ export function aimAir(d) {
       o.rotateY(r);
     }
 }
-export { all, rb, up, ob, add, PINE };
+export { all, rb, up, ob, add, PINE, std };

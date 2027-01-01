@@ -15,8 +15,8 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
-  QUICK = ['lens', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+  QUICK = ['lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
   took = [];
@@ -501,7 +501,7 @@ try {
     T.scene.traverse(o => {
       if (o.isDirectionalLight) o.castShadow = false; // a shadow is not something in the way
       if (o.isSprite || o.isPoints || o.shaft || (o.material?.isShaderMaterial && o.material.transparent && o.renderOrder >= 4 && !o.material.uniforms.uSeed)) o.layers.set(9); // nor is light, or snow in the air
-      if (o.material?.defines && 'GROUND' in o.material.defines) window.ground = o;
+      if (o.material?.defines && 'GROUND' in o.material.defines) (window.ground ??= { set visible(v) { this.L.forEach(q => (q.visible = v)); }, L: [] }).L.push(o);
     });
     for (const k of ['lives', 'outfits', 'sway']) T.set(k, false);
     // the part of the picture that changes when something is taken out of it
@@ -953,6 +953,80 @@ try {
   say(L.every(o => o.only) && v.old, 'only one weapon at a time, and the old way with the switch off');
   });
   // ---- one set of rules, one look, and the faults of review 4
+  await part('review5', async () => {
+  // ---- what the fifth review found (version 21, 66 out of 100), measured on 21 first: 180 degrees, 1.1 m, squares, 1 in 250
+  const q = await open(browser, url, { width: 390, height: 844, sharp: 0.35 }),
+    r = await q.evaluate(async () => {
+      const T = testburg, PI = Math.PI, o = {}, off = a => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      T.reset();
+      T.go(false);
+      // the gun and the cross, whichever way the pad is pushed
+      T.shoot('shotgun', 1, 0.7, -1);
+      for (let i = 0; i < 60; i++) T.tick(1 / 60);
+      o.gun = 0;
+      for (const [x, y] of [[1, 0], [-1, 0], [0, -1], [0.7, -0.7], [0, 1]]) {
+        Object.assign(T.me, { x: 0, z: 1 });
+        Object.assign(T.walk, { x, y });
+        for (let i = 0; i < 70; i++) T.tick(1 / 60), i > 30 && (o.gun = Math.max(o.gun, off(T.me.yaw - T.orbit.az - PI)));
+      }
+      Object.assign(T.walk, { x: 0, y: 0 });
+      // a hit pushes, it does not put somebody somewhere else
+      o.jump = {};
+      for (const g of ['shotgun', 'sniper', 'rifle']) {
+        let top = 0, hurt = 0;
+        for (let n = 0; n < 12; n++) {
+          T.reset();
+          for (let i = 0; i < 8; i++) T.tick(1 / 60);
+          const b = T.birds[1], at = () => [b.k.p.g.position.x, b.k.p.g.position.z];
+          Object.assign(b, { hp: 9e3, plan: null });
+          Object.assign(T.me, { x: b.x + ((n % 4) - 1.5) * 0.5, z: b.z + 2.6 });
+          T.shoot(g, b.x, 0.7, b.z);
+          let was = at();
+          for (let i = 0; i < 40; i++) {
+            T.tick(1 / 60);
+            const a = at();
+            if (!b.rag && b.st === 'stand') top = Math.max(top, Math.hypot(a[0] - was[0], a[1] - was[1]));
+            was = a;
+          }
+          hurt += b.hp < 9e3;
+        }
+        o.jump[g] = [top, hurt];
+      }
+      // what is gone is not drawn: ask the graphics card whether the puffs touched a single dot
+      const gl = T.R.getContext(), puffs = T.scene.children.find(m => m.geometry?.attributes.o0), seen = async () => {
+        const k = gl.createQuery();
+        puffs.onBeforeRender = () => gl.beginQuery(gl.ANY_SAMPLES_PASSED, k);
+        puffs.onAfterRender = () => gl.endQuery(gl.ANY_SAMPLES_PASSED);
+        T.R.setRenderTarget(null);
+        T.R.render(T.scene, T.cam);
+        puffs.onBeforeRender = puffs.onAfterRender = () => {};
+        while (!gl.getQueryParameter(k, gl.QUERY_RESULT_AVAILABLE)) await new Promise(f => setTimeout(f, 5));
+        return !!gl.getQueryParameter(k, gl.QUERY_RESULT);
+      };
+      T.reset();
+      T.go(false);
+      T.boom(1, 0.3, -1);
+      T.step(1 / 60, 6);
+      o.lit = await seen();
+      T.clearAir();
+      o.dark = await seen();
+      // the quick way of finding what a line meets, against the slow one
+      const V = T.T.Vector3, R = Math.random, L = Array.from({ length: 500 }, () => [new V(R() * 20 - 10, R() * 3 + 0.2, R() * 20 - 10), new V(R() * 2 - 1, R() * 0.8 - 0.5, R() * 2 - 1).normalize()]), A = L.map(l => T.cast(...l, 60)), Q = [];
+      T.scene.traverse(m => m.isMesh && Object.hasOwn(m, 'raycast') && m.raycast.name && m.raycast !== T.T.Mesh.prototype.raycast && m.raycast.length === 2 && Q.push([m, m.raycast]));
+      Q.forEach(([m]) => (m.raycast = T.T.Mesh.prototype.raycast));
+      const B = L.map(l => T.cast(...l, 60));
+      Q.forEach(([m, f]) => (m.raycast = f));
+      o.wrong = A.filter((a, i) => a.mat !== B[i].mat || Math.abs(a.d - B[i].d) > 1e-3 || a.n.distanceTo(B[i].n) > 1e-3).length;
+      o.quick = Q.length;
+      return o;
+    });
+  say(!q.errors.length, 'no errors on the way', q.errors.join(' | '));
+  await q.close();
+  say(r.gun < 0.17, 'your gun stays on the cross whichever way you walk', `at most ${Math.round((r.gun * 180) / Math.PI)} degrees off, 10 allowed`); // TB-81
+  for (const [g, [m, n]] of Object.entries(r.jump)) say(m < 0.15 && n > 6, `a ${g} shoves, it does not teleport`, `at most ${m.toFixed(2)} m in one picture, ${n} of 12 hit`); // TB-82
+  say(r.lit && !r.dark, 'a puff that is gone is not drawn');
+  say(r.quick > 10 && !r.wrong, 'the quick way finds what the slow way finds', `${r.wrong} of 500 differ`);
+  });
   await part('rules', async () => {
     const small = await open(browser, url, { width: 390, height: 844, sharp: 0.2 }), // nobody looks at these pictures
       r = await small.evaluate(RULES),
@@ -1100,7 +1174,7 @@ try {
             return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
           };
         if (testburg.mode() !== 'shoulder') bad.push('starts in ' + testburg.mode());
-        const L = seen().filter(i => !['bTools', 'bLane', 'bPark', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide', 'bSide'].includes(i));
+        const L = seen().filter(i => !['bTools', 'bLane', 'bMap', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide', 'bSide'].includes(i));
         if (L.length) bad.push('still showing ' + L.join());
         for (const i of ['bTools', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide']) if (!$(i).checkVisibility()) bad.push(i + ' is missing');
         const c = covers();
@@ -1121,7 +1195,7 @@ try {
     for (const [width, height] of [[390, 760], [320, 568], [760, 390], [1280, 800]]) {
       const m = await open(browser, url, { width, height, touch: width < 1000, sharp: 0.35, play: true });
       await m.evaluate(() => ((testburg.me.x = 1.5), (testburg.me.z = 1)));
-      await m.evaluate(() => (document.getElementById('bPark').checkVisibility() ? document.getElementById('bPark') : document.getElementById('bPark2')).click()); // on the smallest phones it is in the menu
+      await m.evaluate(() => document.getElementById('bPark2').click()); // it is in the menu, under Town
       const f = await (await m.waitForSelector('#park')).contentFrame();
       const bad = [];
       await m.evaluate(() => testburg.startFight('snow'));
@@ -1157,7 +1231,7 @@ try {
       if (!back.gone) bad.push('Town does not close it');
       if (Math.hypot(back.x - 1.5, back.z - 1) > 0.3) bad.push('you are somewhere else afterwards');
       if (width === 390) {
-        await m.evaluate(() => (testburg.hour('night'), document.querySelector('#wx [value=blizzard]').click(), document.getElementById('bPark').click()));
+        await m.evaluate(() => (testburg.hour('night'), document.querySelector('#wx [value=blizzard]').click(), document.getElementById('bPark2').click()));
         const g = await (await m.waitForSelector('#park')).contentFrame();
         await g.waitForFunction(() => window.snowlab, null, { timeout: 180000, polling: 200 });
         const o = await g.evaluate(() => { for (let i = 0; i < 40; i++) snowlab.simulate(1 / 60), snowlab.commit(); snowlab.render(0.4); return [snowlab.snow.h[9020], snowlab.look.hour, snowlab.look.weather]; });
@@ -1169,6 +1243,199 @@ try {
       say(!bad.length && !m.errors.length, `the snow park, ${width} x ${height}`, [...bad, ...m.errors].join(', '));
       await m.close();
     }
+  });
+  // the island: every place can be reached on foot and from the map, costs no more than the town, and does what it is for
+  await part('island', async () => {
+    const m = await open(browser, url, { width: 402, height: 758, touch: true, sharp: 0.35, play: true });
+    await m.evaluate(() => (window.key = (k, v) => dispatchEvent(new KeyboardEvent(v ? 'keydown' : 'keyup', { key: k, code: 'Key' + k.toUpperCase(), bubbles: true }))));
+    const cost = await m.evaluate(() => {
+      const T = testburg,
+        out = [];
+      for (const p of T.PLACES) {
+        T.travel(p.id);
+        T.step(1 / 60, 90);
+        let d = 0,
+          tri = 0;
+        for (let i = 0; i < 4; i++) {
+          T.orbit.az += Math.PI / 2;
+          T.step(1 / 60, 30);
+          d = Math.max(d, T.info().calls);
+          tri = Math.max(tri, T.info().triangles);
+        }
+        out.push([p.name, d, tri, T.fault || '']);
+      }
+      return out;
+    });
+    say(cost.every(c => c[1] <= limit.calmDraws && c[2] <= limit.calmTriangles), 'every place costs no more than the town may, whichever way you look', cost.map(c => `${c[0]} ${c[1]} / ${Math.round(c[2] / 1000)}k`).join(', '));
+    const went = await m.evaluate(() => {
+      const T = testburg,
+        bad = [],
+        W = [[-8.6, 3.5], [-13, 1]];
+      for (const [id, x, z, ...way] of [['lab', -19.5, 2.6, ...W], ['village', -40, 3, ...W, [-18, 12.6], [-35.8, 12.6], [-37, 3]], ['woods', -25, 20, ...W, [-18, 12], [-22, 17]], ['lake', -17, -14, [-8.6, 3.5], [-9, 0], [-14, -8]], ['cards', 5, -17.5, [-8.6, 3.5], [-9, 0], [-12, -12], [-3, -15.5]], ['dock', 12, -20, [-8.6, 3.5], [-9, 0], [-12, -12], [-3, -15.5], [6, -20]]]) {
+        T.travel('town');
+        let most = 0;
+        for (const [a, b] of [...way, [x, z]])
+          for (let i = 0; i < 1500 && Math.hypot(a - T.me.x, b - T.me.z) > 0.35; i++) {
+            T.orbit.az = Math.atan2(a - T.me.x, b - T.me.z) + Math.PI;
+            key('w', 1);
+            const [q, r] = [T.me.x, T.me.z];
+            T.tick(1 / 60);
+            most = Math.max(most, Math.hypot(T.me.x - q, T.me.z - r));
+          }
+        key('w', 0);
+        if (Math.hypot(x - T.me.x, z - T.me.z) > 0.5) bad.push(`${id} is not reached: ${T.me.x.toFixed(1)}, ${T.me.z.toFixed(1)}`);
+        if (most > 0.12) bad.push(`${id}: a jump of ${most.toFixed(2)} m`);
+      }
+      // and never off the land
+      for (let i = 0; i < 24; i++) {
+        T.travel(['village', 'woods', 'hill', 'cards', 'lab', 'town'][i % 6]);
+        T.orbit.az = i * 1.3;
+        key('w', 1);
+        for (let k = 0; k < 900; k++) T.tick(1 / 60);
+        key('w', 0);
+        const { x, z } = T.me;
+        if (!(x > -57.1 && x < 13.6 && z > -52.6 && z < 33.5)) bad.push(`off the map: ${x}, ${z}`);
+      }
+      return bad;
+    });
+    say(!went.length, 'the way from the square to every place, on foot', went.join(', '));
+    const runs = await m.evaluate(() => {
+      const T = testburg,
+        out = [];
+      for (const [n, x] of [['Easy', -26], ['Switchback', -17.2], ['Steep', -8.6]]) {
+        T.travel('hill');
+        Object.assign(T.me, { x, z: -49, y: undefined });
+        for (let i = 0; i < 40; i++) T.tick(1 / 60);
+        T.glide();
+        let top = 0,
+          air = 0,
+          secs = 0,
+          under = 0;
+        for (; secs < 15 && (T.me.sl || T.me.air); secs += 1 / 60) {
+          T.tick(1 / 60);
+          top = Math.max(top, T.me.sv);
+          air += T.me.air ? 1 / 60 : 0;
+          under = Math.min(under, T.me.lift);
+        }
+        out.push({ n, top, air, secs, z: T.me.z, under });
+      }
+      Object.assign(T.me, { x: -31.5, z: -16, y: undefined, sl: 0 });
+      for (let i = 0; i < 5; i++) T.tick(1 / 60);
+      const b = document.getElementById('bDo');
+      const offer = b.textContent;
+      b.click();
+      let n = 0;
+      for (; n < 2000 && T.me.ride; n++) T.tick(1 / 60);
+      for (let i = 0; i < 5; i++) T.tick(1 / 60);
+      return { out, offer, up: T.me.y, secs: n / 60 };
+    });
+    say(runs.out.every(r => r.z > -24 && r.top > 8 && r.top <= 16 && r.under > -0.01) && runs.out[2].air > 0.35 && runs.offer === 'Ride up' && runs.up > 10, 'three runs down, and the lift back up', [...runs.out.map(r => `${r.n} ${r.secs.toFixed(1)} s, top ${r.top.toFixed(1)} m/s, ${r.air.toFixed(1)} s in the air`), `lift ${runs.secs.toFixed(0)} s to ${runs.up.toFixed(1)} m`].join('; '));
+    const lab = await m.evaluate(() => {
+      const T = testburg,
+        bad = [],
+        k = v => document.querySelector(`#kit [value=${v}]`).click(),
+        built = () => T.plot.pack.reduce((a, b) => a + b, 0),
+        all = () => T.plot.total();
+      T.travel('lab');
+      Object.assign(T.me, { x: -29, z: 1, yaw: 2.6, y: undefined });
+      T.orbit.az = 2.6 + Math.PI;
+      for (let i = 0; i < 9; i++) T.tick(1 / 60);
+      if (document.getElementById('kit').hidden) bad.push('no tools');
+      const was = all();
+      k('scoop');
+      if (!(T.plot.carried > 0.1)) bad.push('nothing scooped');
+      k('pack');
+      if (!(built() > 20)) bad.push('nothing packed');
+      k('clear');
+      k('wall');
+      let n = 0;
+      for (; n < 6000 && T.lands.crew.busy; n++) T.tick(1 / 60);
+      const c = built();
+      if (c < 300) bad.push('no wall: ' + c);
+      if (Math.abs(all() - was) > was * 0.002) bad.push(`snow made or lost: ${was.toFixed(1)} and ${all().toFixed(1)}`);
+      // you cannot walk through it, a slug bites into it, a blast takes it down
+      const wx = T.me.x + Math.sin(2.6) * 3, wz = T.me.z + Math.cos(2.6) * 3;
+      T.orbit.az = 2.6 + Math.PI;
+      key('w', 1);
+      for (let i = 0; i < 240; i++) T.tick(1 / 60);
+      key('w', 0);
+      if (T.lands.packed(T.me.x, T.me.z) || Math.hypot(T.me.x - wx, T.me.z - wz) < 0.3) bad.push('you walk through the wall');
+      T.boom(wx, T.hAt(wx, wz) * 0.4, wz);
+      for (let i = 0; i < 90; i++) T.tick(1 / 60);
+      const d = built();
+      if (!(d < c * 0.6)) bad.push(`a blast leaves it standing: ${c} and ${d}`);
+      k('clear');
+      return { bad, c, d, secs: n / 60 };
+    });
+    say(!lab.bad.length, 'the snow lab in the town\'s own ground', [`a wall in ${lab.secs.toFixed(0)} s, ${lab.c} pieces, ${lab.d} after a blast`, ...lab.bad].join(', '));
+    const rest = await m.evaluate(() => {
+      const T = testburg,
+        bad = [],
+        $ = i => document.getElementById(i);
+      T.hour('day');
+      T.travel('woods');
+      Object.assign(T.me, { x: -26.5, z: 22 });
+      for (let i = 0; i < 9; i++) T.tick(1 / 60);
+      if (T.lands.camp) bad.push('a fire by day');
+      if ($('bDo').textContent !== 'Wait for dusk') bad.push('by day it offers ' + $('bDo').textContent);
+      T.hour('dusk');
+      for (let i = 0; i < 9; i++) T.tick(1 / 60);
+      if (!T.lands.camp || $('bDo').textContent !== 'Hear a tale') bad.push('no tale after dusk');
+      $('bDo').click();
+      const seen = new Set();
+      for (let i = 0; i < 1500; i++) T.tick(1 / 60), seen.add($('tale').textContent);
+      if (!T.lands.TALES.some(L => L.every(l => seen.has(l)))) bad.push('a tale without an end');
+      // marks go along with you, and those at home stay out of sight of the new place
+      T.travel('village');
+      T.step(1 / 60, 30);
+      const q = T.sunBox();
+      if (Math.hypot(q.x - T.me.x, q.z - T.me.z) > 8) bad.push('no shadows in the village');
+      $('bMap').click();
+      if ($('map').hidden) bad.push('no map');
+      const B = [...document.querySelectorAll('#mapP button')].map(e => [e, e.getBoundingClientRect()]);
+      if (B.length !== T.PLACES.length) bad.push('places missing on the map');
+      for (const [e, r] of B) {
+        if (r.height < 43 || r.width < 43) bad.push(e.value + ' is small');
+        if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) bad.push(e.value + ' is off the screen');
+        for (const [f, s] of B) if (f !== e && Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1 && e.value < f.value) bad.push(`${e.value} lies on ${f.value}`);
+      }
+      B.find(([e]) => e.value === 'range')[0].click();
+      if (!$('map').hidden || Math.hypot(T.me.x + 1.5, T.me.z - 8.6) > 0.1) bad.push('the map does not take you there');
+      T.startFight('snow');
+      if ($('bMap').checkVisibility()) bad.push('the map can be opened during a fight');
+      T.endFight();
+      return bad;
+    });
+    say(!rest.length && !m.errors.length, 'Old Fin, the map, and the way back', [...rest, ...m.errors].join(', '));
+    // shadows that are kept look like shadows that are drawn
+    const same = await m.evaluate(async () => {
+      const T = testburg,
+        px = async u => {
+          const i = new Image();
+          i.src = u;
+          await i.decode();
+          const c = Object.assign(document.createElement('canvas'), { width: 200, height: 376 }),
+            g = c.getContext('2d');
+          g.drawImage(i, 0, 0, 200, 376);
+          return g.getImageData(0, 0, 200, 376).data;
+        };
+      T.go(false);
+      T.step(1 / 60, 120);
+      T.set('baked', true); // pressing any switch moves the fire a little
+      for (let i = 0; i < 4; i++) T.step(0, 1);
+      const u1 = T.step(0, 1), a = await px(u1), made = T.baked.still;
+      T.set('baked', false);
+      for (let i = 0; i < 4; i++) T.step(0, 1);
+      const u2 = T.step(0, 1), b = await px(u2);
+      T.set('baked', true);
+      let d = 0;
+      for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) > 14;
+      if ((400 * d) / a.length >= 1) window.odd = [u1, u2];
+      return { d: (400 * d) / a.length, made };
+    });
+    for (const [i, u] of (await m.evaluate(() => window.odd || [])).entries()) fs.writeFileSync(path.join(out, `kept-${i}.jpg`), Buffer.from(u.split(',')[1], 'base64'));
+    say(same.d < 1 && same.made > 30, 'kept shadows look like drawn ones', `${same.d.toFixed(2)}% of the picture differs, ${same.made} things kept`);
+    await m.close();
   });
   await part('roof', () => fights.roof(E, say));
   await part('slide', () => fights.slide(E, say));

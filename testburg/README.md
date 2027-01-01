@@ -53,7 +53,11 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/pace.js` how sharp the picture is, so that it keeps moving
 - `src/shoulder.js` the camera behind the shoulder, Aim, and where the focus goes
 - `src/heavy.js` things with weight, moved by Jolt (`site/jolt.js`, `site/jolt.wasm`, fetched after the town is up). `src/lane.js` the snowman range. `lab/` a small page to try Jolt on a phone
-- `snowlab/` the Snow park, a page of its own that opens over the town. `npm run build` makes it too, as `site/snow-park.html`. It takes light, lens, ground shader and penguins from `src`; if a piece it needs has moved, the build stops and says which
+- `src/island.js` is the one list of every place on the island: where it is, what it is for, how the ground lies. The ground, the map, the signs and the checks all read it. A new place starts here
+- `src/lands.js` what stands and moves outside the square: snow lab and crew, lift, Old Fin, homes, card cabin, signs. `thin()` leaves out what is too far to see
+- `src/shade.js` shadows of what keeps still are drawn once and kept
+- `src/cast.js` finds quickly what a line meets. `src/feet.js` the dark patch under whoever stands
+- `snowlab/` the digging, building and snow of the snow lab. The town plants it in its own ground (`lands.js`); the page with every tool is still there, in Menu, Town, Snow park. `npm run build` makes it too, as `site/snow-park.html`. It takes light, lens, ground shader and penguins from `src`; if a piece it needs has moved, the build stops and says which
 - `src/clear.js` what thins out when it is between the camera and what you look at
 - `src/lens.js` the 85 mm camera, film color, and real light and surfaces. It changes shader pieces from `src/look.js` by name, and stops with an error if they have moved
 - `src/look.js`, `src/world.js`, `src/sky.js`, `src/weather.js`, `src/town.js`, `src/fx.js`, `src/sound.js` the place itself
