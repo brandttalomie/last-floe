@@ -34,6 +34,7 @@ import { PLAIN, spiritOf, mix } from './spirit.js';
 import { RAR, takeGun, put, swap, next, hook, gadget, lay, unlay, dent, fakeAt, wits } from './brawl-gear.js';
 import { prowl, shoo, spill, slam } from './brawl-yeti.js';
 import { SEEK, sides, caught, turn as tagged, outcome, settle, counting, hiders } from './brawl-seek.js';
+import { HOLD, load } from './hold.js';
 export const TICK = 1 / 60,
   G = 15,
   BRICK = 0.375,
@@ -61,9 +62,9 @@ export const TUNE = {
   target: KOS,
   // A throw. Tapped (let go within tap seconds): the quick one. Held: it gets harder, further and colder until charge, and let go
   // inside win it is a perfect one. After that it stays at full strength.
-  tap: 0.15,
-  charge: 0.6,
-  win: [0.6, 0.8],
+  tap: HOLD.tap,
+  charge: HOLD.full,
+  win: HOLD.win, // the same in every game: js/hold.js
   hold: 0.72,
   quick: { v: 16.2, r: 10, chill: 20 },
   full: { v: 22, r: 17, chill: 38 },
@@ -372,7 +373,7 @@ for (const id of [...LANDS, ...TRIALS]) Object.defineProperty(MAPS, id, { get: (
 export const MODES = { freeze: 'Deep Freeze', dm: 'Deathmatch', fish: 'Fish Grab', games: 'The Flipper Games', seek: 'Hide and Seek' },
   LEN = { freeze: 120, dm: 240, fish: 180, games: 360 };
 export { GEAR, FROST, seen, ray, roofAt };
-export const label = (s, k) => (!s.uv && FROST[k]) || (WEAPONS[k] || POWERS[k] || GEAR[k]).name;
+export const label = (s, k) => (!s.uv && FROST[k]) || (WEAPONS[k] || POWERS[k] || GEAR[k] || { name: { cannon: 'Cannon', rocket: 'Bazooka', barrel: 'Barrel', blast: 'Blast' }[k] || 'Something' }).name;
 const hyp = Math.hypot,
   clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   wrap = d => ((((d + Math.PI) % 6.28318531) + 6.28318531) % 6.28318531) - Math.PI;
@@ -1013,6 +1014,9 @@ const EVEN = {
   rocket: [2, 2.9],
   grenade: [1.6, 2.4],
 };
+// Weapons are wound up like snowballs are: a tap is what they always did, a hold is stronger and straighter (load() in js/hold.js).
+// The ones that pour (minigun, rifle, flamethrower...) simply go on for as long as the button is down.
+export const winds = p => !!WEAPONS[p.gun] && !WEAPONS[p.gun].auto && !p.bot;
 export const even = (s, k) => (s.mode === 'games' && EVEN[k] ? EVEN[k][+!!s.uv] : 1);
 // ---- magazines -----------------------------------------------------------------------------------------
 // gunN is everything left for a weapon, what is in the magazine included. mags: how much of it is ready to fire, by weapon.
@@ -1056,10 +1060,12 @@ export const loose = p => {
 function shoot(s, p, ax, az, ux, uz) {
   const k = p.gun,
     W = WEAPONS[k],
-    A = (p.amb > 0 ? AMBUSH : 1) * RAR[p.gunR || 0].d;
+    w = winds(p) ? load(p.chg) : load(0),
+    A = (p.amb > 0 ? AMBUSH : 1) * RAR[p.gunR || 0].d * w.dmg;
+  p.chg = 0;
   p.cool = W.cool || 0;
   const c = clip(p),
-    off = loose(p),
+    off = loose(p) * w.loose,
     stray = () => (s.rnd() + s.rnd() - 1) * off;
   p.gunN -= W.fuel ? TICK : 1;
   if (c) p.mags[k] = c.n - 1;
@@ -1071,7 +1077,7 @@ function shoot(s, p, ax, az, ux, uz) {
   }
   if (k === 'shotgun') {
     for (let n = 0; n < 8; n++)
-      bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
+      bullet(s, p, Math.atan2(ux, uz) + ((n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05) * (0.7 + 0.3 * w.loose), W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
   } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, 6 * A * even(s, k), 0.35, stray());
   else if (W.dmg && !W.melee) bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, W.dmg * A * even(s, k), k === 'sniper' ? 5 : 0.5, stray());
   else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 62 * A * even(s, k), 4);
@@ -1084,9 +1090,9 @@ function shoot(s, p, ax, az, ux, uz) {
       x: p.x + ux * 0.9,
       z: p.z + uz * 0.9,
       y: 1 + p.y,
-      vx: ux * 9,
-      vz: uz * 9,
-      vy: looked(p) === null ? 0 : Math.tan(looked(p)) * 9,
+      vx: ux * 9 * w.v,
+      vz: uz * 9 * w.v,
+      vy: looked(p) === null ? 0 : Math.tan(looked(p)) * 9 * w.v,
       g: 0,
       r: 0.22,
       t: 0,
@@ -1185,11 +1191,11 @@ function shoot(s, p, ax, az, ux, uz) {
         (!saw || s.rnd() < 0.14)
       )
         crumble(s, c, ux, uz);
-    say(s, { k: 'fire', i: p.i, w: k, any });
+    say(s, { k: 'fire', i: p.i, w: k, any, c: r2(w.c), best: w.best ? 1 : 0 });
     if (p.gunN <= 0) drop(s, p);
     return true;
   }
-  say(s, { k: 'fire', i: p.i, w: k });
+  say(s, { k: 'fire', i: p.i, w: k, c: r2(w.c), best: w.best ? 1 : 0 });
   if (p.gunN <= 0) drop(s, p);
   return true;
 }
@@ -1908,11 +1914,11 @@ export function step(s, I = {}) {
     if (m.dash) dash(s, p, m.mx, m.mz);
     if (
       active(p) &&
-      !p.gun &&
+      (!p.gun || (winds(p) && !(p.reT > 0))) &&
       p.catchT <= 0 &&
       p.flat <= 0 &&
       !has(p, 'rapid') &&
-      p.ammo >= 1 &&
+      (p.gun || p.ammo >= 1) &&
       p.stun <= 0 &&
       p.dash <= 0 &&
       p.cool <= 0 &&
@@ -1927,6 +1933,7 @@ export function step(s, I = {}) {
       } else if (!m.fire) p.chg = 0;
     } else p.chg = 0;
     if (m.quick) p.chg = 0; // the left thumb never winds up
+    if (m.charge && winds(p) && clip(p)?.n === 0) reload(s, p), (p.chg = 0); // nothing in it to wind up
     if (m.fire) fire(s, p, m.fire[0], m.fire[1]);
     p.aim = m.aim || null;
     if (p.trip) tick1(s, p, dt);
@@ -2189,7 +2196,7 @@ function move(s, p, m, dt) {
       ux = m.mx / l,
       uz = m.mz / l,
       M = landOf(s.map);
-    if (l > 0.4 && floorAt(M, p.x + ux * 0.85, p.z + uz * 0.85, RH) > 0 && floorAt(M, p.x + ux * 1.5, p.z + uz * 1.5, RH) > 0) {
+    if (l > 0.4 && !(floorAt(M, p.x, p.z, RH) > 0) && floorAt(M, p.x + ux * 0.85, p.z + uz * 0.85, RH) > 0 && floorAt(M, p.x + ux * 1.5, p.z + uz * 1.5, RH) > 0) {
       // got hold of the edge of a roof: over it goes
       p.hopped = false;
       p.vy = 0;
@@ -2743,8 +2750,10 @@ function edge(s, p) {
   }
   const out = p.vx * ux + p.vz * uz;
   if (MAPS[s.map].boards) {
-    p.x *= lim / r;
-    p.z *= lim / r;
+    // a long way out (off the ski lift half way): carried back in, not put there
+    const k = r - lim > 0.3 && s.t < (p.glide || 0) ? 1 - 0.25 / r : lim / r;
+    p.x *= k;
+    p.z *= k;
     if (out > 0) {
       p.vx -= ux * out * 1.6;
       p.vz -= uz * out * 1.6;

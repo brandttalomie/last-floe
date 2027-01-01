@@ -147,6 +147,8 @@ const breath = (x, y, z, a, b, c, s, l) => puff(x, y, z, a, b, c, s, l, undefine
 import { stand, track3, drop3, dulls } from './batch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { teeter, CREEP, SPAN, EXTRA } from './edge.js';
+import { trigger } from './hold.js';
+import { cues as filmCues, reveal as filmReveal } from './opening.js';
 import { stage as scenery, title, opening, cutShort, poke, spot, isBack, tagAt, stageMat } from './stage.js';
 
 import {
@@ -157,6 +159,7 @@ import {
   packet,
   hear,
   fire,
+  winds as raceWinds,
   jump,
   ranks,
   finishes,
@@ -2243,6 +2246,8 @@ function clearStage() {
   table(false);
   hunted = null;
   $('hand').replaceChildren();
+  $('hand').hidden = $('bDraw').hidden = true; // sit() brings them back for a game of cards
+  $('slot').replaceChildren();
   $('suits').hidden = true;
   $('bFree').hidden = true;
   sim = null;
@@ -2625,6 +2630,7 @@ function begin(prev) {
     sim = null;
     if (prev?.host === g.host || !prev) botPlans = {};
     aims = {};
+    drag = spin = null; // a finger still down belonged to the turn before
     locked = false;
     use = {};
     view.mode = 'aim';
@@ -2926,7 +2932,9 @@ function startReplay() {
   const a = g.pl[v.by],
     z = g.pl[v.o];
   $('repT').textContent = real.length
-    ? `${a.id === pid ? 'You' : a.n} knocked out ${z.id === pid ? 'you' : z.n}`
+    ? z.id === pid
+      ? `${a.n} knocked you out`
+      : `${a.id === pid ? 'You' : a.n} knocked out ${z.n}`
     : `${z.id === pid ? 'You' : z.n} slipped off`;
   Clip.start({
     rank: real.length && v.by === mine() ? 2 : v.o === mine() ? 1 : 0,
@@ -3830,16 +3838,24 @@ function landing(i, v, k) {
     P: g.P.map((p, n) => [p[0], p[1], p[2], n === i ? 1 : 0]),
     A: g.P.map((_, n) => (n === i ? [v[0] * f, v[1] * f] : 0)),
     S: [],
-    K: [],
+    K: g.K || [], // rocks and bumpers stand still, so the ring can tell the truth about them
     I: [],
     L: [],
     Z: null,
     U: k === GIANT || k === STONE ? [[i, k]] : [],
   });
-  m.rocks = [];
-  while (!m.done) step(m);
-  const b = m.B[i],
-    e = { x: b.x, z: b.z, off: !b.on, thin: b.on && g.next < g.R && !onIce(MAPS[g.set.map], g.next, b.x, b.z) };
+  const b = m.B[i];
+  let turn = null, // where a rock or a bumper sends it another way: the arrow goes that far, the ring is at the end
+    vx = b.vx,
+    vz = b.vz;
+  while (!m.done) {
+    step(m);
+    const q = Math.hypot(vx, vz) * Math.hypot(b.vx, b.vz);
+    if (!turn && q > 0.05 && (vx * b.vx + vz * b.vz) / q < 0.985) turn = { x: b.x, z: b.z };
+    vx = b.vx;
+    vz = b.vz;
+  }
+  const e = { x: b.x, z: b.z, turn, off: !b.on, thin: b.on && g.next < g.R && !onIce(MAPS[g.set.map], g.next, b.x, b.z) };
   land.set(id, e);
   return e;
 }
@@ -3871,7 +3887,8 @@ function setArrow(n, x, z, v, col, i = -1, k = -1) {
       : i >= 0
         ? landing(i, v, k)
         : { x: x + (v[0] * p) / (1.4 * friction(g.set)), z: z + (v[1] * p) / (1.4 * friction(g.set)) },
-    L = Math.max(0.75, Math.hypot(e.x - x, e.z - z)),
+    to = e.turn || e,
+    L = Math.max(0.75, Math.hypot(to.x - x, to.z - z)),
     q = a.geometry.attributes.position,
     s = arrG.attributes.position;
   for (let m = 0; m < q.count; m++) {
@@ -3882,7 +3899,7 @@ function setArrow(n, x, z, v, col, i = -1, k = -1) {
   a.geometry.boundingSphere = null;
   a.frustumCulled = false;
   a.position.set(x, 0.035, z);
-  a.rotation.y = Math.atan2(e.x - x, e.z - z);
+  a.rotation.y = Math.atan2(to.x - x, to.z - z);
   a.material.color.set(col);
   a.spot.position.x = e.x;
   a.spot.position.z = e.z;
@@ -3977,7 +3994,7 @@ canvas.addEventListener('pointermove', e => {
 });
 // Down low the ice is seen edge on, where a hair's breadth of thumb is metres. So there the drag itself is the push:
 // up is straight ahead, further is harder, wherever on the screen it began.
-const howTo = () => (viewNow() ? 'Drag up to launch ahead. Further is harder' : 'Drag from a penguin to where it should land');
+const howTo = () => (viewNow() ? 'Drag up to launch ahead. Further is harder' : 'Drag toward a rival. The ring shows where you stop');
 function lowAim() {
   const x = lastXY[0] - drag.x,
     y = lastXY[1] - drag.y,
@@ -4777,15 +4794,11 @@ function tags() {
     a.d.style.transform = `translate(${a.x.toFixed(1)}px,${(a.y + a.d.up).toFixed(1)}px) translate(-50%,-100%)`;
   });
 }
-scenery.onLeap = () => {
-  snd.splash();
+filmCues.on = n => snd.film(n);
+scenery.onLetter = top => {
+  snd.thud(top ? 9 : 6);
 };
-scenery.onSlam = () => {
-  snd.blast();
-};
-scenery.onLetter = () => {
-  snd.thud(3);
-};
+scenery.onMenu = () => document.body.classList.add('on');
 scenery.onBonk = () => {
   snd.thud(8);
   view.shake = Math.max(view.shake, 0.1);
@@ -6306,8 +6319,10 @@ function redemo() {
           ? null
           : i
             ? {
-                h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i],
-                p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i],
+                h: ['', 'viking', 'party', 'trapper', 'prop', 'crown'][i],
+                p: ['', 'race', 'dots', 'solid', 'check', 'stripe'][i],
+                x: ['', 'cape', 'none', 'jet', 'none', 'none'][i],
+                e: ['', 'none', 'none', 'goggles', 'none', 'none'][i],
                 c: i === fit.c ? 0 : i,
               }
             : { ...fit, c: okC(fit.c) ? fit.c : 0 },
@@ -6406,7 +6421,7 @@ const HOW = [
   [
     'Penguin Slide',
     [
-      'Drag from one of your penguins to where it should land. The ring shows exactly where it stops.',
+      'Drag from one of your penguins toward a rival. The ring shows exactly where it stops.',
       'An X means it slides into the water. A flashing ring means it stops on ice that breaks next.',
       'Knock everyone else into the sea. Last player with a penguin on the ice wins the round.',
       'Slide through a mystery box to pick up a power, then tap it before you launch.',
@@ -6924,6 +6939,36 @@ function tone(f, f2, len, vol, at = 0, type = 'sine') {
   o.stop(t + len);
 }
 const snd = {
+  // the opening film, shot by shot. Heard only if the phone has been touched: browsers keep quiet until then
+  film: n => {
+    if (n === 'wind') {
+      hiss(520, 3.9, 0.2, 0, 900);
+      hiss(210, 3.9, 0.34, 0, 320);
+      for (const [f, at] of [[73.4, 0], [110, 0], [146.8, 0.65], [174.6, 1.3], [220, 1.95]]) tone(f, f, 3.7 - at, 0.05, at, 'sawtooth');
+    } else if (n === 'swoop') hiss(600, 0.7, 0.35, 0, 2600);
+    else if (n === 'dive') {
+      hiss(300, 1.35, 0.5, 0, 3400);
+      tone(110, 520, 1.3, 0.09, 0, 'sawtooth');
+      tone(220, 1040, 1.3, 0.05, 0, 'triangle');
+    } else if (n === 'hush') hiss(2400, 0.22, 0.3, 0, 700);
+    else if (n === 'slam') {
+      tone(120, 26, 1.3, 0.85);
+      tone(62, 30, 1.6, 0.5, 0.02, 'triangle');
+      noise(700, 0.4, 0.9, 0.85, 'lowpass', 50);
+      noise(4200, 0.7, 0.3, 0.3);
+      hiss(1500, 1.5, 0.12, 0.12, 300);
+      for (let i = 0; i < 4; i++) hiss(2600 + i * 500, 0.06, 0.2, 0.06 + i * 0.05);
+    } else if (n === 'land') {
+      tone(110, 36, 0.35, 0.4);
+      noise(600, 0.5, 0.3, 0.35, 'lowpass', 80);
+    } else if (n === 'windup') tone(260, 620, 0.36, 0.06, 0, 'triangle');
+    else if (n === 'throw') noise(700, 0.8, 0.26, 0.5, 'bandpass', 3200);
+    else if (n === 'title') {
+      noise(1800, 0.5, 0.35, 0.7, 'lowpass', 200);
+      for (const f of [73.4, 146.8, 220, 293.7, 370, 440]) tone(f, f, 1.9, f < 100 ? 0.16 : 0.055, 0.5, 'sawtooth');
+      tone(98, 32, 0.8, 0.6, 0.5);
+    }
+  },
   dance: i => danceTune(i, tone, noise, hiss),
   squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, 0.1, 0.12, 0, 'triangle'),
   train: () => {
@@ -7253,7 +7298,7 @@ function line(prev) {
     $('wind').hidden = true;
     raceAt = now();
     steerTo = 0;
-    wheel = null;
+    wheel = tapper = null;
     raceUI = '';
     openRace(g.X.seed, g.X.len, g.X.land, g.pl, mine(), wears, HOOKS);
     if (g.ph === 'race') {
@@ -7520,9 +7565,16 @@ $('bNext').onclick = () => {
   ask(g?.ph === 'over' ? 'start' : 'go');
 };
 $('bRoom2').onclick = () => ask('room');
+let tapper = null; // the other thumb
 function grab(e) {
   if (pend) return;
   ready();
+  if (wheel && wheel.id !== e.pointerId && now() - wheel.t > 0.05) {
+    // one thumb steers, the other one hops: it must never touch the steering
+    tapper = { id: e.pointerId, x: e.clientX, y: e.clientY, now: e.clientX, t: now() };
+    canvas.setPointerCapture(e.pointerId);
+    return e.preventDefault();
+  }
   wheel = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, t: now(), far: 0, side: 0 };
   if (!tiltLive()) anchor(e.clientX);
   else steerTo = 0; // a resting thumb leaves the steering to the tilt
@@ -7530,6 +7582,13 @@ function grab(e) {
   e.preventDefault();
 }
 canvas.addEventListener('pointermove', e => {
+  if (tapper?.id === e.pointerId) {
+    tapper.now = e.clientX;
+    const dx = e.clientX - tapper.x,
+      dy = e.clientY - tapper.y;
+    if (Math.hypot(dx, dy) > 46 && flick(Math.abs(dy) > Math.abs(dx) ? 0 : dx > 0 ? 1 : 2)) Object.assign(tapper, { x: e.clientX, y: e.clientY, t: -9 });
+    return;
+  }
   if (!wheel || e.pointerId !== wheel.id) return;
   wheel.far = Math.max(wheel.far, Math.hypot(e.clientX - wheel.x0, e.clientY - wheel.y));
   wheel.side = Math.max(wheel.side, Math.abs(e.clientX - wheel.x0));
@@ -7644,10 +7703,22 @@ $('bTilt').onclick = e => {
 tilts();
 for (const n of ['pointerup', 'pointercancel'])
   canvas.addEventListener(n, e => {
+    if (tapper?.id === e.pointerId) {
+      if (n === 'pointerup' && now() - tapper.t < 0.3 && Math.hypot(e.clientX - tapper.x, e.clientY - tapper.y) < 14) jump();
+      tapper = null;
+      return;
+    }
     if (!wheel || e.pointerId !== wheel.id) return;
     if (n === 'pointerup' && wheel.far < 12 && now() - wheel.t < 0.3) jump();
     wheel = null;
     steerTo = 0;
+    if (tapper) {
+      // the thumbs have changed places: the one that is left takes over the steering
+      const q = tapper;
+      tapper = null;
+      wheel = { id: q.id, x: q.now, y: q.y, x0: q.now, t: q.t, far: now() - q.t < 0.3 ? 0 : 99, side: 0 };
+      if (!tiltLive()) anchor(q.now);
+    }
   });
 const TYPING = /INPUT|TEXTAREA|SELECT/;
 const KEY = { ArrowLeft: -1, a: -1, ArrowRight: 1, d: 1 };
@@ -7663,15 +7734,20 @@ for (const n of ['keydown', 'keyup'])
         jump();
         e.preventDefault();
       }
-      if (e.key === 'Shift' || e.key === 'Enter') fire();
+      if (e.key === 'Shift' || e.key === 'Enter') itemT.press();
     }
+    if (n === 'keyup' && (e.key === 'Shift' || e.key === 'Enter')) itemT.release();
   });
-$('bItem').onpointerdown = e => {
-  e.preventDefault();
-  audio();
-  fire();
-  raceUI = '';
-};
+// The item button is the same trigger as in Snowbrawl: tap for a quick one, hold for a stronger one
+const itemT = trigger($('bItem'), {
+  holds: raceWinds,
+  ready: () => (snd.tick(), Shelf.buzz([8])),
+  go: w => {
+    audio();
+    if (raceOn()) fire(undefined, w);
+    raceUI = '';
+  },
+});
 const nth = n => n + ['th', 'st', 'nd', 'rd'][n % 10 > 3 || ((n / 10) | 0) === 1 ? 0 : n % 10];
 function places() {
   const R = ranks(),
@@ -7843,7 +7919,7 @@ function racing(t, sdt, dt) {
     });
     const r = myRace(),
       T = raceClock();
-    $('hint').style.opacity = T < -2.9 ? 0 : ''; // the name of the mountain has that spot first
+    $('hint').style.opacity = T < -2.9 || $('land').className ? 0 : ''; // the name of the mountain has that spot first
     if (r && !r.fin && !stretch && r.s > raceEndAt()) {
       stretch = 1;
       passAt = now() + 3;
@@ -9609,9 +9685,29 @@ function trail(dt) {
     x = k.x + (mate ? (mate.x - k.x) * w : 0),
     z = k.z + (mate ? (mate.z - k.z) * w : 0),
     c = (view.chase ||= [x, z, 9, 0.34]);
-  c[0] += (x - c[0]) * Math.min(1, dt * 7);
-  c[1] += (z - c[1]) * Math.min(1, dt * 7);
-  c[2] = 7.4 + (mate ? d * 0.35 : 0);
+  // and never at the cost of your own: whoever of yours is still on the ice, or on the way into the water, stays in the picture
+  const sx = Math.sin(view.az),
+    sz = -Math.cos(view.az),
+    a = [x * sx + z * sz, x * sx + z * sz],
+    b = [x * sz - z * sx, x * sz - z * sx];
+  pens.forEach((q, i) => {
+    if (g.P[i]?.[0] !== me || (q.dead && !(q.doll && !falls.find(f => f.k === q)?.wet))) return;
+    const u = q.x * sx + q.z * sz,
+      w = q.x * sz - q.z * sx;
+    (a[0] = Math.min(a[0], u)), (a[1] = Math.max(a[1], u)), (b[0] = Math.min(b[0], w)), (b[1] = Math.max(b[1], w));
+  });
+  const u = (a[0] + a[1]) / 2,
+    v1 = (b[0] + b[1]) / 2,
+    X = u * sx + v1 * sz,
+    Z = u * sz - v1 * sx,
+    asp = innerWidth / innerHeight,
+    tan = Math.tan(((asp < 1 ? 26 : 20) * Math.PI) / 180),
+    need = Math.max((a[1] - a[0] + 2.2) / 2 / (tan * asp) + (b[1] - b[0]) / 2, ((b[1] - b[0]) * 0.55) / tan),
+    D = Math.min(26, Math.max(7.4 + (mate ? d * 0.35 : 0), need));
+  c[0] += (X - c[0]) * Math.min(1, dt * 7);
+  c[1] += (Z - c[1]) * Math.min(1, dt * 7);
+  c[2] = D;
+  c[3] = 0.34 + 0.2 * Math.min(1, Math.max(0, (D - 9) / 12)); // from further off, a little more from above
 }
 // Whatever has come loose (js/heavy.js). The ground it lies on is told apart by a name, and only made again when that changes
 let floorWas = '',
@@ -10073,24 +10169,27 @@ async function boot(d) {
     ],
     v => L.p(0.65 + 0.35 * v),
   );
-  const again = keep(sessionStorage, 'lf-seen');
-  if (!g && !calmly) {
+  const again = keep(sessionStorage, 'lf-seen'),
+    movie = !g && !calmly;
+  if (movie) {
     keep(sessionStorage, 'lf-seen', 1);
     flyIn();
     opening(!!again);
   }
   last = now();
   draw(last, 0);
-  await L.done();
+  // the first time, the loading screen asks for a tap, which is also what lets a phone play sound. Nobody has to: it goes on by itself
+  await L.done({ movie, ask: movie && !again && !invite(), tap: () => audio() });
+  if (movie) filmReveal();
   last = now();
   requestAnimationFrame(loop);
   setInterval(tick, 100);
   Count.begin();
-  setTimeout(() => document.body.classList.add('on'), g || calmly ? 0 : again ? 2300 : 4000);
+  if (!movie) document.body.classList.add('on');
   addEventListener(
     'pointerdown',
     () => {
-      if (cutShort()) setTimeout(() => document.body.classList.add('on'), 250);
+      cutShort();
     },
     true,
   );

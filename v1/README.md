@@ -63,12 +63,22 @@ The twelve-penguin maps and what is on them:
 - Test: `node --experimental-default-type=module tools/tests/solid.mjs` (about a minute) tries every building on every map
 
 ### Two thumbs, and looking out of a hiding place
-- The left thumb walks, the right one looks. The fire button also turns the view while it is held, so does any button on the right (`drag()` in `js/brawl.js`). `#fire2` is a second trigger for the left thumb. Guns go off on the press (`atOnce()`), snowballs and grenades on the release. `aimHelp()` is the aim help, with a switch in the pause menu (`lf-aimhelp`)
+- The left thumb walks, the right one looks. The fire button also turns the view while it is held, so does any button on the right (`drag()` in `js/brawl.js`). `#fire2` is a second trigger for the left thumb. Everything goes on the release, tap or hold (One trigger, below); what pours goes on while the button is down. `aimHelp()` is the aim help, with a switch in the pause menu (`lf-aimhelp`)
 - Hidden indoors, both low views look out from the hiding place itself (`gapAt`, heights in `GAP`); outside, the close view circles it. `room4()` is what the camera may not pass through. Test: `tools/tests/thumbs.mjs`
 - What the first playtest of the Close view asked for (SB-01 to SB-13) is measured by `tools/tests/close.mjs`
 - What the first playtest of the Flipper Games asked for (FG-01 to FG-13, all but FG-05) is measured by `tools/tests/flipfix.mjs` (rules) and `tools/tests/flipsee.mjs` (picture). Weapon strength is `EVEN` in `js/brawl-sim.js`: a full load of anything must finish an unhurt rival. `KIND` there makes bots go easier on each other than on people, which is what keeps matches near four minutes; check with `balance.mjs` after touching either
 - `offer()` and `grabGun()` in `js/brawl-sim.js` are the Take button; `stung()` in `js/brawl-games.js` is what bots do when hit from far away. What blades and blasts may not go through is under What stops what
 - Tilt steering in Downhill Dash is offered on the start line (`tilts()` in `js/main.js`). Test: `tools/tests/tilt.mjs`
+
+### The opening
+- `js/opening.js` is the film: six shots, their times in `AT`, each shot one `shot(...)` with its own focus, and `act()` for what each penguin does. `js/stage.js` brings the title down when it says so. Somebody who has seen it in this visit gets only the title. A tap skips it; reduced motion leaves it out
+- The loading screen is in `index.html` (`#load`). Its pictures come out of the game: `tools/keyart.sh` (raise `PICS` in `js/assets.js` after changing them). On a first visit it asks for a tap, which is also what lets a phone play sound, and goes on by itself after six seconds; an invited friend is not asked
+
+### Things with weight
+`js/heavy.js` has room for `ROOM` bodies. Whoever calls `Heavy.add` must `Heavy.drop` it: what is left behind adds up over matches, and a full engine used to hang the page. Test: `tools/tests/heavy.mjs`
+
+### One trigger
+`js/hold.js` is the rule for every throw and shot in every game: a tap is quick, a hold is stronger up to 0.6 s, and letting go inside the gold (0.6 to 0.8 s) is best. Snowbrawl's `TUNE` reads its times from there, `load()` is what winding up does for a weapon (`winds()` in `js/brawl-sim.js` says which ones), and `trigger()` makes any button on a page work that way: the item button in Downhill Dash uses it (`HOLDS` in `js/slope.js`). Anything new that is thrown or fired should use it too. Bots fire at tap strength. Test: `tools/tests/hold.mjs`
 
 ### Throwing snowballs
 - Tap Throw (shorter than `TUNE.tap`): the quick one. Hold: `power()` makes it go further, faster and colder until `TUNE.charge`, and inside `TUNE.win` it is perfect. Chill is the damage: 20 for a tap, up to 38, 54 for a perfect one

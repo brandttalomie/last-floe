@@ -880,12 +880,13 @@ export function tick(s, t, dt, me, demo) {
   if (me && !demo) {
     V.set(me.x, 0.8 + max(0, me.y), me.z).project(cam);
     const w = renderer.domElement.width,
-      h = renderer.domElement.height;
+      h = renderer.domElement.height,
+      near = low && cam.position.distanceTo(V2.set(me.x, 0.8 + max(0, me.y), me.z)) > 1.4; // behind the shoulder, and not through your own eyes
     uMe.value.set(
       ((V.x + 1) / 2) * w,
       ((V.y + 1) / 2) * h,
-      h * 0.085,
-      low ? 0 : cam.position.distanceTo(V2.set(me.x, 0.8 + max(0, me.y), me.z)) + 0.9, // only from above: down low the camera stays on your side of the wall
+      h * (near ? 0.19 : 0.085),
+      low && !near ? 0 : cam.position.distanceTo(V2.set(me.x, 0.8 + max(0, me.y), me.z)) + (near ? -0.5 : 0.9), // close up, only what stands between the camera and you: the camera itself keeps to your side of a wall, but branches are wider than trunks
     );
     view.sunAt = [me.x, 0, me.z - 2];
   } else {

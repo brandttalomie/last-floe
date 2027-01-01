@@ -569,6 +569,7 @@ export function showWarn(r) {
 const pm = new T.PMREMGenerator(R),
   skies = {};
 let skyId = 'day';
+export const skyNow = () => skyId;
 export let skyReady = Promise.resolve();
 export function setSky(id) {
   if (id === curSky) return;
@@ -1572,6 +1573,7 @@ if (real) Air.begin(R, scene);
 else scene.add(snow);
 
 // ---- camera and frame loop ---------------------------------------------------
+const mixN = (a, b, u) => a + (b - a) * u;
 const pd = { t: 0, b: 0, r: 0 },
   trackV = new T.Vector3(),
   trackL = new T.Vector3();
@@ -1774,7 +1776,7 @@ export function frame(t, dt) {
             ? asp < 1
               ? -1.15 - (view.lift || 0) * 0.0062 - Math.max(0, 780 - innerHeight) * 0.0062
               : -0.2
-            : (asp < 1 ? -3 : 0) - Math.min(2, tight) * 0.5
+            : (asp < 1 ? -3 : wide ? 1.15 : 0) - Math.min(2, tight) * 0.5
           : 0) -
       c.ty) *
     e;
@@ -1784,12 +1786,13 @@ export function frame(t, dt) {
   view.shake *= Math.exp(-dt * 7);
   view.punch = Math.max(0, (view.punch || 0) * Math.exp(-dt * 9) - dt * 0.01);
   cam.fov = c.fov * (1 - view.punch);
+  const menu = 1 - (view.track?.focus ? view.track.w : 0); // the opening film uses the whole picture, the menu makes room for its buttons
   if (view.mode === 'race') {
     if (cam.view?.enabled) cam.clearViewOffset();
-  } else if (home && wide) cam.setViewOffset(W, Hh, W * 0.2, 0, W, Hh);
+  } else if (home && wide) cam.setViewOffset(W, Hh, W * 0.2 * menu, 0, W, Hh);
   else if (view.mode === 'cards') cam.setViewOffset(W, Hh, 0, Hh * (asp < 1 ? 0.075 : 0.1), W, Hh);
   else if (view.mode === 'home' && tight > 1)
-    cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1), W, Hh); // short phones: the name clears the top bar
+    cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1) * menu, W, Hh); // short phones: the name clears the top bar
   else if (view.pad) cam.setViewOffset(W, Hh, pd.r / 2, (pd.b - pd.t) / 2, W, Hh);
   else if (cam.view?.enabled) cam.clearViewOffset();
   cam.position.set(
@@ -1882,6 +1885,11 @@ export function frame(t, dt) {
     lens.blur += (bl - lens.blur) * Math.min(1, dt * 3);
     if (lens.blur < 0.0006 && !bl) lens.blur = 0;
     lens.focus = hidden ? view.near3 || 5 : c.d;
+    if (view.track?.focus) {
+      // a film shot says for itself what is sharp, and how soft the rest is
+      lens.focus = mixN(lens.focus, view.track.focus, view.track.w);
+      lens.blur = mixN(bl, view.track.blur, view.track.w);
+    }
     // loose snow running along the ground with the wind
     if (dt > 0 && (!hidden || Air.place.far > 1) && Math.random() < dt * 9 * Air.wind()) {
       const a = Math.random() * 6.28,
