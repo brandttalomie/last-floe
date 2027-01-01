@@ -1,14 +1,14 @@
 // Who sees which games.
-//   Players  v1 only: Penguin Slide, Downhill Dash and Snowbrawl.
+//   Players  v1 only: Penguin Slide, Downhill Dash, Snowbrawl and Crazy Eights.
 //   Testers  v1, and whichever Labs games the owner has switched on for them (dashboard, Testers).
 //   Owner    everything, and "View as a player" to see what players see.
 // This only decides what a phone shows. The files are public, so it keeps nobody out who really wants in: the server has to
 // do that before anything is sold.
 import { get, set, ADMIN, TESTER } from './shelf.js';
-export const V1 = [0, 2, 4]; // places in GAMES (js/config.js), in the order they are shown
+export const V1 = [0, 2, 4, 1]; // places in GAMES (js/config.js), in the order they are shown
+export const TRI = [0, 2, 4]; // the Triple: the three with something to knock over
 const ROOM = ['slide', 'cards', 'dash', 'party', 'brawl'];
 export const LABS = [
-  { k: 'cards', n: 'Crazy Eights', s: 'Cards, for 2 to 6', game: 1 },
   { k: 'party', n: 'Penguin Party', s: 'The board and twenty mini games', game: 3 },
   { k: 'crew', n: 'Colony Crew', s: 'Co-op: shout at your friends', page: 'crew.html' },
   { k: 'fishy', n: 'Fishy Business', s: 'Find the seal hiding among six bots', page: 'fishy.html' },

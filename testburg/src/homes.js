@@ -2,7 +2,7 @@
 // own shape, its own roof and its own things standing about, and nothing that could stand at the neighbors'. Built with build.js.
 import * as T from 'three';
 import { here, Plot, P, shade, sign, stem, wall } from './build.js';
-import { HOMES, place, DOCK, DECK, STEPS, RUNS, swing } from './island.js';
+import { HOUSE, HOMES, place, DOCK, DECK, STEPS, RUNS, swing } from './island.js';
 import { mats } from './town.js';
 import { scene, hAt } from './world.js';
 import { WOOD, PAINT, STONE } from './craft.js';
@@ -384,7 +384,7 @@ for (const h of HOMES) {
 }
 // ---- the card cabin: log walls painted blue, a red roof, a porch where they play, and behind a gate a warm pool on a deck over the water -----------
 export const POOL = { x: 9.7, z: -25.9, y: 0 };
-{
+if (!HOUSE) {
   const { x, z } = place('cards'),
     p = (houses.cards = new Plot(x, z - 1.2, 0));
   p.house({ w: 5.0, d: 3.3, h: 2.2, tones: ['#4a7fae', '#42739f', '#528aba'], gable: ['#4a7fae', '#42739f'], tiles: ['#b83a2e', '#a63227'], trim: '#f4ead6' });

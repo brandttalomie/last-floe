@@ -1,6 +1,7 @@
 // Everything Penguin Party puts on the ice besides the penguins: the walrus, the whale, the shark, eggs, chicks,
 // anvils, boots and one very nervous herring. Built from painted shapes, one or two draws each.
 import * as T from 'three';
+import { madeOf } from './look.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const paint = (g, c) => {
   if (g.index) g = g.toNonIndexed();
@@ -22,7 +23,7 @@ const cone = (c, x, y, z, r, h, rx = 0, rz = 0, n = 10) => paint(new T.ConeGeome
 const tube = (c, x, y, z, r1, r2, h, rx = 0, rz = 0, n = 20) =>
   paint(new T.CylinderGeometry(r1, r2, h, n).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
 const wet = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.55, clearcoatRoughness: 0.3 }),
-  dry = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
+  dry = madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })),
   iron = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 }),
   gold = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.35, emissive: '#c26a00', emissiveIntensity: 0.35 }),
   hotM = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: '#ff2408', emissiveIntensity: 0 });

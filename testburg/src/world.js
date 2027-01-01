@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { bump, U } from './look.js';
 import { setHome } from './game/batch.js';
-import { ground as lie, onLake, inLab, plot, LAB } from './island.js';
+import { ground as lie, point, onLake, inLab, plot, LAB } from './island.js';
 export const scene = new T.Scene(),
   deck = new T.Group(),
   cam = new T.PerspectiveCamera(48, 1, 0.05, 400);
@@ -21,9 +21,15 @@ const sm = (a, b, x) => {
   x = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return x * x * (3 - 2 * x);
 };
-export const shoreX = z => 8.2 + 0.9 * Math.sin(z * 0.45 + 1) + 0.5 * Math.sin(z * 1.1);
+export const shoreX = z => 8.2 + 0.9 * Math.sin(z * 0.45 + 1) + 0.5 * Math.sin(z * 1.1) + point(z);
+// Inside the card house: a space of its own, far from the island. You are there when x says so, and nothing else has to be told
+export const INN = { x: 300, z: -23.5, from: 200 };
+export const within = x => x > INN.from;
+// its floor: level, with two steps down to the card table
+const pit = d => (d < 3.85 ? -0.3 : d < 4.3 ? -0.15 : 0);
 // The ground. Flat where penguins stand, drifts behind the town, and a shelf that drops away under the sea.
 export function hAt(x, z) {
+  if (x > INN.from) return pit(Math.hypot(x - INN.x - 12, z - INN.z));
   const out = sm(6.5, 13, Math.hypot(x * 0.95 + 1, z)),
     d = x - shoreX(z);
   let y = out * (bump(x / 34, z / 34) - 0.42) * 3.4 + sm(12, 30, Math.hypot(x, z)) * 1.6;

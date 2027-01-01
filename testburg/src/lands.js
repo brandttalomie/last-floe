@@ -8,8 +8,12 @@ import { scene, hAt, puff, trails } from './world.js';
 import { HOMES, LAB, LIFT, RUNS, JUMPS, HEAD, swing, pier, plot, inLab, place } from './island.js';
 import { wide, here, wall, stem, sign, letters, P as K, Plot } from './build.js';
 import { houses, turning, POOL, SAYS } from './homes.js';
+import { HOUSE } from './island.js';
+import * as card from './cardhouse.js';
 export { wide };
+import { SPAN } from '../snowlab/snow.mjs';
 import { Surface, uPlot } from '../snowlab/surface.mjs';
+import { pieces, grid } from './cull.js';
 import { Crew, HEIGHTS } from '../snowlab/crew.mjs';
 import { SPARE } from './craft.js';
 import { Penguin } from './game/penguin.js';
@@ -239,7 +243,8 @@ const LOD = (() => {
   }
   return new T.BufferAttribute(new Uint32Array(I), 1);
 })();
-const FULL = surface.g.index;
+const near1 = pieces(surface.mesh, surface.g.index, (x, y, z) => grid(SPAN / 3.999, -SPAN / 2, -SPAN / 2)(x, z), [-1.2, 6]); // close by: in sixteen pieces, whole only from afar
+surface.g.setIndex(LOD);
 let told = () => {};
 export const crew = new Crew(plot, [[-1.6, 5.4, 1.9], [-6.4, -2.6, 1.2], [1.6, -6, 1.2]], (k, v) => {
   if (k === 'say') told(v);
@@ -385,7 +390,7 @@ export function tick(dt, t, me, dark, wind) {
   if (plot.dirty) surface.touch(plot.dirty), (plot.dirty = null);
   surface.tick(dt);
   const close = near(LAB, me, 15);
-  if (surface.g.index !== (close ? FULL : LOD)) surface.g.setIndex(close ? FULL : LOD);
+  near1.whole(!close);
   for (const { m, k, g } of men) {
     if (k.hidden !== !lab) k.show(lab);
     if (!lab) continue;
@@ -421,6 +426,7 @@ export function tick(dt, t, me, dark, wind) {
   if (hypot(me.x - LIFT.x, max(0, LIFT.z1 - me.z, me.z - LIFT.z0)) < 60) chairs(t);
   // steam over the pool
   for (const q of turning) if (near(q.o.position, me, 26)) q.o.rotation.z += dt * q.v * (1 + abs(wind));
+  card.tick(dt, t, me);
   // smoke from every chimney with somebody at home, and off the grill
   for (const k in houses) {
     const q = houses[k];
@@ -481,7 +487,10 @@ export function offer(me, dark) {
   if (hypot(me.x - LIFT.x, me.z - LIFT.z0 - 1.2) < 2.3) return ['lift', 'Ride up'];
   if (near(CAMP, me, 4.2) && dark && !fin.tale) return ['tale', 'Hear a tale'];
   if (near(CAMP, me, 4.2) && !dark) return ['dusk', 'Wait for dusk'];
+  const way = card.offer(me);
+  if (way) return way;
   for (const k in houses) {
+    if (HOUSE && k === 'cards') continue; // that door opens
     const q = houses[k],
       [x, z] = q.at(k === 'chef' ? -1.35 : k === 'skids' ? 1.45 : k === 'rosie' ? -0.4 : k === 'scarlet' ? -1.15 : 0, k === 'baron' ? 2.9 : 2.7);
     if (hypot(x - me.x, z - me.z) < 1.15) return ['knock', 'Knock', { id: k, who: HOMES.find(h => h.id === k)?.who }];
@@ -493,6 +502,12 @@ export const floor = (x, z) => {
   if (p) return max(0, p.y - hAt(x, z));
   // the boards of the porch
   const q = houses.cards;
+  if (HOUSE) {
+    // the porch to the street and the one to the sea
+    const u = z - q.z,
+      v = x - q.x;
+    return u > -4.7 && u < 1.5 && ((v > -1.52 && v < 0.1 && u < 0.6) || (v > 5.1 && v < 6.5)) ? max(0, q.y + 0.16 - hAt(x, z)) : 0;
+  }
   return abs(x - q.x) < 2.65 && z > q.z + 1.8 && z < q.z + 4.1 ? max(0, q.y + 0.16 - hAt(x, z)) : 0;
 };
 let knocks = 0;
@@ -504,6 +519,6 @@ export const shake = id => {
   return (q.dirty = true), (q.still = 0), q.release(0, r2() * 0.4, q.L1 - 1.3, 0.5);
 };
 letters();
-export { here, houses };
+export { here, houses, card };
 export const parts = { men, fin, lift, far, here };
 export const people = () => (hypot(LAB.x - eye1.x, LAB.z - eye1.z) < 24 ? [...men.map(q => q.k), ...(camp ? [fin.k] : [])] : camp ? [fin.k] : []);

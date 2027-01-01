@@ -15,8 +15,8 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
-  QUICK = ['lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones', 'unseen'],
+  QUICK = ['unseen', 'lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
   took = [];
@@ -1271,7 +1271,7 @@ try {
       const T = testburg,
         bad = [],
         W = [[-8.6, 3.5], [-13, 1]];
-      for (const [id, x, z, ...way] of [['lab', -19.5, 2.6, ...W], ['village', -44, 3, ...W, [-18, 12.6], [-34, 12.9], [-36.6, 3]], ['woods', -25, 20, ...W, [-18, 12], [-22, 17]], ['lake', -17, -14, [-8.6, 3.5], [-9, 0], [-14, -8]], ['cards', 2.6, -21.6, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [2.6, -18]], ['dock', 12.6, -20, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [3, -17.6], [6.4, -20]], ['pool', 7.5, -25, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [3, -17.6], [6.4, -20], [8.4, -20], [8.4, -22.9]], ['top', -22, -101, [-8.6, 3.5], [-9, 0], [-9, -12], [-11.5, -22], [-12.4, -60], [-11.5, -96]]]) {
+      for (const [id, x, z, ...way] of [['lab', -19.5, 2.6, ...W], ['village', -44, 3, ...W, [-18, 12.6], [-34, 12.9], [-36.6, 3]], ['woods', -25, 20, ...W, [-18, 12], [-22, 17]], ['lake', -17, -14, [-8.6, 3.5], [-9, 0], [-14, -8]], ['cards', 2.4, -23.5, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [-1.2, -21]], ['dock', 28.2, -20.3, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [0.4, -17], [3, -16], [13, -15.7], [16.4, -18], [18, -20.3]], ['boat', 31, -22, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [0.4, -17], [3, -16], [13, -15.7], [16.4, -18], [18, -20.3], [28.2, -20.3], [28.3, -22]], ['pool', 11.2, -20.5, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [0.4, -17], [3, -16], [13, -15.7], [15.6, -18], [15.6, -23.4], [11.3, -23.2]], ['top', -22, -101, [-8.6, 3.5], [-9, 0], [-9, -12], [-11.5, -22], [-12.4, -60], [-11.5, -96]]]) {
         T.travel('town');
         let most = 0;
         for (const [a, b] of [...way, [x, z]])
@@ -1294,7 +1294,7 @@ try {
         for (let k = 0; k < 900; k++) T.tick(1 / 60);
         key('w', 0);
         const { x, z } = T.me;
-        if (!(x > -60.1 && x < 15.5 && z > -105.1 && z < 33.5)) bad.push(`off the map: ${x}, ${z}`);
+        if (!(x > -60.1 && x < 31.9 && z > -105.1 && z < 33.5)) bad.push(`off the map: ${x}, ${z}`);
       }
       return bad;
     });
@@ -1453,6 +1453,7 @@ try {
           const c = new V();
           for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(a, i + k));
           c.multiplyScalar(1 / 3).applyMatrix4(o.matrixWorld);
+          if (T.within(c.x)) continue; // the room of the card house has a check of its own (house)
           const y = c.y - T.hAt(c.x, c.z) - L.floor(c.x, c.z);
           if (y > 0.3 && y < 0.95 && !solid(c.x, c.z)) holes.push(`${c.x.toFixed(1)}, ${c.z.toFixed(1)}`);
         }
@@ -1840,6 +1841,247 @@ try {
   });
   say(/blocked/.test(w.state) && w.broke && w.hidden && !err.length, 'where Jolt is blocked, the town works as it did', JSON.stringify(w) + err.join());
   await m.close();
+  });
+  // the card house: in and out of both doors, everything in it solid, a hand of cards played to the end, and the old cabin behind its switch
+  await part('house', async () => {
+    const m = await open(browser, url, { width: 390, height: 844, play: true });
+    const doors = await m.evaluate(() => {
+      const T = testburg, L = T.lands, C = T.card, bad = [], b = document.getElementById('bDo');
+      const key = (k, d) => dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { key: k }));
+      const walk = (x, z, n = 900) => {
+        for (let i = 0; i < n && Math.hypot(x - T.me.x, z - T.me.z) > 0.3; i++) {
+          T.orbit.az = Math.atan2(x - T.me.x, z - T.me.z) + Math.PI;
+          key('w', 1);
+          T.tick(1 / 60);
+        }
+        key('w', 0);
+        return Math.hypot(x - T.me.x, z - T.me.z);
+      };
+      const X = 300, Z = -23.5;
+      let worst = 0;
+      for (let i = 0; i < 25; i++) {
+        // in by one door, through the room, out by the other
+        T.travel('cards');
+        const turn = i % 2;
+        const [way, from, to] = turn ? ['inback', C.back, 'Go out'] : ['in', C.front, 'Out to the pool'];
+        Object.assign(T.me, { x: from[0] + (turn ? 0.4 : -0.4), z: from[1], y: undefined });
+        T.tick(1 / 60);
+        if (b.hidden || b.textContent !== 'Go in') { bad.push(`no way in at ${way}: ${b.textContent}`); break; }
+        b.click();
+        let n = 0;
+        for (; n < 90 && !T.within(T.me.x); n++) T.tick(1 / 60);
+        worst = Math.max(worst, n / 60);
+        for (let k = 0; k < 40; k++) T.tick(1 / 60);
+        if (!T.within(T.me.x)) { bad.push('the door leads nowhere'); break; }
+        if (Math.abs(Math.sin(T.me.yaw) - (turn ? -1 : 1)) > 0.05) bad.push('facing the wrong way inside');
+        if (document.getElementById('bThrow').checkVisibility() || document.getElementById('guns').checkVisibility()) bad.push('weapons come in');
+        const side = i % 4 < 2 ? -5.4 : 5.4, end = turn ? X + 1 : X + 23;
+        const far = walk(X + 12, Z + side) + walk(end, Z);
+        if (far > 0.8) { bad.push(`stuck inside at ${T.me.x.toFixed(1)}, ${T.me.z.toFixed(1)}`); break; }
+        T.tick(1 / 60);
+        if (b.textContent !== to) { bad.push('no way out: ' + b.textContent); break; }
+        b.click();
+        for (let k = 0; k < 90; k++) T.tick(1 / 60);
+        if (T.within(T.me.x)) { bad.push('cannot get out'); break; }
+        const stood = [T.me.x, T.me.z];
+        T.orbit.az = T.me.yaw + Math.PI;
+        key('w', 1);
+        for (let k = 0; k < 40; k++) T.tick(1 / 60);
+        key('w', 0);
+        if (Math.hypot(T.me.x - stood[0], T.me.z - stood[1]) < 0.6) bad.push(`stuck at the door outside (${to})`);
+      }
+      // whichever way you push, you stay in the room, and the camera too
+      for (let i = 0; i < 24; i++) {
+        Object.assign(T.me, { x: X + 3 + (i % 5) * 4.6, z: Z + ((i * 7) % 5) * 4 - 8, y: undefined });
+        T.orbit.az = i * 1.3;
+        key('w', 1);
+        for (let k = 0; k < 420; k++) T.tick(1 / 60);
+        T.step(1 / 60, 20);
+        key('w', 0);
+        const { x, z } = T.me, c = T.cam.position;
+        if (!(x > X && x < X + 24 && Math.abs(z - Z) < 11)) bad.push(`through the wall: ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        if (!(c.x > X - 0.1 && c.x < X + 24.1 && Math.abs(c.z - Z) < 11.1 && c.y < 8.4)) bad.push(`the camera is outside: ${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}`);
+      }
+      // nothing in there can be walked through
+      const V = T.cam.position.constructor, v = new V(), holes = [];
+      const solid = (x, z) => L.wide.some(o => {
+        if (Math.abs(o.x - x) + Math.abs(o.z - z) > 9) return false;
+        const q = { x, y: 0.4, z, ox: x, oy: 0.4, oz: z };
+        o.out(q, 0.3);
+        return q.x !== x || q.z !== z || q.y !== 0.4;
+      });
+      for (const o of C.room) {
+        const a = o.geometry?.attributes.position;
+        if (!a || o.material.isShaderMaterial) continue;
+        o.updateMatrixWorld();
+        for (let i = 0; i < a.count; i += 3) {
+          const c = new V();
+          for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(a, i + k));
+          c.multiplyScalar(1 / 3).applyMatrix4(o.matrixWorld);
+          const y = c.y - T.hAt(c.x, c.z);
+          if (c.x < X + 23.9 && y > 0.35 && y < 0.95 && !solid(c.x, c.z)) holes.push(`${(c.x - X).toFixed(1)}, ${(c.z - Z + 11).toFixed(1)}`);
+        }
+      }
+      if (holes.length > 20) bad.push(`${holes.length} bits inside you can walk through: ${[...new Set(holes)].slice(0, 8).join('; ')}`);
+      // the map, a fight and Reset take you out, with the light and the camera of the island
+      for (const f of [() => T.travel('village'), () => (T.startFight('snow'), T.tick(1 / 60), T.endFight()), () => T.reset()]) {
+        Object.assign(T.me, { x: X + 4, z: Z, y: undefined });
+        T.step(1 / 60, 3);
+        if (!document.body.classList.contains('inside')) bad.push('not inside');
+        f();
+        T.step(1 / 60, 3);
+        if (T.within(T.me.x) || document.body.classList.contains('inside') || T.cam.layers.mask !== 1 || T.me.sit) bad.push('not all the way out');
+      }
+      return { bad, worst };
+    });
+    say(!doors.bad.length && doors.worst < 0.6, 'the card house: 25 trips through both doors, and no way through a wall', [...new Set(doors.bad)].slice(0, 8).join(', ') || doors.worst.toFixed(2) + ' s to the dark');
+    const hands = await m.evaluate(() => {
+      const T = testburg, D = T.deal, bad = [];
+      T.travel('cards');
+      Object.assign(T.me, { x: 308.4, z: -23.5, yaw: 1.57, y: undefined });
+      T.step(1 / 60, 3);
+      const b = document.getElementById('bDo');
+      if (b.textContent !== 'Sit down and play') return ['cannot sit down: ' + b.textContent];
+      b.click();
+      for (let i = 0; i < 20; i++) T.tick(1 / 60);
+      const all = () => { const C = D.game.C; return [...C.d, ...C.p, ...C.h.flat()]; };
+      let mine = 0, won = 0;
+      for (let h = 0; h < 6; h++) {
+        for (let i = 0; i < 40000 && !D.game.over; i++) {
+          T.tick(1 / 60);
+          if (D.game.C.t === 0 && !D.game.over && i % 30 === 0) {
+            // through the buttons, as a player would
+            const can = document.querySelector('#dealH .can'), suit = document.querySelector('#dealS:not([hidden]) button'), draw = document.getElementById('dealD');
+            (suit || can || (draw.hidden ? null : draw))?.click();
+            mine++;
+          }
+          if (i % 200 === 0 && new Set(all()).size !== 56) { bad.push('a card is lost or there twice'); break; }
+        }
+        if (!D.game.over) { bad.push('a hand that never ends'); break; }
+        won++;
+        const again = document.getElementById('dealA');
+        if (!again.checkVisibility()) { bad.push('no Deal again'); break; }
+        again.click();
+      }
+      if (won < 6 || mine < 12) bad.push(`${won} hands, ${mine} turns`);
+      // everything can be pressed on a phone
+      const box = document.getElementById('dealX').getBoundingClientRect();
+      if (box.height < 44 || box.bottom > innerHeight || box.right > innerWidth) bad.push('Stand up is out of reach');
+      document.getElementById('dealX').click();
+      for (let i = 0; i < 20; i++) T.tick(1 / 60);
+      if (T.me.sit || D.game.on || document.getElementById('deal').checkVisibility()) bad.push('cannot stand up');
+      const [x, z] = [T.me.x, T.me.z];
+      T.orbit.az = Math.PI / 2;
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
+      for (let i = 0; i < 60; i++) T.tick(1 / 60);
+      dispatchEvent(new KeyboardEvent('keyup', { key: 'w' }));
+      if (Math.hypot(T.me.x - x, T.me.z - z) < 1) bad.push('stuck after standing up');
+      return bad;
+    });
+    say(!hands.length && !m.errors.length, 'six hands of Crazy Eights, played with the buttons, and up again', [...hands, ...m.errors].join(', '));
+    const light = await m.evaluate(() => {
+      const T = testburg, out = [];
+      for (const h of ['day', 'dusk', 'alpen', 'night']) {
+        T.hour(h);
+        Object.assign(T.me, { x: 303.3, z: -23.5, yaw: 1.57, y: undefined });
+        T.orbit.az = -1.57;
+        for (let i = 0, d = 0, t = 0; i < 4; i++) {
+          T.orbit.az += Math.PI / 2;
+          T.step(1 / 60, 30);
+          d = Math.max(d, T.info().calls);
+          t = Math.max(t, T.info().triangles);
+          if (i === 3) out.push([h, d, t]);
+        }
+      }
+      return out;
+    });
+    say(light.every(c => c[1] <= 100 && c[2] <= 350000), 'the room costs less than half of what the town may', light.map(c => `${c[0]} ${c[1]} / ${Math.round(c[2] / 1000)}k`).join(', '));
+    for (const [n, x, z, yaw] of [['house-street', -1.9, -23.1, 1.62], ['house-room', 303.3, -23.5, 1.57], ['house-sea', 27, -20.3, -1.57]]) {
+      fs.writeFileSync(path.join(out, n + '.jpg'), Buffer.from((await m.evaluate(([x, z, yaw]) => {
+        const T = testburg;
+        T.hour('day');
+        Object.assign(T.me, { x, z, yaw, y: undefined });
+        T.orbit.az = yaw + Math.PI;
+        return T.step(1 / 60, 50);
+      }, [x, z, yaw])).split(',')[1], 'base64'));
+    }
+    await m.close();
+    // switched off, the land and the cabin are as they were
+    const o = await browser.newPage();
+    const errs = [];
+    o.on('pageerror', e => errs.push(e.message));
+    await o.addInitScript(() => (localStorage.setItem('testburg-on', '{"cardhouse":false}'), (window.testbench = true), (window.requestAnimationFrame = () => 0)));
+    await o.goto(url);
+    await o.waitForFunction(() => document.getElementById('load').hidden, null, { timeout: 120000, polling: 200 });
+    const was = await o.evaluate(() => {
+      const T = testburg, bad = [];
+      T.travel('cards');
+      T.step(1 / 60, 10);
+      if (T.HOUSE || !/Card cabin/.test(T.PLACES.find(p => p.id === 'cards').name)) bad.push('the switch does nothing');
+      Object.assign(T.me, { x: 2.6, z: -22.1, y: undefined });
+      T.tick(1 / 60);
+      if (document.getElementById('bDo').textContent !== 'Knock') bad.push('nobody to knock for');
+      Object.assign(T.me, { x: 12, z: -20, y: undefined });
+      T.tick(1 / 60);
+      if (!(T.me.x > 11 && T.me.y > 0.1)) bad.push('no dock');
+      return bad;
+    });
+    say(!was.length && !errs.length, 'switched off, the card cabin and its dock are back', [...was, ...errs].join(', '));
+    await o.close();
+  });
+  await part('unseen', async () => {
+    const m = await open(browser, url, { width: 240, height: 453, touch: true, play: true });
+    const u = await m.evaluate(() => {
+      const T = testburg, c = T.R.domElement, out = { blank: [], odd: [], left: 0, more: 0, less: 0 };
+      // another size must wait for the next picture: until then the last one stays, or the page behind shows blue
+      T.reset();
+      T.step(1 / 60, 30);
+      const w = c.width;
+      T.sharper(0.7);
+      if (c.width !== w) out.blank.push('the picture is wiped as soon as the sharpness changes');
+      T.step(1 / 60, 1);
+      if (c.width === w) out.blank.push('the sharpness does not change at all');
+      T.sharper(1);
+      T.step(1 / 60, 1);
+      // from a camera that stands still, the very same picture with and without leaving out what is not in it
+      const look = () => {
+        T.step(0, 1);
+        const k = document.createElement('canvas');
+        k.width = 240;
+        k.height = 453;
+        const q = k.getContext('2d');
+        q.drawImage(c, 0, 0);
+        return [q.getImageData(0, 0, 240, 453).data, T.info().triangles];
+      };
+      for (const at of T.PLACES) {
+        T.travel(at.id);
+        T.step(1 / 60, 40);
+        const { x, z } = T.me, y = T.hAt(x, z) + 1.6;
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3;
+          T.eyeAt = [[x, y, z], [x + Math.sin(a) * 9, y - 1, z + Math.cos(a) * 9]];
+          T.set('unseen', false);
+          T.R.shadowMap.needsUpdate = true;
+          look();
+          const [p0, n0] = look();
+          T.set('unseen', true);
+          look();
+          const [p1, n1] = look();
+          let n = 0;
+          for (let i = 0; i < p0.length; i += 4) if (Math.abs(p0[i] - p1[i]) + Math.abs(p0[i + 1] - p1[i + 1]) + Math.abs(p0[i + 2] - p1[i + 2]) > 45) n++;
+          if (n > 60) out.odd.push(`${at.id} ${k}: ${n} dots`);
+          out.left += T.cull.count.out;
+          out.more += n0;
+          out.less += n1;
+        }
+        T.eyeAt = null;
+      }
+      document.body.classList.remove('bare');
+      return out;
+    });
+    say(!u.blank.length && !m.errors.length, 'the picture is never wiped between two frames (the blue flash)', [...u.blank, ...m.errors].join(', '));
+    say(!u.odd.length && u.left > 100 && u.less < u.more, 'leaving out what is behind you changes nothing you can see', `${u.left} penguins left out in ${8 * 6} views, ${Math.round(u.more / 48000)}k to ${Math.round(u.less / 48000)}k triangles ${u.odd.join(', ')}`);
+    await m.close();
   });
   await part('pace', async () => {
   // ---- keeping the picture moving, on made-up phones: pictures a second for a given sharpness

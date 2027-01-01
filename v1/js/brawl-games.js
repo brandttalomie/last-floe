@@ -8,7 +8,7 @@ import { devices, wantGun, carry, GAD, wits } from './brawl-gear.js';
 import { yeti } from './brawl-yeti.js';
 import { SEEK, wander, caught } from './brawl-seek.js';
 import { standing, WEAPONS, POWERS, TUNE, LEN, active, alive, tell, say, knock, fallen, chillBy, VEST, sight } from './brawl-sim.js';
-import { LAND, dice, inside, route, PEDR } from './brawl-maps.js';
+import { LAND, dice, inside, route, together, offWall, PEDR } from './brawl-maps.js';
 export { LAND, PEDR };
 export const PED = i => LAND.ped(i),
   reach = (x, z) => LAND.reach(x, z);
@@ -260,7 +260,7 @@ export const seen = (p, q) => {
   if (s1 && showdown(s1)) return true;
   if (q.nest >= 0) return false;
   if (q.dug) return d < 1.5;
-  if (q.house >= 0 && q.house !== p.house && (d > 3.2 || p.y > 1.6)) return false;
+  if (q.house >= 0 && !together(LAND, q.house, p.house) && (d > 3.2 || p.y > 1.6)) return false;
   return !q.hid || d < 2.3;
 };
 export const FIDGET = 15; // seconds in one hiding place before it gives you away
@@ -282,8 +282,8 @@ export const nook = p => {
 export function emerge(s, p, own = true) {
   if (!(p.nest >= 0) && !p.dug) return;
   if (p.nest >= 0) {
-    const [x, z, , h, y] = LAND.hides[p.nest],
-      H = LAND.houses[h];
+    const [x, z, k, h, y, g] = LAND.hides[p.nest],
+      H = LAND.houses[k === 'chimney' ? +g.slice(1) : h]; // out of a chimney, onto the roof and not off it
     p.y = y || 0;
     p.vy = 0;
     p.crawl = 0;
@@ -330,6 +330,7 @@ function peekIn(s, p) {
   if (hyp(x - p.x, z - p.z) > 1.9) return;
   const q = s.P.find(q => q !== p && alive(q) && q.nest === n);
   if (!q && p.bot && p.brain.snoop > s.t) return void (p.brain.snoop = 0);
+  if (!q && s.seek && p.team === 0) return; // hunters only look, from where they stand
   if (!q) {
     p.nest = n;
     p.vx = p.vz = 0;
@@ -338,13 +339,6 @@ function peekIn(s, p) {
     p.y = LAND.hides[n][4] || 0;
     p.vy = 0;
     p.hidAt = s.t;
-    if (s.seek && p.team === 0) {
-      // hunters only look
-      p.nest = -1;
-      p.x = x + Math.sin(p.yaw + 3.14) * 1.05;
-      p.z = z + Math.cos(p.yaw + 3.14) * 1.05;
-      return;
-    }
     s.events.push({ k: 'climb', i: p.i, n });
     return;
   }
@@ -472,7 +466,7 @@ export function noise(s, n, far = 5) {
       !q.dug &&
       !(q.brain.target !== undefined && q.brain.go === null) &&
       hyp(q.x - x, q.z - z) < far &&
-      (h < 0 || q.house === h || far > 5) &&
+      (h < 0 || together(LAND, q.house, h) || far > 5) &&
       s.rnd() < [0.3, 0.55, 0.8][s.skill]
     ) {
       q.brain.go = { x, z, near: 1.2, hide: 1 };
@@ -781,7 +775,8 @@ function scheme(s, p, T) {
       x = (near ? p.x : N.x) + Math.cos(a) * q,
       z = (near ? p.z : N.z) + Math.sin(a) * q,
       k = Math.min(1, (reach(x, z) - 2) / (hyp(x, z) || 1));
-    b.go = { x: x * k, z: z * k, near: 0.8 };
+    const [X, Z] = offWall(LAND, x * k, z * k);
+    b.go = { x: X, z: Z, near: 0.8 };
     b.goT = e + 11;
   }
   return b.go;

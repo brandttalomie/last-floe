@@ -1,6 +1,7 @@
 // SnowLab: snow you can dig, carry, pile and roll through, drawn with Testburg's look.
 import * as T from 'three';
-import { Penguin } from 'game/penguin.js';
+import { Penguin, lively } from 'game/penguin.js';
+lively.off = true; // steps, hits and loose clothes are Testburg's own here
 import { gather, quality } from 'game/batch.js';
 import { jobs } from 'game/assets.js';
 import { U, uPx, snowy, ink } from '../src/look.js';
