@@ -151,7 +151,8 @@ const ADM = /ADMIN = '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'js/shelf.js'
   const p = await phone(OLD);
   await p.open();
   ok('a page left properly stays as it is', !(await p.see("localStorage.getItem('lf-lite-index')")));
-  await p.see("window.addEventListener('pagehide',()=>sessionStorage.setItem('lf-alive-index',Date.now()))");
+  // a phone that closes a page gives it no time to take its note away
+  await p.see("Storage.prototype.removeItem=()=>{}");
   await p.open();
   ok('a page that died comes back lighter', !!(await p.see("localStorage.getItem('lf-lite-index')")));
   await p.close();
