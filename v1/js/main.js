@@ -147,6 +147,7 @@ const breath = (x, y, z, a, b, c, s, l) => puff(x, y, z, a, b, c, s, l, undefine
 import { stand, track3, drop3, dulls } from './batch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { teeter, CREEP, SPAN, EXTRA } from './edge.js';
+import { trigger } from './hold.js';
 import { cues as filmCues, reveal as filmReveal } from './opening.js';
 import { stage as scenery, title, opening, cutShort, poke, spot, isBack, tagAt, stageMat } from './stage.js';
 
@@ -158,6 +159,7 @@ import {
   packet,
   hear,
   fire,
+  winds as raceWinds,
   jump,
   ranks,
   finishes,
@@ -7692,15 +7694,20 @@ for (const n of ['keydown', 'keyup'])
         jump();
         e.preventDefault();
       }
-      if (e.key === 'Shift' || e.key === 'Enter') fire();
+      if (e.key === 'Shift' || e.key === 'Enter') itemT.press();
     }
+    if (n === 'keyup' && (e.key === 'Shift' || e.key === 'Enter')) itemT.release();
   });
-$('bItem').onpointerdown = e => {
-  e.preventDefault();
-  audio();
-  fire();
-  raceUI = '';
-};
+// The item button is the same trigger as in Snowbrawl: tap for a quick one, hold for a stronger one
+const itemT = trigger($('bItem'), {
+  holds: raceWinds,
+  ready: () => (snd.tick(), Shelf.buzz([8])),
+  go: w => {
+    audio();
+    if (raceOn()) fire(undefined, w);
+    raceUI = '';
+  },
+});
 const nth = n => n + ['th', 'st', 'nd', 'rd'][n % 10 > 3 || ((n / 10) | 0) === 1 ? 0 : n % 10];
 function places() {
   const R = ranks(),

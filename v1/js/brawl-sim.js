@@ -34,6 +34,7 @@ import { PLAIN, spiritOf, mix } from './spirit.js';
 import { RAR, takeGun, put, swap, next, hook, gadget, lay, unlay, dent, fakeAt, wits } from './brawl-gear.js';
 import { prowl, shoo, spill, slam } from './brawl-yeti.js';
 import { SEEK, sides, caught, turn as tagged, outcome, settle, counting, hiders } from './brawl-seek.js';
+import { HOLD, load } from './hold.js';
 export const TICK = 1 / 60,
   G = 15,
   BRICK = 0.375,
@@ -61,9 +62,9 @@ export const TUNE = {
   target: KOS,
   // A throw. Tapped (let go within tap seconds): the quick one. Held: it gets harder, further and colder until charge, and let go
   // inside win it is a perfect one. After that it stays at full strength.
-  tap: 0.15,
-  charge: 0.6,
-  win: [0.6, 0.8],
+  tap: HOLD.tap,
+  charge: HOLD.full,
+  win: HOLD.win, // the same in every game: js/hold.js
   hold: 0.72,
   quick: { v: 16.2, r: 10, chill: 20 },
   full: { v: 22, r: 17, chill: 38 },
@@ -1013,6 +1014,9 @@ const EVEN = {
   rocket: [2, 2.9],
   grenade: [1.6, 2.4],
 };
+// Weapons are wound up like snowballs are: a tap is what they always did, a hold is stronger and straighter (load() in js/hold.js).
+// The ones that pour (minigun, rifle, flamethrower...) simply go on for as long as the button is down.
+export const winds = p => !!WEAPONS[p.gun] && !WEAPONS[p.gun].auto && !p.bot;
 export const even = (s, k) => (s.mode === 'games' && EVEN[k] ? EVEN[k][+!!s.uv] : 1);
 // ---- magazines -----------------------------------------------------------------------------------------
 // gunN is everything left for a weapon, what is in the magazine included. mags: how much of it is ready to fire, by weapon.
@@ -1056,10 +1060,12 @@ export const loose = p => {
 function shoot(s, p, ax, az, ux, uz) {
   const k = p.gun,
     W = WEAPONS[k],
-    A = (p.amb > 0 ? AMBUSH : 1) * RAR[p.gunR || 0].d;
+    w = winds(p) ? load(p.chg) : load(0),
+    A = (p.amb > 0 ? AMBUSH : 1) * RAR[p.gunR || 0].d * w.dmg;
+  p.chg = 0;
   p.cool = W.cool || 0;
   const c = clip(p),
-    off = loose(p),
+    off = loose(p) * w.loose,
     stray = () => (s.rnd() + s.rnd() - 1) * off;
   p.gunN -= W.fuel ? TICK : 1;
   if (c) p.mags[k] = c.n - 1;
@@ -1071,7 +1077,7 @@ function shoot(s, p, ax, az, ux, uz) {
   }
   if (k === 'shotgun') {
     for (let n = 0; n < 8; n++)
-      bullet(s, p, Math.atan2(ux, uz) + (n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05, W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
+      bullet(s, p, Math.atan2(ux, uz) + ((n - 3.5) * 0.075 + (s.rnd() - 0.5) * 0.05) * (0.4 + 0.6 * w.loose), W.range, 13 * A * even(s, k), 2.2, (s.rnd() - 0.5) * 0.07);
   } else if (k === 'minigun') bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, 6 * A * even(s, k), 0.35, stray());
   else if (W.dmg && !W.melee) bullet(s, p, Math.atan2(ux, uz) + stray(), W.range, W.dmg * A * even(s, k), k === 'sniper' ? 5 : 0.5, stray());
   else if (k === 'crossbow') bullet(s, p, Math.atan2(ux, uz), W.range, 62 * A * even(s, k), 4);
@@ -1084,9 +1090,9 @@ function shoot(s, p, ax, az, ux, uz) {
       x: p.x + ux * 0.9,
       z: p.z + uz * 0.9,
       y: 1 + p.y,
-      vx: ux * 9,
-      vz: uz * 9,
-      vy: looked(p) === null ? 0 : Math.tan(looked(p)) * 9,
+      vx: ux * 9 * w.v,
+      vz: uz * 9 * w.v,
+      vy: looked(p) === null ? 0 : Math.tan(looked(p)) * 9 * w.v,
       g: 0,
       r: 0.22,
       t: 0,
@@ -1185,11 +1191,11 @@ function shoot(s, p, ax, az, ux, uz) {
         (!saw || s.rnd() < 0.14)
       )
         crumble(s, c, ux, uz);
-    say(s, { k: 'fire', i: p.i, w: k, any });
+    say(s, { k: 'fire', i: p.i, w: k, any, c: r2(w.c), best: w.best ? 1 : 0 });
     if (p.gunN <= 0) drop(s, p);
     return true;
   }
-  say(s, { k: 'fire', i: p.i, w: k });
+  say(s, { k: 'fire', i: p.i, w: k, c: r2(w.c), best: w.best ? 1 : 0 });
   if (p.gunN <= 0) drop(s, p);
   return true;
 }
@@ -1908,11 +1914,11 @@ export function step(s, I = {}) {
     if (m.dash) dash(s, p, m.mx, m.mz);
     if (
       active(p) &&
-      !p.gun &&
+      (!p.gun || (winds(p) && !(p.reT > 0))) &&
       p.catchT <= 0 &&
       p.flat <= 0 &&
       !has(p, 'rapid') &&
-      p.ammo >= 1 &&
+      (p.gun || p.ammo >= 1) &&
       p.stun <= 0 &&
       p.dash <= 0 &&
       p.cool <= 0 &&
