@@ -15,8 +15,8 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
-  QUICK = ['lens', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones'],
+  QUICK = ['lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
   took = [];
@@ -501,7 +501,7 @@ try {
     T.scene.traverse(o => {
       if (o.isDirectionalLight) o.castShadow = false; // a shadow is not something in the way
       if (o.isSprite || o.isPoints || o.shaft || (o.material?.isShaderMaterial && o.material.transparent && o.renderOrder >= 4 && !o.material.uniforms.uSeed)) o.layers.set(9); // nor is light, or snow in the air
-      if (o.material?.defines && 'GROUND' in o.material.defines) window.ground = o;
+      if (o.material?.defines && 'GROUND' in o.material.defines) (window.ground ??= { set visible(v) { this.L.forEach(q => (q.visible = v)); }, L: [] }).L.push(o);
     });
     for (const k of ['lives', 'outfits', 'sway']) T.set(k, false);
     // the part of the picture that changes when something is taken out of it
@@ -953,6 +953,80 @@ try {
   say(L.every(o => o.only) && v.old, 'only one weapon at a time, and the old way with the switch off');
   });
   // ---- one set of rules, one look, and the faults of review 4
+  await part('review5', async () => {
+  // ---- what the fifth review found (version 21, 66 out of 100), measured on 21 first: 180 degrees, 1.1 m, squares, 1 in 250
+  const q = await open(browser, url, { width: 390, height: 844, sharp: 0.35 }),
+    r = await q.evaluate(async () => {
+      const T = testburg, PI = Math.PI, o = {}, off = a => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      T.reset();
+      T.go(false);
+      // the gun and the cross, whichever way the pad is pushed
+      T.shoot('shotgun', 1, 0.7, -1);
+      for (let i = 0; i < 60; i++) T.tick(1 / 60);
+      o.gun = 0;
+      for (const [x, y] of [[1, 0], [-1, 0], [0, -1], [0.7, -0.7], [0, 1]]) {
+        Object.assign(T.me, { x: 0, z: 1 });
+        Object.assign(T.walk, { x, y });
+        for (let i = 0; i < 70; i++) T.tick(1 / 60), i > 30 && (o.gun = Math.max(o.gun, off(T.me.yaw - T.orbit.az - PI)));
+      }
+      Object.assign(T.walk, { x: 0, y: 0 });
+      // a hit pushes, it does not put somebody somewhere else
+      o.jump = {};
+      for (const g of ['shotgun', 'sniper', 'rifle']) {
+        let top = 0, hurt = 0;
+        for (let n = 0; n < 12; n++) {
+          T.reset();
+          for (let i = 0; i < 8; i++) T.tick(1 / 60);
+          const b = T.birds[1], at = () => [b.k.p.g.position.x, b.k.p.g.position.z];
+          Object.assign(b, { hp: 9e3, plan: null });
+          Object.assign(T.me, { x: b.x + ((n % 4) - 1.5) * 0.5, z: b.z + 2.6 });
+          T.shoot(g, b.x, 0.7, b.z);
+          let was = at();
+          for (let i = 0; i < 40; i++) {
+            T.tick(1 / 60);
+            const a = at();
+            if (!b.rag && b.st === 'stand') top = Math.max(top, Math.hypot(a[0] - was[0], a[1] - was[1]));
+            was = a;
+          }
+          hurt += b.hp < 9e3;
+        }
+        o.jump[g] = [top, hurt];
+      }
+      // what is gone is not drawn: ask the graphics card whether the puffs touched a single dot
+      const gl = T.R.getContext(), puffs = T.scene.children.find(m => m.geometry?.attributes.o0), seen = async () => {
+        const k = gl.createQuery();
+        puffs.onBeforeRender = () => gl.beginQuery(gl.ANY_SAMPLES_PASSED, k);
+        puffs.onAfterRender = () => gl.endQuery(gl.ANY_SAMPLES_PASSED);
+        T.R.setRenderTarget(null);
+        T.R.render(T.scene, T.cam);
+        puffs.onBeforeRender = puffs.onAfterRender = () => {};
+        while (!gl.getQueryParameter(k, gl.QUERY_RESULT_AVAILABLE)) await new Promise(f => setTimeout(f, 5));
+        return !!gl.getQueryParameter(k, gl.QUERY_RESULT);
+      };
+      T.reset();
+      T.go(false);
+      T.boom(1, 0.3, -1);
+      T.step(1 / 60, 6);
+      o.lit = await seen();
+      T.clearAir();
+      o.dark = await seen();
+      // the quick way of finding what a line meets, against the slow one
+      const V = T.T.Vector3, R = Math.random, L = Array.from({ length: 500 }, () => [new V(R() * 20 - 10, R() * 3 + 0.2, R() * 20 - 10), new V(R() * 2 - 1, R() * 0.8 - 0.5, R() * 2 - 1).normalize()]), A = L.map(l => T.cast(...l, 60)), Q = [];
+      T.scene.traverse(m => m.isMesh && Object.hasOwn(m, 'raycast') && m.raycast.name && m.raycast !== T.T.Mesh.prototype.raycast && m.raycast.length === 2 && Q.push([m, m.raycast]));
+      Q.forEach(([m]) => (m.raycast = T.T.Mesh.prototype.raycast));
+      const B = L.map(l => T.cast(...l, 60));
+      Q.forEach(([m, f]) => (m.raycast = f));
+      o.wrong = A.filter((a, i) => a.mat !== B[i].mat || Math.abs(a.d - B[i].d) > 1e-3 || a.n.distanceTo(B[i].n) > 1e-3).length;
+      o.quick = Q.length;
+      return o;
+    });
+  say(!q.errors.length, 'no errors on the way', q.errors.join(' | '));
+  await q.close();
+  say(r.gun < 0.17, 'your gun stays on the cross whichever way you walk', `at most ${Math.round((r.gun * 180) / Math.PI)} degrees off, 10 allowed`); // TB-81
+  for (const [g, [m, n]] of Object.entries(r.jump)) say(m < 0.15 && n > 6, `a ${g} shoves, it does not teleport`, `at most ${m.toFixed(2)} m in one picture, ${n} of 12 hit`); // TB-82
+  say(r.lit && !r.dark, 'a puff that is gone is not drawn');
+  say(r.quick > 10 && !r.wrong, 'the quick way finds what the slow way finds', `${r.wrong} of 500 differ`);
+  });
   await part('rules', async () => {
     const small = await open(browser, url, { width: 390, height: 844, sharp: 0.2 }), // nobody looks at these pictures
       r = await small.evaluate(RULES),
@@ -1100,7 +1174,7 @@ try {
             return (100 * g.reduce((a, b) => a + b, 0)) / g.length;
           };
         if (testburg.mode() !== 'shoulder') bad.push('starts in ' + testburg.mode());
-        const L = seen().filter(i => !['bTools', 'bLane', 'bPark', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide', 'bSide'].includes(i));
+        const L = seen().filter(i => !['bTools', 'bLane', 'bMap', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide', 'bSide'].includes(i));
         if (L.length) bad.push('still showing ' + L.join());
         for (const i of ['bTools', 'bFight', 'bAim', 'bThrow', 'bFast', 'bSlide']) if (!$(i).checkVisibility()) bad.push(i + ' is missing');
         const c = covers();
@@ -1121,7 +1195,7 @@ try {
     for (const [width, height] of [[390, 760], [320, 568], [760, 390], [1280, 800]]) {
       const m = await open(browser, url, { width, height, touch: width < 1000, sharp: 0.35, play: true });
       await m.evaluate(() => ((testburg.me.x = 1.5), (testburg.me.z = 1)));
-      await m.evaluate(() => (document.getElementById('bPark').checkVisibility() ? document.getElementById('bPark') : document.getElementById('bPark2')).click()); // on the smallest phones it is in the menu
+      await m.evaluate(() => document.getElementById('bPark2').click()); // it is in the menu, under Town
       const f = await (await m.waitForSelector('#park')).contentFrame();
       const bad = [];
       await m.evaluate(() => testburg.startFight('snow'));
@@ -1157,7 +1231,7 @@ try {
       if (!back.gone) bad.push('Town does not close it');
       if (Math.hypot(back.x - 1.5, back.z - 1) > 0.3) bad.push('you are somewhere else afterwards');
       if (width === 390) {
-        await m.evaluate(() => (testburg.hour('night'), document.querySelector('#wx [value=blizzard]').click(), document.getElementById('bPark').click()));
+        await m.evaluate(() => (testburg.hour('night'), document.querySelector('#wx [value=blizzard]').click(), document.getElementById('bPark2').click()));
         const g = await (await m.waitForSelector('#park')).contentFrame();
         await g.waitForFunction(() => window.snowlab, null, { timeout: 180000, polling: 200 });
         const o = await g.evaluate(() => { for (let i = 0; i < 40; i++) snowlab.simulate(1 / 60), snowlab.commit(); snowlab.render(0.4); return [snowlab.snow.h[9020], snowlab.look.hour, snowlab.look.weather]; });
@@ -1169,6 +1243,341 @@ try {
       say(!bad.length && !m.errors.length, `the snow park, ${width} x ${height}`, [...bad, ...m.errors].join(', '));
       await m.close();
     }
+  });
+  // the island: every place can be reached on foot and from the map, costs no more than the town, and does what it is for
+  await part('island', async () => {
+    const m = await open(browser, url, { width: 402, height: 758, touch: true, sharp: 0.35, play: true });
+    await m.evaluate(() => (window.key = (k, v) => dispatchEvent(new KeyboardEvent(v ? 'keydown' : 'keyup', { key: k, code: 'Key' + k.toUpperCase(), bubbles: true }))));
+    const cost = await m.evaluate(() => {
+      const T = testburg,
+        out = [];
+      for (const p of T.PLACES) {
+        T.travel(p.id);
+        T.step(1 / 60, 90);
+        let d = 0,
+          tri = 0;
+        for (let i = 0; i < 4; i++) {
+          T.orbit.az += Math.PI / 2;
+          T.step(1 / 60, 30);
+          d = Math.max(d, T.info().calls);
+          tri = Math.max(tri, T.info().triangles);
+        }
+        out.push([p.name, d, tri, T.fault || '']);
+      }
+      return out;
+    });
+    say(cost.every(c => c[1] <= limit.calmDraws && c[2] <= limit.calmTriangles), 'every place costs no more than the town may, whichever way you look', cost.map(c => `${c[0]} ${c[1]} / ${Math.round(c[2] / 1000)}k`).join(', '));
+    const went = await m.evaluate(() => {
+      const T = testburg,
+        bad = [],
+        W = [[-8.6, 3.5], [-13, 1]];
+      for (const [id, x, z, ...way] of [['lab', -19.5, 2.6, ...W], ['village', -44, 3, ...W, [-18, 12.6], [-34, 12.9], [-36.6, 3]], ['woods', -25, 20, ...W, [-18, 12], [-22, 17]], ['lake', -17, -14, [-8.6, 3.5], [-9, 0], [-14, -8]], ['cards', 2.4, -23.5, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [-1.2, -21]], ['dock', 28.2, -20.3, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [0.4, -17], [3, -16], [13, -15.7], [16.4, -18], [18, -20.3]], ['boat', 31, -22, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [0.4, -17], [3, -16], [13, -15.7], [16.4, -18], [18, -20.3], [28.2, -20.3], [28.3, -22]], ['pool', 11.2, -20.5, [-8.6, 3.5], [-9, 0], [-9.5, -12.6], [-2, -14.8], [0.4, -17], [3, -16], [13, -15.7], [15.6, -18], [15.6, -23.4], [11.3, -23.2]], ['top', -22, -101, [-8.6, 3.5], [-9, 0], [-9, -12], [-11.5, -22], [-12.4, -60], [-11.5, -96]]]) {
+        T.travel('town');
+        let most = 0;
+        for (const [a, b] of [...way, [x, z]])
+          for (let i = 0; i < 1500 && Math.hypot(a - T.me.x, b - T.me.z) > 0.35; i++) {
+            T.orbit.az = Math.atan2(a - T.me.x, b - T.me.z) + Math.PI;
+            key('w', 1);
+            const [q, r] = [T.me.x, T.me.z];
+            T.tick(1 / 60);
+            most = Math.max(most, Math.hypot(T.me.x - q, T.me.z - r));
+          }
+        key('w', 0);
+        if (Math.hypot(x - T.me.x, z - T.me.z) > 0.5) bad.push(`${id} is not reached: ${T.me.x.toFixed(1)}, ${T.me.z.toFixed(1)}`);
+        if (most > 0.12) bad.push(`${id}: a jump of ${most.toFixed(2)} m`);
+      }
+      // and never off the land
+      for (let i = 0; i < 24; i++) {
+        T.travel(['village', 'woods', 'hill', 'cards', 'lab', 'town'][i % 6]);
+        T.orbit.az = i * 1.3;
+        key('w', 1);
+        for (let k = 0; k < 900; k++) T.tick(1 / 60);
+        key('w', 0);
+        const { x, z } = T.me;
+        if (!(x > -60.1 && x < 31.9 && z > -105.1 && z < 33.5)) bad.push(`off the map: ${x}, ${z}`);
+      }
+      return bad;
+    });
+    say(!went.length, 'the way from the square to every place, on foot', went.join(', '));
+    const runs = await m.evaluate(() => {
+      const T = testburg,
+        out = [];
+      for (const [n, x] of [['Easy', -36], ['Switchback', -22], ['Steep', -8.5]]) {
+        T.travel('hill');
+        Object.assign(T.me, { x, z: -99, y: undefined });
+        for (let i = 0; i < 40; i++) T.tick(1 / 60);
+        T.glide();
+        let top = 0,
+          air = 0,
+          secs = 0,
+          under = 0;
+        for (; secs < 30 && (T.me.sl || T.me.air); secs += 1 / 60) {
+          T.tick(1 / 60);
+          top = Math.max(top, T.me.sv);
+          air += T.me.air ? 1 / 60 : 0;
+          under = Math.min(under, T.me.lift);
+        }
+        out.push({ n, top, air, secs, z: T.me.z, under });
+      }
+      Object.assign(T.me, { x: -45, z: -16.5, y: undefined, sl: 0 });
+      for (let i = 0; i < 5; i++) T.tick(1 / 60);
+      const b = document.getElementById('bDo');
+      const offer = b.textContent;
+      b.click();
+      let n = 0;
+      for (; n < 2000 && T.me.ride; n++) T.tick(1 / 60);
+      for (let i = 0; i < 5; i++) T.tick(1 / 60);
+      return { out, offer, up: T.me.y, secs: n / 60 };
+    });
+    say(runs.out.every(r => r.z > -24 && r.top > 12 && r.top <= 28 && r.under > -0.01) && runs.out[2].air > 1 && runs.offer === 'Ride up' && runs.up > 26, 'three runs down, and the lift back up', [...runs.out.map(r => `${r.n} ${r.secs.toFixed(1)} s, top ${r.top.toFixed(1)} m/s, ${r.air.toFixed(1)} s in the air`), `lift ${runs.secs.toFixed(0)} s to ${runs.up.toFixed(1)} m`].join('; '));
+    const lab = await m.evaluate(() => {
+      const T = testburg,
+        bad = [],
+        k = v => document.querySelector(`#kit [value=${v}]`).click(),
+        built = () => T.plot.pack.reduce((a, b) => a + b, 0),
+        all = () => T.plot.total();
+      T.travel('lab');
+      Object.assign(T.me, { x: -29, z: 1, yaw: 2.6, y: undefined });
+      T.orbit.az = 2.6 + Math.PI;
+      for (let i = 0; i < 9; i++) T.tick(1 / 60);
+      if (document.getElementById('kit').hidden) bad.push('no tools');
+      const was = all();
+      k('scoop');
+      if (!(T.plot.carried > 0.1)) bad.push('nothing scooped');
+      k('pack');
+      if (!(built() > 20)) bad.push('nothing packed');
+      k('clear'), k('clear');
+      k('wall');
+      let n = 0;
+      for (; n < 6000 && T.lands.crew.busy; n++) T.tick(1 / 60);
+      const c = built();
+      if (c < 300) bad.push('no wall: ' + c);
+      if (Math.abs(all() - was) > was * 0.002) bad.push(`snow made or lost: ${was.toFixed(1)} and ${all().toFixed(1)}`);
+      // you cannot walk through it, a slug bites into it, a blast takes it down
+      const wx = T.me.x + Math.sin(2.6) * 3, wz = T.me.z + Math.cos(2.6) * 3;
+      T.orbit.az = 2.6 + Math.PI;
+      key('w', 1);
+      for (let i = 0; i < 240; i++) T.tick(1 / 60);
+      key('w', 0);
+      if (T.lands.packed(T.me.x, T.me.z) || Math.hypot(T.me.x - wx, T.me.z - wz) < 0.3) bad.push('you walk through the wall');
+      T.boom(wx, T.hAt(wx, wz) * 0.4, wz);
+      for (let i = 0; i < 90; i++) T.tick(1 / 60);
+      const d = built();
+      if (!(d < c * 0.6)) bad.push(`a blast leaves it standing: ${c} and ${d}`);
+      k('clear'), k('clear');
+      return { bad, c, d, secs: n / 60 };
+    });
+    say(!lab.bad.length, 'the snow lab in the town\'s own ground', [`a wall in ${lab.secs.toFixed(0)} s, ${lab.c} pieces, ${lab.d} after a blast`, ...lab.bad].join(', '));
+    const rest = await m.evaluate(() => {
+      const T = testburg,
+        bad = [],
+        $ = i => document.getElementById(i);
+      T.hour('day');
+      T.travel('woods');
+      Object.assign(T.me, { x: -26.5, z: 22 });
+      for (let i = 0; i < 9; i++) T.tick(1 / 60);
+      if (T.lands.camp) bad.push('a fire by day');
+      if ($('bDo').textContent !== 'Wait for dusk') bad.push('by day it offers ' + $('bDo').textContent);
+      T.hour('dusk');
+      for (let i = 0; i < 9; i++) T.tick(1 / 60);
+      if (!T.lands.camp || $('bDo').textContent !== 'Hear a tale') bad.push('no tale after dusk');
+      $('bDo').click();
+      const seen = new Set();
+      for (let i = 0; i < 1500; i++) T.tick(1 / 60), seen.add($('tale').textContent);
+      if (!T.lands.TALES.some(L => L.every(l => seen.has(l)))) bad.push('a tale without an end');
+      // marks go along with you, and those at home stay out of sight of the new place
+      T.travel('village');
+      T.step(1 / 60, 30);
+      const q = T.sunBox();
+      if (Math.hypot(q.x - T.me.x, q.z - T.me.z) > 8) bad.push('no shadows in the village');
+      $('bMap').click();
+      if ($('map').hidden) bad.push('no map');
+      const B = [...document.querySelectorAll('#mapP button')].map(e => [e, e.getBoundingClientRect()]);
+      if (B.length !== T.PLACES.length) bad.push('places missing on the map');
+      for (const [e, r] of B) {
+        if (r.height < 43 || r.width < 43) bad.push(e.value + ' is small');
+        if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) bad.push(e.value + ' is off the screen');
+        for (const [f, s] of B) if (f !== e && Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1 && e.value < f.value) bad.push(`${e.value} lies on ${f.value}`);
+      }
+      B.find(([e]) => e.value === 'range')[0].click();
+      if (!$('map').hidden || Math.hypot(T.me.x + 1.5, T.me.z - 8.6) > 0.1) bad.push('the map does not take you there');
+      T.startFight('snow');
+      if ($('bMap').checkVisibility()) bad.push('the map can be opened during a fight');
+      T.endFight();
+      return bad;
+    });
+    say(!rest.length && !m.errors.length, 'Old Fin, the map, and the way back', [...rest, ...m.errors].join(', '));
+    // homes: snow comes off every roof, every door answers, and nothing you see can be walked through
+    const homes = await m.evaluate(async () => {
+      const T = testburg,
+        L = T.lands,
+        bad = [],
+        V = T.me.k.p.g.position.constructor;
+      T.hour('dusk');
+      if (T.roof.roofs.length < 8) bad.push('roofs without snow');
+      for (const r of T.roof.roofs) {
+        T.travel('village');
+        Object.assign(T.me, { x: r.x + 6, z: r.z + 6, y: undefined });
+        r.reset();
+        const p = r.place(0, 0.1, 0.2, 0.1, new V());
+        if (![0.1, -0.3, 0.3, -1, 1].some(u => T.cast(r.place(0, u, 0.2, 0.1, new V()).add(new V(0, 3, 0)), new V(0, -1, 0)).roof === r)) bad.push(`no snow to hit at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}`);
+        const cover = () => r.H[0].reduce((a, b) => a + b, 0),
+          c = cover();
+        r.blast(p.x, p.y, p.z, 3);
+        let n = 0;
+        for (; n < 400 && (n < 2 || T.roof.falling()); n++) T.tick(1 / 60);
+        if (!(cover() < c * 0.8) || !r.slabs || n > 398) bad.push(`the snow stays on at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}`);
+        if (!T.roof.heap().some(h => Math.hypot(h.x - r.x, h.z - r.z) < 6)) bad.push('it never lands');
+      }
+      for (const h of [...T.HOMES, { id: 'cards' }]) for (let i = 0; i < 3; i++) if (!/^"/.test(L.answer(h.id))) bad.push('nobody at home: ' + h.id);
+      // what belongs to one of them stands clear of the next
+      const H = Object.entries(L.houses);
+      for (let i = 0; i < H.length; i++) for (let j = 0; j < i; j++) for (const a of H[i][1].own) for (const b of H[j][1].own) {
+        const probe = (o, q) => { const [hw, hd] = o.R ? [o.R * 0.7, o.R * 0.7] : [o.hw, o.hd], c = Math.cos(o.a || 0), s = Math.sin(o.a || 0); return [-1, -0.5, 0, 0.5, 1].some(u => [-1, -0.5, 0, 0.5, 1].some(w => { const x = o.x + u * hw * c + w * hd * s, z = o.z - u * hw * s + w * hd * c, p = { x, y: 0.4, z, ox: x, oy: 0.4, oz: z }; q.out(p, 0.02); return p.x !== x || p.z !== z; })); };
+        if (Math.hypot(a.x - b.x, a.z - b.z) < 7 && (probe(a, b) || probe(b, a))) bad.push(`${H[i][0]} stands in ${H[j][0]} at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+      }
+      // seen but not solid
+      const holes = [],
+        v = new V();
+      const solid = (x, z) => L.wide.some(o => {
+        if (Math.abs(o.x - x) + Math.abs(o.z - z) > 9) return false;
+        const q = { x, y: 0.4, z, ox: x, oy: 0.4, oz: z };
+        o.out(q, 0.3);
+        return q.x !== x || q.z !== z || q.y !== 0.4;
+      });
+      for (const o of L.here) {
+        if (!o.isMesh || o.isInstancedMesh) continue;
+        o.updateMatrixWorld();
+        const a = o.geometry.attributes.position;
+        for (let i = 0; i < a.count; i += 3) {
+          const c = new V();
+          for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(a, i + k));
+          c.multiplyScalar(1 / 3).applyMatrix4(o.matrixWorld);
+          if (T.within(c.x)) continue; // the room of the card house has a check of its own (house)
+          const y = c.y - T.hAt(c.x, c.z) - L.floor(c.x, c.z);
+          if (y > 0.3 && y < 0.95 && !solid(c.x, c.z)) holes.push(`${c.x.toFixed(1)}, ${c.z.toFixed(1)}`);
+        }
+      }
+      const many = [...new Set(holes)];
+      if (holes.length > 40) bad.push(`${holes.length} bits you can walk through: ${many.slice(0, 6).join('; ')}`);
+      return bad;
+    });
+    say(!homes.length, 'snow off every roof, an answer at every door, nothing to walk through', homes.join(', '));
+    // what review 6 found (TB-93 to TB-107)
+    const six = await m.evaluate(() => {
+      const T = testburg,
+        L = T.lands,
+        bad = [];
+      T.hour('dusk');
+      // a swing with the mackerel stays where you are
+      for (const id of ['village', 'hill', 'woods', 'lab', 'cards']) {
+        T.travel(id);
+        T.step(1 / 60, 20);
+        const [x, z] = [T.me.x, T.me.z];
+        T.slap();
+        let far = 0;
+        for (let i = 0; i < 130; i++) T.tick(1 / 60), (far = Math.max(far, Math.hypot(T.me.x - x, T.me.z - z)));
+        if (far > 4) bad.push(`a swing at ${id} throws you ${far.toFixed(0)} m`);
+      }
+      // down every run you stay in the picture
+      const head = T.me.k.p.g.position.clone();
+      const seen = {};
+      for (const [n, x] of [['Easy', -36], ['Switchback', -22], ['Steep', -8.5]]) {
+        T.travel('hill');
+        Object.assign(T.me, { x, z: -99, y: undefined });
+        T.step(1 / 60, 40);
+        T.glide();
+        let lost = 0, all = 0, lo = 1, hi = 0;
+        for (let i = 0; i < 90 && (T.me.sl || T.me.air); i++) {
+          T.step(1 / 60, 8);
+          head.copy(T.me.k.p.g.position);
+          head.y += 0.45;
+          head.project(T.cam);
+          const y = 0.5 - head.y / 2;
+          all++;
+          lo = Math.min(lo, y);
+          hi = Math.max(hi, y);
+          lost += y < 0.2 || y > 0.9 || Math.abs(head.x) > 0.95;
+        }
+        seen[n] = `${lo.toFixed(2)} to ${hi.toFixed(2)}`;
+        if (lost) bad.push(`${n}: out of the picture ${lost} of ${all} times (${seen[n]})`);
+      }
+      // on the top of the hill, far from where everybody was put together, you are still whole
+      T.travel('hill');
+      T.step(1 / 60, 40);
+      T.scene.traverse(o => o.isSkinnedMesh && !o.layers.test(T.cam.layers) && bad.push('part of a penguin is left out as too far off'));
+      // the crew and Old Fin feel it
+      T.travel('lab');
+      for (let i = 0; i < 20; i++) T.tick(1 / 60);
+      const P = L.people();
+      if (P.length < 3) bad.push('no crew');
+      T.boom(P[0].x + 0.8, 0.4, P[0].z);
+      if (!P[0].down) bad.push('a blast leaves the crew cold');
+      for (let i = 0; i < 200; i++) T.tick(1 / 60);
+      if (P[0].down) bad.push('the crew stays down');
+      // Reset clears the lab
+      document.querySelector('#kit [value=scoop]').click();
+      if (!(T.plot.carried > 0.1)) bad.push('the first press of Scoop does nothing');
+      document.querySelector('#kit [value=pack]').click();
+      T.reset();
+      if (T.plot.carried > 0.001 || T.plot.pack.some(v => v)) bad.push('Reset leaves the lab built');
+      // up on a tower, and down again
+      T.travel('lab');
+      Object.assign(T.me, { x: -29, z: 1, yaw: 2.6, y: undefined });
+      T.orbit.az = 2.6 + Math.PI;
+      for (let i = 0; i < 9; i++) T.tick(1 / 60);
+      document.querySelector('#kit [value=tower]').click();
+      for (let n = 0; n < 9000 && L.crew.busy; n++) T.tick(1 / 60);
+      key('w', 1);
+      for (let i = 0; i < 200; i++) T.tick(1 / 60);
+      key('w', 0);
+      const b = document.getElementById('bDo');
+      if (b.hidden || b.textContent !== 'Climb up') bad.push('no way up a tower: ' + b.textContent);
+      else {
+        const y = T.me.y;
+        b.click();
+        for (let i = 0; i < 60; i++) T.tick(1 / 60);
+        if (!(T.me.y > y + 1.2)) bad.push(`climbed ${(T.me.y - y).toFixed(2)} m`);
+      }
+      T.reset();
+      // nothing that was bent for a ride or a slide stays bent
+      const q = T.me.k.p.torso.rotation;
+      if (Math.abs(q.x) + Math.abs(q.z) > 0.6) bad.push('the body stays bent: ' + q.x);
+      return { bad, seen };
+    });
+    say(!six.bad.length, 'what review 6 found', [JSON.stringify(six.seen), ...six.bad].join(', '));
+    // shadows that are kept look like shadows that are drawn
+    let same;
+    // whatever is still being loaded may turn up between two pictures: then once more
+    for (let go = 0; go < 3 && !(same?.d < 1); go++) same = await m.evaluate(async () => {
+      window.odd = null;
+      const T = testburg,
+        px = async u => {
+          const i = new Image();
+          i.src = u;
+          await i.decode();
+          const c = Object.assign(document.createElement('canvas'), { width: 200, height: 376 }),
+            g = c.getContext('2d');
+          g.drawImage(i, 0, 0, 200, 376);
+          return g.getImageData(0, 0, 200, 376).data;
+        };
+      T.go(false);
+      T.step(1 / 60, 120);
+      T.set('baked', true); // pressing any switch moves the fire a little
+      for (let i = 0; i < 4; i++) T.step(0, 1);
+      const u1 = T.step(0, 1), a = await px(u1), made = T.baked.still;
+      T.set('baked', false);
+      for (let i = 0; i < 4; i++) T.step(0, 1);
+      const u2 = T.step(0, 1), b = await px(u2);
+      T.set('baked', true);
+      let d = 0;
+      for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) > 14;
+      if ((400 * d) / a.length >= 1) window.odd = [u1, u2];
+      return { d: (400 * d) / a.length, made };
+    });
+    for (const [i, u] of (await m.evaluate(() => window.odd || [])).entries()) fs.writeFileSync(path.join(out, `kept-${i}.jpg`), Buffer.from(u.split(',')[1], 'base64'));
+    say(same.d < 1 && same.made > 30, 'kept shadows look like drawn ones', `${same.d.toFixed(2)}% of the picture differs, ${same.made} things kept`);
+    await m.close();
   });
   await part('roof', () => fights.roof(E, say));
   await part('slide', () => fights.slide(E, say));
@@ -1409,6 +1818,193 @@ try {
   });
   say(/blocked/.test(w.state) && w.broke && w.hidden && !err.length, 'where Jolt is blocked, the town works as it did', JSON.stringify(w) + err.join());
   await m.close();
+  });
+  // the card house: in and out of both doors, everything in it solid, a hand of cards played to the end, and the old cabin behind its switch
+  await part('house', async () => {
+    const m = await open(browser, url, { width: 390, height: 844, play: true });
+    const doors = await m.evaluate(() => {
+      const T = testburg, L = T.lands, C = T.card, bad = [], b = document.getElementById('bDo');
+      const key = (k, d) => dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { key: k }));
+      const walk = (x, z, n = 900) => {
+        for (let i = 0; i < n && Math.hypot(x - T.me.x, z - T.me.z) > 0.3; i++) {
+          T.orbit.az = Math.atan2(x - T.me.x, z - T.me.z) + Math.PI;
+          key('w', 1);
+          T.tick(1 / 60);
+        }
+        key('w', 0);
+        return Math.hypot(x - T.me.x, z - T.me.z);
+      };
+      const X = 300, Z = -23.5;
+      let worst = 0;
+      for (let i = 0; i < 25; i++) {
+        // in by one door, through the room, out by the other
+        T.travel('cards');
+        const turn = i % 2;
+        const [way, from, to] = turn ? ['inback', C.back, 'Go out'] : ['in', C.front, 'Out to the pool'];
+        Object.assign(T.me, { x: from[0] + (turn ? 0.4 : -0.4), z: from[1], y: undefined });
+        T.tick(1 / 60);
+        if (b.hidden || b.textContent !== 'Go in') { bad.push(`no way in at ${way}: ${b.textContent}`); break; }
+        b.click();
+        let n = 0;
+        for (; n < 90 && !T.within(T.me.x); n++) T.tick(1 / 60);
+        worst = Math.max(worst, n / 60);
+        for (let k = 0; k < 40; k++) T.tick(1 / 60);
+        if (!T.within(T.me.x)) { bad.push('the door leads nowhere'); break; }
+        if (Math.abs(Math.sin(T.me.yaw) - (turn ? -1 : 1)) > 0.05) bad.push('facing the wrong way inside');
+        if (document.getElementById('bThrow').checkVisibility() || document.getElementById('guns').checkVisibility()) bad.push('weapons come in');
+        const side = i % 4 < 2 ? -5.4 : 5.4, end = turn ? X + 1 : X + 23;
+        const far = walk(X + 12, Z + side) + walk(end, Z);
+        if (far > 0.8) { bad.push(`stuck inside at ${T.me.x.toFixed(1)}, ${T.me.z.toFixed(1)}`); break; }
+        T.tick(1 / 60);
+        if (b.textContent !== to) { bad.push('no way out: ' + b.textContent); break; }
+        b.click();
+        for (let k = 0; k < 90; k++) T.tick(1 / 60);
+        if (T.within(T.me.x)) { bad.push('cannot get out'); break; }
+        const stood = [T.me.x, T.me.z];
+        T.orbit.az = T.me.yaw + Math.PI;
+        key('w', 1);
+        for (let k = 0; k < 40; k++) T.tick(1 / 60);
+        key('w', 0);
+        if (Math.hypot(T.me.x - stood[0], T.me.z - stood[1]) < 0.6) bad.push(`stuck at the door outside (${to})`);
+      }
+      // whichever way you push, you stay in the room, and the camera too
+      for (let i = 0; i < 24; i++) {
+        Object.assign(T.me, { x: X + 3 + (i % 5) * 4.6, z: Z + ((i * 7) % 5) * 4 - 8, y: undefined });
+        T.orbit.az = i * 1.3;
+        key('w', 1);
+        for (let k = 0; k < 420; k++) T.tick(1 / 60);
+        T.step(1 / 60, 20);
+        key('w', 0);
+        const { x, z } = T.me, c = T.cam.position;
+        if (!(x > X && x < X + 24 && Math.abs(z - Z) < 11)) bad.push(`through the wall: ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        if (!(c.x > X - 0.1 && c.x < X + 24.1 && Math.abs(c.z - Z) < 11.1 && c.y < 8.4)) bad.push(`the camera is outside: ${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}`);
+      }
+      // nothing in there can be walked through
+      const V = T.cam.position.constructor, v = new V(), holes = [];
+      const solid = (x, z) => L.wide.some(o => {
+        if (Math.abs(o.x - x) + Math.abs(o.z - z) > 9) return false;
+        const q = { x, y: 0.4, z, ox: x, oy: 0.4, oz: z };
+        o.out(q, 0.3);
+        return q.x !== x || q.z !== z || q.y !== 0.4;
+      });
+      for (const o of C.room) {
+        const a = o.geometry?.attributes.position;
+        if (!a || o.material.isShaderMaterial) continue;
+        o.updateMatrixWorld();
+        for (let i = 0; i < a.count; i += 3) {
+          const c = new V();
+          for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(a, i + k));
+          c.multiplyScalar(1 / 3).applyMatrix4(o.matrixWorld);
+          const y = c.y - T.hAt(c.x, c.z);
+          if (c.x < X + 23.9 && y > 0.35 && y < 0.95 && !solid(c.x, c.z)) holes.push(`${(c.x - X).toFixed(1)}, ${(c.z - Z + 11).toFixed(1)}`);
+        }
+      }
+      if (holes.length > 20) bad.push(`${holes.length} bits inside you can walk through: ${[...new Set(holes)].slice(0, 8).join('; ')}`);
+      // the map, a fight and Reset take you out, with the light and the camera of the island
+      for (const f of [() => T.travel('village'), () => (T.startFight('snow'), T.tick(1 / 60), T.endFight()), () => T.reset()]) {
+        Object.assign(T.me, { x: X + 4, z: Z, y: undefined });
+        T.step(1 / 60, 3);
+        if (!document.body.classList.contains('inside')) bad.push('not inside');
+        f();
+        T.step(1 / 60, 3);
+        if (T.within(T.me.x) || document.body.classList.contains('inside') || T.cam.layers.mask !== 1 || T.me.sit) bad.push('not all the way out');
+      }
+      return { bad, worst };
+    });
+    say(!doors.bad.length && doors.worst < 0.6, 'the card house: 25 trips through both doors, and no way through a wall', [...new Set(doors.bad)].slice(0, 8).join(', ') || doors.worst.toFixed(2) + ' s to the dark');
+    const hands = await m.evaluate(() => {
+      const T = testburg, D = T.deal, bad = [];
+      T.travel('cards');
+      Object.assign(T.me, { x: 308.4, z: -23.5, yaw: 1.57, y: undefined });
+      T.step(1 / 60, 3);
+      const b = document.getElementById('bDo');
+      if (b.textContent !== 'Sit down and play') return ['cannot sit down: ' + b.textContent];
+      b.click();
+      for (let i = 0; i < 20; i++) T.tick(1 / 60);
+      const all = () => { const C = D.game.C; return [...C.d, ...C.p, ...C.h.flat()]; };
+      let mine = 0, won = 0;
+      for (let h = 0; h < 6; h++) {
+        for (let i = 0; i < 40000 && !D.game.over; i++) {
+          T.tick(1 / 60);
+          if (D.game.C.t === 0 && !D.game.over && i % 30 === 0) {
+            // through the buttons, as a player would
+            const can = document.querySelector('#dealH .can'), suit = document.querySelector('#dealS:not([hidden]) button'), draw = document.getElementById('dealD');
+            (suit || can || (draw.hidden ? null : draw))?.click();
+            mine++;
+          }
+          if (i % 200 === 0 && new Set(all()).size !== 56) { bad.push('a card is lost or there twice'); break; }
+        }
+        if (!D.game.over) { bad.push('a hand that never ends'); break; }
+        won++;
+        const again = document.getElementById('dealA');
+        if (!again.checkVisibility()) { bad.push('no Deal again'); break; }
+        again.click();
+      }
+      if (won < 6 || mine < 12) bad.push(`${won} hands, ${mine} turns`);
+      // everything can be pressed on a phone
+      const box = document.getElementById('dealX').getBoundingClientRect();
+      if (box.height < 44 || box.bottom > innerHeight || box.right > innerWidth) bad.push('Stand up is out of reach');
+      document.getElementById('dealX').click();
+      for (let i = 0; i < 20; i++) T.tick(1 / 60);
+      if (T.me.sit || D.game.on || document.getElementById('deal').checkVisibility()) bad.push('cannot stand up');
+      const [x, z] = [T.me.x, T.me.z];
+      T.orbit.az = Math.PI / 2;
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
+      for (let i = 0; i < 60; i++) T.tick(1 / 60);
+      dispatchEvent(new KeyboardEvent('keyup', { key: 'w' }));
+      if (Math.hypot(T.me.x - x, T.me.z - z) < 1) bad.push('stuck after standing up');
+      return bad;
+    });
+    say(!hands.length && !m.errors.length, 'six hands of Crazy Eights, played with the buttons, and up again', [...hands, ...m.errors].join(', '));
+    const light = await m.evaluate(() => {
+      const T = testburg, out = [];
+      for (const h of ['day', 'dusk', 'alpen', 'night']) {
+        T.hour(h);
+        Object.assign(T.me, { x: 303.3, z: -23.5, yaw: 1.57, y: undefined });
+        T.orbit.az = -1.57;
+        for (let i = 0, d = 0, t = 0; i < 4; i++) {
+          T.orbit.az += Math.PI / 2;
+          T.step(1 / 60, 30);
+          d = Math.max(d, T.info().calls);
+          t = Math.max(t, T.info().triangles);
+          if (i === 3) out.push([h, d, t]);
+        }
+      }
+      return out;
+    });
+    say(light.every(c => c[1] <= 100 && c[2] <= 350000), 'the room costs less than half of what the town may', light.map(c => `${c[0]} ${c[1]} / ${Math.round(c[2] / 1000)}k`).join(', '));
+    for (const [n, x, z, yaw] of [['house-street', -1.9, -23.1, 1.62], ['house-room', 303.3, -23.5, 1.57], ['house-sea', 27, -20.3, -1.57]]) {
+      fs.writeFileSync(path.join(out, n + '.jpg'), Buffer.from((await m.evaluate(([x, z, yaw]) => {
+        const T = testburg;
+        T.hour('day');
+        Object.assign(T.me, { x, z, yaw, y: undefined });
+        T.orbit.az = yaw + Math.PI;
+        return T.step(1 / 60, 50);
+      }, [x, z, yaw])).split(',')[1], 'base64'));
+    }
+    await m.close();
+    // switched off, the land and the cabin are as they were
+    const o = await browser.newPage();
+    const errs = [];
+    o.on('pageerror', e => errs.push(e.message));
+    await o.addInitScript(() => (localStorage.setItem('testburg-on', '{"cardhouse":false}'), (window.testbench = true), (window.requestAnimationFrame = () => 0)));
+    await o.goto(url);
+    await o.waitForFunction(() => document.getElementById('load').hidden, null, { timeout: 120000, polling: 200 });
+    const was = await o.evaluate(() => {
+      const T = testburg, bad = [];
+      T.travel('cards');
+      T.step(1 / 60, 10);
+      if (T.HOUSE || !/Card cabin/.test(T.PLACES.find(p => p.id === 'cards').name)) bad.push('the switch does nothing');
+      Object.assign(T.me, { x: 2.6, z: -22.1, y: undefined });
+      T.tick(1 / 60);
+      if (document.getElementById('bDo').textContent !== 'Knock') bad.push('nobody to knock for');
+      Object.assign(T.me, { x: 12, z: -20, y: undefined });
+      T.tick(1 / 60);
+      if (!(T.me.x > 11 && T.me.y > 0.1)) bad.push('no dock');
+      return bad;
+    });
+    say(!was.length && !errs.length, 'switched off, the card cabin and its dock are back', [...was, ...errs].join(', '));
+    await o.close();
   });
   await part('pace', async () => {
   // ---- keeping the picture moving, on made-up phones: pictures a second for a given sharpness

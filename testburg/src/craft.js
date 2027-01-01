@@ -114,9 +114,10 @@ function fir(s0, tiers, seg) {
 }
 const FIR = [fir(1, 6, 24), fir(4, 6, 24)],
   FAR = fir(2, 4, 11);
+export const SPARE = fir(2, 3, 6); // for a wood on the other side of the valley
 export const firs = p => FIR[PINE.indexOf(p)];
 for (const o of trees) either(o, firs(o.geometry));
-either(wood2, FAR);
+wood2.forEach(o => either(o, FAR));
 // ---- the cabin: walls that meet, a door and windows with frames, a stone chimney, and a roof that carries its snow ------------------
 {
   const { X, Z, W, D } = CABIN,

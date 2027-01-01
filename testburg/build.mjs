@@ -10,6 +10,8 @@ const here = path.dirname(fileURLToPath(import.meta.url)),
 const shared = {
   name: 'game-files',
   setup(b) {
+    // the snow lab's files have a three.js of their own next to them. Two copies would not share the look
+    b.onResolve({ filter: /^three($|\/)/ }, a => (a.pluginData === 'own' ? undefined : b.resolve(a.path, { resolveDir: here, kind: a.kind, pluginData: 'own' })));
     // src asks for ./game/penguin.js: that is the game's own file
     b.onResolve({ filter: /^\.\/game\// }, a => ({ path: path.join(game, a.path.slice(7)) }));
     // the game's files ask for ./look.js and ./world.js: here they get Testburg's
@@ -38,7 +40,7 @@ const r = await esbuild.build({
   metafile: true,
   outfile: 'site/testburg.js',
 });
-for (const f of ['font/archivo.woff2', 'font/bagel.woff2', 'tex/ice_c2_s.webp', 'tex/ice_d_s.webp', 'tex/ice_n_s.webp', 'tex/skin_c.webp', 'tex/skin_n_s.webp']) {
+for (const f of ['font/archivo.woff2', 'font/bagel.woff2', 'tex/ice_c2_s.webp', 'tex/ice_d_s.webp', 'tex/ice_n_s.webp', 'tex/skin_c.webp', 'tex/skin_n_s.webp', 'tex/dance0.webp', 'tex/dance2.webp', 'tex/beast0.webp', 'tex/beast1.webp', 'tex/beast2.webp']) {
   fs.mkdirSync(path.dirname(path.join(here, 'site', f)), { recursive: true });
   fs.copyFileSync(path.join(here, '../v1', f), path.join(here, 'site', f));
 }

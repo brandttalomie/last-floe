@@ -22,16 +22,17 @@ float seen(vec3 v, vec3 p, float scenery, bool whole) { // from the camera, z fo
   if (uCm.z > 0.) k = min(k, smoothstep(uCm.y, uCm.z, uCm.x > .5 ? length(p) : v.z));
   return k;
 }
-void thin(vec3 v, vec3 p, float scenery, bool whole) { if (uCl.z + uCm.z > 0. && seen(v, p, scenery, whole) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) + .004) discard; }
+// what is whole stays whole: without the .996 one dot in 250 fell out of everything, and the snow behind showed as white specks
+void thin(vec3 v, vec3 p, float scenery, bool whole) { if (uCl.z + uCm.z <= 0.) return; float k = seen(v, p, scenery, whole); if (k < .996 && k < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) + .004) discard; }
 `;
-C.color_pars_fragment += '\n#if defined(STANDARD) && !defined(GROUND)\n' + DECL + '#endif';
+C.color_pars_fragment += '\n#if defined(STANDARD) && !defined(GROUND) && !defined(KEEP)\n' + DECL + '#endif';
 // a crate, a tree or a penguin goes as one thing, by where it stands. Only what is too large for that opens up in part
 // Only the first half of a shader is told that it draws many at a time, so that half passes it on: vWho.w is 1 for one whole thing
-const WHOLE = '#if defined(STANDARD) && !defined(GROUND) && !defined(LARGE)';
+const WHOLE = '#if defined(STANDARD) && !defined(GROUND) && !defined(LARGE) && !defined(KEEP)';
 C.normal_pars_vertex += `\n${WHOLE}\n varying vec4 vWho;\n#endif`;
 C.beginnormal_vertex += `\n${WHOLE}\n { vec4 wO = vec4(0., 0., 0., 1.); vWho.w = 0.;\n#ifdef SCENERY\n vWho.w = 1.;\n#endif\n#ifdef USE_INSTANCING\n wO = instanceMatrix * wO; vWho.w = 1.;\n#endif\n vWho.xyz = (modelViewMatrix * wO).xyz + (viewMatrix * vec4(0., .45, 0., 0.)).xyz; }\n#endif`;
 C.normal_pars_fragment += `\n${WHOLE}\n varying vec4 vWho;\n#endif`;
-C.color_fragment = `#if defined(STANDARD) && !defined(GROUND)
+C.color_fragment = `#if defined(STANDARD) && !defined(GROUND) && !defined(KEEP)
 {
   vec3 cv = vec3(-vViewPosition.xy, vViewPosition.z), cw = cv; bool whole = false;
 #ifndef LARGE
@@ -47,7 +48,7 @@ C.color_fragment = `#if defined(STANDARD) && !defined(GROUND)
 ${C.color_fragment}`;
 for (const n in mats) mats[n].defines = { ...mats[n].defines, SCENERY: '' };
 export const scenery = (m, large) => ((m.defines = { ...m.defines, SCENERY: '', ...(large && { LARGE: '' }) }), m);
-[mats.log, mats.roof, mats.floor, mats.drift, mats.icicle, mats.rock].forEach(m => scenery(m, true));
+[mats.log, mats.roof, mats.floor, mats.drift, mats.icicle, mats.rock, mats.iron, mats.glass, mats.clear].forEach(m => scenery(m, true));
 // the outlines go with what they are drawn round. Penguins are drawn many at a time, the place one thing at a time
 const was = inkM.onBeforeCompile;
 inkM.onBeforeCompile = s => {
@@ -67,17 +68,31 @@ function left(cam, x, y, z) {
     wide = m.x ? 2.6 : 0.74; // the fire is as wide as it is tall, so it goes sooner
   return reach > 0 ? max(step(reach - 0.25, reach + 0.1, -v.z), step(wide * 0.86, wide, r)) : 1;
 }
+// Leaving out dots can stop a phone from skipping what is hidden behind something, whether or not any are left out. So with the switch off
+// it is taken out of every shader, and the speed test can say what it really costs
+let kept = false;
+export function keep(scene, v) {
+  if (v === kept) return;
+  kept = v;
+  const seenM = new Set();
+  scene.traverse(o => o.material && [o.material].flat().forEach(m => m.isMeshStandardMaterial && seenM.add(m)));
+  for (const m of seenM) {
+    if (v) m.defines = { ...m.defines, KEEP: '' };
+    else if (m.defines) delete m.defines.KEEP;
+    m.needsUpdate = true;
+  }
+}
 export function none() {
   fire.k.value = falls.k.value = 1;
   uCl.value.z = uCm.value.y = uCm.value.z = 0;
 }
 // at: what the camera looks at. all: over the shoulder. own: how far the camera is from your own penguin
-export function clear(cam, at, all, own, skip = 0) {
+export function clear(cam, at, all, own, skip = 0, long = 0) { // long: on your belly you reach farther back
   v.copy(at).applyMatrix4(cam.matrixWorldInverse);
   const z = -v.z,
     m = uCm.value;
   if (z < 0.4) uCl.value.z = 0;
-  else Object.assign(uCl.value, { x: v.x / z, y: v.y / z, z: max(0, z - (all ? 0.55 : 0.8)), w: 1 / tan((cam.fov * PI) / 360) });
+  else Object.assign(uCl.value, { x: v.x / z, y: v.y / z, z: max(0, z - (all ? 0.55 + long : 0.8)), w: 1 / tan((cam.fov * PI) / 360) });
   m.x = all ? 1 : 0;
   m.w = all ? max(0.6, cam.aspect) : max(0.6, min(1.25, cam.aspect));
   // close to the lens there is nothing worth seeing. When a wall leaves the camera no room, that is your own back

@@ -64,7 +64,7 @@ C.color_fragment =
   }
 #if GRAIN == 3
   // a tree standing between the lens and the town thins out instead of filling the picture
-  if (uLn.w > 0. && smoothstep(uLn.w + .6, uLn.w + 1.8, vGZ) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) + .004) discard;
+  if (uLn.w > 0. && vGZ < uLn.w + 1.79 && smoothstep(uLn.w + .6, uLn.w + 1.8, vGZ) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) + .004) discard;
 #endif
 #endif
 #ifdef STANDARD`,
@@ -141,13 +141,13 @@ const quad = f =>
   new T.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
-    uniforms: { tC: { value: null }, tD: { value: null }, tB: { value: null }, px: { value: new T.Vector2() }, cam: { value: new T.Vector4() }, len: { value: new T.Vector4() }, film: { value: 0 }, t: { value: 0 } },
+    uniforms: { tC: { value: null }, tD: { value: null }, tB: { value: null }, tG: { value: null }, fin: { value: 0 }, near: { value: 1 }, px: { value: new T.Vector2() }, cam: { value: new T.Vector4() }, len: { value: new T.Vector4() }, film: { value: 0 }, t: { value: 0 } },
     vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:
-      `precision highp float;varying vec2 u;uniform sampler2D tC,tB;uniform highp sampler2D tD;uniform vec2 px;uniform vec4 cam,len;uniform float film,t;
+      `precision highp float;varying vec2 u;uniform sampler2D tC,tB,tG;uniform highp sampler2D tD;uniform vec2 px;uniform vec4 cam,len;uniform float film,t,fin,near;
       // cam: near, far, tan of half the view, wide by high. len: focus, blur, contact shade, height in pixels
       float dist(vec2 p){float z=texture2D(tD,p).r;return cam.x*cam.y/(cam.y-z*(cam.y-cam.x));}
-      float coc(float z){return min(max(abs(1.-len.x/z)-.1,0.)*len.y,.016);}
+      float coc(float z){return min(max(abs(1.-len.x/z)-.1,0.)*len.y,.016)*(z<len.x?near:1.);}
       ` + f,
   });
 // half size: the soft background, and in alpha the shade where things meet
@@ -158,7 +158,13 @@ const softM = quad(`void main(){float z=dist(u),r=coc(z);vec3 c=texture2D(tC,u).
   vec2 sz=vec2(textureSize(tD,0)),u0=(floor(u*sz)+.5)/sz;float ao=0.;if(len.z>0.&&z<max(len.x*2.2,16.)){z=dist(u0);for(int i=0;i<5;i++){float a=n+float(i)*2.39996,q=(float(i)+.7)/5.;float R=.42*q;vec2 o=vec2(cos(a)/cam.w,sin(a))*R/(z*cam.z*2.);o=floor(o*sz+.5)/sz;
     float z1=dist(u0+o),z2=dist(u0-o),d1=z-z1,d2=z-z2;float h=(1./z1+1./z2-2./z)*z*z/R;ao+=smoothstep(.12,.9,h)*smoothstep(1.6,.5,max(abs(d1),abs(d2)));}ao/=5.;}
   gl_FragColor=vec4(c,1.-ao*len.z);}`);
+// an eighth of the size: what shines (fire, lamps, a blast, the sun on ice), then the same spread out. Bright snow is not a lamp
+const shineM = quad(`void main(){vec3 s=vec3(0.);for(int i=0;i<4;i++){vec3 c=texture2D(tC,u+px*(vec2(i%2,i/2)-.5)*2.).rgb;float hot=smoothstep(.3,.62,c.r-c.b)*smoothstep(.9,1.,c.r)*smoothstep(.62,.8,c.g),wh=smoothstep(.965,1.,min(c.r,min(c.g,c.b)));s+=c*c*(hot+wh*.3);}gl_FragColor=vec4(s*.25,1.);}`),
+  spreadM = quad(`void main(){vec4 s=vec4(texture2D(tG,u).rgb,1.);for(int i=1;i<17;i++){float a=float(i)*2.39996,q=sqrt(float(i)/16.);vec2 o=vec2(cos(a),sin(a))*q*px*9.;float w=1.-.75*q;s+=vec4(texture2D(tG,u+o).rgb,1.)*w;}gl_FragColor=vec4(s.rgb/s.a,1.);}`);
 const showM = quad(`
+  // finished: real darks, snow that is bright without being blank, warm light against blue shade
+  vec3 finish(vec3 c){float l=dot(c,vec3(.2126,.7152,.0722));vec3 d=max(c-.045,0.)/.955;float m=dot(d,vec3(.2126,.7152,.0722)),n=mix(m,m*m*(3.-2.*m),.62);d*=n/max(m,.001);
+    d=mix(vec3(n),d,1.16);d*=mix(vec3(.93,.985,1.075),vec3(.985,1.,1.03),smoothstep(.12,.8,n))*(1.-.06*smoothstep(.6,1.,n));float hi=max(d.r,max(d.g,d.b));d=mix(d,d/max(hi,1.),.9);return mix(c,clamp(d,0.,1.),fin);}
   vec3 grade(vec3 c){c=pow(c,vec3(2.2));float l=dot(c,vec3(.2126,.7152,.0722)),ch=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
     c=mix(vec3(l),c,mix(mix(.82,.62,smoothstep(.05,.6,ch)),1.,smoothstep(.55,.85,c.r-c.b)*smoothstep(.93,1.,c.r))); // the louder a color, the more it is turned down, all but fire
     c=1.-exp(-c*1.5);c*=1.1; // a shoulder: snow keeps its detail
@@ -166,7 +172,8 @@ const showM = quad(`
     c=mix(c,c*c*(3.-2.*c),.5)+vec3(.006,.0075,.0095);return pow(clamp(c,0.,1.),vec3(1./2.2));}
   void main(){float r=coc(dist(u))*len.w;vec2 h=px,h2=px*vec2(1.,-1.);vec4 b=(texture2D(tB,u+h)+texture2D(tB,u-h)+texture2D(tB,u+h2)+texture2D(tB,u-h2))*.25;float ao=b.a;
     vec3 c=mix(texture2D(tC,u).rgb,mix(texture2D(tB,u).rgb,b.rgb,smoothstep(1.5,4.,r)),smoothstep(.7,1.8,r));c*=mix(vec3(1.),mix(vec3(.62,.68,.8),vec3(1.),ao),len.z>0.?1.:0.);
-    if(film>0.){c=grade(c);vec2 v=(u-.5)*vec2(min(1.,cam.w),min(1.,1./cam.w));c*=1.-.2*smoothstep(.12,.62,dot(v,v)*1.6);
+    if(fin>0.){vec3 g=texture2D(tG,u).rgb*fin;c=1.-(1.-c)*(1.-min(sqrt(g+1e-5)*.5*smoothstep(0.,.02,g.r),.8));}
+    if(film>0.){c=grade(c);if(fin>0.)c=finish(c);vec2 v=(u-.5)*vec2(min(1.,cam.w),min(1.,1./cam.w));c*=1.-.2*smoothstep(.12,.62,dot(v,v)*1.6);
       vec2 g=gl_FragCoord.xy+fract(t*7.13)*vec2(311.,173.);float n=fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5453)-.5;c+=n*.026*(1.-.6*dot(c,vec3(.33)));}
     gl_FragColor=vec4(c,1.);}`);
 const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1),
@@ -175,9 +182,10 @@ const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1),
 sheet.frustumCulled = false;
 sc.add(sheet);
 let big = null,
-  half = null;
+  half = null,
+  tiny = null; // two of them, an eighth of the size
 const at = new T.Vector2();
-export const use = { film: 0, real: 0 };
+export const use = { film: 0, real: 0, fin: 0 };
 export function develop(R, scene, cam, t) {
   if (!use.film && !use.real && !lens.blur) return R.render(scene, cam);
   R.getDrawingBufferSize(at);
@@ -187,8 +195,9 @@ export function develop(R, scene, cam, t) {
     big.texture.internalFormat = 'RGBA8'; // plain numbers, not decoded again when they are read
     big.isXRRenderTarget = true; // three.js then writes the very same numbers here as it would to the screen
     half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    tiny = [0, 1].map(() => new T.WebGLRenderTarget(1, 1, { depthBuffer: false }));
   }
-  if (big.width !== at.x || big.height !== at.y) big.setSize(at.x, at.y), half.setSize(max(1, at.x >> 1), max(1, at.y >> 1));
+  if (big.width !== at.x || big.height !== at.y) big.setSize(at.x, at.y), half.setSize(max(1, at.x >> 1), max(1, at.y >> 1)), tiny.forEach(q => q.setSize(max(1, at.x >> 3), max(1, at.y >> 3)));
   R.setRenderTarget(big);
   R.render(scene, cam);
   const n = { ...R.info.render },
@@ -204,6 +213,7 @@ export function develop(R, scene, cam, t) {
     q.cam.value.set(cam.near, cam.far, tan((cam.fov * PI) / 360), cam.aspect);
     q.len.value.set(lens.focus, lens.blur, use.real ? 0.75 : 0, at.y);
     q.film.value = use.film;
+    q.near.value = use.fin && !lens.k ? 0.3 : 1; // over the shoulder the snow at your feet stays sharp: a blurred half picture is an empty half picture
     q.t.value = t % 100;
   }
   if (both) {
@@ -211,15 +221,29 @@ export function develop(R, scene, cam, t) {
     R.setRenderTarget(half);
     R.render(sc, flat);
   }
+  if (use.film && use.fin) {
+    for (const [m, to, px] of [[shineM, 0, at], [spreadM, 1, tiny[0]]]) {
+      m.uniforms.tC.value = big.texture;
+      m.uniforms.tG.value = tiny[0].texture;
+      to ? m.uniforms.px.value.set(1 / px.width, 1 / px.height) : m.uniforms.px.value.set(2 / px.x, 2 / px.y);
+      sheet.material = m;
+      R.setRenderTarget(tiny[to]);
+      R.render(sc, flat);
+    }
+    showM.uniforms.tG.value = tiny[1].texture;
+  }
+  showM.uniforms.fin.value = use.film ? use.fin : 0;
   sheet.material = showM;
   R.setRenderTarget(null);
   R.render(sc, flat);
   R.shadowMap.autoUpdate = s;
   // the counts people read are the town's, plus these
-  R.info.render.calls = n.calls + (both ? 2 : 1);
-  R.info.render.triangles = n.triangles + (both ? 4 : 2);
+  const more = (both ? 2 : 1) + (use.film && use.fin ? 2 : 0);
+  R.info.render.calls = n.calls + more;
+  R.info.render.triangles = n.triangles + more * 2;
 }
-export function choose(film, real, ink) {
+export function choose(film, real, ink, fin) {
+  use.fin = U.uFin.value = fin;
   use.film = film;
   use.real = real;
   uLn.value.y = real;

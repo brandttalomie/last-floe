@@ -1,5 +1,74 @@
 # Versions
 
+## 26 (1 January 2027)
+Asked for by Brandt: the card house after photos of a real lake house, with its dock, and an open floor inside that is much larger than the outside, reached by a cut. Built on 25, on the branch `card-house`. The plan, with a floor plan: https://claude.ai/artifact/RW1AnF3UVfivbSeLhi1QHz (only its owner can open it).
+
+- **The card house** (`cardhouse.js`, switch `cardhouse`) stands where the card cabin stood: two floors, three dormers, a porch with red chairs, a long wing with a bay of brick, a red metal roof, a terrace with a warm pool, a pavilion with a grill, a shed, and a walk of 11 m out to a boat. Snow lies on the ridges only, so the roof stays red
+- **The land** has a new point that stands out 11 m into the sea, and the foot of the Steep run ends sooner beside it. Three targets for the long lens have moved to where you can see them
+- **The cut**: press Go in at either door. The doors swing, it is dark for a quarter of a second, and you are in a room of 22 by 24 m: a card table in a pit, a fireplace, a kitchen, a loft, a wall of glass. It stands by itself far from the island (`INN` in `world.js`) and the camera sees only its layer, so the island is not drawn meanwhile. Weapons stay at the door
+- **Crazy Eights** at the table with three penguins (`deal.js`), with the game's own rules and card pictures. No attack cards
+- From more than 42 m a plain house stands in for it, with a hundredth of the triangles. Every place costs fewer triangles than in 25
+- Switched off, the card cabin, its pool and its dock come back. The land is made once, so the page starts again when you change the switch
+- New checks (`npm run check -- house`): 25 trips through both doors, nothing in the room to walk through, the camera stays inside, six hands of cards played with the buttons
+- Not in here: walking up to the loft (the ground has one height at each spot), playing cards with friends. **Not measured on a phone, and not reviewed by another chat yet**
+
+## 25 (1 January 2027)
+Asked for by Brandt: the Testburg review on everything new, and one look, one set of rules and one physics across the map: snow off the roofs, collisions, building only in the building zone, much larger hills, a card cabin that feels right, and homes that fit whose they are. An independent tester played 24 first: 63 of 100, not passed (TB-93 to TB-107). On the branch `testburg-homes`.
+
+- **Slide hill**: from 11 to 27 m high and from 30 to 80 m long. Easy rolls, Switchback swings through a deep trough, Steep has three jumps; about 5 to 8 s and up to 28 m/s. Coming down on a slope turns the drop into speed. The view leans with the slope, so you stay in the picture (TB-94, 103). The lift takes 15 s and you sit on it (TB-105)
+- **Six homes, each with a shape of its own** (`homes.js`): Chef's fish kitchen, Skids' garage with the rocket sled, the Baron's ice palace, Rosie's cottage with a glass house, Sunny's beach house, Scarlet's lookout. Knock and they answer (TB-97)
+- **Card cabin**: level ground, a clear way to the door, a porch with the card table on it. The pool has moved to a deck over the water, beside the dock (TB-95)
+- **Snow on every roof** is the same snow as on the cabin in town: shoot it, blast it, knock on the door, or wait, and it slides off and lands, on you too (`roof.js` is now one class for all roofs; TB-96)
+- **Solid** is everything you see: signs, poles, rails, benches, fences, sleds, tubs. A check walks through every part of it (TB-99)
+- **Building zone**: a rope fence with four gates; the tools only show inside it. A blue shape shows where a wall or a tower will stand. New: Low wall, and Climb up. Every weapon now does something to a snow wall (TB-101, 102). Clear asks first, Reset clears the zone too (TB-104)
+- The crew and Old Fin feel it when they are hit (TB-98). A swing with the mackerel no longer throws you across the island (TB-93). Poles and signs no longer dissolve (TB-100). Soot looks like soot (TB-107)
+- Found on the way: penguins were left out of the picture when you were far from the town
+- The same tester played it again: 69 of 100. Of 15 faults 8 were fixed, 1 was still open and the rest partly fixed. What came out of that round is in here too: clear glass in Rosie's glass house (TB-108), the map held sideways (TB-109), the old target out of the view of the cabin (TB-111), your time stays on screen (TB-112), Rosie's arch (TB-113), a blue outline in place of a box (TB-114), snowball, flamer and mackerel bite into walls (TB-102), leaving your run costs you the time (TB-103). Those last changes were checked by the suite, not by the tester
+- Still open: a neighbor's wall or a tree can cover the view between two homes (TB-110). The card cabin goes dotted from one spot in town (TB-100). With your back right up against a door you only see your shoulder (TB-106). Rooms behind the doors. **Not measured on a phone**
+
+## 24 (31 December 2026)
+Asked for by Brandt: find out how his graphic designer would make it ten times faster, and do it; bring the snow lab back, as a place in Testburg; and start on the whole plan, everything mapped out. Built on 23 and 22 (`testburg-v1`) together, on the branch `testburg-island`. This is the first round of M3 in the manager's handoff (V2-A, the graybox, with the outdoor parts already working).
+
+Speed:
+- **Still things are baked.** Shadows of everything that keeps still are drawn once and kept (`src/shade.js`, switch `baked`). The shadow picture costs 62% less to draw, and looks the same
+- The land is one net cut into 36 tiles, and the wood into clumps: what is behind you is not drawn. Small things are left out when they are too far to make out, and the town stands still when you are far from it. So an island fifteen times as large costs no more than the town did
+- Snow, wool and wood no longer work out a shine they do not have
+- There is no single thing left that would make it ten times faster: what is left is spread out over many parts. Whole pictures timed on the test computer, which draws in software: 11% less time than 21 in a calm town, 14% less in blasts, 18% less in a blizzard, with the new look of 23 in them. That is no measure of a phone
+- What has faded out with distance is not looked up in the ground's shader: a tenth off in the snow lab
+
+The island (switch `island`). Press Map, or walk:
+- **Snow lab**, west of the square, in the town's own ground: scoop, pack, or have the crew build a wall, a tower or a fort. You stop at a wall, a slide goes through it, shots bite into it, a blast takes it down. The page with every tool is in Menu, Town, Snow park
+- **Slide hill**, 11 m high: Easy, Switchback (a trough that winds down) and Steep (with a jump). Slide picks up speed downhill, each run is timed, a chairlift takes you back up
+- **Frozen lake** at its foot, **Old Fin's camp** in the woods (after dusk: a fire, a guitar, eight tales of his own), a **village** of six homes, the **card cabin** with its pool and dock
+- One list, `src/island.js`, decides the ground, the map and the signs
+- Footprints, soot and shadows follow you wherever you go
+
+Not in here yet: rooms behind the doors, the card table, zipline, ice cave, fishing, doors to the real games. **Not measured on a phone yet.**
+
+## 23 (31 December 2026)
+Asked for by Brandt: an independent review of 21 (66 out of 100, not passed), what makes it look less than it could, and his speed test of 21: calm 45, slowest 37; fights 42, slowest 20. Built on 21. 22 (`testburg-v1`, with Snow Park) is not in here.
+
+Speed. How often each dot of the picture is painted was counted, not guessed:
+- **Puffs that were gone were still drawn.** A puff at the end of its life was made invisible but kept its size, so up to 1,400 invisible squares were worked out in every picture, since version 2. In a calm town that was two thirds of all painting: 5.4 layers, now 1.9
+- Brandt's idea, more triangles to paint less: every puff is cut out along its own ragged outline with eight triangles, where it was a square that was 69% empty. In the worst of a blast 8.8 layers are now 4.1
+- What a shot meets is found through boxes within boxes (`src/cast.js`): 1,500 shots gave the same answers, nine times as quickly. One shotgun blast used to take up to 36 ms of thinking
+- Cloth was over half of all thinking. It looks a penguin's outline up instead of working it out, and asks for the ground once a step. All thinking together is about half of what it was
+- Soft shadows take 5 looks instead of 17 wherever there is no edge near, and none on the side away from the sun
+- The speed test has a new line, With nothing thinned out. `clear` (17) puts something in every shader that may slow a phone even while it does nothing. Switched off, it is now really taken out, so the test can tell
+
+Picture:
+- White specks over everything: `clear` let one dot in 250 fall out of every surface, all the time (TB-91). Gone
+- The finished picture (switch `finish`): real darks, fire and lamps that glow, wind ripples and the shadows of clouds on the snow, clouds with soft edges, light in the feathers, a dark patch where somebody stands (`src/feet.js`), snow at your feet that stays sharp
+- Blasts you can see through (switch `punch`): a flash, a ring of snow, a little smoke (TB-83)
+- See past your own head (switch `frame`): upright the camera stands higher and further back (TB-84), your weapon is held out where you can see it (TB-74), and the camera glides in when something is behind you (TB-90). The bazooka's end is round (TB-92)
+- Buttons while playing are dark glass (part of TB-89)
+
+Hits and walking:
+- Over the shoulder your body and gun stay on the cross while you strafe or back up. They swung away by up to 180 degrees (TB-81)
+- A hit shoves a penguin, it no longer puts it somewhere else: 1.1 m in one picture from a shotgun, now under 0.1 m (TB-82)
+
+Still open: fights that are too short (TB-86), rivals that hardly beat each other in snowball fights (TB-87), no moment for winning (TB-88). **Not measured on a phone yet.**
+
 ## 22, Testburg v1 (31 December 2026)
 Asked for by Brandt: everything newest from the different branches in one place, called Testburg v1. **Testburg v1 is this line of work, on the branch `testburg-v1`, from build 22 on. No earlier version is called v1.** The build numbers go on counting up; they only tell saved versions apart. The folder `v1/` is something else: the game being prepared.
 - Built on 21, which already joined 14 to 20: throws, grips, the snowman range, Jolt physics, one set of rules, one look, speed work, clear camera, roof snow, the slide and fights

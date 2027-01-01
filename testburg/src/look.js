@@ -17,6 +17,7 @@ export const U = {
   uHz: { value: v(0.012, 0.06, 26, 120) }, // haze: how thick, how fast it thins out higher up. Old fog: near, far
   uSd: { value: v(0, 1, 0) },
   uOne: { value: 1 }, // one look for the whole town
+  uFin: { value: 1 }, // the finished picture: rippled snow, feathers that catch the light, clouds with soft edges
   uLn: { value: v(0, 0, 1, 0) }, // src/lens.js: how far the camera stepped back, real surfaces, exposure, where trees thin out
 };
 // ---- one repeating picture of warped noise: rg is its slope, b its height, a a second finer noise --------------------
@@ -79,7 +80,37 @@ export const bump = (x, z) => {
   return (q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - w) + (q(0, 1) * (1 - u) + q(1, 1) * u) * w;
 };
 const C = T.ShaderChunk;
-export const DECL = 'uniform vec3 uLkK, uLkS, uLkL, uHc, uHw, uSd; uniform vec4 uF1, uF2, uF3, uFlash, uFire, uHz; uniform sampler2D uWarp; uniform vec4 uLn; uniform float uOne;\n';
+// Soft shadows took 17 looks at the shadow picture for every dot. Five of them, the corners and the middle, say whether there is an edge
+// anywhere near: only there the other twelve are needed. And the side away from the sun is dark whatever stands in front of it
+{
+  const S0 = 'shadow = (\n\t\t\t\ttexture2DCompare( shadowMap, shadowCoord.xy + vec2( dx0, dy0 )',
+    i = C.shadowmap_pars_fragment.indexOf(S0),
+    end = ') * ( 1.0 / 17.0 );',
+    j = C.shadowmap_pars_fragment.indexOf(end, i),
+    body = C.shadowmap_pars_fragment.slice(i, j + end.length),
+    tap = (x, y) => `texture2DCompare( shadowMap, shadowCoord.xy + vec2( ${x}, ${y} ), shadowCoord.z )`,
+    L = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap';
+  if (i < 0 || j < 0 || !C.lights_fragment_begin.includes(L)) throw new Error('look.js: three.js draws shadows in another way now');
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(
+    body,
+    `float five = ${[tap('dx0', 'dy0'), tap('dx1', 'dy0'), tap('dx0', 'dy1'), tap('dx1', 'dy1'), tap('0.', '0.')].join(' + ')};
+    if (five < .5 || five > 4.5) shadow = five * .2; else { ${body} }`,
+  );
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(L, L.replace('receiveShadow )', 'receiveShadow && dot( geometryNormal, directLight.direction ) > 0. )'));
+}
+// Snow, wool, wood and feathers do not mirror anything. three.js worked out what they would mirror all the same: the sun's gloss, and two
+// looks into the picture of the sky, for every dot. Rough things skip it. Ice, metal, wet snow and glass go on as before
+{
+  const spec = 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );',
+    dull = 'material.roughness > .62 && max(material.specularColor.r, max(material.specularColor.g, material.specularColor.b)) < .1',
+    one = 'iblIrradiance += getIBLIrradiance( geometryNormal );',
+    two = 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );';
+  for (const [k, a] of [['lights_physical_pars_fragment', spec], ['lights_fragment_maps', one], ['lights_fragment_maps', two]]) {
+    if (!C[k].includes(a)) throw new Error('look.js: three.js works gloss out in another way now');
+    C[k] = C[k].replace(a, `if (!(${dull})) { ${a} }`);
+  }
+}
+export const DECL = 'uniform vec3 uLkK, uLkS, uLkL, uHc, uHw, uSd; uniform vec4 uF1, uF2, uF3, uFlash, uFire, uHz; uniform sampler2D uWarp; uniform vec4 uLn; uniform float uOne, uFin;\n';
 for (const n of ['physical', 'standard', 'basic', 'points', 'sprite']) Object.assign(T.ShaderLib[n].uniforms, U);
 // ---- haze instead of flat fog. It is thicker low down, and glows towards the sun --------------------------------------
 C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFV;\n#endif';
@@ -156,10 +187,16 @@ C.lights_fragment_end += `
 #endif
   }
   kD = max(vec3(0.), mix(vec3(dot(kD, vec3(.3, .55, .15))), kD, 1.3));
+  // finished: the shadows of clouds drift over the town, so there is always something light against something dark
+  if (uFin > 0.) kB *= 1. - uFin * .62 * smoothstep(.5, .4, texture2D(uWarp, kM.xz * .0165 + vec2(uF3.z * .0016, .31)).b + (texture2D(uWarp, kM.xz * .06 - uF3.z * .001).b - .5) * .16);
   reflectedLight.directDiffuse = kD * kC * uLkK * kB;
   reflectedLight.indirectDiffuse = kD * mix(uLkS, uLkL, kB);
 #ifdef LKSOFT
   reflectedLight.indirectDiffuse += uLkS * kR * .3 * (1. - kB);
+  // the outermost feathers stand up and let light through: cool from the sky all round, warm where the sun is behind. It lifts a penguin off
+  // whatever is behind it, and stops it looking like plastic
+  if (uFin > 0.) { float kf = pow(1. - clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.), 2.2) * (.7 + .6 * texture2D(uWarp, vViewPosition.xy * 3.1).b);
+    reflectedLight.indirectDiffuse += uFin * kf * ((kD * .55 + .1) * uLkL * 1.5 * (.6 + .4 * kU) + (kD * .5 + .08) * kC * uLkK * .3 * smoothstep(-.5, .6, dot(normal, kSun) + .35)); }
 #endif
   reflectedLight.directSpecular = kC * .045 * smoothstep(.10, mix(.13, .2, uF1.x), kP);
   reflectedLight.indirectSpecular *= .15 + .55 * metalnessFactor;

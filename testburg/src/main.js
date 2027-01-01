@@ -1,9 +1,9 @@
 import * as T from 'three';
 import { U, uPx, woven, ink } from './look.js';
-import { scene, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, shoreX, SEA, POND, onIce } from './world.js';
+import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, follow as sheets, shoreX, SEA, POND, onIce, within, INN } from './world.js';
 import { setTime, aimTime, S, now, dome, uSt, stormAir } from './sky.js';
 import { Gait } from './gait.js';
-import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip } from './shoulder.js';
+import { tilt, aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip } from './shoulder.js';
 import * as throws from './throws.js';
 import * as grips from './grips.js';
 import * as lane from './lane.js';
@@ -19,15 +19,22 @@ import { HATS, FACES, SCARVES, GEAR, SHOES, EMOTES } from './game/config.js';
 import FEATURES from '../features.json';
 import { store, steps, did, faults, onFault, said, judge, pack, unpack } from './note.js';
 import { version } from '../package.json';
-import { uG, uW, falls, fire, FIRE, halos, air, uAir, uMist, airSeen, aimAir, trees, mats } from './town.js';
+import { uG, uW, falls, fire, FIRE, halos, halo, air, uAir, uMist, airSeen, aimAir, trees, wood2, mats } from './town.js';
 import { props, furnish, paintSign, surface, damage, smash, mend, propTick, dust, wire as wireProps } from './props.js';
 import { madeOf, hard } from './materials.js';
 import { wear } from './craft.js';
 import { flag, oldFlag, wash1 } from './linen.js';
 import { V, r2, pick } from './util.js';
+import { quicken } from './cast.js';
+import { bake, count as baked } from './shade.js';
+import * as lands from './lands.js';
+import * as card from './cardhouse.js';
+import * as deal from './deal.js';
+import { HOUSE, PLACES, place as spot, south, inLab, onLake, plot, LAB, LIFT, RUNS, HOMES, HEAD, FOOT, NORTH, WEST, PIERS, pier, swing as weave, onPath } from './island.js';
 import { SMOKE, HOT, RED, ICY, PARTY, DOWN } from './palette.js';
 import { speed, quick, hunt, verdict, past, wire as wireSpeed } from './speed.js';
-import { clear, none as noClear, scenery } from './clear.js';
+import { clear, none as noClear, scenery, keep as keepWhole } from './clear.js';
+import * as feet from './feet.js';
 import { lens, lean, stand as standBack, develop, choose as develops } from './lens.js';
 import { Ragdoll, crowd } from './ragdoll.js';
 import { Cloth, cloths, shapeOf } from './cloth.js';
@@ -62,6 +69,7 @@ sun.shadow.mapSize.setScalar(phone ? 1536 : 2048);
 Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 60 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.035;
+bake(R, sun);
 scene.add(sun, sun.target);
 sun.target.position.set(0, 0, -1);
 const pm = new T.PMREMGenerator(R),
@@ -76,6 +84,21 @@ function env(id) {
     envS.remove(d);
   }
   return envs[id];
+}
+// the light inside the card house: a warm ceiling, a dark floor, and the wall of glass on one side. Made like the skies, so nothing has to be
+// put together again when you go in
+function roomLight(id) {
+  const k = 'in ' + id;
+  if (!envs[k]) {
+    const dark = id === 'night', glow = { day: [5, '#eef3f2'], dusk: [3, '#f6b98c'], alpen: [3.4, '#efb9c6'], night: [0.8, '#5f7fb4'] }[id],
+      side = (c, v) => new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(v), side: T.BackSide }),
+      b = new T.Mesh(new T.BoxGeometry(24, 9, 22), [side(glow[1], glow[0]), side('#e8b67c', 1.5), side('#ffd29a', dark ? 2.9 : 3.3), side('#b07a4c', 1.5), side('#f0c48c', 1.9), side('#f0c48c', 1.9)]);
+    envS.add(b);
+    envs[k] = pm.fromScene(envS, 0.03, 1, 400).texture;
+    envS.remove(b);
+    b.geometry.dispose();
+  }
+  return envs[k];
 }
 // ---- what can be switched ----------------------------------------------------------------------------------------------
 // features.json says what each part is, and how far it has come: testing, trial, approved, live. This list is drawn from it.
@@ -343,7 +366,7 @@ function cast(o, d, far = 60) {
   if (L) best = { d: L.distance, p: L.point.clone(), n: L.face ? L.face.normal.clone().transformDirection(L.object.matrixWorld) : UP.clone(), prop: L.object.prop, mat: '' };
   if (best.n.dot(d) > 0) best.n.negate();
   if (L) best.mat = best.prop?.mat || (on('rules') ? madeOf(L.object.material, best.n.y, on('cap')) : { ice: 'ice', rock: 'rock' }[madeOf(L.object.material)] || 'wood');
-  if (L?.object.roof) (best.roof = true), (best.mat = 'snow');
+  if (L?.object.roof) (best.roof = L.object.roof), (best.mat = 'snow');
   for (const b of birds) {
     if (b.st === 'gone') continue;
     const S1 = b.rag
@@ -363,6 +386,14 @@ function cast(o, d, far = 60) {
       }
     }
   }
+  for (const k of lands.people())
+    for (const y of [0.34, 0.66, 0.98, 1.22]) {
+      A.set(k.p.g.position.x - o.x, k.p.g.position.y + y - o.y, k.p.g.position.z - o.z);
+      const u = A.dot(d),
+        q = 0.33 * 0.33 - (A.lengthSq() - u * u),
+        D = u - Math.sqrt(max(0, q));
+      if (q > 0 && D > 0.2 && D < best.d) best = { d: D, p: o.clone().addScaledVector(d, D), n: d.clone().negate(), folk: k, mat: 'folk' };
+    }
   // the ground, by walking along the line
   for (let u = 0.4; u < best.d; u += 0.25) {
     const x = o.x + d.x * u,
@@ -428,14 +459,14 @@ function shoot() {
     flash.rotation.z = random() * 6;
     light(mz, 2.4 * w.size);
   }
-  for (let i = 0; i < (w.size || 0) * 4; i++) puff(mz.x, mz.y, mz.z, dir.x * 2.6 + r2(), 0.3 + random() * 0.6, dir.z * 2.6 + r2(), 0.24 * w.size, 0.5 + random() * 0.4, pick(SMOKE), -0.5, 0.45);
+  for (let i = 0; i < (w.size || 0) * (on('punch') ? 2 : 4); i++) puff(mz.x, mz.y, mz.z, dir.x * 2.6 + r2(), 0.3 + random() * 0.6, dir.z * 2.6 + r2(), 0.24 * w.size, 0.5 + random() * 0.4, pick(SMOKE), -0.5, 0.45);
   if (gun === 'bazooka' || gun === 'harpoon') {
     const m = new T.Mesh(gun === 'bazooka' ? rocketG : harpG, KM.steel);
     m.castShadow = true;
     m.position.copy(mz);
     scene.add(m);
     shots.push({ kind: gun, m, p: mz.clone(), d: aim.clone().sub(mz).normalize(), t: 0, v: gun === 'bazooka' ? 15 : 24, ...(me.load && { g: throws.LOB[gun], vel: throws.arc(mz, aim, w, { g: throws.LOB[gun] }), w }) });
-    if (gun === 'bazooka') for (let i = 0; i < 18; i++) puff(me.x - dir.x * 0.9, 1, me.z - dir.z * 0.9, -dir.x * (3 + random() * 6) + r2(), random(), -dir.z * (3 + random() * 6) + r2(), 0.5, 0.6, i % 3 ? pick(SMOKE) : pick(HOT), 0, 0.8);
+    if (gun === 'bazooka') for (let i = 0; i < (on('punch') ? 5 : 18); i++) puff(me.x - dir.x * 0.9, 1, me.z - dir.z * 0.9, -dir.x * (3 + random() * 6) + r2(), random(), -dir.z * (3 + random() * 6) + r2(), on('punch') ? 0.3 : 0.5, on('punch') ? 0.3 : 0.6, i % 3 ? pick(SMOKE) : pick(HOT), 0, 0.8);
     return;
   }
   if (gun === 'minigun') me.spin = 34;
@@ -463,8 +494,10 @@ function land(hit, d, w) {
   if (mat === 'sky') return;
   if (hit.bird) return hurt(hit.bird, w.dmg, d, hit, w);
   if (hit.roof) return roofed(hit, d, w.push);
+  if (hit.folk) return lands.bump(hit.folk, d.x, d.z, min(1.4, 0.5 + w.push * 0.12)), feathers(p.x, p.y, p.z, 4);
   if (hit.prop) return heavy.hit(hit.prop, d, w.push * (w.pel > 1 ? 1.7 : 4.5), p), damage(hit.prop, 1, d, p, n, { force: w.dmg, by: 'pierce' });
   surface(mat, p, n, d);
+  if (mat === 'ground' && lands.packed(p.x + d.x * 0.15, p.z + d.z * 0.15)) lands.wreck(p.x, p.z, w.pel > 1 ? 0.34 : 0.16 + min(0.5, w.push * 0.03));
 }
 // into the snow on the cabin
 function roofed(hit, d, f, r = 0.2 + f * 0.02, add = 0) {
@@ -472,7 +505,7 @@ function roofed(hit, d, f, r = 0.2 + f * 0.02, add = 0) {
   snd.snow();
   for (let i = 0; i < 9; i++) puff(p.x, p.y + 0.03, p.z, r2() * 1.4 - d.x, 1 + random() * 2.4, r2() * 1.4 - d.z, 0.1 + random() * 0.16, 0.5, pick(ICY));
   for (let i = 0; i < 3; i++) lumps.add(p.x, p.y, p.z, r2() * 1.6 - d.x, 1 + random() * 1.6, r2() * 1.6 - d.z, 0.3 + random() * 0.3, 4, ICY[0]);
-  if (roof.punch(p, r, f, add) > 6) snd.thud(0.6 * near(p.x, p.z)), jolt(0.1);
+  if (hit.roof.punch(p, r, f, add) > 6) snd.thud(0.6 * near(p.x, p.z)), jolt(0.1);
 }
 // a lump of it has come down: on the ground, or on somebody
 function slabbed(x, y, z, h) {
@@ -490,6 +523,14 @@ function slabbed(x, y, z, h) {
       limp(b, V(r2(), 0, 1).normalize(), 1.2, 0.2, 1, r2());
       say(pick(['Buried!', 'Avalanche!', 'Look out below!']), x, 1.9, z, '#9fe8ff');
     }
+  // it lands on you just the same: it weighs you down for a moment, and some of it stays on
+  if (y < hAt(me.x, me.z) + 1 && hypot(me.x - x, me.z - z) < 0.55 && !me.ride && t > (me.iced || 0)) {
+    me.iced = t + 2.5;
+    me.dig = 0.45;
+    jolt(0.16);
+    say(pick(['Brrr!', 'Right on the head!', 'Cold neck!']), me.x, hAt(me.x, me.z) + 1.9, me.z, '#9fe8ff');
+    for (let i = 0; i < 12; i++) puff(me.x + r2() * 0.3, hAt(me.x, me.z) + 1.2, me.z + r2() * 0.3, r2() * 1.6, 0.6 + random(), r2() * 1.6, 0.14, 0.7, ICY[0]);
+  }
 }
 // ---- somebody is hit -------------------------------------------------------------------------------------------------------
 const wetRed = [0.36, 0.006, 0.012];
@@ -511,6 +552,7 @@ function pool(x, z, r) {
   if (on('mess')) blood.add(x, z, r, random() * 6, wetRed, 0.92, random() * 9);
 }
 const k0 = b => b.k.moodT > 0 && b.k.calm();
+const SHOVE = 9; // m/s
 function hurt(b, n, d, hit, w) {
   const p = hit.p,
     h = hit.h;
@@ -528,6 +570,9 @@ function hurt(b, n, d, hit, w) {
   k0(b);
   b.fvx += d.x * w.push * 1.7 * k;
   b.fvz += d.z * w.push * 1.7 * k;
+  // nine pellets are one push, not nine: a shove as hard as a body can take, and never a jump from one place to another
+  const sp = hypot(b.fvx, b.fvz);
+  if (sp > SHOVE) (b.fvx *= SHOVE / sp), (b.fvz *= SHOVE / sp);
   b.tw = (b.tw || 0) + hit.side * 0.22 * k * (h > 0.4 ? 1 : 0.3);
   b.k.bonk(on('squash') ? 0.8 + w.push * 0.5 : 3);
   b.k.feel('shock', 0.7);
@@ -537,8 +582,6 @@ function hurt(b, n, d, hit, w) {
   for (let i = 0; i < 2; i++) puff(p.x, p.y, p.z, r2() * 2, 1 + random() * 2, r2() * 2, 0.11, 1, pick(DOWN), 1.6);
   if (b.st === 'dance' || b.st === 'burn') return;
   b.hp -= n;
-  b.x += d.x * w.push * 0.05 * k;
-  b.z += d.z * w.push * 0.05 * k;
   if (b.hp <= 0) {
     if (on('kick') && w.push > 2) hold = 0.055;
     die(b, w.by || gun);
@@ -639,6 +682,40 @@ function enough(n, few, size, room, x, y, z) {
   const px = min(520, (size * 1.5 * uPt.value) / max(0.5, cam.position.distanceTo(C.set(x, y, z))));
   return max(few, min(n, Math.round((room * R.domElement.width * R.domElement.height) / (px * px))));
 }
+// Blasts you can see through (switch: punch). The light does the work: white for two pictures, then fire, then a ring of snow thrown outwards
+// and a little smoke that is gone in half a second. Whoever you were aiming at is still there to be aimed at
+const pop = halo('#ffd9a0', 1);
+pop.visible = false;
+pop.t = 9;
+function popTick(dt) {
+  pop.t += dt;
+  pop.visible = pop.t < 0.16;
+  if (!pop.visible) return;
+  const u = pop.t / 0.16;
+  pop.scale.setScalar(pop.r * (1.5 + 1.1 * u));
+  pop.material.opacity = (1 - u) ** 1.5;
+}
+function burst(x, y, z, R1) {
+  pop.position.set(x, y + 0.5, z);
+  pop.r = R1;
+  pop.t = 0;
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4 + r2() * 0.4,
+      q = ((i + random()) / 26) ** 0.5 * R1 * 0.42;
+    puff(x + cos(a) * q * 0.4, y + random() * 0.4, z + sin(a) * q * 0.4, cos(a) * q * 4.4, 1.2 + random() * 5, sin(a) * q * 4.4, 0.42 + random() * 0.6, 0.2 + random() * 0.24, HOT[i % 4], 2, 1, true);
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4 + r2() * 0.3,
+      q = (0.3 + random() * 0.7) * R1 * 0.42;
+    puff(x + cos(a) * q, y + 0.3 + random() * 0.8, z + sin(a) * q, cos(a) * 1.6, 2.2 + random() * 2.2, sin(a) * 1.6, 0.55 + random() * 0.4, 0.45 + random() * 0.35, SMOKE[1 + (i % 2)], -1.2, 0.5, true);
+  }
+  for (let i = 0; i < 44; i++) {
+    const a = (i / 44) * 6.283 + r2() * 0.06,
+      v = 5.5 + random() * 3.5;
+    puff(x + cos(a) * 0.4, y + 0.1, z + sin(a) * 0.4, cos(a) * v, 1.4 + random() * 2.6, sin(a) * v, 0.16 + random() * 0.26, 0.5 + random() * 0.35, ICY[i % 2], 8);
+  }
+  for (let i = 0; i < 10; i++) lumps.add(x + r2() * 0.4, y + 0.2, z + r2() * 0.4, r2() * 6, 3 + random() * 4, r2() * 6, 0.35 + random() * 0.5, 3.5, ICY[0]);
+}
 function boom(x, y, z, R1 = 3.2, own) {
   snd.boom();
   jolt(0.9);
@@ -646,11 +723,13 @@ function boom(x, y, z, R1 = 3.2, own) {
   if (on('kick')) hold = max(hold, 0.045);
   alarm(V(x, y + 0.6, z), own, 1);
   if (on('cloth')) for (const c of cloths) c.blast(x, y, z, 9, R1 * 2.4);
-  const lean = on('lean'),
-    fires = enough(46, 16, 0.8, 0.8, x, y, z),
-    smokes = enough(24, 8, 1.7, 0.95, x, y, z),
+  const punch = on('punch'),
+    lean = on('lean'),
+    fires = punch ? 0 : enough(46, 16, 0.8, 0.8, x, y, z),
+    smokes = punch ? 0 : enough(24, 8, 1.7, 0.95, x, y, z),
     fat = (46 / fires) ** 0.3,
     fat2 = (24 / smokes) ** 0.3;
+  if (punch) burst(x, y, z, R1);
   for (let i = 0; i < fires; i++) {
     // spread evenly and a little bigger, so fewer of them still make a full, round blast
     const a = lean ? i * 2.4 + r2() * 0.4 : random() * 6.28,
@@ -663,8 +742,11 @@ function boom(x, y, z, R1 = 3.2, own) {
     puff(x + (lean ? cos(a) * q : r2() * R1 * 0.5), y + random(), z + (lean ? sin(a) * q : r2() * R1 * 0.5), r2() * 2, 1.4 + random() * 2.4, r2() * 2, (0.9 + random() * 0.6) * fat2, 1.1 + random() * 0.9, pick(SMOKE), -0.6, 0.5 + 0.14 * (1 - smokes / 24), true);
   }
   if (on('tail')) spark(x, y, z, 40, [0, 3, 0], undefined, 2.2);
+  lands.wreck(x, z, R1 * 0.62, 0.7);
+  lands.hitFolk(x, z, R1 * 1.1, 0, 0, 1.5);
   if (on('trails')) trails.add(x, z, R1 * 0.42, 0, [1, 1, 1], 0.9);
-  if (on('mess')) blood.add(x, z, R1 * 0.62, random() * 6, [0.012, 0.014, 0.018], 0.85, random() * 9);
+  if (on('mess')) blood.add(x, z, R1 * 0.62, random() * 6, [0.085, 0.08, 0.078], 0.62, random() * 9);
+  if (on('mess')) blood.add(x, z, R1 * 0.26, random() * 6, [0.04, 0.036, 0.034], 0.6, random() * 9);
   for (const b of birds) {
     if (b === own) continue;
     const px = b.rag ? b.rag.x : b.k.p.g.position.x,
@@ -938,7 +1020,12 @@ function snowTick(q, dt) {
   if (b && q.w) chilled(b, d, hit, q.w);
   else if (b && fight.F.on && q.cold) chilled(b, d, hit, { cold: q.cold, k: 0.3 }, q.own);
   else if (b) struck(b, d, hit, hit.h > 0.72 ? 0.44 : 0.32, q.own || me);
-  else if (hit.roof) roofed(hit, d, q.w ? 2.2 + 3.4 * q.w.k * (q.w.best ? 1.5 : 1) : 2, 0.22, q.w?.k > 0.4 ? 0 : 0.05);
+  else if (hit.folk) lands.bump(hit.folk, d.x, d.z, 0.5 + (q.w?.k || 0.3) * 0.6), say('Splat!', p.x, p.y + 0.9, p.z, '#9fe8ff');
+  else if (hit.mat === 'ground' && lands.packed(p.x + d.x * 0.15, p.z + d.z * 0.15)) {
+    // a soft one sticks and makes the wall a little thicker, a hard one knocks a piece out of it
+    if (q.w?.k > 0.35) lands.wreck(p.x + d.x * 0.2, p.z + d.z * 0.2, 0.34 + 0.34 * q.w.k), crumbs(p.x, p.z, 12);
+    else lands.stick(p.x - d.x * 0.1, p.z - d.z * 0.1);
+  } else if (hit.roof) roofed(hit, d, q.w ? 2.2 + 3.4 * q.w.k * (q.w.best ? 1.5 : 1) : 2, 0.22, q.w?.k > 0.4 ? 0 : 0.05);
   else if (hit.prop) {
     hit.prop.wob = 1;
     hit.prop.wd = [d.x, d.z];
@@ -962,7 +1049,13 @@ function spray(mz, d, w) {
     puff(mz.x, mz.y, mz.z, d.x * v + r2() * 0.9, d.y * v + 0.2 + random() * 0.8, d.z * v + r2() * 0.9, 0.24 + random() * 0.55, 0.34 + random() * 0.26, HOT[(random() * 4) | 0], -1.4, 0.92);
   }
   if (random() < 0.6) puff(mz.x + d.x * 3, mz.y + 0.5, mz.z + d.z * 3, d.x * 2, 1.6, d.z * 2, 0.7, 1, SMOKE[2], -0.6, 0.35);
-  const hit = cast(V(me.x, 0.9 + hAt(me.x, me.z), me.z), d, far - 0.4);
+  const hit = cast(V(me.x, 0.9 + hAt(me.x, me.z) + (me.lift || 0), me.z), d, far - 0.4);
+  if (hit.folk) lands.bump(hit.folk, d.x, d.z, 0.7);
+  // heat eats a snow wall away from the front
+  if (hit.mat === 'ground' && lands.packed(hit.p.x + d.x * 0.15, hit.p.z + d.z * 0.15)) {
+    lands.wreck(hit.p.x + d.x * 0.15, hit.p.z + d.z * 0.15, 0.36);
+    for (let i = 0; i < 2; i++) puff(hit.p.x + r2() * 0.2, hit.p.y + 0.1, hit.p.z + r2() * 0.2, r2() * 0.4, 1.2, r2() * 0.4, 0.26, 1.1, SMOKE[0], -0.4, 0.4);
+  }
   if (hit.mat === 'ground' && on('trails')) trails.add(hit.p.x + r2() * 0.3, hit.p.z + r2() * 0.3, 0.4, 0, [1, 1, 1], 0.3);
   if (hit.mat === 'ground' && on('mess') && random() < 0.5) blood.add(hit.p.x + r2() * 0.4, hit.p.z + r2() * 0.4, 0.3, random() * 6, [0.02, 0.022, 0.026], 0.35, random() * 9);
   if (on('rules')) {
@@ -980,6 +1073,21 @@ function spray(mz, d, w) {
     }
   }
 }
+// how far you run in to hit somebody: what you can reach in a stride or two over the shoulder, across the square in the other views
+const stride = () => (mode === 'shoulder' ? 5.5 : 14);
+function reach1(x, z) {
+  const d = hypot(x - me.x, z - me.z);
+  if (d > stride()) return false;
+  if (mode !== 'shoulder' || d < 1.2) return true;
+  const h = cast(V(me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.6, me.z), V((x - me.x) / d, 0, (z - me.z) / d), d - 0.6);
+  return h.mat === 'sky' || !!h.bird || !!h.prop;
+}
+// bits of a snow wall
+function crumbs(x, z, n) {
+  const y = hAt(x, z);
+  snd.snow();
+  for (let i = 0; i < n; i++) puff(x + r2() * 0.4, y + random() * 0.5, z + r2() * 0.4, r2() * 2, 0.8 + random() * 1.8, r2() * 2, 0.1 + random() * 0.12, 0.6, ICY[i % 3]);
+}
 function slap() {
   // runs in, swings, and runs back
   let q = null,
@@ -991,9 +1099,10 @@ function slap() {
   }
   const p = props.filter(p => !p.dead && p.m.position.y < 1.6).sort((a, b) => hypot(a.x - aim.x, a.z - aim.z) - hypot(b.x - aim.x, b.z - aim.z))[0];
   const thing = D < 1.4 ? q : p && hypot(p.x - aim.x, p.z - aim.z) < 1 ? p : q;
-  if (!thing) return;
+  const to = thing && (thing.k ? thing.k.p.g.position : thing);
   me.dash = on('follow') ? -WIND : 0.001;
-  me.goal = thing;
+  // nobody within reach: a good swing on the spot, at whatever is right in front of you
+  me.goal = to && reach1(to.x, to.z) ? thing : { air: true, x: me.x0 + sin(me.yaw) * 1.06, z: me.z0 + cos(me.yaw) * 1.06 };
 }
 function dashTick(dt) {
   const G = me.goal,
@@ -1017,7 +1126,12 @@ function dashTick(dt) {
     jolt(0.3);
     if (on('kick')) hold = 0.07;
     const side = V(ux * 0.35 - uz, 0, uz * 0.35 + ux).normalize();
-    if (G.k) {
+    if (G.air) {
+      const px = me.x + ux * 0.9,
+        pz = me.z + uz * 0.9;
+      if (lands.packed(px, pz) && lands.wreck(px, pz, 0.8)) crumbs(px, pz, 24);
+      lands.hitFolk(px, pz, 0.9, ux, uz, 1);
+    } else if (G.k) {
       const at = V(x, 1, z);
       const f = me.load || { push: 5.4, up: 2.2, dmg: 34 };
       G.hp -= f.dmg;
@@ -1093,13 +1207,15 @@ function shotTick(dt) {
         if (on('rules')) {
           q.in = hit.prop;
           if (hit.prop) damage(hit.prop, 1, q.d, hit.p, hit.n, { force: q.w?.dmg || W.harpoon.dmg, by: 'pierce' });
-          else if (hit.mat !== 'ground') surface(hit.mat, hit.p, hit.n, q.d);
+          else if (hit.mat !== 'ground' && hit.mat !== 'folk') surface(hit.mat, hit.p, hit.n, q.d);
         } else {
           snd.wood();
           if (hit.prop) (hit.prop.wob = 1), hit.prop.kind === 'ball' && damage(hit.prop, 1, q.d);
         }
         q.p.copy(hit.p).addScaledVector(q.d, 0.1);
         if (hit.mat === 'ground') surface('ground', hit.p, hit.n, q.d);
+        if (hit.mat === 'ground' && lands.packed(hit.p.x + q.d.x * 0.15, hit.p.z + q.d.z * 0.15)) lands.wreck(hit.p.x + q.d.x * 0.3, hit.p.z + q.d.z * 0.3, 0.62), crumbs(hit.p.x, hit.p.z, 12);
+        if (hit.folk) lands.bump(hit.folk, q.d.x, q.d.z, 1.4), (q.t = 9);
         if (hit.roof) roofed(hit, q.d, 9);
         if (q.b?.rag) say('Pinned!', q.p.x, q.p.y + 0.9, q.p.z, '#ffd83d');
       } else if (q.t > 2) {
@@ -1759,16 +1875,37 @@ function walkTick(dt) {
   walk.vx += ((fx * y - fz * x) * top - walk.vx) * k;
   walk.vz += ((fz * y + fx * x) * top - walk.vz) * k;
   if (me.dash) return void (walk.vx = walk.vz = 0);
+  if (me.ride) return riding();
+  if (me.sit || card.busy()) return void (walk.vx = walk.vz = 0);
+  if (me.hop) {
+    const h = me.hop,
+      u = min(1, (h.t += dt / 0.55)),
+      y1 = hAt(h.x, h.z);
+    walk.vx = walk.vz = 0;
+    me.x = me.x0 = h.x0 + (h.x - h.x0) * u * u;
+    me.z = me.z0 = h.z0 + (h.z - h.z0) * u * u;
+    h.y = h.y0 + (y1 - h.y0) * (1 - (1 - u) ** 2) + sin(u * PI) * 0.35;
+    if (u === 1) (me.hop = null), (me.y = undefined), snd.thud(0.3);
+    return;
+  }
   if (me.sl) sliding(dt, l > 0.3 ? atan2(fx * y - fz * x, fz * y + fx * x) : null, ice);
   else if (mode === 'shoulder' && !queue && !snow.on && snow.swing > 0.25 && (aiming.want || l <= 0.08)) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 12);
   const v = hypot(walk.vx, walk.vz);
   // standing still, something heavy that slides into you moves you along
   if (v < 0.02 && !heavy.list.some(p => p.w.on && !p.w.K.light && hypot(p.x - me.x, p.z - me.z) < 1.2)) return;
-  const q = { x: me.x + walk.vx * dt, y: 0.4, z: me.z + walk.vz * dt };
+  // uphill on foot is slower
+  const up = me.sl || v < 0.05 ? 0 : max(0, hAt(me.x + (walk.vx / v) * 0.45, me.z + (walk.vz / v) * 0.45) - hAt(me.x, me.z)) / 0.45,
+    slow = 1 / (1 + max(0, up - 0.12) * 1.1);
+  const q = { x: me.x + walk.vx * dt * slow, y: 0.4, z: me.z + walk.vz * dt * slow };
   q.ox = q.x;
   q.oy = 0.4;
   q.oz = q.z;
   for (const o of solids) o.off || o.light || press2(o, q, 0.32, 175, dt, walk.vx, walk.vz);
+  if (hypot(q.x, q.z) > 9) for (const o of lands.wide) abs(o.x - q.x) + abs(o.z - q.z) < 9 && o.out(q, 0.32);
+  for (const k of lands.people()) {
+    const d = hypot(q.x - k.x, q.z - k.z) || 0.01;
+    if (d < 0.72) (q.x = k.x + ((q.x - k.x) / d) * 0.72), (q.z = k.z + ((q.z - k.z) / d) * 0.72);
+  }
   if (hypot(q.x - FIRE[0], q.z - FIRE[1]) < 0.85) {
     const d = hypot(q.x - FIRE[0], q.z - FIRE[1]) || 0.01;
     q.x = FIRE[0] + ((q.x - FIRE[0]) / d) * 0.85;
@@ -1792,18 +1929,31 @@ function walkTick(dt) {
     } else if (d < 0.74) (q.x = b.x + (dx / d) * 0.74), (q.z = b.z + (dz / d) * 0.74);
   }
   // as far as the hills and the water's edge
-  const far = hypot(q.x, q.z);
-  if (far > 13) (q.x *= 13 / far), (q.z *= 13 / far);
-  q.x = min(q.x, shoreX(q.z) - 0.45);
+  const far = hypot(q.x, q.z),
+    inn = within(q.x);
+  if (inn);
+  else if (!on('island') ? far > 13 : far > 13 && q.x > -12 && q.z > 5) (q.x *= 13 / far), (q.z *= 13 / far);
+  if (!inn) (q.x = max(WEST, q.x)), (q.z = max(NORTH, min(south(q.x), q.z)));
+  // out over the water only on what has been built there
+  const dry = (x, z) => inn || x <= shoreX(z) - 0.45 || (on('island') && !!pier(x, z, 0.3)) || (on('island') && PIERS.filter(p => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1).length > 1);
+  if (!dry(q.x, q.z)) {
+    if (me.x <= shoreX(me.z) - 0.4) q.x = min(q.x, shoreX(q.z) - 0.45);
+    else if (dry(q.x, me.z)) q.z = me.z;
+    else if (dry(me.x, q.z)) q.x = me.x;
+    else (q.x = me.x), (q.z = me.z);
+  }
+  walled(q);
   if (fight.F.on) (q.x = max(-7.8, q.x)), (q.z = max(-3.1, min(5.6, q.z))); // the street is the ring
   if (me.sl && hypot(q.x - me.x, q.z - me.z) < me.sv * dt * 0.4) me.sv *= Math.exp(-14 * dt); // up against something
   // somebody in your way may have moved you into a wall: out of it again, and with no room at all you stay where you were
   if (inside(q, 0.31, true) && inside(q, 0.21) && !inside({ x: me.x, y: 0.4, z: me.z }, 0.21)) (q.x = me.x), (q.z = me.z);
   me.x = me.x0 = q.x;
   me.z = me.z0 = q.z;
-  if (!first && l > 0.08 && !me.sl && !queue && !snow.on && snow.swing > 0.25 && !aimed()) me.yaw += turn(me.yaw, atan2(walk.vx, walk.vz)) * min(1, dt * 10);
+  // over the shoulder the body stays on the cross, whichever way the feet go: a shooter that turns its back on what it aims at cannot aim
+  if (mode === 'shoulder' && l > 0.08 && !me.sl && !queue && !snow.on && snow.swing > 0.25) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 14);
+  else if (!first && l > 0.08 && !me.sl && !queue && !snow.on && snow.swing > 0.25 && !aimed()) me.yaw += turn(me.yaw, atan2(walk.vx, walk.vz)) * min(1, dt * 10);
   // it swings round behind you by itself, unless you are looking about
-  if (!first && !ptr && l > 0.08 && !me.sl && !aimed()) orbit.az += turn(orbit.az, me.yaw + PI) * min(1, dt * 0.9) * (0.35 * abs(x) + max(0, y));
+  if (!first && !ptr && l > 0.08 && !me.sl && !aimed()) orbit.az += turn(orbit.az, (mode === 'shoulder' ? atan2(walk.vx, walk.vz) : me.yaw) + PI) * min(1, dt * 0.9) * (fight.F.on ? 0.3 : 1) * (0.35 * abs(x) + max(0, y));
 }
 function place(dt) {
   const k = me.k,
@@ -1815,7 +1965,7 @@ function place(dt) {
   } else me.rec = max(0, me.rec - dt * 7);
   k.x = me.x;
   k.z = me.z;
-  k.y = hAt(me.x, me.z);
+  k.y = hAt(me.x, me.z) + (me.lift || 0);
   k.yaw = k.face = me.yaw;
   k.look = null;
   if (me.rag) {
@@ -1829,8 +1979,17 @@ function place(dt) {
   if (me.sl || k.lie > 0.02) k.pose(t, dt, me.sl ? walk.vx : 0, me.sl ? walk.vz : 0);
   else k.pose(t, dt);
   tuck(k.lie > 0.12);
-  if (k.lie > 0.12) return void me.gait.place(1, !k.hidden, 0);
+  if (k.lie > 0.12) {
+    // along the slope, nose first over the edge
+    me.nose = (me.nose || 0) + ((me.air ? -me.vy * 0.05 : -(me.fall || 0)) - (me.nose || 0)) * min(1, dt * 9);
+    p.tilt.rotation.x += Math.atan(me.nose) * k.lie;
+    return void me.gait.place(1, !k.hidden, 0);
+  }
   if (on('steps') && dt > 0) me.gait.walk(dt, ...mv, onIce(me.x, me.z)), me.gait.body(t);
+  if (within(me.x)) {
+    if (me.sit) for (const s of [0, 1]) p.fl[s].rotation.set(-1.1, 0, (s ? -1 : 1) * 0.3);
+    return void me.gait.place(1, !k.hidden);
+  }
   const H = HOLD[gun];
   hand.position.set(...H);
   kickG.position.z = -me.rec * 0.26;
@@ -1897,6 +2056,7 @@ function place(dt) {
       if (me.up > 0.5) me.act.look(C.set(me.x + sin(me.yaw) * 9, 1.2 + (me.pitch || 0) * 9, me.z + cos(me.yaw) * 9), 0.1);
       grips.pose(p, hand, kickG, {
         gun, t,
+        side: mode === 'shoulder' && on('frame') ? max(0, aiming.swing) : 0,
         up: me.up,
         wind: snow.up,
         since: t - (me.shotAt ?? -9),
@@ -1911,12 +2071,24 @@ function place(dt) {
       });
     }
   }
+  if (me.dig > 0) {
+    me.dig -= dt;
+    const u = sin(max(0, me.dig / 0.45) * PI);
+    p.tilt.rotation.x += u * 0.55;
+    p.fl[0].rotation.x -= u * 0.5;
+  }
+  if (me.ride && t > me.ride.at) {
+    // sitting: leaning back, flippers on the edge, feet up in front
+    p.tilt.rotation.x -= 0.3;
+    for (const s of [0, 1]) p.fl[s].rotation.set(0.35, 0, (s ? 1 : -1) * 0.35);
+    return void me.gait.place(1, !k.hidden, 0);
+  }
   if (on('steps')) me.gait.place(0, !k.hidden);
   else me.gait.hide();
 }
 // up at the shoulder: aiming, winding up, shooting, and for a moment after
 function busy() {
-  return snow.on || !!queue || aimed() || !!me.dash || t - (me.shotAt ?? -9) < 1.3;
+  return snow.on || !!queue || aimed() || !!me.dash || (fight.F.on && mode === 'shoulder') || t - (me.shotAt ?? -9) < 1.3;
 }
 // how far up or down something is from where you hold it
 function level(p) {
@@ -1961,7 +2133,7 @@ function setView(m) {
 // Snowballs have two buttons of their own: Throw for the right thumb, Quick for the left
 // the two buttons are for every weapon, wherever there is a cross to aim with
 function armed() {
-  return (gun === 'snowball' || on('power')) && !range.on && !range.out && (mode === 'shoulder' || (first && on('shoulder')));
+  return !within(me.x) && (gun === 'snowball' || on('power')) && !range.on && !range.out && (mode === 'shoulder' || (first && on('shoulder')));
 }
 let shownHow = false;
 function hud1() {
@@ -1974,7 +2146,7 @@ function hud1() {
   $('bThrow').hidden = !s;
   if (s && !shownHow) (shownHow = true), $('hint').classList.remove('off');
   $('bFast').hidden = !s || !on('quick');
-  $('bSlide').hidden = !on('glide') || !(s || first || mode === 'shoulder') || range.on;
+  $('bSlide').hidden = within(me.x) || !on('glide') || !(s || first || mode === 'shoulder') || range.on;
   $('bFight').hidden = !on('fight');
 }
 // Aiming, the shot goes where the cross is, wherever the finger is
@@ -2039,7 +2211,7 @@ function look(dt) {
   const glide = calm ? 0 : dt;
   if (viewGun.visible || first) {
     cam.fov = innerWidth < innerHeight ? 74 : 62;
-    cam.position.set(me.x, 1.22 - 0.72 * min(1, me.k.lie || 0) + hAt(me.x, me.z), me.z);
+    cam.position.set(me.x, 1.22 - 0.72 * min(1, me.k.lie || 0) + hAt(me.x, me.z) + (me.lift || 0), me.z);
     eye.k += (0 - eye.k) * min(1, dt * 6);
     zoomFirst(gun, innerWidth < innerHeight, glide);
     cam.rotation.set(eye.pitch + eye.k + r2() * j * 0.12, eye.yaw + PI + r2() * j * 0.12, r2() * j * 0.1, 'YXZ');
@@ -2064,13 +2236,13 @@ function look(dt) {
       n = now1,
       b = birds[who],
       f = mode === 'follow',
-      G = f ? (b.rag ? [b.rag.x, b.rag.y + 0.35, b.rag.z] : [b.k.p.g.position.x, b.k.p.g.position.y + 0.8, b.k.p.g.position.z]) : walk.roam ? [me.x, hAt(me.x, me.z) + 0.95, me.z] : [1, tall ? 0.9 : 1.25, 0.1],
+      G = f ? (b.rag ? [b.rag.x, b.rag.y + 0.35, b.rag.z] : [b.k.p.g.position.x, b.k.p.g.position.y + 0.8, b.k.p.g.position.z]) : walk.roam ? [me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.95, me.z] : [1, tall ? 0.9 : 1.25, 0.1],
       e = k => (soft ? 1 - Math.exp(-k * dt) : 1);
     cam.fov = tall ? 62 : 46;
     n.az += (orbit.az - n.az) * e(mode === 'shoulder' ? 24 : 11);
     n.el += (orbit.el - n.el) * e(11);
     n.d += (orbit.d - n.d) * e(8);
-    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? 16 : walk.roam && !f ? 9 : 5)));
+    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? (me.ride || me.sl || me.air ? 45 : 16) : walk.roam && !f ? 9 : 5)));
     const el = lean(n.el, n.x, n.z, n.az, n.d + lens.skip, soft ? dt : 0),
       c = cos(el);
     A.set(sin(n.az) * c, sin(el), cos(n.az) * c);
@@ -2084,13 +2256,18 @@ function look(dt) {
       n.wall = w < n.wall ? w : n.wall + (w - n.wall) * min(1, dt * 2.5);
     } else n.wall = 99;
     if (mode === 'shoulder') {
+      // down a hill the view goes down with you, or you would slide out of the bottom of it
+      const dip = me.air && me.sl ? max(-0.5, tilt.v) : me.sl ? max(-0.62, min(0.12, Math.atan(me.fall || 0) * 0.85)) : 0; // in the air it holds still
+      tilt.sit += ((me.ride ? 1 : 0) - tilt.sit) * (calm ? 1 : 1 - Math.exp(-4 * dt));
+      tilt.v += (dip - tilt.v) * (calm ? 1 : 1 - Math.exp(-5 * dt));
+      tilt.fast += ((me.sl ? min(1, max(0, (me.sv || 0) - 7) / 13) : 0) - tilt.fast) * (calm ? 1 : 1 - Math.exp(-3 * dt));
       eye.k += (0 - eye.k) * min(1, dt * 6);
       behind(n, n.az, gun, tall, cam.aspect, (o, d, far) => {
         ray.set(o, d);
         ray.far = far + 0.3;
         // what can thin out does not have to push the camera about
         return ray.intersectObjects(on('clear') ? walls : [...walls, ...props.filter(p => !p.dead && p.r >= 0.4 && p.body).map(p => p.m)], false)[0]?.distance ?? 99;
-      }, glide, on('clear'));
+      }, glide, on('clear'), on('frame'));
       // without that: with your back to something the camera has nowhere to go, and you step out of its way
       if (!on('clear')) me.k.p.g.visible &&= hypot(cam.position.x - me.x, cam.position.z - me.z) > 1.3 + 0.3 * aiming.a || cam.position.y > hAt(me.x, me.z) + 1.9;
     } else {
@@ -2101,6 +2278,13 @@ function look(dt) {
     cam.position.x += r2() * j;
     cam.position.y += r2() * j;
     cam.rotateZ(r2() * j * 0.06);
+  }
+  if (me.sit) {
+    // at the table: from over your own head, near enough to read the cards
+    const tall = innerWidth < innerHeight, [x, z] = card.seatAt(0, tall ? 5.3 : 4.1);
+    cam.fov = tall ? 66 : 46;
+    cam.position.set(x, tall ? 4.9 : 2.9, z);
+    cam.lookAt(card.TABLE.x + (tall ? 0.15 : 0.25), card.TABLE.y + 0.75, card.TABLE.z);
   }
   // a tree the camera is in, or one between it and you, steps aside
   for (const o of trees) {
@@ -2134,10 +2318,18 @@ function look(dt) {
     cam.position.set(me.x + sin(me.yaw + az) * d, y + h, me.z + cos(me.yaw + az) * d);
     cam.lookAt(me.x + sin(me.yaw) * 0.25, y + 0.8, me.z + cos(me.yaw) * 0.25);
   }
+  if (window.testburg.eyeAt) {
+    // tests only: a camera of its own
+    const [e, c] = window.testburg.eyeAt;
+    cam.fov = 50;
+    cam.position.set(...e);
+    cam.lookAt(...c);
+    document.body.classList.add('bare');
+  }
   // a panel over the bottom of a phone: slide the town up into what is left to see
   const open = $('menu'),
     // held upright the buttons cover the lower part, so the cross and everything round it sit a little higher
-    up = !open.hidden && innerWidth < 900 && innerHeight > 480 ? open.offsetHeight * 0.55 : !$('cross').hidden && innerWidth < innerHeight ? innerHeight * 0.12 : 0;
+    up = me.sit ? deal.tall() * 0.42 : !open.hidden && innerWidth < 900 && innerHeight > 480 ? open.offsetHeight * 0.55 : !$('cross').hidden && innerWidth < innerHeight ? innerHeight * 0.12 : 0;
   lifted += (up - lifted) * (calm ? 1 : min(1, dt * 9));
   if (lifted > 0.5) cam.setViewOffset(innerWidth, innerHeight, 0, lifted, innerWidth, innerHeight);
   else if (cam.view?.enabled) cam.clearViewOffset();
@@ -2156,8 +2348,8 @@ function look(dt) {
   }
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
-  if (!on('clear') || first || window.testburg.look) noClear();
-  else if (mode === 'shoulder') clear(cam, A.set(me.x, hAt(me.x, me.z) + 0.7, me.z), true, cam.position.distanceTo(A));
+  if (!on('clear') || first || me.sit || window.testburg.look) noClear();
+  else if (mode === 'shoulder') clear(cam, A.set(me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.7 - 0.35 * min(1, me.k.lie || 0), me.z), true, cam.position.distanceTo(A), 0, 0.6 * min(1, me.k.lie || 0));
   else clear(cam, A.set(now1.x, now1.y, now1.z), false, 0, lens.skip);
   uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
   uLean.value.y = first ? 0.2 : mode === 'shoulder' ? 0.9 : lens.skip + min(2, orbit.d * 0.25); // through its own eyes, the smoke of the gun belongs right in front of you
@@ -2224,19 +2416,23 @@ function apply() {
   U.uF3.value.x = n('sparkle');
   POND.on = uG.w.value.x = n('pond');
   wear(on('whole'));
+  lands.thin(cam.position, true); // what is far off keeps its plain shape
   U.uOne.value = n('whole');
   for (const b of birds) if (b.form && (b.form.h !== 1 || b.form.w !== 1) !== on('bodies')) shape(b, on('bodies'));
   if (on('lives') !== wasLive) {
     wasLive = on('lives');
     for (const b of birds) if (b.st === 'stand') wash(b, ...b.home);
   }
-  develops(n('film'), n('real'), !after || on('ink')); // Before always has its outlines
+  develops(n('film'), n('real'), !after || on('ink'), n('finish'));
+  keepWhole(scene, !on('clear')); // Before always has its outlines
   expose();
   uShape.value = n('shapes');
   uLean.value.x = n('lean');
   uFit.value = n('costume');
   $('stick').hidden = !on('walk');
-  $('bPark').hidden = $('bPark2').hidden = !on('park');
+  $('bPark2').hidden = !on('park');
+  $('bMap').hidden = !on('island');
+  bake.on = on('baked');
   for (const p of props) if (p.kind === 'glass') p.m.material = on('whole') ? mats.pane : mats.glass;
   for (const p of props) if (p.kind === 'board') p.m.visible = (!p.dead || on('popup')) && on('far');
   for (const m of lane.list) if (m.lane) m.parts.forEach(p => ((p.m.visible = on('lane') && !p.dead), p.body && (p.body.off = !on('lane') || p.dead)));
@@ -2286,11 +2482,13 @@ function setHour(id, at) {
   $('hours').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.value === id)));
 }
 let base = { i: 1, haze: 0.0045, env: 1 };
+let out2 = null; // the light in the shadows out of doors, to go back to when you leave the card house
 // snow in the middle of the day is bright enough to burn out, so the lens closes a little then
 const expose = () => (U.uLn.value.z = on('real') ? 0.84 * (on('whole') ? now.expo : 1) : 1);
 function skySet(u) {
   const e = u * u * (3 - 2 * u);
   setTime(e, sun);
+  out2 = [{ ...U.uLkS.value }, { ...U.uLkL.value }];
   sun.position.copy(sun.dir).multiplyScalar(30).add(sun.target.position);
   aimAir(S.sd.value);
   uAir.value = now.shaft;
@@ -2301,7 +2499,29 @@ function skySet(u) {
   mats.pane.emissiveIntensity = 0.35 + now.lamp * 0.75;
   halos.forEach((h, i) => (h.material.opacity = (i === halos.length - 1 ? 0.5 : 0.42) * (0.35 + now.lamp)));
 }
+// The sun's shadows cover 22 metres. In the town that is always the same piece; anywhere else it goes along in steps, each a whole number
+// of dots of the shadow picture, so what stands still keeps the same shadow
+const SX = V(0, 0, 0),
+  SY = V(0, 0, 0);
+function shade() {
+  const T0 = sun.target.position,
+    home = hypot(me.x, me.z) < 9 || range.on || !walk.roam;
+  if (home ? !T0.x && T0.z === -1 && !T0.y : hypot(me.x - T0.x, me.z - T0.z) < 4.5 && abs(hAt(me.x, me.z) - T0.y) < 3) return;
+  if (home) T0.set(0, 0, -1);
+  else {
+    const d = cam.getWorldDirection(A),
+      k = 22 / sun.shadow.mapSize.x;
+    T0.set(me.x + d.x * 2.5, hAt(me.x, me.z), me.z + d.z * 2.5);
+    SX.set(0, 1, 0).cross(sun.dir).normalize();
+    SY.copy(sun.dir).cross(SX);
+    for (const v of [SX, SY]) T0.addScaledVector(v, round(T0.dot(v) / k) * k - T0.dot(v));
+  }
+  sun.position.copy(sun.dir).multiplyScalar(30).add(T0);
+}
 function skyTick(dt) {
+  shade();
+  if (walk.roam && !range.on) sheets(me.x, me.z);
+  lands.thin(cam.position);
   if (skyT < 1) skySet((skyT = min(1, skyT + dt / 3.5)));
   weatherTick(dt, on('sky'), { position: lens.eye }, uPt.value, cloths.ease === 0.6, on('gale') && !range.on && (first || mode === 'shoulder') ? cam : null);
   U.uF3.value.y = on('wind') ? min(2.6, sky.wind / 0.8) : 0;
@@ -2313,14 +2533,52 @@ function skyTick(dt) {
   uAir.value = now.shaft * (1 - sky.storm);
   uMist.value = 1 - sky.storm;
   airSeen();
+  indoors();
   // fresh snow settles into old tracks
   if (on('sky') && sky.snow > 0.05) trails.fade(dt * sky.snow * 0.09), blood.fade(dt * sky.snow * 0.06);
   if (on('sky') && sky.snow > 0.05 && on('cap')) U.uF1.value.w += (1 + sky.snow * 0.25 - U.uF1.value.w) * min(1, dt * 0.2);
   if (!on('town')) return ['wind', 'sea', 'fire'].forEach(n => hum(n, 400, 1, 0));
-  hum('wind', 260 + 260 * sky.wind + 90 * sin(t * 0.7), 1.6, 0.03 + 0.05 * sky.wind + 0.015 * sin(t * 1.1), 'bandpass');
+  hum('wind', 260 + 260 * sky.wind + 90 * sin(t * 0.7), 1.6, (0.03 + 0.05 * sky.wind + 0.015 * sin(t * 1.1)) * (indoor ? 0.25 : 1), 'bandpass');
   hum('sea', 420 + 160 * sin(t * 0.55), 0.5, near(9.5, 1) * (0.09 + 0.05 * sin(t * 0.55)));
-  hum('fire', 900, 0.5, near(...FIRE) * 0.05);
-  if (random() < dt * 7) snd.crackle(near(...FIRE));
+  const warmth = max(near(...FIRE), lands.camp ? near(lands.CAMP.x, lands.CAMP.z) : 0, indoor ? near(INN.x + 12, INN.z - 10) : 0);
+  hum('fire', 900, 0.5, warmth * 0.05);
+  if (random() < dt * 7) snd.crackle(warmth);
+}
+// Inside the card house: its own light, a layer of its own for the camera, and no wind. Where you stand decides it, so whatever takes you
+// away (the map, a fight, Reset) takes you out as well
+let indoor = false;
+function indoors() {
+  const v = within(me.x);
+  if (v !== indoor) {
+    indoor = v;
+    document.body.classList.toggle('inside', v);
+    hand.visible = !v && !range.on; // weapons stay at the door
+    if (v) deck.traverse(o => o.layers.enable(card.IN));
+    cam.layers.set(v ? card.IN : 0);
+    scene.environment = v ? roomLight(hour) : env(hour);
+    if (!v && out2) Object.assign(U.uLkS.value, out2[0]), Object.assign(U.uLkL.value, out2[1]);
+    if (!v) rise(false);
+    setAim(false);
+    unwind(false);
+    queue = null;
+    hud1();
+  }
+  if (!v) return;
+  if (scene.environment !== roomLight(hour)) scene.environment = roomLight(hour);
+  sun.intensity = base.i * { day: 0.75, dusk: 0.8, alpen: 0.8, night: 0.35 }[hour] * sky.dim;
+  scene.environmentIntensity = 1;
+  // lamplight, not the blue of the snow
+  const [a, b] = { day: [[0.48, 0.385, 0.285], [0.64, 0.55, 0.44]], dusk: [[0.45, 0.33, 0.235], [0.56, 0.43, 0.32]], alpen: [[0.45, 0.335, 0.25], [0.56, 0.44, 0.35]], night: [[0.37, 0.265, 0.175], [0.46, 0.34, 0.235]] }[hour];
+  Object.assign(U.uLkS.value, { x: a[0], y: a[1], z: a[2] });
+  Object.assign(U.uLkL.value, { x: b[0], y: b[1], z: b[2] });
+  U.uHz.value.x *= 0.15;
+  uAir.value = 0;
+  U.uF3.value.y = 0;
+}
+// sit down at the table, and get up again
+function rise(v = true) {
+  if (me.sit) (me.sit = 0), (me.y = undefined), deal.stand(), v && ([me.x, me.z] = card.seatAt(0, 3.45)), (me.x0 = me.x), (me.z0 = me.z);
+  document.body.classList.remove('dealt');
 }
 function reset() {
   endFight();
@@ -2341,6 +2599,7 @@ function reset() {
   throws.hide();
   lane.reset();
   roof.reset();
+  lands.clean();
   birds.forEach(b => (b.cold = 0));
   Object.assign(me, { dash: 0, hitDone: false, px: undefined, x: START.x, z: START.z, x0: START.x, z0: START.z, yaw: PI });
   if (there && mode !== 'town') return tidyUp(), go(true);
@@ -2380,11 +2639,13 @@ function size() {
   uAsp.value = cam.aspect;
   uPx.value.set(innerWidth, innerHeight);
 }
+let away = false;
 function tick(dt) {
   t += dt;
   U.uF3.value.z = t;
   S.k.value.z = t;
   skyTick(dt);
+  popTick(dt);
   showTick(dt);
   for (const e of events) e.t += dt;
   if (queue) {
@@ -2403,6 +2664,8 @@ function tick(dt) {
   if (me.dash) dashTick(dt);
   snowHand(dt);
   walkTick(dt);
+  heights(dt);
+  around(dt);
   if (first && !queue && !me.dash) me.yaw = eye.yaw;
   place(dt);
   crowd.length = 0;
@@ -2412,7 +2675,15 @@ function tick(dt) {
     if (b.rag) b.rag.P.slice(0, 3).forEach((p, i) => crowd.push([b.k, p.x, p.y, p.z, [0.31, 0.27, 0.25][i]]));
     else for (const [y, q] of [[0.34, 0.34], [0.72, 0.31], [1.12, 0.25]]) crowd.push([b.k, g.x, g.y + y, g.z, q]);
   }
-  birds.forEach(b => birdTick(b, dt));
+  // too far off to be seen, and nobody is being chased: the town waits
+  const gone = hypot(me.x, me.z) > 38 && !fight.F.on && !birds.some(b => b.rag);
+  if (gone !== away) {
+    away = gone;
+    for (const b of birds) (b.k.p.g.visible = !away), b.cape && (b.cape.m.visible = b.stiff.visible = false);
+  }
+  if (!away) birds.forEach(b => birdTick(b, dt));
+  lands.tick(dt, t, me, DARK(), U.uF3.value.y);
+  deal.tick(dt);
   propTick(dt);
   heavy.tick(
     dt,
@@ -2434,7 +2705,7 @@ function tick(dt) {
     },
   );
   lane.tick(dt, t, on);
-  roof.tick(dt, on, slabbed);
+  roof.tick(dt, on, slabbed, me);
   fightTick(dt);
   shotTick(dt);
   for (const l of loose) l.tick(dt, l === brass || l === shells ? b => b.clink++ < 2 && on('brass') && snd.clink(l === shells ? 0.55 : 1) : l === chunks ? null : null);
@@ -2459,6 +2730,8 @@ function tick(dt) {
   // fire
   const fl = 0.75 + 0.25 * sin(t * 13) * sin(t * 7.3) + 0.12 * sin(t * 23);
   Object.assign(U.uFire.value, { x: FIRE[0], y: 0.75, z: FIRE[1], w: on('fire') ? fl * (0.9 + now.lamp * 1.5) : 0 });
+  if (lands.camp) Object.assign(U.uFire.value, { x: lands.CAMP.x, y: hAt(lands.CAMP.x, lands.CAMP.z) + 0.75, z: lands.CAMP.z });
+  if (indoor) Object.assign(U.uFire.value, { x: INN.x + 12, y: 1.0, z: INN.z - 9.2, w: on('fire') ? fl * 2.6 : 0 });
   halos[halos.length - 1].scale.setScalar(3.2 + fl * 0.5);
   if (!on('fire')) fire.was.children.forEach((c, i) => c.scale.set(1 + 0.12 * sin(t * 9 + i), 1 + 0.2 * sin(t * 11 + i * 2), 1));
   else if (random() < dt * 13) sparks.add({ x: FIRE[0] + r2() * 0.2, y: 0.6, z: FIRE[1] + r2() * 0.2, vx: r2() * 0.4 + U.uF3.value.y * 0.6, vy: 3.4 + random() * 1.6, vz: r2() * 0.4, life: 0.5 + random() * 0.5, w: 0.02, c: '#ff9a3a', k: 1.6 });
@@ -2466,7 +2739,8 @@ function tick(dt) {
   if (on('flow')) for (let i = 0; i < 2; i++) if (random() < dt * 30) puff(10.7 + r2() * 1, -0.25, -8.7 + r2() * 0.5, r2() * 0.7, 0.8 + random() * 0.9, 0.5 + r2() * 0.6, 0.35 + random() * 0.4, 1 + random() * 0.6, ICY[0], 0.6, 0.22);
   if (random() < dt * (on('wind') ? 9 : 3)) puff(-9 + random() * 14, 2 + random() * 4, r2() * 7, 0.5 + U.uF3.value.y * 1.1, -0.5, r2() * 0.3, 0.05, 6, ICY[2], 0, 0.85);
   // cloth last, once everybody is where they are going to be
-  for (const b of [...birds, me]) {
+  const out = away ? [me] : [...birds, me];
+  for (const b of out) {
     b.k.p.g.updateMatrixWorld(true);
     b.act.tick(dt, t, on);
     b.k.p.g.updateMatrixWorld(true);
@@ -2474,7 +2748,8 @@ function tick(dt) {
   }
   const fit = on('costume');
   shapes.length = 0;
-  for (const b of [...birds, me]) if (!b.k.hidden) shapes.push((b.shape = shapeOf(b.k, b.shape)));
+  for (const b of out) if (!b.k.hidden) shapes.push((b.shape = shapeOf(b.k, b.shape)));
+  if (away) return;
   for (const b of birds) b.sway.hang(dt, t, b.k.hidden ? null : b.shape, on('sway'));
   if (on('cloth')) {
     for (const b of birds)
@@ -2551,6 +2826,7 @@ export function draw(dt, real = dt) {
     w.e.style.opacity = min(1, (1.3 - w.t) * 3);
     if (w.t > 1.3 || A.z > 1) w.e.remove(), words.splice(words.indexOf(w), 1);
   }
+  feet.tick(on('finish') && !range.on, [...birds, me], heavy.list);
   gather();
   trails.draw(R);
   blood.draw(R);
@@ -2582,6 +2858,7 @@ function target(x, y) {
   return h.p;
 }
 function fire1(x, y, held) {
+  if (within(me.x)) return; // weapons stay at the door
   if (range.out) {
     if (held) return;
     const p = target(x, y);
@@ -2749,6 +3026,7 @@ $('list').onchange = e => {
   F[e.target.name] = e.target.checked;
   after = true;
   save();
+  if (e.target.name === 'cardhouse' && on('cardhouse') !== HOUSE) return location.reload(); // the land itself is another one
   apply();
 };
 const every = v => {
@@ -2992,7 +3270,7 @@ function problem() {
 let there = false;
 function go(v) {
   there = v && on('lane');
-  Object.assign(me, there ? { x: lane.LINE.x, z: lane.LINE.z, yaw: 0 } : { x: START.x, z: START.z, yaw: PI }, { px: undefined, dash: 0 });
+  Object.assign(me, there ? { x: lane.LINE.x, z: lane.LINE.z, yaw: 0 } : { x: START.x, z: START.z, yaw: PI }, { px: undefined, dash: 0, y: undefined, ride: null, hop: null, run: null, sl: 0, air: false });
   me.x0 = me.x;
   me.z0 = me.z;
   walk.vx = walk.vz = 0;
@@ -3031,7 +3309,6 @@ function setPark(v) {
   for (const e of document.body.children) if (e !== park && e.id !== 'bTown') e.inert = v; // the buttons underneath cannot be reached
   (v ? $('bTown') : parkFrom)?.focus({ preventScroll: true });
 }
-press('bPark', () => setPark(true));
 press('bPark2', () => setPark(true));
 press('bTown', () => setPark(false));
 press('bLane', () => {
@@ -3040,7 +3317,7 @@ press('bLane', () => {
 });
 // ---- a belly slide, to get somewhere fast or out of the way ---------------------------------------------------------------------
 function glide() {
-  if (!on('glide') || me.sl || me.slCool || range.on || range.out || me.dash || me.out || !['shoulder', 'first'].includes(mode)) return false;
+  if (within(me.x) || !on('glide') || me.sl || me.slCool || range.on || range.out || me.dash || me.out || !['shoulder', 'first'].includes(mode)) return false;
   const K = walk.keys,
     x = walk.x || (K.d ? 1 : 0) - (K.a ? 1 : 0),
     y = walk.y || (K.w ? 1 : 0) - (K.s ? 1 : 0),
@@ -3057,18 +3334,332 @@ function glide() {
 }
 function sliding(dt, to, ice) {
   me.sl += dt;
-  me.sv *= Math.exp(-(ice ? 0.45 : 1.5) * dt);
+  // a hill pulls you down it, and a bank turns you back
+  const s = sin(me.sa),
+    c = cos(me.sa),
+    fall = (hAt(me.x + s * 0.4, me.z + c * 0.4) - hAt(me.x - s * 0.4, me.z - c * 0.4)) / 0.8,
+    side = (hAt(me.x + c * 0.4, me.z - s * 0.4) - hAt(me.x - c * 0.4, me.z + s * 0.4)) / 0.8,
+    hill = hypot(fall, side) > 0.1;
+  me.fall = fall;
+  if (!me.air) {
+    me.sv *= Math.exp(-(ice ? (onLake(me.x, me.z) ? 0.22 : 0.45) : fall < -0.06 ? 0.14 : me.fast ? (me.z > FOOT + 2 ? 3.4 : 0.55) : 1.5) * dt);
+    if (hill) (me.sv = min(28, max(0, me.sv - (fall / hypot(1, fall)) * 17 * dt))), (me.sa -= max(-1, min(1, side)) * 1.5 * dt);
+  }
   if (to !== null) me.sa += max(-1.8 * dt, min(1.8 * dt, turn(me.sa, to))); // it can be bent a little
   me.yaw = me.sa;
   walk.vx = sin(me.sa) * me.sv;
   walk.vz = cos(me.sa) * me.sv;
   groove(me);
-  if (me.sv > 2.3 && me.sl < 2.2) return;
+  if (me.air || (me.sv > 2.3 && (me.sl < 2.2 || me.fall < -0.06 || onLake(me.x, me.z) || (me.fast && me.sv > 3)))) return;
+  me.fast = false;
   me.sl = 0;
   me.slCool = 0.35;
   walk.vx *= 0.7;
   walk.vz *= 0.7;
 }
+// ---- up and down: off the end of a jump you fly, and you sit on a chair of the lift ----------------------------------------------------
+function heights(dt) {
+  const under = hAt(me.x, me.z),
+    g = under + lands.floor(me.x, me.z);
+  if (me.sit) (me.y = me.sit), (me.air = false), (me.vy = 0);
+  else if (me.ride || me.hop) (me.y = (me.ride || me.hop).y ?? g), (me.air = false), (me.vy = 0);
+  else if (me.y === undefined || !dt) (me.y = g), (me.air = false), (me.vy = 0);
+  else if (me.air) {
+    me.vy -= 19 * dt;
+    me.y += me.vy * dt;
+    me.flown += dt;
+    if (me.y <= g) {
+      me.y = g;
+      me.air = false;
+      if (me.sl) me.sv = min(28, me.sv + max(0, -me.vy) * min(0.4, max(0, -(me.fall || 0)))); // come down on a slope and the drop turns into speed
+      for (let i = 0; i < 16; i++) puff(me.x + r2() * 0.4, g + 0.08, me.z + r2() * 0.4, r2() * 2 + walk.vx * 0.2, 0.8 + random() * 1.6, r2() * 2 + walk.vz * 0.2, 0.1 + random() * 0.12, 0.6, ICY[0]);
+      snd.thud(0.5);
+      jolt(0.18);
+      if (me.flown > 0.45) say(`${me.flown.toFixed(1)} s in the air!`, me.x, me.y + 1.8, me.z, '#ffd83d');
+    }
+  } else {
+    const next = me.y + me.vy * dt - 9.5 * dt * dt;
+    if (me.sl && me.sv > 4 && g < next - 2 * dt && me.vy > -14) (me.air = true), (me.flown = 0), (me.y = next), (me.vy -= 19 * dt);
+    else if (!me.sl && g < me.y - 0.8) (me.air = true), (me.flown = 0), (me.vy = 0); // hopped off the lift
+    else (me.vy = max(-12, min(9, (g - me.y) / dt))), (me.y = g);
+  }
+  me.lift = me.y - under;
+  // a run is timed from the top to the foot of the hill
+  if (me.sl && me.z < HEAD + 4.5 && !me.run && !me.ride) me.run = { t: 0, x: 0, n: 0 };
+  if (me.run) {
+    const r = me.run;
+    r.t += dt;
+    r.n++;
+    // which run you are on is settled near the top. Leave it for another, and there is no time
+    const on1 = q => abs(me.x - q.x - (q.name === 'Switchback' ? weave(me.z) * 0.5 : 0)) < q.wide + 2.5;
+    if (!r.w && me.z > HEAD + 12) r.w = RUNS.find(on1) || 'none';
+    if (r.w && me.z < FOOT - 9 && (r.w === 'none' || !on1(r.w)) && !r.off) (r.off = true), toast('Off the run. No time this way', 2.5);
+    if (me.sl) me.fast = true;
+    if (r.t > 45 || (!me.sl && !me.air) || me.z < NORTH) me.run = null;
+    else if (me.z > FOOT - 4 && (r.off || !r.w || r.w === 'none')) me.run = null;
+    else if (me.z > FOOT - 4) {
+      const w = r.w,
+        best = store.get('runs', {}),
+        old = best[w.name];
+      me.run = null;
+      if (!old || r.t < old) store.set('runs', { ...best, [w.name]: +r.t.toFixed(2) });
+      toast(`${w.name}: ${r.t.toFixed(1)} s. ${old ? (r.t < old ? `Your best by ${(old - r.t).toFixed(1)}!` : `Best ${old.toFixed(1)}`) : 'That is the time to beat'}`, 5);
+    }
+  }
+}
+function riding() {
+  const r = me.ride,
+    u = t - r.at;
+  walk.vx = walk.vz = 0;
+  me.yaw += turn(me.yaw, PI) * 0.15;
+  if (u < 0) return void ((me.x += (LIFT.x + 0.95 - me.x) * 0.12), (me.z += (LIFT.z0 - 0.1 - me.z) * 0.12), (r.y = hAt(me.x, me.z)));
+  me.x = LIFT.x + 0.95;
+  me.z = LIFT.z0 - u * lands.SPEED;
+  r.y = max(hAt(me.x, me.z), lands.seatY(me.z) - 0.08);
+  me.z -= 0.3; // in front of the back rest
+  if (me.z > LIFT.z1 + 0.1) return;
+  Object.assign(me, { ride: null, x: LIFT.x + 1.2, z: LIFT.z1 - 1, y: undefined, px: undefined, yaw: 0 });
+  orbit.az = PI;
+  aiming.pitch = -0.12;
+  toast('Pick a run and press Slide');
+}
+// snow that has been packed is a wall: you stop at it, or go through it if you come sliding
+function walled(q) {
+  if (!inLab(q.x, q.z, -0.4)) return;
+  const y = hAt(me.x, me.z) + 0.42,
+    l = hypot(q.x - me.x, q.z - me.z),
+    hit = (x, z) => {
+      const d = hypot(x - me.x, z - me.z);
+      if (d < 1e-5) return false;
+      const a = me.x + ((x - me.x) / d) * (d + 0.3),
+        b = me.z + ((z - me.z) / d) * (d + 0.3);
+      return hAt(a, b) > y && lands.packed(a, b);
+    };
+  if (l < 1e-5 || !hit(q.x, q.z)) return;
+  if (me.sl && me.sv > 3) {
+    for (const d of [0.3, 0.8]) lands.wreck(q.x + sin(me.sa) * d, q.z + cos(me.sa) * d, 0.85);
+    me.sv *= 0.62;
+    snd.smash();
+    say('Crunch!', q.x, hAt(me.x, me.z) + 1.7, q.z, '#ffffff');
+    for (let i = 0; i < 24; i++) puff(q.x + r2() * 0.5, y + random(), q.z + r2() * 0.5, r2() * 2.4, 1 + random() * 2, r2() * 2.4, 0.1 + random() * 0.12, 0.7, ICY[i % 3]);
+  } else if (!hit(q.x, me.z)) q.z = me.z;
+  else if (!hit(me.x, q.z)) q.x = me.x;
+  else (q.x = me.x), (q.z = me.z);
+}
+// ---- the map, and going there ------------------------------------------------------------------------------------------------------------
+let toastT = 0;
+function toast(s, secs = 3.4) {
+  $('tale').textContent = s;
+  $('tale').hidden = !s;
+  toastT = s ? secs : 0;
+}
+const BOX = [-63, -108, HOUSE ? 34 : 19, 37]; // what the map shows: west, north, east, south
+function drawMap() {
+  const c = $('mapC'),
+    k = 3,
+    w = (c.width = (BOX[2] - BOX[0]) * k),
+    h = (c.height = (BOX[3] - BOX[1]) * k),
+    q = c.getContext('2d'),
+    I = q.createImageData(w, h);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      // straight from the ground itself, lit from the north-west, so the map cannot be wrong
+      const x = BOX[0] + (i + 0.5) / k,
+        z = BOX[1] + (j + 0.5) / k,
+        y = hAt(x, z),
+        s = (hAt(x + 0.6, z) - y) * 150 + (hAt(x, z + 0.6) - y) * 110,
+        sea = x > shoreX(z) && y < SEA,
+        ice = onIce(x, z) && x < shoreX(z) - 1.2,
+        path = !sea && (onPath(x, z) < 0.5 || (hypot(x, z) < 8 && abs(z - 1.2) < 0.7)) && (x * 0.7 + z) % 1.6 > -1.6 + 0.5 && abs((x * 0.8 + z * 1.1) % 1.5) > 0.6,
+        u = max(0, min(1, y / 27)),
+        l = max(-75, min(24, s)) - (!sea && Math.floor(y / 3) !== Math.floor(hAt(x + 0.34, z + 0.2) / 3) ? 26 : 0),
+        [a, b, d] = sea ? (y < SEA - 1.2 ? [38, 92, 140] : [70, 148, 186]) : ice ? [120, 196, 230] : path ? [150, 122, 98] : [196 + 52 * u + l, 214 + 36 * u + l, 234 + 18 * u + l * 0.7];
+      I.data.set([a, b, d, 255], (j * w + i) * 4);
+    }
+  q.putImageData(I, 0, 0);
+  // the woods, the runs and the roofs
+  const X = x => (x - BOX[0]) * k,
+    Z = z => (z - BOX[1]) * k,
+    M = new T.Matrix4();
+  for (const o of wood2) for (let i = 0; i < o.count; i++) {
+    o.getMatrixAt(i, M);
+    const [x, z] = [X(M.elements[12]), Z(M.elements[14])];
+    q.fillStyle = '#2f6b50';
+    q.beginPath();
+    q.moveTo(x, z - 5);
+    q.lineTo(x + 3, z + 2);
+    q.lineTo(x - 3, z + 2);
+    q.fill();
+  }
+  q.lineWidth = 2;
+  for (const r of RUNS) {
+    q.strokeStyle = r.color;
+    q.beginPath();
+    for (let z = HEAD + 2; z < FOOT; z++) q.lineTo(X(r.x + (r.name === 'Switchback' ? weave(z) : 0)), Z(z));
+    q.stroke();
+  }
+  q.strokeStyle = '#26333f';
+  q.lineWidth = 1;
+  q.strokeRect(X(LAB.x - LAB.e), Z(LAB.z - LAB.e), 16 * k, 16 * k);
+  q.beginPath();
+  q.moveTo(X(LIFT.x), Z(LIFT.z0));
+  q.lineTo(X(LIFT.x), Z(LIFT.z1));
+  q.stroke();
+  for (const h of [...HOMES, { ...spot('cards'), wall: '#c23b32' }, { x: -3.1, z: -4.7, wall: '#875433' }]) (q.fillStyle = h.wall), q.fillRect(X(h.x) - 5, Z(h.z) - 4, 10, 8), q.strokeRect(X(h.x) - 5, Z(h.z) - 4, 10, 8);
+}
+let mapped = false;
+const at = (x, z) => [((x - BOX[0]) / (BOX[2] - BOX[0])) * 100, ((z - BOX[1]) / (BOX[3] - BOX[1])) * 100];
+function setMap(v) {
+  if (v && (fight.F.on || park)) return;
+  if (v && !mapped) {
+    mapped = true;
+    drawMap();
+    $('mapP').innerHTML = PLACES.map(p => `<button value="${p.id}" style="left:${at(p.x, p.z)[0]}%;top:${at(p.x, p.z)[1]}%;--k:${p.color}">${p.tag || p.name}</button>`).join('');
+    $('mapL').innerHTML = PLACES.map(p => `<li><button value="${p.id}" style="--k:${p.color}"><b>${p.name}</b> <span>${p.for}</span></button></li>`).join('');
+    for (const e of $('mapL').querySelectorAll('button > *')) e.style.pointerEvents = 'none';
+    $('mapL').onclick = $('mapP').onclick = e => e.target.value && (setMap(false), travel(e.target.value));
+  }
+  $('map').hidden = !v;
+  $('bMap').setAttribute('aria-expanded', String(v));
+  if (v) {
+    const [x, y] = at(me.x, me.z);
+    Object.assign($('mapY').style, { left: x + '%', top: y + '%', transform: `translate(-50%,-50%) rotate(${180 - (me.yaw * 180) / PI}deg)` });
+    walk.x = walk.y = 0;
+    $('mapX').focus({ preventScroll: true });
+  } else $('bMap').focus({ preventScroll: true });
+}
+function travel(id) {
+  const p = spot(id);
+  if (!p || fight.F.on) return;
+  if (range.on || range.out) range.leave?.();
+  go(id === 'range');
+  if (id !== 'range') {
+    const [x, z, yaw] = p.at;
+    Object.assign(me, { x, z, yaw, x0: x, z0: z });
+    orbit.az = yaw + PI;
+    eye.yaw = yaw;
+    me.gait.reset();
+  }
+  cut.k = 1; // it is not flown there: the camera would go through a hill
+  Object.assign(now1, { x: me.x, y: hAt(me.x, me.z) + 0.95, z: me.z, az: orbit.az });
+  was = null;
+  toast(p.name + '. ' + p.for);
+}
+// a wall or a tower of snow right in front of you: you can get up on it
+function ledge() {
+  if (!inLab(me.x, me.z, 0.3) || me.sl || me.air || me.hop) return null;
+  for (const d of [0.7, 1, 1.3]) {
+    const x = me.x + sin(me.yaw) * d,
+      z = me.z + cos(me.yaw) * d,
+      up = hAt(x, z) - hAt(me.x, me.z);
+    if (lands.packed(x, z) && up > 0.45 && up < 4.2) {
+      // a little farther in, where it is flat
+      const X = me.x + sin(me.yaw) * (d + 0.28),
+        Z = me.z + cos(me.yaw) * (d + 0.28);
+      return ['climb', 'Climb up', lands.packed(X, Z) && hAt(X, Z) > hAt(x, z) - 0.25 ? [X, Z] : [x, z]];
+    }
+  }
+  return null;
+}
+// where you are now, and what can be done right there
+let was = null,
+  kit = true,
+  sure = 0, // until when a second press of Clear counts
+  chosen = 'wall', // what the blue shape in the building zone shows
+  deed = null;
+const DARK = () => hour !== 'day';
+function around(dt) {
+  if (toastT > 0 && (toastT -= dt) <= 0 && !lands.telling()) toast('');
+  const p = PLACES.find(q => hypot(q.x - me.x, q.z - me.z) < q.r + (q.id === was?.id ? 1.5 : 0));
+  // what you were just told comes first: a name can wait
+  if (p && p !== was && (toastT <= 0 || was === null)) {
+    if (was !== null && p.id !== 'lake') toast(p.name + '. ' + p.for);
+    was = p;
+  } else if (!p && was) was = undefined;
+  const lab = inLab(me.x, me.z) && !range.on && on('island') && !fight.F.on;
+  $('kit').hidden = !(lab && kit);
+  $('guns').hidden = lab && kit;
+  lands.plan(lab && kit && inLab(me.x, me.z) && !me.sl ? chosen : null, me);
+  document.body.classList.toggle('lab', lab);
+  if (me.ride && me.ride.side === undefined) (me.ride.side = 1), (orbit.az = -0.95);
+  deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : (me.sit ? null : within(me.x) && hypot(me.x - card.TABLE.x, me.z - card.TABLE.z) < 3.9 ? ['sit', 'Sit down and play'] : lands.offer(me, DARK())) || ledge() || (lab && !kit ? ['kit', 'Build'] : null);
+  const b = $('bDo');
+  b.hidden = !deed;
+  if (deed && b.textContent !== deed[1]) b.textContent = deed[1];
+}
+const DO = {
+  door: way => {
+    if (!card.push(way, (x, z, yaw) => {
+      Object.assign(me, { x, z, yaw, x0: x, z0: z, px: undefined, y: undefined, sl: 0, air: false, hop: null, run: null });
+      orbit.az = yaw + PI;
+      eye.yaw = yaw;
+      aiming.pitch = within(x) ? -0.12 : -0.07;
+      me.gait.reset();
+      walk.vx = walk.vz = 0;
+      cut.k = 1;
+      Object.assign(now1, { x, y: hAt(x, z) + 0.95, z, az: orbit.az, wall: 1.6 });
+      indoors();
+      shade();
+      toast('');
+    })) return;
+    snd.wood();
+    setTimeout(snd.wood, 420);
+  },
+  sit: () => {
+    const [x, z] = card.seatAt(0);
+    Object.assign(me, { x, z, x0: x, z0: z, px: undefined, sit: card.TABLE.y + 0.32, yaw: PI / 2 });
+    me.gait.reset();
+    orbit.az = -PI / 2;
+    document.body.classList.add('dealt');
+    deal.sit();
+    toast('');
+  },
+  climb: ([x, z]) => (me.hop = { t: 0, x0: me.x, z0: me.z, y0: hAt(me.x, me.z), x, z }),
+  lift: () => (me.sl = 0, me.run = null, queue = null, me.ride = { at: lands.nextChair(t), y: hAt(me.x, me.z) }),
+  off: () => (me.ride = null),
+  tale: () => lands.story(),
+  dusk: () => (setHour('dusk'), toast('The sun goes down. Somebody is lighting a fire')),
+  kit: () => (kit = true),
+  knock: h => (snd.wood(), setTimeout(snd.wood, 160), setTimeout(() => (toast(lands.answer(h.id), 4.2), on('roof') && lands.shake(h.id)), 420)),
+};
+const MAKE = {
+  guns: () => (kit = false),
+  scoop() {
+    const x = me.x + sin(me.yaw) * 0.95 - LAB.x,
+      z = me.z + cos(me.yaw) * 0.95 - LAB.z;
+    me.dig = 0.45;
+    if (plot.carried > 0.95) return toast('Your flippers are full. Pack it somewhere');
+    if (abs(x) > LAB.e - 0.9 || abs(z) > LAB.e - 0.9) return toast('Too close to the edge');
+    const q = plot.scoop(x, z) + plot.scoop(x, z);
+    if (q < 0.004) return toast('That is ice. Dig where the snow is deep');
+    snd.snow();
+    for (let i = 0; i < 10; i++) puff(LAB.x + x + r2() * 0.2, hAt(me.x, me.z) + 0.15, LAB.z + z + r2() * 0.2, r2(), 1 + random() * 1.4, r2(), 0.08 + random() * 0.08, 0.5, ICY[0]);
+    toast(`Carrying ${round((plot.carried / 0.96) * 100)}% of what you can`, 1.6);
+  },
+  pack() {
+    const x = me.x + sin(me.yaw) * 1.05 - LAB.x,
+      z = me.z + cos(me.yaw) * 1.05 - LAB.z;
+    me.dig = 0.45;
+    if (plot.carried < 0.005) return toast('Scoop some snow first');
+    if (abs(x) > LAB.e - 0.9 || abs(z) > LAB.e - 0.9) return toast('Too close to the edge');
+    plot.deposit(x, z);
+    snd.thud(0.35);
+    toast(plot.carried > 0.01 ? `${round((plot.carried / 0.96) * 100)}% left to pack` : 'All packed', 1.6);
+  },
+  ...Object.fromEntries(['wall', 'low', 'tower', 'fort'].map(k => [k, () => toast(lands.build(k, me.x, me.z, me.yaw) ? { wall: 'The crew is on it: a wall right in front of you', low: 'The crew is on it: a low wall to shoot over', tower: 'The crew is on it: a tower with a floor on top', fort: 'A whole fort. It takes the crew about a minute' }[k] : 'It already stands that high')])),
+  clear: () => (t < sure ? (lands.clean(), (sure = 0), toast('Fresh snow')) : ((sure = t + 3.5), toast('Press Clear again and everything built here is gone'))),
+};
+$('kit').onclick = e => e.target.value && (wake(), (chosen = ['fort', 'clear', 'guns'].includes(e.target.value) ? 'wall' : e.target.value), did(e.target.textContent), MAKE[e.target.value]());
+press('bDo', () => deed && DO[deed[0]](deed[2]));
+press('bMap', () => setMap($('map').hidden));
+press('mapX', () => setMap(false));
+lands.onTell(
+  Object.assign(s => toast(s), {
+    tale: s => (s ? toast(s, 99) : toast('')),
+    pluck: (f, v) => snd.pluck(f, v),
+    hey: (w, x, y, z) => say(w, x, y, z, '#ffffff'),
+  }),
+);
 function groove(b) {
   const a = b === me ? me.sa : b.yaw;
   if (on('trails')) trails.add(b.x - sin(a) * 0.2, b.z - cos(a) * 0.2, 0.27, PI / 2 - a, [1, 1, 1], 0.14);
@@ -3194,7 +3785,8 @@ function cheer(b) {
 }
 function startFight(kind) {
   if (park) return;
-  if (there) go(false);
+  if (there || hypot(me.x, me.z) > 9) go(false);
+  setMap(false);
   reset();
   if (mode !== 'shoulder' && !first) go(false);
   const want = kind === 'snow' ? 'snowball' : gun === 'snowball' ? 'rifle' : gun;
@@ -3457,6 +4049,17 @@ async function warm() {
   arm(g);
   rehearsal = false;
 }
+// the inside of the card house is drawn once behind the loading screen, so that the first time you open the door nothing has to be made
+async function warmIn() {
+  if (!HOUSE) return;
+  const [x, z] = [me.x, me.z];
+  Object.assign(me, { x: INN.x + 2, z: INN.z });
+  roomLight(hour);
+  draw(0.016);
+  draw(0.016);
+  Object.assign(me, { x, z, x0: x, z0: z, px: undefined, y: undefined });
+  draw(0.016);
+}
 async function start() {
   furnish();
   lane.build(props.filter(p => p.kind.startsWith('snow')));
@@ -3470,6 +4073,7 @@ async function start() {
   scene.traverse(o => o.isMesh && (o.castShadow || o.solid) && !o.isInk && !o.isInstancedMesh && o.geometry.attributes.position.count > 8 && o !== flag.m && !cloths.some(c => c.m === o) && !birds.some(b => b.rod === o.parent) && solidsM.push(o));
   // whatever belongs to the place may thin out when it is in the way
   for (const o of [...solidsM, ...wash1.map(c => c.m), flag.m, oldFlag, ...scene.children.filter(o => o.isInstancedMesh && o.material.defines?.GRAIN)]) o.traverse(q => q.material && !q.isInk && [q.material].flat().forEach(m => m.isMeshStandardMaterial && !('SCENERY' in m.defines) && scenery(m, !o.isInstancedMesh && !o.prop)));
+  solidsM.forEach(o => o.roof || quicken(o)); // all but the snow on the roof, which changes shape
   walls = solidsM.filter(o => {
     o.geometry.computeBoundingSphere();
     return !o.prop && !trees.includes(o) && o.parent === scene && !shots.length && o.geometry.boundingSphere.radius * o.scale.x > 0.9 && !wash1.some(c => c.m === o);
@@ -3479,6 +4083,7 @@ async function start() {
   block.position.set(-3.1, 1.6, -4.7);
   block.updateMatrixWorld();
   walls.push(block);
+  lands.list(o => trees.includes(o) || props.some(p => p.m === o) || cloths.some(c => c.m === o) || o === flag.m || o === oldFlag);
   size();
   setHour(['day', 'dusk', 'alpen', 'night'].includes(keep1.hour) ? keep1.hour : hour, true);
   if (['snow', 'blizzard'].includes(keep1.wx)) weather(keep1.wx);
@@ -3509,7 +4114,12 @@ async function start() {
       if (!v) setView('town');
     },
   });
+  for (const o of [sun, sun.target, dome, me.k.p.g]) o.traverse(q => q.layers.enable(card.IN));
+  ray.layers.enable(card.IN);
+  deal.wire({ say, up: rise, flick: () => snd.pop(0.35), no: () => snd.thud(0.2), win: v => (v ? snd.pop(1) : snd.thud(0.4), toast(v ? 'You win the hand!' : '')) });
+  document.head.appendChild(document.createElement('style')).textContent = '.inside :is(#bThrow,#bFast,#bSlide,#bAim,#bSide,#guns,#cross,#bFight,#hint){display:none!important}.dealt :is(#bot,#bDo){display:none!important}';
   await warm();
+  await warmIn();
   // old trails, so the snow has been walked on
   for (let i = 0; i < 46; i++) trails.add(-4 + i * 0.19, 3 + 0.5 * sin((-4 + i * 0.19) * 0.7), 0.27, 0, [1, 1, 1], 0.5);
   draw(0.016);
@@ -3528,4 +4138,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

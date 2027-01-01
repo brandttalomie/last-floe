@@ -2,7 +2,7 @@
 // real snow needs on top: wind ridges that catch low light and shade each other, grain, cut and packed faces, and shaded hollows.
 import * as T from 'three';
 import { hAt } from '../src/world.js';
-import { groundM } from '../src/town.js';
+import { groundM as town0 } from '../src/town.js';
 import { N, SPAN, DX } from './snow.mjs';
 const E = SPAN / 2,
   { min, max } = Math;
@@ -11,15 +11,22 @@ const swap = (s, a, b) => {
   if (!s.includes(a)) throw new Error('surface.mjs: the ground in town.js has changed, look for "' + a.slice(0, 40) + '"');
   return s.replace(a, b);
 };
-const town = groundM.onBeforeCompile;
+// a material of its own, so the ground round it stays as it is
+export const groundM = town0.clone();
+groundM.defines = { ...town0.defines }; // clone() forgets them
+export const uPlot = { value: new T.Vector3() }; // its middle, and 1 if it lies in somebody else's ground: then it goes over into that towards the edge
+const town = town0.onBeforeCompile;
 groundM.onBeforeCompile = (s, R) => {
   town(s, R);
   s.uniforms.uSnow = uSnow;
+  s.uniforms.uPlot = uPlot;
   let v = swap(s.vertexShader, 'attribute float sh;', 'attribute float sh; attribute vec4 wk; varying vec4 vWk;');
   s.vertexShader = swap(v, 'vSh = sh;', 'vSh = -99.; vWk = wk;'); // -99: no shore anywhere near
-  let f = swap(s.fragmentShader, 'varying float vSh;', 'varying float vSh; varying vec4 vWk; uniform float uSnow; float gUp, gMs, gWall, gFlat;');
+  let f = swap(s.fragmentShader, 'varying float vSh;', 'varying float vSh; varying vec4 vWk; uniform float uSnow; uniform vec3 uPlot; float gIn; float gUp, gMs, gWall, gFlat;');
   // footprints do not show through snow that has been dug away or piled on top
   f = swap(f, 'inside *= 1. - .92 * pond;', 'inside *= 1. - .92 * pond; inside *= 1. - max(smoothstep(.12, .3, -vWk.x), max(smoothstep(.06, .2, vWk.x), vWk.z));');
+  // soot and paint lie on the snow: seen from above they would run down a wall in long streaks
+  f = swap(f, 'near2.x * near2.y * uGk.z', 'near2.x * near2.y * uGk.z * smoothstep(.5, .85, inverseTransformDirection(normalize(vNormal), viewMatrix).y)');
   // Testburg's pond, wherever the ice is bare: on the ponds, and at the bottom of what has been dug right out
   const i0 = f.indexOf('float pd = '),
     i1 = f.indexOf(';', i0);
@@ -31,6 +38,7 @@ groundM.onBeforeCompile = (s, R) => {
     f,
     '#include <color_fragment>',
     `#include <color_fragment>
+    { vec2 pe = abs(vWp.xz - uPlot.xy); gIn = uPlot.z > .5 ? smoothstep(7.95, 5.6, max(pe.x, pe.y)) : 1.; } vec3 was1 = diffuseColor.rgb; vec2 was2 = gSl;
     gUp = 0.; gMs = 1.; gWall = 0.; gFlat = 1.; vec3 iceC = diffuseColor.rgb;
     if (uSnow > .5) {
       vec3 gn = inverseTransformDirection(normalize(vNormal), viewMatrix), sL = normalize(uSd);
@@ -39,22 +47,24 @@ groundM.onBeforeCompile = (s, R) => {
       float steep = smoothstep(.72, .4, gn.y) * hard; gWall = steep; gFlat = smoothstep(.62, .85, gn.y);
       // ridges cut by the wind: long one way, short the other, and only where nobody has been
       vec2 wn = vec2(.92, .39), wt = vec2(-.39, .92); vec2 rq = vec2(dot(q, wn) * .15, dot(q, wt) * .34) + a2.xy * .11;
-      vec4 r1 = texture2D(uWarp, rq), r2 = texture2D(uWarp, rq * 2.7 + .31);
+      vec2 rx = dFdx(rq), ry = dFdy(rq); vec4 r1 = texture2D(uWarp, rq), r2 = texture2D(uWarp, rq * 2.7 + .31);
       vec2 rs = (r1.xy - .5) * vec2(.45, 1.) + (r2.xy - .5) * vec2(.4, .6) * n1; vec2 ridge = wn * rs.x + wt * rs.y;
       // the lee side of each ridge lies in its shadow: look a little way towards the sun, and see whether it is higher there
-      vec2 sd2 = vec2(dot(sL.xz, wn) * .15, dot(sL.xz, wt) * .34); float low = 1.1 - .75 * clamp(sL.y, 0., 1.);
-      float up1 = texture2D(uWarp, rq + sd2 * .16).b - r1.b, up2 = texture2D(uWarp, rq + sd2 * .42).b - r1.b, up3 = texture2D(uWarp, rq * 2.7 + .31 + sd2 * .2).b - r2.b;
-      gMs -= wild * .3 * low * smoothstep(.0, .07, max(max(up1, up2 * .7) , up3 * .6 * n1));
+      float low = 1.1 - .75 * clamp(sL.y, 0., 1.);
+      if (wild > .01) { vec2 sd2 = vec2(dot(sL.xz, wn) * .15, dot(sL.xz, wt) * .34);
+      float up1 = textureGrad(uWarp, rq + sd2 * .16, rx, ry).b - r1.b, up2 = textureGrad(uWarp, rq + sd2 * .42, rx, ry).b - r1.b, up3 = n1 > 0. ? textureGrad(uWarp, rq * 2.7 + .31 + sd2 * .2, rx * 2.7, ry * 2.7).b - r2.b : 0.;
+      gMs -= wild * .3 * low * smoothstep(.0, .07, max(max(up1, up2 * .7) , up3 * .6 * n1)); }
       gSl = gSl * .8 + ridge * wild * .95;
       diffuseColor.rgb *= 1. + ((r1.b - .47) * .14 + (r2.b - .47) * .08 * n1) * wild;
       // clods where it has been dug or thrown
-      vec2 wq = q + vWp.y * vec2(.7, .45); vec4 l1 = texture2D(uWarp, wq * .42), l2 = texture2D(uWarp, wq.yx * 1.25 + .3);
+      vec2 wq = q + vWp.y * vec2(.7, .45); vec2 wx = dFdx(wq), wy = dFdy(wq);
       float wkd = max(dug * .8, heap) * (1. - steep);
+      if (wkd > .004) { vec4 l1 = textureGrad(uWarp, wq * .42, wx * .42, wy * .42), l2 = textureGrad(uWarp, wq.yx * 1.25 + .3, wx.yx * 1.25, wy.yx * 1.25);
       gSl += ((l1.xy - .5) * 1.5 + (l2.xy - .5) * 1.1 * n1) * wkd;
-      gMs -= wkd * .4 * low * smoothstep(0., .1, texture2D(uWarp, wq * .42 + sL.xz * .03).b - l1.b);
-      diffuseColor.rgb *= 1. + ((l1.b - .47) * .5 + (l2.b - .47) * .35 * n1) * wkd;
+      gMs -= wkd * .4 * low * smoothstep(0., .1, textureGrad(uWarp, wq * .42 + sL.xz * .03, wx * .42, wy * .42).b - l1.b);
+      diffuseColor.rgb *= 1. + ((l1.b - .47) * .5 + (l2.b - .47) * .35 * n1) * wkd; }
       // grain: the last bit of sharpness the lens can see
-      vec4 g1 = texture2D(uWarp, wq * 5.3); gSl += (g1.xy - .5) * .42 * n2 * (1. - steep); diffuseColor.rgb *= 1. + (g1.b - .47) * .2 * n2;
+      if (n2 > 0.) { vec4 g1 = textureGrad(uWarp, wq * 5.3, wx * 5.3, wy * 5.3); gSl += (g1.xy - .5) * .42 * n2 * (1. - steep); diffuseColor.rgb *= 1. + (g1.b - .47) * .2 * n2; }
       // walls: patted down in blocks, a course at a time, with scrapes across them
       if (hard > 0.) {
         // which way the wall faces. Between two directions both are used a little, so a round tower has no seam
@@ -90,6 +100,7 @@ groundM.onBeforeCompile = (s, R) => {
         iceC = mix(iceC, vec3(.86, .91, .95), smoothstep(.60, .74, r1.b * .6 + a2.b * .4) * .4);
       }
       diffuseColor.rgb = mix(diffuseColor.rgb, iceC * (1. - vec3(.5, .4, .3) * vWk.y), gPond); gSl *= 1. - .94 * gPond; gMs = mix(gMs, 1., gPond);
+      float keep1 = max(gIn, max(gPond, max(hard, dug))); diffuseColor.rgb = mix(was1, diffuseColor.rgb, keep1); gSl = mix(was2, gSl, keep1); gMs = mix(1., gMs, keep1);
     } else diffuseColor.rgb *= mix(vec3(1.), vec3(.76, .85, .93), smoothstep(0., .3, abs(vWk.x)) * (1. - gPond));`,
   );
   // Flat ground used to be as bright as snow can get, so a slope towards the sun looked the same as the flat. Now it is brighter,
@@ -101,7 +112,7 @@ groundM.onBeforeCompile = (s, R) => {
     #if NUM_DIR_LIGHTS > 0
     if (uSnow > .5) {
       vec3 sD = directionalLights[0].direction; float nl = max(dot(normalize(normal), sD), 0.), fl = max(inverseTransformDirection(sD, viewMatrix).y, .24);
-      float ratio = nl / fl; reflectedLight.directDiffuse *= mix(.62 + .22 * smoothstep(.35, 1., ratio) + .34 * smoothstep(1., 2.1, ratio), .55 + .75 * nl, gWall) * gMs;
+      float ratio = nl / fl; reflectedLight.directDiffuse *= mix(1., mix(.62 + .22 * smoothstep(.35, 1., ratio) + .34 * smoothstep(1., 2.1, ratio), .55 + .75 * nl, gWall), max(gIn, gWall)) * gMs;
       float thru = pow(max(dot(-normalize(vViewPosition), sD), 0.), 2.) * (1. - nl);
       reflectedLight.indirectDiffuse += uLkS * vec3(.12, .2, .26) * ((1. - gMs) * .6 + gWall * .35) + directionalLights[0].color * uLkK * vec3(.05, .075, .1) * thru * gWall;
     }
@@ -111,8 +122,10 @@ groundM.onBeforeCompile = (s, R) => {
 const attr = (g, n, a, k) => g.setAttribute(n, new T.BufferAttribute(a, k).setUsage(T.DynamicDrawUsage));
 const ROUND = [[3, 0], [-3, 0], [0, 3], [0, -3], [5, 5], [-5, 5], [5, -5], [-5, -5], [11, 3], [-11, -3], [3, -11], [-3, 11]];
 export class Surface {
-  constructor(snow) {
+  // where its middle lies in the world
+  constructor(snow, ox = 0, oz = 0) {
     this.snow = snow;
+    Object.assign(this, { ox, oz });
     const n = N * N,
       g = (this.g = new T.BufferGeometry()),
       I = new Uint32Array((N - 1) * (N - 1) * 6);
@@ -135,6 +148,7 @@ export class Surface {
     attr(g, 'wk', this.wk, 4);
     g.boundingSphere = new T.Sphere(new T.Vector3(0, 1.5, 0), SPAN);
     this.mesh = new T.Mesh(g, groundM);
+    this.mesh.position.set(ox, 0, oz);
     this.mesh.receiveShadow = this.mesh.castShadow = true;
     this.triangles = I.length / 3;
   }
@@ -186,8 +200,8 @@ export class Surface {
           X = p[i * 3],
           Z = p[i * 3 + 2];
         p[i * 3 + 1] = h[i];
-        const dx = edge ? hAt(X - DX, Z) - hAt(X + DX, Z) : h[i - 1] - h[i + 1],
-          dz = edge ? hAt(X, Z - DX) - hAt(X, Z + DX) : h[i - N] - h[i + N],
+        const dx = edge ? hAt(X + this.ox - DX, Z + this.oz) - hAt(X + this.ox + DX, Z + this.oz) : h[i - 1] - h[i + 1],
+          dz = edge ? hAt(X + this.ox, Z + this.oz - DX) - hAt(X + this.ox, Z + this.oz + DX) : h[i - N] - h[i + N],
           l = 1 / Math.hypot(dx, 2 * DX, dz);
         nn[i * 3] = dx * l;
         nn[i * 3 + 1] = 2 * DX * l;

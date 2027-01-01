@@ -1,4 +1,5 @@
 // The things that can be hit and broken: what they are, where they stand, and what happens to them.
+import { HOUSE } from './island.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { U } from './look.js';
@@ -88,7 +89,7 @@ export function furnish() {
   // two window panes in the cabin wall
   for (const x of [-2.42, -1.38]) prop('glass', 'window', 'glass', paint(new T.BoxGeometry(0.92, 0.84, 0.05), '#ffffff'), x, -2.99, { hp: 1, y: 1.3, r: 0.5, line: false });
   // targets far out, for the long lens: four behind the town and two behind you
-  for (const [x, z] of [[3.6, -14.5], [2, -21], [4.6, -27.5], [1.2, -38], [-2.6, 19.8], [1.8, 25.9]]) {
+  for (const [x, z] of [HOUSE ? [5.5, -11.3] : [6, -14], ...(HOUSE ? [[-5.9, -20.5], [-4.9, -28.5]] : [[-2.6, -21], [-3, -27.5]]), [-2.8, -38], [-2.6, 19.8], [1.8, 25.9]]) {
     const disc = (c, r, d) => paint(new T.CylinderGeometry(r, r, 0.05, 28).rotateX(PI / 2).translate(0, 1.45, d), c);
     const b = prop('board', 'target', 'wood', all([up('#6d4124', 0.06, 1.5, 0, 0.6, -0.06, 0.05), disc('#f4efe2', 0.62, 0), disc('#c23a22', 0.5, 0.02), disc('#f4efe2', 0.34, 0.04), disc('#c23a22', 0.17, 0.06)]), x, z, { hp: 1, kg: 12, tough: 15, a: atan2(0.7 - x, 3 - z), r: 0.6, h: 2, m: mats.indoor, line: false });
     // painted boards on a post with a foot, like everything else that stands in town
