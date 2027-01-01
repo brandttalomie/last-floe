@@ -1347,7 +1347,7 @@ try {
       k('pack');
       if (!(built() > 20)) bad.push('nothing packed');
       k('clear'), k('clear');
-      k('wall');
+      k('wall'), k('wall');
       let n = 0;
       for (; n < 6000 && T.lands.crew.busy; n++) T.tick(1 / 60);
       const c = built();
@@ -1525,7 +1525,7 @@ try {
       Object.assign(T.me, { x: -29, z: 1, yaw: 2.6, y: undefined });
       T.orbit.az = 2.6 + Math.PI;
       for (let i = 0; i < 9; i++) T.tick(1 / 60);
-      document.querySelector('#kit [value=tower]').click();
+      for (const _ of [1, 2]) document.querySelector('#kit [value=tower]').click();
       for (let n = 0; n < 9000 && L.crew.busy; n++) T.tick(1 / 60);
       key('w', 1);
       for (let i = 0; i < 200; i++) T.tick(1 / 60);
@@ -1537,6 +1537,29 @@ try {
         b.click();
         for (let i = 0; i < 60; i++) T.tick(1 / 60);
         if (!(T.me.y > y + 1.2)) bad.push(`climbed ${(T.me.y - y).toFixed(2)} m`);
+      }
+      // his recording of version 25: one bazooka left needles standing in the air, and a strip of the hint stayed on the screen
+      {
+        const S = T.plot, N = Math.sqrt(S.h.length);
+        const q = L.crew && T.PLACES.find(p => p.id === 'lab');
+        T.boom(T.me.x + Math.sin(T.me.yaw) * 1.6, 1.4, T.me.z + Math.cos(T.me.yaw) * 1.6);
+        for (let i = 0; i < 200; i++) T.tick(1 / 60);
+        let thin = 0;
+        for (let j = 3; j < N - 3; j++) for (let i = 3; i < N - 3; i++) {
+          const k = j * N + i;
+          if (S.h[k] - S.base[k] < 1.2) continue;
+          // much lower on both sides, a flipper's width away
+          const low = d => S.h[k - d] < S.h[k] - 0.9 && S.h[k + d] < S.h[k] - 0.9;
+          if (low(2) || low(2 * N)) thin++;
+        }
+        if (thin > 3) bad.push(`${thin} needles left standing`);
+        if (!q) bad.push('no lab');
+        T.go(true);
+        T.travel('range');
+        const sign = document.getElementById('bLane'), one = sign.textContent;
+        Object.assign(T.me, { x: -31, z: 6, y: undefined });
+        for (let i = 0; i < 3; i++) T.tick(1 / 60);
+        if (one !== 'Town' || sign.textContent !== 'Range') bad.push(`the button at the top says ${sign.textContent} in the snow lab`);
       }
       T.reset();
       // nothing that was bent for a ride or a slide stays bent

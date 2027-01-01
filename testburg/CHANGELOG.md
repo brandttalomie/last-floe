@@ -1,5 +1,15 @@
 # Versions
 
+## 26 (1 January 2027)
+From Brandt's phone test and his recording of version 25 in the snow lab. The phone: 60 fps, slowest 56 (version 21: 45 and 37). In a blizzard full of explosions 56, slowest 38, still under the 45 we ask for.
+
+- **No more needles of snow**: what a hit leaves standing too thin to hold itself comes down as well (`topple` in `snowlab/snow.mjs`)
+- **Building takes two taps**: the first shows the blue outline, the second starts the crew. The outline is gone when you shoot, and after 15 seconds
+- The row of tools always opens at its first button, and the one you picked is white
+- No empty dark strip where the hint was. The button at the top says Range again once you have walked away from the range
+- The speed test now says what the late frames were waiting for: code, new shaders, shadows or the picture itself
+- Tried and dropped: drawing the kept shadows in four parts. It made no difference that could be measured
+
 ## 25 (1 January 2027)
 Asked for by Brandt: the Testburg review on everything new, and one look, one set of rules and one physics across the map: snow off the roofs, collisions, building only in the building zone, much larger hills, a card cabin that feels right, and homes that fit whose they are. An independent tester played 24 first: 63 of 100, not passed (TB-93 to TB-107). On the branch `testburg-homes`.
 

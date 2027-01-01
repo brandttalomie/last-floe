@@ -283,6 +283,7 @@ ghost.visible = false;
 ghost.whole = true;
 scene.add(ghost);
 export function plan(kind, me) {
+  if (kind === 'fort') kind = null;
   ghost.visible = !!kind;
   if (!kind) return;
   const [a, b] = kind === 'scoop' || kind === 'pack' ? [me.x - LAB.x + sin(me.yaw), me.z - LAB.z + cos(me.yaw)] : spotAt(me.x, me.z, me.yaw);

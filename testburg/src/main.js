@@ -2715,9 +2715,11 @@ function frame(ms) {
   const due = still > ((on('lean') && smog.now > 0.7) || sky.storm > 0.6 ? 2 : 1); // in a storm too: shadows are faint there
   if (due) still = 0;
   R.shadowMap.autoUpdate = due;
+  const made = baked.made,
+    programs = R.info.programs.length;
   draw(dt, real);
   R.shadowMap.autoUpdate = true;
-  perf.frame(took, performance.now() - c0);
+  perf.frame(took, performance.now() - c0, (due ? 1 : 0) | (baked.made > made ? 2 : 0) | (R.info.programs.length > programs ? 4 : 0));
   acc += real;
   if (++frames && acc > 0.5) {
     fps = frames / acc;
@@ -3489,6 +3491,7 @@ function ledge() {
 let was = null,
   kit = true,
   sure = 0, // until when a second press of Clear counts
+  planT = 0, // how much longer the blue outline shows
   chosen = 'wall', // what the blue shape in the building zone shows
   deed = null;
 const DARK = () => hour !== 'day';
@@ -3501,9 +3504,15 @@ function around(dt) {
     was = p;
   } else if (!p && was) was = undefined;
   const lab = inLab(me.x, me.z) && !range.on && on('island') && !fight.F.on;
-  $('kit').hidden = !(lab && kit);
+  // walked away from the range: the button takes you there again
+  if (there && !range.on && hypot(me.x - lane.LINE.x, me.z - lane.LINE.z) > 9) (there = false), ($('bLane').textContent = 'Range');
+  if ($('kit').hidden === (lab && kit)) ($('kit').hidden = !(lab && kit)), ($('kit').scrollLeft = 0); // always opens at its first button
+  for (const b of $('kit').children) b.classList.toggle('on', planT > 0 && b.value === chosen);
   $('guns').hidden = lab && kit;
-  lands.plan(lab && kit && inLab(me.x, me.z) && !me.sl ? chosen : null, me);
+  // where it will stand shows once you have picked something to build, and goes when you shoot or do not build after all
+  if (planT > 0) planT -= dt;
+  if (queue || !(lab && kit) || me.sl) planT = 0;
+  lands.plan(planT > 0 ? chosen : null, me);
   document.body.classList.toggle('lab', lab);
   if (me.ride && me.ride.side === undefined) (me.ride.side = 1), (orbit.az = -0.95);
   deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : lands.offer(me, DARK()) || ledge() || (lab && !kit ? ['kit', 'Build'] : null);
@@ -3547,7 +3556,19 @@ const MAKE = {
   ...Object.fromEntries(['wall', 'low', 'tower', 'fort'].map(k => [k, () => toast(lands.build(k, me.x, me.z, me.yaw) ? { wall: 'The crew is on it: a wall right in front of you', low: 'The crew is on it: a low wall to shoot over', tower: 'The crew is on it: a tower with a floor on top', fort: 'A whole fort. It takes the crew about a minute' }[k] : 'It already stands that high')])),
   clear: () => (t < sure ? (lands.clean(), (sure = 0), toast('Fresh snow')) : ((sure = t + 3.5), toast('Press Clear again and everything built here is gone'))),
 };
-$('kit').onclick = e => e.target.value && (wake(), (chosen = ['fort', 'clear', 'guns'].includes(e.target.value) ? 'wall' : e.target.value), did(e.target.textContent), MAKE[e.target.value]());
+$('kit').onclick = e => {
+  const v = e.target.value;
+  if (!v) return;
+  wake();
+  did(e.target.textContent);
+  // what the crew builds takes two taps: the first shows where, the second says yes
+  if (['wall', 'low', 'tower', 'fort'].includes(v) && !(planT > 0 && chosen === v)) {
+    (chosen = v), (planT = 15);
+    return toast(v === 'fort' ? 'The castle goes up at the north end. Tap Castle again to start' : `Turn until the outline is where you want it, then tap ${e.target.textContent} again`, 6);
+  }
+  planT = 0;
+  MAKE[v]();
+};
 press('bDo', () => deed && DO[deed[0]](deed[2]));
 press('bMap', () => setMap($('map').hidden));
 press('mapX', () => setMap(false));
