@@ -2749,8 +2749,10 @@ function edge(s, p) {
   }
   const out = p.vx * ux + p.vz * uz;
   if (MAPS[s.map].boards) {
-    p.x *= lim / r;
-    p.z *= lim / r;
+    // a long way out (off the ski lift half way): carried back in, not put there
+    const k = r - lim > 0.6 ? 1 - 0.25 / r : lim / r;
+    p.x *= k;
+    p.z *= k;
     if (out > 0) {
       p.vx -= ux * out * 1.6;
       p.vz -= uz * out * 1.6;

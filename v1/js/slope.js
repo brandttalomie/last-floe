@@ -2631,15 +2631,18 @@ function shoot(t, dt) {
   cam.v = (cam.v ?? r.v) + (r.v - (cam.v ?? r.v)) * Math.min(1, dt * 11);
   cam.s += cam.v * dt;
   cam.s += (r.s - cam.s) * Math.min(1, dt * (Math.abs(r.s - cam.s) > 30 ? 3 : 10));
-  cam.x += (r.x * 0.9 - cam.x) * e;
+  // held upright the picture is narrow: the camera goes all the way out to the bank with its penguin, and never lets it near the edge
+  const slim = asp < 1;
+  cam.x += (r.x * (slim ? 1 : 0.9) - cam.x) * e;
+  if (slim && !first) cam.x = Math.max(r.x - 0.75, Math.min(r.x + 0.75, cam.x));
   cam.up += (r.a - cam.up) * Math.min(1, dt * 4);
   cam.f += ((asp < 1 ? 64 : 54) + fast * 11 + (r.boost > 0 ? 8 : 0) - cam.f) * Math.min(1, dt * 4);
   const intro = clamp(-clock / 3.6),
-    b = soft(cam.s - back, cam.x * 0.94),
+    b = soft(cam.s - back, cam.x * (slim ? 1 : 0.94)),
     by = b.y,
     bx = b.x,
     bz = b.z,
-    a = soft(cam.s + 7 + fast * 5, cam.x * 0.8),
+    a = soft(cam.s + 7 + fast * 5, cam.x * (slim ? 0.97 : 0.86)),
     lx = a.x,
     ly = a.y,
     lz = a.z,

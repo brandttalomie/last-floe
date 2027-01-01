@@ -187,8 +187,8 @@ function ripple(x, dir, f) {
 }
 
 const HOME = [
-  [-1.02, 4.4],
-  [1.15, 4.9],
+  [-2.6, 4.2], // either side of the name, so that it can be read
+  [2.6, 4.6],
   [1.32, Z, 3.12],
   [-4.6, 0.4],
   [4.7, 3.2],

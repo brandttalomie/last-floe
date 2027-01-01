@@ -2246,6 +2246,8 @@ function clearStage() {
   table(false);
   hunted = null;
   $('hand').replaceChildren();
+  $('hand').hidden = $('bDraw').hidden = true; // sit() brings them back for a game of cards
+  $('slot').replaceChildren();
   $('suits').hidden = true;
   $('bFree').hidden = true;
   sim = null;
@@ -2930,7 +2932,9 @@ function startReplay() {
   const a = g.pl[v.by],
     z = g.pl[v.o];
   $('repT').textContent = real.length
-    ? `${a.id === pid ? 'You' : a.n} knocked out ${z.id === pid ? 'you' : z.n}`
+    ? z.id === pid
+      ? `${a.n} knocked you out`
+      : `${a.id === pid ? 'You' : a.n} knocked out ${z.n}`
     : `${z.id === pid ? 'You' : z.n} slipped off`;
   Clip.start({
     rank: real.length && v.by === mine() ? 2 : v.o === mine() ? 1 : 0,

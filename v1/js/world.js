@@ -1786,12 +1786,13 @@ export function frame(t, dt) {
   view.shake *= Math.exp(-dt * 7);
   view.punch = Math.max(0, (view.punch || 0) * Math.exp(-dt * 9) - dt * 0.01);
   cam.fov = c.fov * (1 - view.punch);
+  const menu = 1 - (view.track?.focus ? view.track.w : 0); // the opening film uses the whole picture, the menu makes room for its buttons
   if (view.mode === 'race') {
     if (cam.view?.enabled) cam.clearViewOffset();
-  } else if (home && wide) cam.setViewOffset(W, Hh, W * 0.2, 0, W, Hh);
+  } else if (home && wide) cam.setViewOffset(W, Hh, W * 0.2 * menu, 0, W, Hh);
   else if (view.mode === 'cards') cam.setViewOffset(W, Hh, 0, Hh * (asp < 1 ? 0.075 : 0.1), W, Hh);
   else if (view.mode === 'home' && tight > 1)
-    cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1), W, Hh); // short phones: the name clears the top bar
+    cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1) * menu, W, Hh); // short phones: the name clears the top bar
   else if (view.pad) cam.setViewOffset(W, Hh, pd.r / 2, (pd.b - pd.t) / 2, W, Hh);
   else if (cam.view?.enabled) cam.clearViewOffset();
   cam.position.set(
