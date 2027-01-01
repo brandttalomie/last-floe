@@ -17,6 +17,9 @@ The island (switch `island`). Press Map, or walk:
 - One list, `src/island.js`, decides the ground, the map and the signs
 - Footprints, soot and shadows follow you wherever you go
 
+Joined with the newest game (`big-hit`):
+- Tears are made ready behind the loading screen too. With the game's newest penguins the first hit could show one, and the picture stopped while it was put together
+
 Not in here yet: rooms behind the doors, the card table, zipline, ice cave, fishing, doors to the real games. **Not measured on a phone yet.**
 
 ## 23 (31 December 2026)

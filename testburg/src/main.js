@@ -3794,7 +3794,8 @@ async function warm() {
   roof.blast(-3.1, 3, -3.4, 3.2); // blocks and heaps
   birds[0].k.dizzy = 1; // the stars round a dizzy head
   // everything a penguin can be made of, drawn many at a time: otherwise it is luck what comes by in here
-  const many = [KM.steel, ...warmMats()].map(m => {
+  const tear = birds[0].k.p.tears[0], // a tear is its own stuff, and not in the game's list
+    many = [KM.steel, ...warmMats(), tear.mat || tear.material].map(m => {
     const o = new T.InstancedMesh(paint(new T.SphereGeometry(0.1, 8, 6), '#ffffff'), m, 1);
     o.setMatrixAt(0, new T.Matrix4());
     o.position.set(0, 1, 0);
