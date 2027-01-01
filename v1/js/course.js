@@ -91,6 +91,7 @@ export const LANDS = [
     bend: 46,
     grip: 0.62,
     pipe: 0.036,
+    edge: 1.5,
     mix: ['trees', 'fall', 'ramp', 'fish', 'pad', 'rocks', 'fork', 'fall', 'swing'],
   },
   {
@@ -101,6 +102,7 @@ export const LANDS = [
     bend: 58,
     grip: 1.05,
     pipe: 0.004,
+    edge: 0.9, // lava starts right behind the flags: no room to run wide here
     mix: ['lava', 'vent', 'fall', 'rocks', 'ramp', 'pad', 'fish', 'trees', 'fork', 'lava', 'vent'],
   },
   {
@@ -157,6 +159,7 @@ export function course(seed, len, land = 0) {
     L,
     land,
     pipe: D.pipe,
+    edge: D.edge ?? 2.3,
     grip: D.grip,
     N: k.length,
     n0,
@@ -565,7 +568,7 @@ export function ride(C, r, dt, T, luck) {
     r.v -= Math.abs(u * r.vx) * 0.05 * dt * Math.min(1, r.v / 10);
     r.x += k * r.v * r.v * 0.13 * dt;
   }
-  const lim = W + 2.3,
+  const lim = W + (C.edge ?? 2.3),
     over = Math.abs(r.x) - W;
   if (down && over > 0) {
     r.v -= r.v * Math.min(1.1, over * 0.7) * dt;

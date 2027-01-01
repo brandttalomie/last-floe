@@ -15,7 +15,9 @@ let J = null,
   wallKey = '',
   fixed = [],
   walls = [];
-const L = { still: 0, moves: 1, walker: 2 },
+const ROOM = 1024, // how many bodies there is room for: a town of buildings is 350 before anything moves
+  LOOSE = 140, // and how many of them may be lying about
+  L = { still: 0, moves: 1, walker: 2 },
   bodies = new Set(),
   walkers = [],
   shapes = new Map();
@@ -44,7 +46,7 @@ function begin() {
     b = new J.BroadPhaseLayerInterfaceTable(3, 2);
   for (const [a, c] of [[0, 1], [1, 1], [1, 2]]) f.EnableCollision(a, c);
   for (let i = 0; i < 3; i++) b.MapObjectToBroadPhaseLayer(i, new J.BroadPhaseLayer(i ? 1 : 0));
-  s.mMaxBodies = 512;
+  s.mMaxBodies = ROOM;
   s.mMaxBodyPairs = 2048;
   s.mMaxContactConstraints = 1024;
   s.mObjectLayerPairFilter = f;
@@ -74,12 +76,14 @@ function make(shape, x, y, z, q, moves, layer, f) {
   f?.(c);
   const b = B.CreateBody(c);
   J.destroy(c);
+  if (!b || !J.getPointer(b)) return null; // full. Going on with nothing in hand is what hangs a page
   return b.GetID();
 }
 // What it all lies on. id: changes when the ground does. o: { flat } or { h(x, z), size }, boxes [x, y, z, half sizes, turn], sea, wet(x, z)
 export function ground(id, o) {
   if (!B || id === key) return;
   key = id;
+  for (const b of [...bodies]) B.ActivateBody(b.id); // nothing stays asleep on a floor that is gone
   for (const f of fixed) B.RemoveBody(f), B.DestroyBody(f);
   fixed = [];
   land = o;
@@ -87,6 +91,7 @@ export function ground(id, o) {
   if (!o) return;
   const put = (shape, x, y, z, q, k) => {
     const id = make(shape, x, y, z, q, J.EMotionType_Static, L.still, c => (c.mFriction = k));
+    if (!id) return;
     B.AddBody(id, J.EActivation_DontActivate);
     fixed.push(id);
   };
@@ -115,6 +120,7 @@ export function stand(id, list) {
   walls = [];
   const put = (shape, x, y, z, q, k) => {
     const id = make(shape, x, y, z, q, J.EMotionType_Static, L.still, c => (c.mFriction = k));
+    if (!id) return;
     B.AddBody(id, J.EActivation_DontActivate);
     walls.push(id);
   };
@@ -133,7 +139,9 @@ const shapeOf = (half, round) => {
 };
 // Something has come loose. o: { x, y, z, q, v: [x, y, z], w: [x, y, z], half, round: 'ball' or 'drum', kg, grip, bounce, float }
 export function add(o) {
-  if (!running()) return null;
+  if (!running() || bodies.size >= LOOSE) return null;
+  // one number that is not a number, and the engine never comes back
+  if (![o.x, o.y, o.z, ...o.half, ...(o.v || []), ...(o.w || []), ...(o.q ? [o.q.x, o.q.y, o.q.z, o.q.w] : [])].every(Number.isFinite)) return null;
   const { half } = o,
     kg = o.kg || 4;
   const id = make(shapeOf(half, o.round), o.x, o.y, o.z, o.q || I, J.EMotionType_Dynamic, L.moves, s => {
@@ -147,6 +155,7 @@ export function add(o) {
     s.mAngularDamping = o.round === 'ball' ? 0.7 : 0.2;
     s.mMotionQuality = J.EMotionQuality_LinearCast;
   });
+  if (!id) return null;
   B.AddBody(id, J.EActivation_Activate);
   if (o.v) t1.Set(...o.v), B.SetLinearVelocity(id, t1);
   if (o.w) t2.Set(...o.w), B.SetAngularVelocity(id, t2);
@@ -160,7 +169,7 @@ export function drop(b) {
   B.DestroyBody(b.id);
 }
 export function kick(b, vx, vy, vz) {
-  if (!B || !bodies.has(b)) return;
+  if (!B || !bodies.has(b) || !Number.isFinite(vx + vy + vz)) return;
   t1.Set(vx * b.kg, vy * b.kg, vz * b.kg);
   r1.Set(b.x + (Math.random() - 0.5) * 0.2, b.y + 0.1, b.z + (Math.random() - 0.5) * 0.2);
   B.ActivateBody(b.id);
@@ -176,9 +185,22 @@ export function blast(x, y, z, R, f = 7) {
 }
 // folk: [[x, y, z] or null, ...]: who is about, and in the way
 export function step(dt, folk) {
+  try {
+    run(dt, folk);
+  } catch (e) {
+    // for show only: if it ever breaks, the game goes on without it
+    console.warn('heavy', e);
+    B = jolt = null;
+    bodies.clear();
+    fixed = walls = [];
+    state = 'stopped';
+  }
+}
+function run(dt, folk) {
   if (!running() || dt <= 0) return;
   walkers.forEach((w, i) => {
-    const f = folk?.[i];
+    let f = folk?.[i];
+    if (f && !(Number.isFinite(f[0]) && Number.isFinite(f[1]) && Number.isFinite(f[2]))) f = null;
     if (!f) {
       if (w.live) (w.live = false), r1.Set(0, -40 - i * 3, 0), t1.Set(0, 0, 0), B.SetLinearVelocity(w.id, t1), B.SetPosition(w.id, r1, J.EActivation_DontActivate);
       return;

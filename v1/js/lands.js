@@ -594,7 +594,7 @@ export function dress(land, base) {
       stone: k.iceRock,
       rock: k.crystalM,
       thin: 0.55,
-      near: 2.2,
+      near: 5, // crystals lean: closer than this they come between the camera and a penguin on the bank
       spread: 3.2,
       size: 1.05,
       shine: k.cold,
@@ -608,7 +608,7 @@ export function dress(land, base) {
       stone: k.basalt,
       rock: k.basaltM,
       thin: 0.5,
-      near: 1.8,
+      near: 2.8,
       spread: 4,
       size: 1.2,
       manOff: 1,

@@ -139,23 +139,26 @@ for (const [w, h] of [
     const v = await at('aimB');
     await down(5, v[0], v[1]);
     await up(5);
-    // a shotgun goes off as the button is pressed, once per press and again while held
+    // the shared trigger (js/hold.js): nothing while it is held, one shot when it is let go
     await ready('shotgun', view);
     await run(0.3);
     const b0 = await ammo();
     await down(6, f[0], f[1]);
     await run(0.1);
-    const b1 = await ammo();
+    ok(T + 'a shotgun waits while it is held', b0 === (await ammo()));
     await up(6);
+    await run(0.1);
+    const b1 = await ammo();
     await run(0.8);
-    ok(T + 'one press, one shot, at once', b0 - b1 === 1 && b1 === (await ammo()), `${b0} ${b1} ${await ammo()}`);
+    ok(T + 'one press, one shot, as it is let go', b0 - b1 === 1 && b1 === (await ammo()), `${b0} ${b1} ${await ammo()}`);
     await ready('sniper', view);
     await run(0.3);
     const c0 = await ammo();
     await down(6, f[0], f[1]);
     await run(2);
-    ok(T + 'a held sniper rifle fires once', c0 - (await ammo()) === 1);
     await up(6);
+    await run(0.1);
+    ok(T + 'a held sniper rifle fires once', c0 - (await ammo()) === 1);
     // a thumb the phone lost track of does not freeze the view
     await see(() => dispatchEvent(new PointerEvent('pointerdown', { pointerId: 99, pointerType: 'touch' })));
     await see(() =>

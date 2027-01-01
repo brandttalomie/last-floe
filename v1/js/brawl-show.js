@@ -174,7 +174,7 @@ export const places = (s, team) => {
 };
 export const podiumCam = (t, tall) => {
   const a = 0.34 * sin(t * 0.45);
-  return { p: [sin(a) * (tall ? 8.6 : 7), HIGH + 2.7, cos(a) * (tall ? 8.6 : 7)], l: [0, HIGH + (tall ? 1.35 : 1.7), 0], w: 1 };
+  return { p: [sin(a) * (tall ? 12.4 : 7), HIGH + 2.7, cos(a) * (tall ? 12.4 : 7)], l: [0, HIGH + (tall ? 1.35 : 1.7), 0], w: 1 };
 };
 // The awards, read out loud, unless the sound is off.
 export function speak(text, mute) {

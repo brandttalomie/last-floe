@@ -3014,7 +3014,7 @@ function draw1(v, p, a, t, dt) {
   // arms: winding up, letting go, or hanging on to something heavy
   v.th += dt;
   const gun = p.gun,
-    aiming = p.chg > 0;
+    aiming = p.chg > 0 && !p.gun;
   v.pain = max(0, (v.pain || 0) - dt);
   v.rec = max(0, v.rec - dt * 7);
   v.sw += dt;
@@ -4070,10 +4070,10 @@ function aimMarks(p) {
     }
   }
   if (flat) {
-    const hot = p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1] && !W,
+    const hot = p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1],
       yaw = atan2(ux, uz),
       n = max(0.2, far - 0.95 - (block ? 0 : 0.5));
-    laneM.color.set(W ? '#ff5a3c' : hot ? '#ffc51f' : block ? '#5d7f8f' : '#ffffff');
+    laneM.color.set(hot ? '#ffc51f' : W ? '#ff5a3c' : hot ? '#ffc51f' : block ? '#5d7f8f' : '#ffffff');
     laneM.opacity = hot ? 0.9 : 0.62;
     lane.visible = true;
     lane.position.set(X0 + ux * 0.95, 0.04, Z0 + uz * 0.95);
@@ -4561,8 +4561,8 @@ function crosshair() {
     far = reachOf(p, W),
     // red is a promise: only when the shot cannot stray wider than whoever it is on
     sure = !W?.spread || atan2(0.47, d) > S.loose(p) * 0.62,
-    hot = !p.gun && p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1];
-  x.style.setProperty('--u', p.gun ? 0 : clamp(p.chg / S.TUNE.win[0]));
+    hot = p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1];
+  x.style.setProperty('--u', p.chg > S.TUNE.tap ? clamp(p.chg / S.TUNE.win[0]) : 0);
   if (W && !W.melee) x.style.setProperty('--g', clamp((Math.tan(S.loose(p)) / Math.tan((view.fovR * PI) / 360)) * innerHeight * 0.5, 5, 70).toFixed(1) + 'px');
   x.className = (a && d < far ? (blk ? 'blk ' : sure ? 'on ' : '') : '') + (hot ? 'hot ' : '') + (W && !W.melee ? 'gun ' : '') + (aimK > 0.8 && W?.scope ? 'off' : '');
 }
@@ -4958,8 +4958,8 @@ function hud() {
   $('gad').hidden = !p.gad || p.out || s.wait > 0;
   if (p.gad) $('gad').firstChild.textContent = { mine: 'Mine', wallkit: 'Wall', decoy: 'Decoy', sled: 'Sled' }[p.gad];
   if (p.gad) $('gad').lastChild.textContent = p.gadN > 1 ? '×' + p.gadN : '';
-  $('fire2').classList.toggle('snow', !W);
-  $('fire2').hidden = !((W ? look.n > 0 && !W.lob : !has(p, 'rapid') && !wolf) && !p.out && !p.frozen && !p.dug && !(p.nest >= 0) && !s.over);
+  $('fire2').classList.toggle('snow', !W?.auto);
+  $('fire2').hidden = !((W ? look.n > 0 || !W.auto : !has(p, 'rapid') && !wolf) && !p.out && !p.frozen && !p.dug && !(p.nest >= 0) && !s.over);
   $('fireN').textContent = wolf
     ? 'Pounce'
     : W
@@ -5304,7 +5304,8 @@ function dye() {
 function open(o) {
   clearBeasts();
   if (o?.uv) readyBeasts();
-  bits.forEach(b => drop3(b.o));
+  bits.forEach(b => (b.body && Heavy.drop(b.body), drop3(b.o))); // out of the engine too: what stays behind in there adds up, and a full engine hangs the page
+  clearLoose();
   marks.forEach(b => drop3(b.o));
   tracers.forEach(b => drop3(b.o));
   shots.forEach(m => drop3(m));
@@ -5638,9 +5639,8 @@ const drag = e => {
   if (e.pointerType === 'mouse' || !downAt() || lookT.id !== null || e.clientX < innerWidth * 0.45) return;
   Object.assign(lookT, { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: -1e9, tap: 0 });
 };
-// A gun goes off the moment the button is pressed. Snowballs wind up and grenades are aimed first, so those go when it is let go.
-const atOnce = W => !!W && !W.auto && !W.lob && downAt() > 0,
-  again = W => atOnce(W) && !W.scope && W.n > 6; // held down, these go on by themselves
+// One rule for everything in your flippers, the same as in every other game (js/hold.js): tap for a quick one, hold for a stronger one,
+// and it goes when the button is let go. What pours goes on while the button is down. The left button never winds up.
 
 // On a computer the mouse turns the view, so it is held inside the window until Escape or the pause button.
 function grab() {
@@ -5722,7 +5722,7 @@ $('hud').addEventListener(
       return;
     }
     mouseLook = false;
-    if (e.target.closest('#fire2') && !S.WEAPONS[p.gun]) {
+    if (e.target.closest('#fire2') && !S.WEAPONS[p.gun]?.auto) {
       // The left thumb throws a quick one at once. While the right one is winding up, it calls that throw off instead.
       quickT.id = e.pointerId;
       if (coast.now - coast.t < 0.45) coast.until = coast.now + 0.4;
@@ -5743,11 +5743,6 @@ $('hud').addEventListener(
       Object.assign(gunT, { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), far: false, left, shot: false });
       I.hold = true;
       I.block = false;
-      if (atOnce(S.WEAPONS[p.gun])) {
-        gunT.shot = true;
-        I.shot = null;
-        I.tap = 1;
-      }
       $(left ? 'fire2' : 'fire').classList.add('dn');
       return;
     }
@@ -5861,7 +5856,7 @@ const lift = e => {
   if (e.pointerId === stick.id) {
     stick.id = null;
     // the thumb may be on its way to the left trigger: carry on walking for a moment, and for longer if that is where it lands
-    if (!$('fire2').hidden && !S.WEAPONS[s.P[me]?.gun] && hypot(I.sx, I.sy) > 0.6) Object.assign(coast, { x: I.sx, y: I.sy, t: coast.now, until: coast.now + 0.16 });
+    if (!$('fire2').hidden && hypot(I.sx, I.sy) > 0.6) Object.assign(coast, { x: I.sx, y: I.sy, t: coast.now, until: coast.now + 0.16 });
     I.mx = I.mz = I.sx = I.sy = 0;
     knob($('nub'), 0, 0);
     const q = $('pad').style;
@@ -5875,7 +5870,6 @@ const lift = e => {
     if (e.type === 'pointerup' && live()) {
       const W = S.WEAPONS[s.P[me].gun];
       if (I.block) I.block = false;
-      else if (gunT.shot);
       else if (overNix(e)) I.cancel = true;
       else if (gunT.far && !I.aim && !W?.auto) I.cancel = true;
       else if (!W?.auto && !has(s.P[me], 'rapid')) {
@@ -5952,7 +5946,8 @@ addEventListener('keyup', e => {
   delete keys[e.code];
   if (e.code === 'KeyF' && I.hold) {
     I.hold = false;
-    I.tap = 1;
+    if (I.block) I.block = false;
+    else I.tap = 1;
   }
 });
 $('fin').addEventListener('pointerdown', e => {
@@ -5967,12 +5962,18 @@ function input() {
     kz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0),
     p = s.P[me],
     W = S.WEAPONS[p.gun],
-    auto = W?.auto || has(p, 'rapid') || (gunT.id !== null && gunT.shot && again(W)),
+    auto = W?.auto || has(p, 'rapid'),
     f1 = flip(),
     down = downAt() > 0 && look.yaw !== null,
     on = stick.id === null && coast.now < coast.until ? coast : { x: I.sx || 0, y: I.sy || 0 },
     [wx, wz] = down ? look.walk(kx || on.x, kz || on.y) : [kx * f1 || on.x * f1, kz * f1 || on.y * f1];
   coast.now += S.TICK;
+  // what was in the flippers ran out or was swapped while the button was down: the next one waits for a new press
+  if (I.gunWas !== p.gun) {
+    if (I.hold && I.gunWas !== undefined) I.block = true;
+    I.gunWas = p.gun;
+    if (I.block) p.chg = 0;
+  }
   if (down) sightLine(p);
   const o = {
     mx: wx,
@@ -5984,7 +5985,7 @@ function input() {
     swap: I.swap,
     gad: I.gad,
     take: I.take,
-    charge: I.hold && !I.block && !p.gun,
+    charge: I.hold && !I.block && (!p.gun || S.winds(p)),
     hop: I.hop,
     reload: I.reload,
     ads: down && (sights || I.sight),
@@ -6006,7 +6007,7 @@ function input() {
     return o;
   }
   if (I.quick) {
-    if (W || p.ammo < 1 || ++I.quick > 24) I.quick = 0;
+    if (W?.auto || (!W && p.ammo < 1) || ++I.quick > 24) I.quick = 0;
     else if (p.cool <= 0) {
       const was = p.chg;
       p.chg = 0; // aimed as the quick throw it is
@@ -6018,13 +6019,14 @@ function input() {
       return o;
     }
   }
-  if ((I.hold && auto) || I.tap) {
+  if ((I.hold && auto && !I.block) || I.tap) {
     if (p.cool <= 0 || W?.fuel) {
       o.fire = I.shot || (I.aim ? aimNow(p) : S.autoAim(s, p));
       I.tap = 0;
       I.shot = null;
       o.charge = false;
-    } else if (++I.tap > 24) {
+    } else if (I.tap && ++I.tap > 24) {
+      // only a real tap may wait its turn: a button that is simply held must not leave one behind
       I.tap = 0;
       I.shot = null;
     }

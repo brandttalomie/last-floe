@@ -975,7 +975,8 @@ const leader = () => ranks().find(o => !fins[o]),
       l = leader();
     return K.luck(R.length < 2 ? 0.5 : R.indexOf(o) / (R.length - 1), l === undefined ? 0 : Rc[l].s - Rc[o].s);
   };
-export function fire(o = me) {
+// w: how it was let go (js/hold.js). A tap is the plain one; held, it flies faster, hits harder or lands out in front
+export function fire(o = me, w = { c: 0, best: false }) {
   const r = Rc[o];
   if (!r || clock < 0) return;
   if (o === me && (r.spin > 0 || r.tum > 0)) {
@@ -993,25 +994,31 @@ export function fire(o = me) {
     H.snd.power();
     H.item(i);
   }
-  if (i === K.SNOW && to >= 0) say('ball', o, to);
+  const c = Math.round(w.c * 100);
+  const fine = w.best ? 'Perfect! ' : '';
+  if (o === me && fine && (i === K.SNOW || i === K.TRIPLE)) H.pop('Perfect!');
+  if (i === K.SNOW && to >= 0) say('ball', o, to, c, w.best ? 1 : 0);
   if (i === K.HAWK) {
     const l = leader();
     say('hawk', o, l === o ? to : (l ?? -1));
   }
   if (i === K.STORM) say('storm', o, -1, 0, 0);
   if (o === me) {
-    if (i === K.SLICK || i === K.FAKE) H.pop('Dropped!');
-    if (i === K.HOOK) H.pop('Hooked!');
+    if (i === K.SLICK || i === K.FAKE) H.pop(fine + (w.c > 0.05 ? 'Thrown ahead!' : 'Dropped!'));
+    if (i === K.HOOK) H.pop(fine + 'Hooked!');
     if (i === K.GHOST) H.pop('Ghost!');
     if (i === K.BIG) H.pop('GIANT!');
     if (i === K.SLED) H.pop('Hold on!');
   }
-  if (i === K.SLICK || i === K.FAKE) say('drop', o, i, Math.round((r.s - 2.2) * 10), Math.round(r.x * 100));
+  if (i === K.SLICK || i === K.FAKE) say('drop', o, i, Math.round((w.c > 0.05 ? r.s + 12 + 26 * w.c + (w.best ? 8 : 0) : r.s - 2.2) * 10), Math.round(r.x * 100));
   if (i === K.HOOK) {
-    if (to >= 0 && Rc[to].s > r.s) say('hook', o, to);
-    else K.boost(r, 1.4);
+    if (to >= 0 && Rc[to].s > r.s) say('hook', o, to, c);
+    else K.boost(r, 1.4 + 0.6 * w.c);
   }
 }
+// What can be wound up. Everything else works on the press
+export const HOLDS = [K.SNOW, K.TRIPLE, K.SLICK, K.FAKE, K.HOOK];
+export const winds = () => HOLDS.includes(Rc[me]?.item) && !(Rc[me].spin > 0);
 // Who a snowball goes for: the nearest racer ahead, or whoever is closest behind if nobody is. Somebody it would bounce off
 // (just hit, ghost, giant, snowmobile) only if there is nobody else.
 export const target = o => {
@@ -1043,6 +1050,8 @@ function happen(e) {
     m.a = a;
     m.b = b;
     m.t = 0;
+    m.c = Math.min(1, (e[5] || 0) / 100);
+    m.best = e[6] === 1;
     deck.add(m);
     balls.push(m);
     if (b === me) H.warn('Snowball! Hop now!');
@@ -1058,7 +1067,7 @@ function happen(e) {
       m = fake ? new T.Mesh(boxG, (kt.fakeM ||= Object.assign(crateM.clone(), { color: new T.Color('#ffc7b8') }))) : new T.Mesh(kt.slick, kt.slickM);
     m.castShadow = true;
     deck.add(m);
-    drops.push({ id: e[4], a, fake, s: e[5] / 10, x: e[6] / 100, t: 0, m });
+    drops.push({ id: e[4], a, fake, ahead: e[5] / 10 > r.s + 4, s: e[5] / 10, x: e[6] / 100, t: 0, m });
     if (drops.length > 24) deck.remove(drops.shift().m);
   }
   if (k === 'pop') {
@@ -1111,7 +1120,7 @@ function happen(e) {
     const kt = kit(),
       m = new T.Mesh(kt.ropeG, kt.ropeM);
     deck.add(m);
-    ropes.push({ a, b, t: 0, m });
+    ropes.push({ a, b, t: 0, m, c: (e[5] || 0) / 100 });
     if (drives(b) && !K.safe(Rc[b])) Rc[b].v *= 0.85;
     if (b === me) H.warn(`${H.name(a)} hooked you!`);
     if (a === me || b === me) H.snd.whiff();
@@ -1119,14 +1128,16 @@ function happen(e) {
 }
 const drives = o => o === me || (Rc[o] && H.bot(o) && host());
 // A snowball arrives. Only the phone riding that penguin decides what it did, then tells everyone: 0 blocked, 1 hit, 2 hopped over.
-function hurtBy(o, by, kind = 'ball', lx = 0) {
+function hurtBy(o, by, kind = 'ball', lx = 0, c = 0) {
   const r = Rc[o],
     n = kind === 'hawk' ? 1 : 0;
   if (!r || !drives(o)) return;
   // a hop at the right moment dodges a snowball. Being up in the air off a ramp does not: it follows
   if (n ? Math.abs(r.x - lx) > 1.35 || r.a > 1.2 : r.a > 0.6 && !r.jmp) return say('got', by, o, 2, n);
   const had = r.ring;
-  say('got', by, o, K.hurt(r, kind) ? 1 : had ? 0 : 3, n);
+  const got = K.hurt(r, kind);
+  if (got && c) (r.tum *= 1 + 0.25 * c), (r.full = r.tum), (r.inv = r.tum + 1.5); // wound up, it keeps them down a little longer
+  say('got', by, o, got ? 1 : had ? 0 : 3, n);
 }
 function landed(o, by, how, hawk) {
   if (by === me && !hawk) {
@@ -1470,14 +1481,14 @@ export function raceTick(t, dt, u) {
       b.s0 = a.s + (z.s > a.s ? 1.2 : -1.2);
       b.x0 = a.x;
       b.far = Math.abs(z.s - a.s);
-      b.T = clamp(0.55 + b.far / 75, 0.6, 1.7);
+      b.T = clamp(0.55 + b.far / 75, 0.6, 1.7) * (1 - 0.3 * b.c - (b.best ? 0.1 : 0));
     }
     const u = clamp(b.t / b.T),
       e = u * u * 0.35 + u * 0.65,
       s = b.s0 + (z.s - b.s0) * e,
       x = b.x0 + (z.x - b.x0) * u,
       hopN = Math.max(1, Math.round(b.T * 1.7)),
-      big = 0.75 + 1.1 * u,
+      big = (0.75 + 1.1 * u) * (1 + 0.3 * b.c),
       o = ground(s, x, 0.42 * big + Math.abs(Math.sin(u * hopN * Math.PI)) * (1.9 - 1.3 * u) + (z.jmp ? z.a * u * u : 0));
     b.position.set(o.x, o.y, o.z);
     b.scale.setScalar(big);
@@ -1489,7 +1500,7 @@ export function raceTick(t, dt, u) {
     if (u < 1) return true;
     deck.remove(b);
     if (b.a === me && !drives(b.b) && !(clock - (told[b.b] ?? -9) < 1.5)) waits.push({ o: b.b, t: clock });
-    hurtBy(b.b, b.a);
+    hurtBy(b.b, b.a, 'ball', 0, b.c);
     return false;
   });
   const every = [0, 30, 20, 12][H.gore()];
@@ -1653,7 +1664,7 @@ function litter(t, dt) {
     d.m.scale.setScalar(d.fake ? 1 : 1.35);
     if (clock > 0)
       for (const r of Rc) {
-        if (!drives(r.o) || r.fin || (r.o === d.a && d.t < 1.2) || r.a > 1 || Math.abs(r.x - d.x) > 1.15 || Math.abs(r.s - d.s) > 1.3) continue;
+        if (!drives(r.o) || r.fin || (r.o === d.a && (d.t < 1.2 || d.ahead)) || r.a > 1 || Math.abs(r.x - d.x) > 1.15 || Math.abs(r.s - d.s) > 1.3) continue;
         if (r.ghost > 0 || r.inv > 0) continue;
         K.hurt(r, 'slip');
         say('pop', d.a, r.o, d.id);
@@ -2621,15 +2632,18 @@ function shoot(t, dt) {
   cam.v = (cam.v ?? r.v) + (r.v - (cam.v ?? r.v)) * Math.min(1, dt * 11);
   cam.s += cam.v * dt;
   cam.s += (r.s - cam.s) * Math.min(1, dt * (Math.abs(r.s - cam.s) > 30 ? 3 : 10));
-  cam.x += (r.x * 0.9 - cam.x) * e;
+  // held upright the picture is narrow: the camera goes all the way out to the bank with its penguin, and never lets it near the edge
+  const near1 = asp < 1 ? 0.75 : 1.6;
+  cam.x += (r.x - cam.x) * e;
+  if (!first) cam.x = Math.max(r.x - near1, Math.min(r.x + near1, cam.x));
   cam.up += (r.a - cam.up) * Math.min(1, dt * 4);
   cam.f += ((asp < 1 ? 64 : 54) + fast * 11 + (r.boost > 0 ? 8 : 0) - cam.f) * Math.min(1, dt * 4);
   const intro = clamp(-clock / 3.6),
-    b = soft(cam.s - back, cam.x * 0.94),
+    b = soft(cam.s - back, cam.x),
     by = b.y,
     bx = b.x,
     bz = b.z,
-    a = soft(cam.s + 7 + fast * 5, cam.x * 0.8),
+    a = soft(cam.s + 7 + fast * 5, cam.x * 0.97),
     lx = a.x,
     ly = a.y,
     lz = a.z,
