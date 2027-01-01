@@ -205,7 +205,7 @@ export function tick(dt, on, land, me = MIDDLE) {
     if (hypot(r.x - me.x, r.z - me.z) > 40) continue;
     r.grow(dt);
     // now and then some of it has had enough and comes down by itself, sooner when it snows
-    if (r !== MIDDLE && (r.due -= dt * (1 + 3 * sky.snow)) < 0) {
+    if (on('homes') && r !== MIDDLE && (r.due -= dt * (1 + 3 * sky.snow)) < 0) {
       r.due = 35 + random() * 60;
       const k = random() < 0.5 ? 0 : 1;
       r.release(k, r2() * r.len * 0.35, random() * 0.5, 0.6 + random() * 0.5), (r.dirty = true), (r.still = 0);

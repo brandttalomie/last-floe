@@ -1,5 +1,18 @@
 # Versions
 
+## 25 (1 January 2027)
+Asked for by Brandt: the Testburg review on everything new, and one look, one set of rules and one physics across the map: snow off the roofs, collisions, building only in the building zone, much larger hills, a card cabin that feels right, and homes that fit whose they are. An independent tester played 24 first: 63 of 100, not passed (TB-93 to TB-107). On the branch `testburg-homes`.
+
+- **Slide hill**: from 11 to 27 m high and from 30 to 80 m long. Easy rolls, Switchback swings through a deep trough, Steep has three jumps; about 6 to 8 s and up to 22 m/s. Coming down on a slope turns the drop into speed. The view leans with the slope, so you stay in the picture (TB-94, 103). The lift takes 15 s and you sit on it (TB-105)
+- **Six homes, each with a shape of its own** (`homes.js`): Chef's fish kitchen, Skids' garage with the rocket sled, the Baron's ice palace, Rosie's cottage with a glass house, Sunny's beach house, Scarlet's lookout. Knock and they answer (TB-97)
+- **Card cabin**: level ground, a clear way to the door, a porch with the card table on it. The pool has moved to a deck over the water, beside the dock (TB-95)
+- **Snow on every roof** is the same snow as on the cabin in town: shoot it, blast it, knock on the door, or wait, and it slides off and lands, on you too (`roof.js` is now one class for all roofs; TB-96)
+- **Solid** is everything you see: signs, poles, rails, benches, fences, sleds, tubs. A check walks through every part of it (TB-99)
+- **Building zone**: a rope fence with four gates; the tools only show inside it. A blue shape shows where a wall or a tower will stand. New: Low wall, and Climb up. Every weapon now does something to a snow wall (TB-101, 102). Clear asks first, Reset clears the zone too (TB-104)
+- The crew and Old Fin feel it when they are hit (TB-98). A swing with the mackerel no longer throws you across the island (TB-93). Poles and signs no longer dissolve (TB-100). Soot looks like soot (TB-107)
+- Found on the way: penguins were left out of the picture when you were far from the town
+- Still open: with your back right up against a door you only see your shoulder (TB-106). Rooms behind the doors. **Not measured on a phone**
+
 ## 24 (31 December 2026)
 Asked for by Brandt: find out how his graphic designer would make it ten times faster, and do it; bring the snow lab back, as a place in Testburg; and start on the whole plan, everything mapped out. Built on 23 and 22 (`testburg-v1`) together, on the branch `testburg-island`. This is the first round of M3 in the manager's handoff (V2-A, the graybox, with the outdoor parts already working).
 

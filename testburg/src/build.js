@@ -124,7 +124,7 @@ export class Plot {
   }
   solid(x, z, hw, hd = 0, a = 0) {
     const [X, Z] = this.at(x, z);
-    hd ? wall(X, Z, hw, hd, -1, 99, this.yaw + a) : stem(X, Z, hw, -1, 99);
+    (this.own ||= []).push(hd ? (wall(X, Z, hw, hd, -1, 99, this.yaw + a), wide.at(-1)) : (stem(X, Z, hw, -1, 99), wide.at(-1)));
     return this;
   }
   // how much lower or higher the snow lies there than in the middle

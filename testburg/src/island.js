@@ -7,11 +7,11 @@ const sm = (a, b, x) => ((x = max(0, min(1, (x - a) / (b - a)))), x * x * (3 - 2
 export const PLACES = [
   { id: 'town', name: 'Town square', x: 0, z: 1, r: 9, at: [-0.3, 4.6, Math.PI], for: 'Fights, and everybody at home', color: '#e8574a' },
   { id: 'range', name: 'Weapons range', x: -3, z: 20, r: 8, at: [-1.5, 8.6, 0], for: 'Guns, on snowmen 6 to 30 meters out', color: '#f2a51f' },
-  { id: 'lab', name: 'Snow lab', x: -27, z: 3, r: 9, at: [-18, 2.6, -1.57], for: 'The building zone: dig, pile, build forts, blow them up', color: '#2f7df0' },
+  { id: 'lab', name: 'Snow lab', x: -27, z: 3, r: 9, at: [-20.7, 7.4, -1.8], for: 'The building zone: dig, pile, build forts, blow them up', color: '#2f7df0' },
   { id: 'hill', name: 'Slide hill', x: -21, z: -62, r: 30, at: [-22, -100.6, 0], for: 'Three long runs, four jumps and a chairlift', color: '#17a368' },
   { id: 'lake', name: 'Frozen lake', x: -17, z: -14, r: 6, at: [-10.4, -13, -1.6], for: 'No grip. Slide right across it', color: '#5bb8d8' },
   { id: 'woods', name: "Old Fin's camp", tag: 'Old Fin', x: -28, z: 24, r: 7, at: [-23.6, 19.6, -0.75], for: 'After dusk: a fire, a guitar, tall tales', color: '#8a5a33' },
-  { id: 'village', name: 'Village', x: -47.5, z: 3, r: 11, at: [-38.4, 3, -1.57], for: 'Six homes. The rooms come later', color: '#a55fd0' },
+  { id: 'village', name: 'Village', x: -47.5, z: 3, r: 12, at: [-38.4, 3, -1.57], for: 'Six homes. The rooms come later', color: '#a55fd0' },
   { id: 'cards', name: 'Card cabin', x: 2.6, z: -23.6, r: 6.5, at: [3.9, -14.2, 3.05], for: 'Cards on the porch, a warm pool over the sea', color: '#c8453c' },
 ];
 export const place = id => PLACES.find(p => p.id === id);
@@ -24,8 +24,8 @@ export const HOMES = [
   ['scarlet', 'Scarlet', -38, '#c94b45', '#5e2430'],
 ].map(([id, who, a, wall, roof]) => {
   const q = (a * Math.PI) / 180,
-    x = -47.5 + Math.cos(q) * 9.2,
-    z = 3 + sin(q) * 9.2;
+    x = -47.5 + Math.cos(q) * 10.2,
+    z = 3 + sin(q) * 10.2;
   return { id, who, x, z, yaw: Math.atan2(-47.5 - x, 3 - z), wall, roof };
 });
 // ---- the snow you can dig: a square of 16 m, set into the ground --------------------------------------------------------------------

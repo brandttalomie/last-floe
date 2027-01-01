@@ -3,7 +3,7 @@ import { U, uPx, woven, ink } from './look.js';
 import { scene, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, follow as sheets, shoreX, SEA, POND, onIce } from './world.js';
 import { setTime, aimTime, S, now, dome, uSt, stormAir } from './sky.js';
 import { Gait } from './gait.js';
-import { aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip } from './shoulder.js';
+import { tilt, aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip } from './shoulder.js';
 import * as throws from './throws.js';
 import * as grips from './grips.js';
 import * as lane from './lane.js';
@@ -368,6 +368,14 @@ function cast(o, d, far = 60) {
       }
     }
   }
+  for (const k of lands.people())
+    for (const y of [0.34, 0.66, 0.98, 1.22]) {
+      A.set(k.p.g.position.x - o.x, k.p.g.position.y + y - o.y, k.p.g.position.z - o.z);
+      const u = A.dot(d),
+        q = 0.33 * 0.33 - (A.lengthSq() - u * u),
+        D = u - Math.sqrt(max(0, q));
+      if (q > 0 && D > 0.2 && D < best.d) best = { d: D, p: o.clone().addScaledVector(d, D), n: d.clone().negate(), folk: k, mat: 'folk' };
+    }
   // the ground, by walking along the line
   for (let u = 0.4; u < best.d; u += 0.25) {
     const x = o.x + d.x * u,
@@ -468,6 +476,7 @@ function land(hit, d, w) {
   if (mat === 'sky') return;
   if (hit.bird) return hurt(hit.bird, w.dmg, d, hit, w);
   if (hit.roof) return roofed(hit, d, w.push);
+  if (hit.folk) return lands.bump(hit.folk, d.x, d.z, min(1.4, 0.5 + w.push * 0.12)), feathers(p.x, p.y, p.z, 4);
   if (hit.prop) return heavy.hit(hit.prop, d, w.push * (w.pel > 1 ? 1.7 : 4.5), p), damage(hit.prop, 1, d, p, n, { force: w.dmg, by: 'pierce' });
   surface(mat, p, n, d);
   if (mat === 'ground' && lands.packed(p.x + d.x * 0.15, p.z + d.z * 0.15)) lands.wreck(p.x, p.z, w.pel > 1 ? 0.34 : 0.16 + min(0.5, w.push * 0.03));
@@ -716,8 +725,10 @@ function boom(x, y, z, R1 = 3.2, own) {
   }
   if (on('tail')) spark(x, y, z, 40, [0, 3, 0], undefined, 2.2);
   lands.wreck(x, z, R1 * 0.62, 0.7);
+  lands.hitFolk(x, z, R1 * 1.1, 0, 0, 1.5);
   if (on('trails')) trails.add(x, z, R1 * 0.42, 0, [1, 1, 1], 0.9);
-  if (on('mess')) blood.add(x, z, R1 * 0.62, random() * 6, [0.012, 0.014, 0.018], 0.85, random() * 9);
+  if (on('mess')) blood.add(x, z, R1 * 0.62, random() * 6, [0.085, 0.08, 0.078], 0.62, random() * 9);
+  if (on('mess')) blood.add(x, z, R1 * 0.26, random() * 6, [0.04, 0.036, 0.034], 0.6, random() * 9);
   for (const b of birds) {
     if (b === own) continue;
     const px = b.rag ? b.rag.x : b.k.p.g.position.x,
@@ -991,7 +1002,12 @@ function snowTick(q, dt) {
   if (b && q.w) chilled(b, d, hit, q.w);
   else if (b && fight.F.on && q.cold) chilled(b, d, hit, { cold: q.cold, k: 0.3 }, q.own);
   else if (b) struck(b, d, hit, hit.h > 0.72 ? 0.44 : 0.32, q.own || me);
-  else if (hit.roof) roofed(hit, d, q.w ? 2.2 + 3.4 * q.w.k * (q.w.best ? 1.5 : 1) : 2, 0.22, q.w?.k > 0.4 ? 0 : 0.05);
+  else if (hit.folk) lands.bump(hit.folk, d.x, d.z, 0.5 + (q.w?.k || 0.3) * 0.6), say('Splat!', p.x, p.y + 0.9, p.z, '#9fe8ff');
+  else if (hit.mat === 'ground' && lands.packed(p.x + d.x * 0.15, p.z + d.z * 0.15)) {
+    // a soft one sticks and makes the wall a little thicker, a hard one knocks a piece out of it
+    if (q.w?.k > 0.35) lands.wreck(p.x, p.z, 0.2 + 0.24 * q.w.k), crumbs(p.x, p.z, 8);
+    else lands.stick(p.x - d.x * 0.1, p.z - d.z * 0.1);
+  } else if (hit.roof) roofed(hit, d, q.w ? 2.2 + 3.4 * q.w.k * (q.w.best ? 1.5 : 1) : 2, 0.22, q.w?.k > 0.4 ? 0 : 0.05);
   else if (hit.prop) {
     hit.prop.wob = 1;
     hit.prop.wd = [d.x, d.z];
@@ -1015,7 +1031,13 @@ function spray(mz, d, w) {
     puff(mz.x, mz.y, mz.z, d.x * v + r2() * 0.9, d.y * v + 0.2 + random() * 0.8, d.z * v + r2() * 0.9, 0.24 + random() * 0.55, 0.34 + random() * 0.26, HOT[(random() * 4) | 0], -1.4, 0.92);
   }
   if (random() < 0.6) puff(mz.x + d.x * 3, mz.y + 0.5, mz.z + d.z * 3, d.x * 2, 1.6, d.z * 2, 0.7, 1, SMOKE[2], -0.6, 0.35);
-  const hit = cast(V(me.x, 0.9 + hAt(me.x, me.z), me.z), d, far - 0.4);
+  const hit = cast(V(me.x, 0.9 + hAt(me.x, me.z) + (me.lift || 0), me.z), d, far - 0.4);
+  if (hit.folk) lands.bump(hit.folk, d.x, d.z, 0.7);
+  // heat eats a snow wall away from the front
+  if (hit.mat === 'ground' && lands.packed(hit.p.x + d.x * 0.15, hit.p.z + d.z * 0.15)) {
+    lands.wreck(hit.p.x, hit.p.z, 0.24);
+    for (let i = 0; i < 2; i++) puff(hit.p.x + r2() * 0.2, hit.p.y + 0.1, hit.p.z + r2() * 0.2, r2() * 0.4, 1.2, r2() * 0.4, 0.26, 1.1, SMOKE[0], -0.4, 0.4);
+  }
   if (hit.mat === 'ground' && on('trails')) trails.add(hit.p.x + r2() * 0.3, hit.p.z + r2() * 0.3, 0.4, 0, [1, 1, 1], 0.3);
   if (hit.mat === 'ground' && on('mess') && random() < 0.5) blood.add(hit.p.x + r2() * 0.4, hit.p.z + r2() * 0.4, 0.3, random() * 6, [0.02, 0.022, 0.026], 0.35, random() * 9);
   if (on('rules')) {
@@ -1033,6 +1055,21 @@ function spray(mz, d, w) {
     }
   }
 }
+// how far you run in to hit somebody: what you can reach in a stride or two over the shoulder, across the square in the other views
+const stride = () => (mode === 'shoulder' ? 5.5 : 14);
+function reach1(x, z) {
+  const d = hypot(x - me.x, z - me.z);
+  if (d > stride()) return false;
+  if (mode !== 'shoulder' || d < 1.2) return true;
+  const h = cast(V(me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.6, me.z), V((x - me.x) / d, 0, (z - me.z) / d), d - 0.6);
+  return h.mat === 'sky' || !!h.bird || !!h.prop;
+}
+// bits of a snow wall
+function crumbs(x, z, n) {
+  const y = hAt(x, z);
+  snd.snow();
+  for (let i = 0; i < n; i++) puff(x + r2() * 0.4, y + random() * 0.5, z + r2() * 0.4, r2() * 2, 0.8 + random() * 1.8, r2() * 2, 0.1 + random() * 0.12, 0.6, ICY[i % 3]);
+}
 function slap() {
   // runs in, swings, and runs back
   let q = null,
@@ -1044,9 +1081,10 @@ function slap() {
   }
   const p = props.filter(p => !p.dead && p.m.position.y < 1.6).sort((a, b) => hypot(a.x - aim.x, a.z - aim.z) - hypot(b.x - aim.x, b.z - aim.z))[0];
   const thing = D < 1.4 ? q : p && hypot(p.x - aim.x, p.z - aim.z) < 1 ? p : q;
-  if (!thing) return;
+  const to = thing && (thing.k ? thing.k.p.g.position : thing);
   me.dash = on('follow') ? -WIND : 0.001;
-  me.goal = thing;
+  // nobody within reach: a good swing on the spot, at whatever is right in front of you
+  me.goal = to && reach1(to.x, to.z) ? thing : { air: true, x: me.x0 + sin(me.yaw) * 1.06, z: me.z0 + cos(me.yaw) * 1.06 };
 }
 function dashTick(dt) {
   const G = me.goal,
@@ -1070,7 +1108,12 @@ function dashTick(dt) {
     jolt(0.3);
     if (on('kick')) hold = 0.07;
     const side = V(ux * 0.35 - uz, 0, uz * 0.35 + ux).normalize();
-    if (G.k) {
+    if (G.air) {
+      const px = me.x + ux * 0.9,
+        pz = me.z + uz * 0.9;
+      if (lands.packed(px, pz) && lands.wreck(px, pz, 0.5)) crumbs(px, pz, 18);
+      lands.hitFolk(px, pz, 0.9, ux, uz, 1);
+    } else if (G.k) {
       const at = V(x, 1, z);
       const f = me.load || { push: 5.4, up: 2.2, dmg: 34 };
       G.hp -= f.dmg;
@@ -1146,13 +1189,15 @@ function shotTick(dt) {
         if (on('rules')) {
           q.in = hit.prop;
           if (hit.prop) damage(hit.prop, 1, q.d, hit.p, hit.n, { force: q.w?.dmg || W.harpoon.dmg, by: 'pierce' });
-          else if (hit.mat !== 'ground') surface(hit.mat, hit.p, hit.n, q.d);
+          else if (hit.mat !== 'ground' && hit.mat !== 'folk') surface(hit.mat, hit.p, hit.n, q.d);
         } else {
           snd.wood();
           if (hit.prop) (hit.prop.wob = 1), hit.prop.kind === 'ball' && damage(hit.prop, 1, q.d);
         }
         q.p.copy(hit.p).addScaledVector(q.d, 0.1);
         if (hit.mat === 'ground') surface('ground', hit.p, hit.n, q.d);
+        if (hit.mat === 'ground' && lands.packed(hit.p.x + q.d.x * 0.15, hit.p.z + q.d.z * 0.15)) lands.wreck(hit.p.x, hit.p.z, 0.42), crumbs(hit.p.x, hit.p.z, 12);
+        if (hit.folk) lands.bump(hit.folk, q.d.x, q.d.z, 1.4), (q.t = 9);
         if (hit.roof) roofed(hit, q.d, 9);
         if (q.b?.rag) say('Pinned!', q.p.x, q.p.y + 0.9, q.p.z, '#ffd83d');
       } else if (q.t > 2) {
@@ -1813,6 +1858,17 @@ function walkTick(dt) {
   walk.vz += ((fz * y + fx * x) * top - walk.vz) * k;
   if (me.dash) return void (walk.vx = walk.vz = 0);
   if (me.ride) return riding();
+  if (me.hop) {
+    const h = me.hop,
+      u = min(1, (h.t += dt / 0.55)),
+      y1 = hAt(h.x, h.z);
+    walk.vx = walk.vz = 0;
+    me.x = me.x0 = h.x0 + (h.x - h.x0) * u * u;
+    me.z = me.z0 = h.z0 + (h.z - h.z0) * u * u;
+    h.y = h.y0 + (y1 - h.y0) * (1 - (1 - u) ** 2) + sin(u * PI) * 0.35;
+    if (u === 1) (me.hop = null), (me.y = undefined), snd.thud(0.3);
+    return;
+  }
   if (me.sl) sliding(dt, l > 0.3 ? atan2(fx * y - fz * x, fz * y + fx * x) : null, ice);
   else if (mode === 'shoulder' && !queue && !snow.on && snow.swing > 0.25 && (aiming.want || l <= 0.08)) me.yaw += turn(me.yaw, orbit.az + PI) * min(1, dt * 12);
   const v = hypot(walk.vx, walk.vz);
@@ -1996,7 +2052,12 @@ function place(dt) {
     p.tilt.rotation.x += u * 0.55;
     p.fl[0].rotation.x -= u * 0.5;
   }
-  if (me.ride && t > me.ride.at) return void ((p.fl[0].rotation.z -= 0.2), me.gait.place(1, !k.hidden, 0));
+  if (me.ride && t > me.ride.at) {
+    // sitting: leaning back, flippers on the edge, feet up in front
+    p.tilt.rotation.x -= 0.3;
+    for (const s of [0, 1]) p.fl[s].rotation.set(0.35, 0, (s ? 1 : -1) * 0.35);
+    return void me.gait.place(1, !k.hidden, 0);
+  }
   if (on('steps')) me.gait.place(0, !k.hidden);
   else me.gait.hide();
 }
@@ -2156,7 +2217,7 @@ function look(dt) {
     n.az += (orbit.az - n.az) * e(mode === 'shoulder' ? 24 : 11);
     n.el += (orbit.el - n.el) * e(11);
     n.d += (orbit.d - n.d) * e(8);
-    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? 16 : walk.roam && !f ? 9 : 5)));
+    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? (me.ride || me.sl ? 45 : 16) : walk.roam && !f ? 9 : 5)));
     const el = lean(n.el, n.x, n.z, n.az, n.d + lens.skip, soft ? dt : 0),
       c = cos(el);
     A.set(sin(n.az) * c, sin(el), cos(n.az) * c);
@@ -2170,6 +2231,10 @@ function look(dt) {
       n.wall = w < n.wall ? w : n.wall + (w - n.wall) * min(1, dt * 2.5);
     } else n.wall = 99;
     if (mode === 'shoulder') {
+      // down a hill the view goes down with you, or you would slide out of the bottom of it
+      const dip = me.sl || me.air ? max(-0.62, min(0.3, Math.atan(me.air ? (me.vy || 0) / max(4, me.sv) * 0.6 : me.fall || 0) * 0.85)) : 0;
+      tilt.v += (dip - tilt.v) * (calm ? 1 : 1 - Math.exp(-5 * dt));
+      tilt.fast += ((me.sl ? min(1, max(0, me.sv - 7) / 13) : 0) - tilt.fast) * (calm ? 1 : 1 - Math.exp(-3 * dt));
       eye.k += (0 - eye.k) * min(1, dt * 6);
       behind(n, n.az, gun, tall, cam.aspect, (o, d, far) => {
         ray.set(o, d);
@@ -2251,7 +2316,7 @@ function look(dt) {
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   if (!on('clear') || first || window.testburg.look) noClear();
-  else if (mode === 'shoulder') clear(cam, A.set(me.x, hAt(me.x, me.z) + 0.7, me.z), true, cam.position.distanceTo(A));
+  else if (mode === 'shoulder') clear(cam, A.set(me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.7 - 0.35 * min(1, me.k.lie || 0), me.z), true, cam.position.distanceTo(A), 0, 0.6 * min(1, me.k.lie || 0));
   else clear(cam, A.set(now1.x, now1.y, now1.z), false, 0, lens.skip);
   uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
   uLean.value.y = first ? 0.2 : mode === 'shoulder' ? 0.9 : lens.skip + min(2, orbit.d * 0.25); // through its own eyes, the smoke of the gun belongs right in front of you
@@ -2461,6 +2526,7 @@ function reset() {
   throws.hide();
   lane.reset();
   roof.reset();
+  lands.clean();
   birds.forEach(b => (b.cold = 0));
   Object.assign(me, { dash: 0, hitDone: false, px: undefined, x: START.x, z: START.z, x0: START.x, z0: START.z, yaw: PI });
   if (there && mode !== 'town') return tidyUp(), go(true);
@@ -3127,7 +3193,7 @@ function problem() {
 let there = false;
 function go(v) {
   there = v && on('lane');
-  Object.assign(me, there ? { x: lane.LINE.x, z: lane.LINE.z, yaw: 0 } : { x: START.x, z: START.z, yaw: PI }, { px: undefined, dash: 0, y: undefined, ride: null, run: null, sl: 0, air: false });
+  Object.assign(me, there ? { x: lane.LINE.x, z: lane.LINE.z, yaw: 0 } : { x: START.x, z: START.z, yaw: PI }, { px: undefined, dash: 0, y: undefined, ride: null, hop: null, run: null, sl: 0, air: false });
   me.x0 = me.x;
   me.z0 = me.z;
   walk.vx = walk.vz = 0;
@@ -3218,7 +3284,7 @@ function sliding(dt, to, ice) {
 function heights(dt) {
   const under = hAt(me.x, me.z),
     g = under + lands.floor(me.x, me.z);
-  if (me.ride) (me.y = me.ride.y), (me.air = false), (me.vy = 0);
+  if (me.ride || me.hop) (me.y = (me.ride || me.hop).y ?? g), (me.air = false), (me.vy = 0);
   else if (me.y === undefined || !dt) (me.y = g), (me.air = false), (me.vy = 0);
   else if (me.air) {
     me.vy -= 19 * dt;
@@ -3267,8 +3333,9 @@ function riding() {
   if (u < 0) return void ((me.x += (LIFT.x + 0.95 - me.x) * 0.12), (me.z += (LIFT.z0 - 0.1 - me.z) * 0.12), (r.y = hAt(me.x, me.z)));
   me.x = LIFT.x + 0.95;
   me.z = LIFT.z0 - u * lands.SPEED;
-  r.y = max(hAt(me.x, me.z), lands.seatY(me.z) - 0.12);
-  if (me.z > LIFT.z1 + 0.4) return;
+  r.y = max(hAt(me.x, me.z), lands.seatY(me.z) - 0.08);
+  me.z -= 0.3; // in front of the back rest
+  if (me.z > LIFT.z1 + 0.1) return;
   Object.assign(me, { ride: null, x: LIFT.x + 1.2, z: LIFT.z1 - 1, y: undefined, px: undefined, yaw: 0 });
   orbit.az = PI;
   aiming.pitch = -0.12;
@@ -3287,9 +3354,9 @@ function walled(q) {
       return hAt(a, b) > y && lands.packed(a, b);
     };
   if (l < 1e-5 || !hit(q.x, q.z)) return;
-  if (me.sl && me.sv > 4.5) {
-    lands.wreck(q.x + sin(me.sa) * 0.45, q.z + cos(me.sa) * 0.45, 0.75);
-    me.sv *= 0.55;
+  if (me.sl && me.sv > 3) {
+    for (const d of [0.3, 0.8]) lands.wreck(q.x + sin(me.sa) * d, q.z + cos(me.sa) * d, 0.85);
+    me.sv *= 0.62;
     snd.smash();
     say('Crunch!', q.x, hAt(me.x, me.z) + 1.7, q.z, '#ffffff');
     for (let i = 0; i < 24; i++) puff(q.x + r2() * 0.5, y + random(), q.z + r2() * 0.5, r2() * 2.4, 1 + random() * 2, r2() * 2.4, 0.1 + random() * 0.12, 0.7, ICY[i % 3]);
@@ -3395,9 +3462,26 @@ function travel(id) {
   was = null;
   toast(p.name + '. ' + p.for);
 }
+// a wall or a tower of snow right in front of you: you can get up on it
+function ledge() {
+  if (!inLab(me.x, me.z, 0.3) || me.sl || me.air || me.hop) return null;
+  for (const d of [0.7, 1, 1.3]) {
+    const x = me.x + sin(me.yaw) * d,
+      z = me.z + cos(me.yaw) * d,
+      up = hAt(x, z) - hAt(me.x, me.z);
+    if (lands.packed(x, z) && up > 0.45 && up < 4.2) {
+      // a little farther in, where it is flat
+      const X = me.x + sin(me.yaw) * (d + 0.28),
+        Z = me.z + cos(me.yaw) * (d + 0.28);
+      return ['climb', 'Climb up', lands.packed(X, Z) && hAt(X, Z) > hAt(x, z) - 0.25 ? [X, Z] : [x, z]];
+    }
+  }
+  return null;
+}
 // where you are now, and what can be done right there
 let was = null,
   kit = true,
+  sure = 0, // until when a second press of Clear counts
   chosen = 'wall', // what the blue shape in the building zone shows
   deed = null;
 const DARK = () => hour !== 'day';
@@ -3408,17 +3492,19 @@ function around(dt) {
     if (was !== null && p.id !== 'lake') toast(p.name + '. ' + p.for);
     was = p;
   } else if (!p && was) was = undefined;
-  const lab = inLab(me.x, me.z, -1.5) && !range.on && on('island') && !fight.F.on;
+  const lab = inLab(me.x, me.z) && !range.on && on('island') && !fight.F.on;
   $('kit').hidden = !(lab && kit);
   $('guns').hidden = lab && kit;
   lands.plan(lab && kit && inLab(me.x, me.z) && !me.sl ? chosen : null, me);
   document.body.classList.toggle('lab', lab);
-  deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : lands.offer(me, DARK()) || (lab && !kit ? ['kit', 'Build'] : null);
+  if (me.ride && me.ride.side === undefined) (me.ride.side = 1), (orbit.az = -0.95);
+  deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : lands.offer(me, DARK()) || ledge() || (lab && !kit ? ['kit', 'Build'] : null);
   const b = $('bDo');
   b.hidden = !deed;
   if (deed && b.textContent !== deed[1]) b.textContent = deed[1];
 }
 const DO = {
+  climb: ([x, z]) => (me.hop = { t: 0, x0: me.x, z0: me.z, y0: hAt(me.x, me.z), x, z }),
   lift: () => (me.sl = 0, me.run = null, queue = null, me.ride = { at: lands.nextChair(t), y: hAt(me.x, me.z) }),
   off: () => (me.ride = null),
   tale: () => lands.story(),
@@ -3451,7 +3537,7 @@ const MAKE = {
     toast(plot.carried > 0.01 ? `${round((plot.carried / 0.96) * 100)}% left to pack` : 'All packed', 1.6);
   },
   ...Object.fromEntries(['wall', 'low', 'tower', 'fort'].map(k => [k, () => toast(lands.build(k, me.x, me.z, me.yaw) ? { wall: 'The crew is on it: a wall right in front of you', low: 'The crew is on it: a low wall to shoot over', tower: 'The crew is on it: a tower with a floor on top', fort: 'A whole fort. It takes the crew about a minute' }[k] : 'It already stands that high')])),
-  clear: () => (lands.clean(), toast('Fresh snow')),
+  clear: () => (t < sure ? (lands.clean(), (sure = 0), toast('Fresh snow')) : ((sure = t + 3.5), toast('Press Clear again and everything built here is gone'))),
 };
 $('kit').onclick = e => e.target.value && (wake(), (chosen = ['fort', 'clear', 'guns'].includes(e.target.value) ? 'wall' : e.target.value), did(e.target.textContent), MAKE[e.target.value]());
 press('bDo', () => deed && DO[deed[0]](deed[2]));
@@ -3461,6 +3547,7 @@ lands.onTell(
   Object.assign(s => toast(s), {
     tale: s => (s ? toast(s, 99) : toast('')),
     pluck: (f, v) => snd.pluck(f, v),
+    hey: (w, x, y, z) => say(w, x, y, z, '#ffffff'),
   }),
 );
 function groove(b) {
@@ -3925,4 +4012,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { HOMES, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { HOMES, slap, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

@@ -300,6 +300,34 @@ export function wreck(x, z, r, hole = 0) {
   }
   return n;
 }
+// a snowball that stays where it lands
+export const stick = (x, z) => inLab(x, z, 1) && plot.put(x - LAB.x, z - LAB.z, 0.01);
+// the crew and Old Fin: over they go, up they get, and on with it
+const HEY = { crew: ['Hey! Working here!', 'Mind the wall!', 'I am on a break, then.', 'That goes in the report.'], fin: ['Easy, partner.', 'Right in the middle of a verse!', 'Had worse from a herring.'] };
+export function bump(k, dx, dz, f = 1) {
+  if (k.down) return;
+  k.down = { t: 0, f, side: dx * cos(k.yaw) - dz * sin(k.yaw) > 0 ? 1 : -1, back: dx * sin(k.yaw) + dz * cos(k.yaw) > 0 ? 1 : -1 };
+  const L = k === fin.k ? HEY.fin : HEY.crew;
+  told.hey?.(L[(random() * L.length) | 0], k.x, k.y + 1.7, k.z);
+}
+export function hitFolk(x, z, r, dx, dz, f) {
+  for (const k of people()) {
+    const d = hypot(k.x - x, k.z - z);
+    if (d < r) bump(k, dx || (k.x - x) / (d || 1), dz || (k.z - z) / (d || 1), f);
+  }
+}
+// tips them over and back again, on top of whatever they were doing
+function topple(k, dt) {
+  const q = k.down;
+  if (!q) return;
+  const long = 0.9 + q.f * 0.5,
+    u = (q.t += dt) / long;
+  if (u >= 1) return void (k.down = null);
+  const a = u < 0.18 ? sin((u / 0.18) * PI * 0.5) : u < 0.6 ? 1 + sin(u * 60) * 0.03 : 0.5 + 0.5 * cos(((u - 0.6) / 0.4) * PI);
+  k.p.tilt.rotation.x += q.back * a * min(1.45, 0.75 + q.f * 0.5);
+  k.p.tilt.rotation.z += q.side * a * 0.25;
+  for (const s of [0, 1]) k.p.fl[s].rotation.z += (s ? 1 : -1) * a * (1 + sin(u * 40) * 0.3);
+}
 export const packed = (x, z) => inLab(x, z) && plot.pack[plot.at(x - LAB.x, z - LAB.z)] > 0.5;
 export function clean() {
   crew.reset();
@@ -310,7 +338,7 @@ export function clean() {
 const far = [];
 export function list(skip) {
   for (const o of scene.children) {
-    if (!o.isMesh || o.isInstancedMesh || o.isLand || o.whole || o === surface.mesh || !o.frustumCulled || !o.geometry.attributes.position || o.geometry.attributes.position.count < 9 || skip(o)) continue;
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isLand || o.whole || o === surface.mesh || !o.frustumCulled || !o.geometry.attributes.position || o.geometry.attributes.position.count < 9 || skip(o)) continue;
     o.geometry.computeBoundingSphere();
     const s = o.geometry.boundingSphere;
     if (s.radius * o.scale.x > 12 || o.material.isShaderMaterial) continue;
@@ -356,8 +384,8 @@ export function tick(dt, t, me, dark, wind) {
   for (const { m, k, g } of men) {
     if (k.hidden !== !lab) k.show(lab);
     if (!lab) continue;
-    Object.assign(k, { x: LAB.x + m.x, z: LAB.z + m.z, y: m.y, yaw: m.yaw, face: m.yaw });
-    g.walk(dt, m.vx, m.vz, m.ice);
+    if (!k.down) Object.assign(k, { x: LAB.x + m.x, z: LAB.z + m.z, y: m.y, yaw: m.yaw, face: m.yaw });
+    g.walk(dt, k.down ? 0 : m.vx, k.down ? 0 : m.vz, m.ice);
     k.pose(t, dt);
     g.body(t);
     const a = m.act;
@@ -369,7 +397,8 @@ export function tick(dt, t, me, dark, wind) {
       k.p.tilt.rotation.x += up1 ? -0.12 * f : 0.5 * f;
       for (const s of [0, 1]) k.p.fl[s].rotation.set(up1 ? -2.6 * f : -0.9 * f, 0, (s ? 1 : -1) * 0.25);
     } else if (m.load) for (const s of [0, 1]) k.p.fl[s].rotation.set(-1.15, 0, (s ? 1 : -1) * 0.12);
-    g.place(0, true);
+    topple(k, dt);
+    g.place(k.down ? 1 : 0, true);
   }
   let n = 0;
   if (lab) {
@@ -408,7 +437,8 @@ export function tick(dt, t, me, dark, wind) {
     k.p.tilt.rotation.z += sin(t * 1.6) * 0.045;
     k.p.fl[0].rotation.set(-1.0, 0, -0.95);
     k.p.fl[1].rotation.set(-0.95 + (telling ? sin(t * 2.2) * 0.12 : sin(t * 9.5) * 0.2), 0, 0.5 + (telling ? 0 : sin(t * 9.5) * 0.12));
-    fin.gait.place(0, true);
+    topple(k, dt);
+    fin.gait.place(k.down ? 1 : 0, true);
     if (random() < dt * 12) puff(CAMP.x + r2() * 0.2, 0.7, CAMP.z + r2() * 0.2, r2() * 0.2 + wind * 0.3, 1.8 + random(), r2() * 0.2, 0.05, 0.8, HOT[1], -0.3, 0.9);
     if (random() < dt * 3) puff(CAMP.x, 1.4, CAMP.z, 0.3 * wind + r2() * 0.1, 1, r2() * 0.1, 0.3, 2, SMOKE[1], -0.15, 0.2);
     const T1 = fin.tale;
@@ -469,6 +499,6 @@ export const shake = id => {
   return (q.dirty = true), (q.still = 0), q.release(0, r2() * 0.4, q.L1 - 1.3, 0.5);
 };
 letters();
-export { here };
+export { here, houses };
 export const parts = { men, fin, lift, far, here };
 export const people = () => (hypot(LAB.x - eye1.x, LAB.z - eye1.z) < 24 ? [...men.map(q => q.k), ...(camp ? [fin.k] : [])] : camp ? [fin.k] : []);

@@ -8,6 +8,7 @@ const { sin, cos, tan, atan, exp, log, max, min, abs, PI } = Math;
 export const MM = { rest: 35, aim: 85, scope: 200, most: 320 };
 export const aiming = { want: false, a: 0, zoom: 1, side: 1, swing: 1, pitch: -0.07, dist: 12, focus: 12, hit: null, b: 4, u: null };
 const half = (mm, tall) => (tall ? 18 : 12) / mm; // tan of half the height a lens takes in, on a full frame camera
+export const tilt = { v: 0, fast: 0 }; // how far the view leans with a slope, and how fast you go down it
 const A = aiming,
   pivot = V(0, 0, 0),
   F = V(0, 0, 0),
@@ -33,14 +34,15 @@ export function zoomFirst(gun, tall, dt) {
 export const slow = tall => min(1, tan((cam.fov * PI) / 360) / half(MM.rest, tall));
 export function behind(n, yaw, gun, tall, asp, blocked, dt, roomy, high) {
   const a = A.a,
-    h = glide(half(A.want ? long(gun) : MM.rest, tall), dt),
+    h = glide(half(A.want ? long(gun) : MM.rest * (1 - 0.2 * tilt.fast), tall), dt),
+    lean = A.pitch + tilt.v * (1 - a),
     w = h * asp,
     up = high ? (tall ? 1 : 0.45) * (1 - a) : 0, // a phone held upright is narrow: there is no room beside you, so the camera looks over your head
     rest = 4.1 + 0.55 * up,
     b = rest + (1.75 - rest) * a,
     // at rest you stand left of the middle. Aiming, a sliver of shoulder stays at the edge, whatever the shape of the screen
     r = min(1.15, w * b * (0.44 + 0.07 * up) * (1 - a) + (0.36 + w * b * 0.6) * a) * A.swing;
-  F.set(-sin(yaw) * cos(A.pitch), sin(A.pitch), -cos(yaw) * cos(A.pitch));
+  F.set(-sin(yaw) * cos(lean), sin(lean), -cos(yaw) * cos(lean));
   pivot.set(n.x, n.y + 0.5 - 0.17 * a + 0.42 * up, n.z);
   Q.copy(pivot).addScaledVector(F, -b);
   Q.x += cos(yaw) * r;
@@ -68,7 +70,18 @@ export function behind(n, yaw, gun, tall, asp, blocked, dt, roomy, high) {
   if (!roomy) cam.position.y += 0.5 * (1 - A.b); // and up, to look over you
   cam.position.y = max(cam.position.y, hAt(cam.position.x, cam.position.z) + 0.3);
   cam.fov = (atan(h) * 360) / PI;
-  cam.lookAt(Q.copy(cam.position).add(F));
+  Q.copy(cam.position).add(F);
+  // squeezed up against a wall, or held up by the snow of a crest: look down enough to keep your head in the picture
+  d.set(n.x, n.y + 0.45, n.z).sub(cam.position);
+  const flat = Math.hypot(d.x, d.z),
+    to = Math.atan2(d.y, max(0.12, flat)),
+    low = lean - atan(h) * 0.8,
+    more = (to - low) * (1 - a);
+  if (more < 0 && (roomy || tilt.v)) {
+    const e = max(tilt.v < -0.05 ? -1.35 : lean - 0.28, lean + more);
+    Q.copy(cam.position).add(F.set(-sin(yaw) * cos(e), sin(e), -cos(yaw) * cos(e)));
+  }
+  cam.lookAt(Q);
 }
 // After the camera has stopped moving: find what the cross is on, focus there, and see further through the mist
 let turn = 0;

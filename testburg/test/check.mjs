@@ -1346,7 +1346,7 @@ try {
       if (!(T.plot.carried > 0.1)) bad.push('nothing scooped');
       k('pack');
       if (!(built() > 20)) bad.push('nothing packed');
-      k('clear');
+      k('clear'), k('clear');
       k('wall');
       let n = 0;
       for (; n < 6000 && T.lands.crew.busy; n++) T.tick(1 / 60);
@@ -1364,7 +1364,7 @@ try {
       for (let i = 0; i < 90; i++) T.tick(1 / 60);
       const d = built();
       if (!(d < c * 0.6)) bad.push(`a blast leaves it standing: ${c} and ${d}`);
-      k('clear');
+      k('clear'), k('clear');
       return { bad, c, d, secs: n / 60 };
     });
     say(!lab.bad.length, 'the snow lab in the town\'s own ground', [`a wall in ${lab.secs.toFixed(0)} s, ${lab.c} pieces, ${lab.d} after a blast`, ...lab.bad].join(', '));
@@ -1407,6 +1407,144 @@ try {
       return bad;
     });
     say(!rest.length && !m.errors.length, 'Old Fin, the map, and the way back', [...rest, ...m.errors].join(', '));
+    // homes: snow comes off every roof, every door answers, and nothing you see can be walked through
+    const homes = await m.evaluate(async () => {
+      const T = testburg,
+        L = T.lands,
+        bad = [],
+        V = T.me.k.p.g.position.constructor;
+      T.hour('dusk');
+      if (T.roof.roofs.length < 8) bad.push('roofs without snow');
+      for (const r of T.roof.roofs) {
+        T.travel('village');
+        Object.assign(T.me, { x: r.x + 6, z: r.z + 6, y: undefined });
+        r.reset();
+        const p = r.place(0, 0.1, 0.2, 0.1, new V());
+        if (![0.1, -0.3, 0.3, -1, 1].some(u => T.cast(r.place(0, u, 0.2, 0.1, new V()).add(new V(0, 3, 0)), new V(0, -1, 0)).roof === r)) bad.push(`no snow to hit at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}`);
+        const cover = () => r.H[0].reduce((a, b) => a + b, 0),
+          c = cover();
+        r.blast(p.x, p.y, p.z, 3);
+        let n = 0;
+        for (; n < 400 && (n < 2 || T.roof.falling()); n++) T.tick(1 / 60);
+        if (!(cover() < c * 0.8) || !r.slabs || n > 398) bad.push(`the snow stays on at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}`);
+        if (!T.roof.heap().some(h => Math.hypot(h.x - r.x, h.z - r.z) < 6)) bad.push('it never lands');
+      }
+      for (const h of [...T.HOMES, { id: 'cards' }]) for (let i = 0; i < 3; i++) if (!/^"/.test(L.answer(h.id))) bad.push('nobody at home: ' + h.id);
+      // what belongs to one of them stands clear of the next
+      const H = Object.entries(L.houses);
+      for (let i = 0; i < H.length; i++) for (let j = 0; j < i; j++) for (const a of H[i][1].own) for (const b of H[j][1].own) {
+        const probe = (o, q) => { const [hw, hd] = o.R ? [o.R * 0.7, o.R * 0.7] : [o.hw, o.hd], c = Math.cos(o.a || 0), s = Math.sin(o.a || 0); return [-1, -0.5, 0, 0.5, 1].some(u => [-1, -0.5, 0, 0.5, 1].some(w => { const x = o.x + u * hw * c + w * hd * s, z = o.z - u * hw * s + w * hd * c, p = { x, y: 0.4, z, ox: x, oy: 0.4, oz: z }; q.out(p, 0.02); return p.x !== x || p.z !== z; })); };
+        if (Math.hypot(a.x - b.x, a.z - b.z) < 7 && (probe(a, b) || probe(b, a))) bad.push(`${H[i][0]} stands in ${H[j][0]} at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+      }
+      // seen but not solid
+      const holes = [],
+        v = new V();
+      const solid = (x, z) => L.wide.some(o => {
+        if (Math.abs(o.x - x) + Math.abs(o.z - z) > 9) return false;
+        const q = { x, y: 0.4, z, ox: x, oy: 0.4, oz: z };
+        o.out(q, 0.3);
+        return q.x !== x || q.z !== z || q.y !== 0.4;
+      });
+      for (const o of L.here) {
+        if (!o.isMesh || o.isInstancedMesh) continue;
+        o.updateMatrixWorld();
+        const a = o.geometry.attributes.position;
+        for (let i = 0; i < a.count; i += 3) {
+          const c = new V();
+          for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(a, i + k));
+          c.multiplyScalar(1 / 3).applyMatrix4(o.matrixWorld);
+          const y = c.y - T.hAt(c.x, c.z) - L.floor(c.x, c.z);
+          if (y > 0.3 && y < 0.95 && !solid(c.x, c.z)) holes.push(`${c.x.toFixed(1)}, ${c.z.toFixed(1)}`);
+        }
+      }
+      const many = [...new Set(holes)];
+      if (holes.length > 40) bad.push(`${holes.length} bits you can walk through: ${many.slice(0, 6).join('; ')}`);
+      return bad;
+    });
+    say(!homes.length, 'snow off every roof, an answer at every door, nothing to walk through', homes.join(', '));
+    // what review 6 found (TB-93 to TB-107)
+    const six = await m.evaluate(() => {
+      const T = testburg,
+        L = T.lands,
+        bad = [];
+      T.hour('dusk');
+      // a swing with the mackerel stays where you are
+      for (const id of ['village', 'hill', 'woods', 'lab', 'cards']) {
+        T.travel(id);
+        T.step(1 / 60, 20);
+        const [x, z] = [T.me.x, T.me.z];
+        T.slap();
+        let far = 0;
+        for (let i = 0; i < 130; i++) T.tick(1 / 60), (far = Math.max(far, Math.hypot(T.me.x - x, T.me.z - z)));
+        if (far > 4) bad.push(`a swing at ${id} throws you ${far.toFixed(0)} m`);
+      }
+      // down every run you stay in the picture
+      const head = T.me.k.p.g.position.clone();
+      const seen = {};
+      for (const [n, x] of [['Easy', -36], ['Switchback', -22], ['Steep', -8.5]]) {
+        T.travel('hill');
+        Object.assign(T.me, { x, z: -99, y: undefined });
+        T.step(1 / 60, 40);
+        T.glide();
+        let lost = 0, all = 0, lo = 1, hi = 0;
+        for (let i = 0; i < 90 && (T.me.sl || T.me.air); i++) {
+          T.step(1 / 60, 8);
+          head.copy(T.me.k.p.g.position);
+          head.y += 0.45;
+          head.project(T.cam);
+          const y = 0.5 - head.y / 2;
+          all++;
+          lo = Math.min(lo, y);
+          hi = Math.max(hi, y);
+          lost += y < 0.2 || y > 0.9 || Math.abs(head.x) > 0.95;
+        }
+        seen[n] = `${lo.toFixed(2)} to ${hi.toFixed(2)}`;
+        if (lost) bad.push(`${n}: out of the picture ${lost} of ${all} times (${seen[n]})`);
+      }
+      // on the top of the hill, far from where everybody was put together, you are still whole
+      T.travel('hill');
+      T.step(1 / 60, 40);
+      T.scene.traverse(o => o.isSkinnedMesh && !o.layers.test(T.cam.layers) && bad.push('part of a penguin is left out as too far off'));
+      // the crew and Old Fin feel it
+      T.travel('lab');
+      for (let i = 0; i < 20; i++) T.tick(1 / 60);
+      const P = L.people();
+      if (P.length < 3) bad.push('no crew');
+      T.boom(P[0].x + 0.8, 0.4, P[0].z);
+      if (!P[0].down) bad.push('a blast leaves the crew cold');
+      for (let i = 0; i < 200; i++) T.tick(1 / 60);
+      if (P[0].down) bad.push('the crew stays down');
+      // Reset clears the lab
+      document.querySelector('#kit [value=scoop]').click();
+      if (!(T.plot.carried > 0.1)) bad.push('the first press of Scoop does nothing');
+      document.querySelector('#kit [value=pack]').click();
+      T.reset();
+      if (T.plot.carried > 0.001 || T.plot.pack.some(v => v)) bad.push('Reset leaves the lab built');
+      // up on a tower, and down again
+      T.travel('lab');
+      Object.assign(T.me, { x: -29, z: 1, yaw: 2.6, y: undefined });
+      T.orbit.az = 2.6 + Math.PI;
+      for (let i = 0; i < 9; i++) T.tick(1 / 60);
+      document.querySelector('#kit [value=tower]').click();
+      for (let n = 0; n < 9000 && L.crew.busy; n++) T.tick(1 / 60);
+      key('w', 1);
+      for (let i = 0; i < 200; i++) T.tick(1 / 60);
+      key('w', 0);
+      const b = document.getElementById('bDo');
+      if (b.hidden || b.textContent !== 'Climb up') bad.push('no way up a tower: ' + b.textContent);
+      else {
+        const y = T.me.y;
+        b.click();
+        for (let i = 0; i < 60; i++) T.tick(1 / 60);
+        if (!(T.me.y > y + 1.2)) bad.push(`climbed ${(T.me.y - y).toFixed(2)} m`);
+      }
+      T.reset();
+      // nothing that was bent for a ride or a slide stays bent
+      const q = T.me.k.p.torso.rotation;
+      if (Math.abs(q.x) + Math.abs(q.z) > 0.6) bad.push('the body stays bent: ' + q.x);
+      return { bad, seen };
+    });
+    say(!six.bad.length, 'what review 6 found', [JSON.stringify(six.seen), ...six.bad].join(', '));
     // shadows that are kept look like shadows that are drawn
     let same;
     // whatever is still being loaded may turn up between two pictures: then once more

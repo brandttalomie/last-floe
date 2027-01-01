@@ -87,12 +87,12 @@ export function none() {
   uCl.value.z = uCm.value.y = uCm.value.z = 0;
 }
 // at: what the camera looks at. all: over the shoulder. own: how far the camera is from your own penguin
-export function clear(cam, at, all, own, skip = 0) {
+export function clear(cam, at, all, own, skip = 0, long = 0) { // long: on your belly you reach farther back
   v.copy(at).applyMatrix4(cam.matrixWorldInverse);
   const z = -v.z,
     m = uCm.value;
   if (z < 0.4) uCl.value.z = 0;
-  else Object.assign(uCl.value, { x: v.x / z, y: v.y / z, z: max(0, z - (all ? 0.55 : 0.8)), w: 1 / tan((cam.fov * PI) / 360) });
+  else Object.assign(uCl.value, { x: v.x / z, y: v.y / z, z: max(0, z - (all ? 0.55 + long : 0.8)), w: 1 / tan((cam.fov * PI) / 360) });
   m.x = all ? 1 : 0;
   m.w = all ? max(0.6, cam.aspect) : max(0.6, min(1.25, cam.aspect));
   // close to the lens there is nothing worth seeing. When a wall leaves the camera no room, that is your own back
