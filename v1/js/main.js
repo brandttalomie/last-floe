@@ -67,7 +67,9 @@ import {
 } from './hangout.js';
 import qrcode from 'qrcode-generator';
 import { jobs, url, PICS, art } from './assets.js';
-import { story as painted } from './look.js';
+import { LOOK, real } from './look.js';
+import { bigHit } from './big.js';
+import * as Speed from './speedtest.js';
 import {
   renderer,
   scene,
@@ -134,10 +136,19 @@ import {
   four,
 } from './cards.js';
 import { table, lay, fly, tableTick, tableMats, face as cardFace, suitSVG, onDeck, picsReady, SEAT, TOP } from './table.js';
-import { asSeen, Penguin, snowball, wrapAng, warmMats } from './penguin.js';
+import { about, asSeen, Penguin, snowball, wrapAng, warmMats, lively } from './penguin.js';
+import { breeze } from './sway.js';
+import { grove } from './grove.js';
+import { toys } from './toys.js';
+import * as Heavy from './heavy.js';
+import { shed, planks, looseTick, clearLoose } from './loose.js';
+import { U } from './look.js';
+const breath = (x, y, z, a, b, c, s, l) => puff(x, y, z, a, b, c, s, l, undefined, -0.12, 0.2);
 import { stand, track3, drop3, dulls } from './batch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { teeter, CREEP, SPAN, EXTRA } from './edge.js';
+import { trigger } from './hold.js';
+import { cues as filmCues, reveal as filmReveal } from './opening.js';
 import { stage as scenery, title, opening, cutShort, poke, spot, isBack, tagAt, stageMat } from './stage.js';
 
 import {
@@ -148,6 +159,7 @@ import {
   packet,
   hear,
   fire,
+  winds as raceWinds,
   jump,
   ranks,
   finishes,
@@ -756,8 +768,8 @@ function rule(k, d) {
     // the Triple: all three games of v1, short enough for one sitting. tri keeps the room's own lengths, to put back afterward
     const s = g.set;
     return push({
-      nite: { L: [...Access.V1], i: 0, pts: {}, n: {}, tri: { win: s.win, cup: s.cup, len: s.len } },
-      set: { ...s, game: Access.V1[0], win: Math.min(s.win, 2), cup: Math.min(s.cup, 2), len: Math.min(s.len, 1) },
+      nite: { L: [...Access.TRI], i: 0, pts: {}, n: {}, tri: { win: s.win, cup: s.cup, len: s.len } },
+      set: { ...s, game: Access.TRI[0], win: Math.min(s.win, 2), cup: Math.min(s.cup, 2), len: Math.min(s.len, 1) },
       crown: undefined,
     });
   }
@@ -2234,6 +2246,8 @@ function clearStage() {
   table(false);
   hunted = null;
   $('hand').replaceChildren();
+  $('hand').hidden = $('bDraw').hidden = true; // sit() brings them back for a game of cards
+  $('slot').replaceChildren();
   $('suits').hidden = true;
   $('bFree').hidden = true;
   sim = null;
@@ -2404,6 +2418,13 @@ function clear(k, dt) {
   k.x += (k.x / l) * m;
   k.z += (k.z / l) * m;
 }
+// The rim of the floe, for a body that is going over it: ice, and then nothing until the water
+const solidIce = (x, z) => {
+    const l = Math.hypot(x, z),
+      h = MAPS[g?.set.map]?.hole;
+    return l < edgeAt(x, z) && !(h && l < h);
+  },
+  overEdge = { h: (x, z, y) => (y > -0.2 && solidIce(x, z) ? 0 : -9), sea: -0.42, wet: (x, z) => !solidIce(x, z), ice: () => true };
 function drop(i, vx, vz) {
   const k = pens[i];
   if (!k || k.dead) return;
@@ -2609,6 +2630,7 @@ function begin(prev) {
     sim = null;
     if (prev?.host === g.host || !prev) botPlans = {};
     aims = {};
+    drag = spin = null; // a finger still down belonged to the turn before
     locked = false;
     use = {};
     view.mode = 'aim';
@@ -2640,6 +2662,7 @@ function begin(prev) {
         const k = pens[i];
         if (k.dead) {
           falls = falls.filter(f => f.k !== k);
+          k.doll = k.up = null;
           Object.assign(k, { dead: false, floating: false, spin: 0, roll: 0 });
           k.haunt(false);
           k.whole();
@@ -2909,7 +2932,9 @@ function startReplay() {
   const a = g.pl[v.by],
     z = g.pl[v.o];
   $('repT').textContent = real.length
-    ? `${a.id === pid ? 'You' : a.n} knocked out ${z.id === pid ? 'you' : z.n}`
+    ? z.id === pid
+      ? `${a.n} knocked you out`
+      : `${a.id === pid ? 'You' : a.n} knocked out ${z.n}`
     : `${z.id === pid ? 'You' : z.n} slipped off`;
   Clip.start({
     rank: real.length && v.by === mine() ? 2 : v.o === mine() ? 1 : 0,
@@ -3632,8 +3657,7 @@ function onEvent(e) {
   if (e.k === 'hit') {
     wallop(e);
     snowed(e);
-    pens[e.a]?.bonk(e.f);
-    pens[e.b]?.bonk(e.f);
+    for (const k of [pens[e.a], pens[e.b]]) k?.bonk(e.f, k.x - e.x, k.z - e.z);
     if (e.f > 3.5) {
       const lose = e.hurt === e.a ? e.a : e.b,
         win = lose === e.a ? e.b : e.a;
@@ -3642,7 +3666,7 @@ function onEvent(e) {
       smack(pens[lose], pens[win], e);
     }
     if (e.f > 3 && Math.random() < 0.7) snd.squeak(e.f);
-  } else if (e.a >= 0) pens[e.a]?.bonk(e.f);
+  } else if (e.a >= 0) pens[e.a]?.bonk(e.f, pens[e.a].x - e.x, pens[e.a].z - e.z);
   if (e.k === 'stalk' && !rep) stalk(e.beast, pens[e.i], snd);
   if (e.k === 'maul') {
     const k = pens[e.b.i],
@@ -3814,16 +3838,24 @@ function landing(i, v, k) {
     P: g.P.map((p, n) => [p[0], p[1], p[2], n === i ? 1 : 0]),
     A: g.P.map((_, n) => (n === i ? [v[0] * f, v[1] * f] : 0)),
     S: [],
-    K: [],
+    K: g.K || [], // rocks and bumpers stand still, so the ring can tell the truth about them
     I: [],
     L: [],
     Z: null,
     U: k === GIANT || k === STONE ? [[i, k]] : [],
   });
-  m.rocks = [];
-  while (!m.done) step(m);
-  const b = m.B[i],
-    e = { x: b.x, z: b.z, off: !b.on, thin: b.on && g.next < g.R && !onIce(MAPS[g.set.map], g.next, b.x, b.z) };
+  const b = m.B[i];
+  let turn = null, // where a rock or a bumper sends it another way: the arrow goes that far, the ring is at the end
+    vx = b.vx,
+    vz = b.vz;
+  while (!m.done) {
+    step(m);
+    const q = Math.hypot(vx, vz) * Math.hypot(b.vx, b.vz);
+    if (!turn && q > 0.05 && (vx * b.vx + vz * b.vz) / q < 0.985) turn = { x: b.x, z: b.z };
+    vx = b.vx;
+    vz = b.vz;
+  }
+  const e = { x: b.x, z: b.z, turn, off: !b.on, thin: b.on && g.next < g.R && !onIce(MAPS[g.set.map], g.next, b.x, b.z) };
   land.set(id, e);
   return e;
 }
@@ -3855,7 +3887,8 @@ function setArrow(n, x, z, v, col, i = -1, k = -1) {
       : i >= 0
         ? landing(i, v, k)
         : { x: x + (v[0] * p) / (1.4 * friction(g.set)), z: z + (v[1] * p) / (1.4 * friction(g.set)) },
-    L = Math.max(0.75, Math.hypot(e.x - x, e.z - z)),
+    to = e.turn || e,
+    L = Math.max(0.75, Math.hypot(to.x - x, to.z - z)),
     q = a.geometry.attributes.position,
     s = arrG.attributes.position;
   for (let m = 0; m < q.count; m++) {
@@ -3866,7 +3899,7 @@ function setArrow(n, x, z, v, col, i = -1, k = -1) {
   a.geometry.boundingSphere = null;
   a.frustumCulled = false;
   a.position.set(x, 0.035, z);
-  a.rotation.y = Math.atan2(e.x - x, e.z - z);
+  a.rotation.y = Math.atan2(to.x - x, to.z - z);
   a.material.color.set(col);
   a.spot.position.x = e.x;
   a.spot.position.z = e.z;
@@ -3961,7 +3994,7 @@ canvas.addEventListener('pointermove', e => {
 });
 // Down low the ice is seen edge on, where a hair's breadth of thumb is metres. So there the drag itself is the push:
 // up is straight ahead, further is harder, wherever on the screen it began.
-const howTo = () => (viewNow() ? 'Drag up to launch ahead. Further is harder' : 'Drag from a penguin to where it should land');
+const howTo = () => (viewNow() ? 'Drag up to launch ahead. Further is harder' : 'Drag toward a rival. The ring shows where you stop');
 function lowAim() {
   const x = lastXY[0] - drag.x,
     y = lastXY[1] - drag.y,
@@ -4761,15 +4794,11 @@ function tags() {
     a.d.style.transform = `translate(${a.x.toFixed(1)}px,${(a.y + a.d.up).toFixed(1)}px) translate(-50%,-100%)`;
   });
 }
-scenery.onLeap = () => {
-  snd.splash();
+filmCues.on = n => snd.film(n);
+scenery.onLetter = top => {
+  snd.thud(top ? 9 : 6);
 };
-scenery.onSlam = () => {
-  snd.blast();
-};
-scenery.onLetter = () => {
-  snd.thud(3);
-};
+scenery.onMenu = () => document.body.classList.add('on');
 scenery.onBonk = () => {
   snd.thud(8);
   view.shake = Math.max(view.shake, 0.1);
@@ -5021,7 +5050,7 @@ function lobby() {
       Object.assign(document.createElement('small'), { textContent: standings(g.nite) || 'Everybody starts on zero' }),
     );
   $('niteK').hidden = !top;
-  $('bTri').hidden = !top || solo || !!g.nite || !Access.V1.every(i => inRoom(i));
+  $('bTri').hidden = !top || solo || !!g.nite || !Access.TRI.every(i => inRoom(i));
   votePanel();
   miniSync();
   $('iceW').hidden = !top || solo;
@@ -5447,7 +5476,7 @@ $('niteA').append(
   }),
 );
 $('niteR').onclick = () => {
-  plan = [...Access.V1].sort(() => Math.random() - 0.5);
+  plan = [...Access.TRI].sort(() => Math.random() - 0.5);
   snd.box();
   nightPlan();
 };
@@ -5835,11 +5864,12 @@ function choose(i) {
     keep(localStorage, 'lf-set5', JSON.stringify({ ...DEFAULTS, ...s, game: i }));
   } catch {}
 }
-const HCARDS = { 0: ['Knock them off', 'v1_slide'], 2: ['Race to the bottom', 'v1_dash'], 4: ['Win the snowball war', 'v1_brawl'] };
-// Everybody gets the three games of v1. The owner gets every game made so far, and a tester the ones switched on for them.
+const HCARDS = { 0: ['Knock them off', 'v1_slide'], 2: ['Race to the bottom', 'v1_dash'], 4: ['Win the snowball war', 'v1_brawl'], 1: ['Get rid of your cards', 'v1_cards'] };
+// Everybody gets the four games of v1. The owner gets every game made so far, and a tester the ones switched on for them.
 function gamesUp() {
   const L = [...Access.V1.map(i => ({ game: i, n: GAMES[i], s: HCARDS[i][0], pic: HCARDS[i][1] })), ...Access.mine().map(x => ({ ...x, pic: 'v1_' + x.k }))];
-  $('hgames').classList.toggle('all', L.length > 3);
+  $('hgames').classList.toggle('all', L.length > 4);
+  $('hgames').classList.toggle('four', L.length === 4);
   $('hgames').replaceChildren(
     ...L.map(x => {
       const c = document.createElement('button'),
@@ -6289,8 +6319,10 @@ function redemo() {
           ? null
           : i
             ? {
-                h: ['', 'santa', 'party', 'bow', 'prop', 'crown'][i],
-                p: ['', 'stripe', 'dots', 'solid', 'check', 'stripe'][i],
+                h: ['', 'viking', 'party', 'trapper', 'prop', 'crown'][i],
+                p: ['', 'race', 'dots', 'solid', 'check', 'stripe'][i],
+                x: ['', 'cape', 'none', 'jet', 'none', 'none'][i],
+                e: ['', 'none', 'none', 'goggles', 'none', 'none'][i],
                 c: i === fit.c ? 0 : i,
               }
             : { ...fit, c: okC(fit.c) ? fit.c : 0 },
@@ -6389,7 +6421,7 @@ const HOW = [
   [
     'Penguin Slide',
     [
-      'Drag from one of your penguins to where it should land. The ring shows exactly where it stops.',
+      'Drag from one of your penguins toward a rival. The ring shows exactly where it stops.',
       'An X means it slides into the water. A flashing ring means it stops on ice that breaks next.',
       'Knock everyone else into the sea. Last player with a penguin on the ice wins the round.',
       'Slide through a mystery box to pick up a power, then tap it before you launch.',
@@ -6446,6 +6478,11 @@ function how() {
   $('how').hidden = false;
 }
 // ---- menu: sound, graphics and frame rate, remembered on this phone ----------------------
+const LOOKS = [
+  ['real', 'Real', 'Soft light, feathers, wood and snow you could touch.'],
+  ['ink', 'Storybook', 'Painted, with ink outlines.'],
+  ['classic', 'Classic', 'Photos and soft light, like the first version.'],
+];
 const GFX = [
   ['auto', 'Auto'],
   ['sharp', 'Sharp'],
@@ -6472,13 +6509,8 @@ function menu(on) {
   $('tFps').setAttribute('aria-checked', showFps);
   $('fps').hidden = !showFps;
   [...$('gfx').children].forEach((b, i) => b.setAttribute('aria-pressed', GFX[i][0] === gfx));
-  [...$('look').children].forEach((b, i) => b.setAttribute('aria-pressed', ['story', 'classic'][i] === lookNow()));
-  $('lookN').textContent =
-    (lookNow() === 'story') !== painted
-      ? 'Changes the next time you open the game.'
-      : painted
-        ? 'Painted, with ink outlines.'
-        : 'Photos and soft light, like before.';
+  [...$('look').children].forEach((b, i) => b.setAttribute('aria-pressed', LOOKS[i][0] === lookNow()));
+  $('lookN').textContent = lookNow() !== LOOK ? 'Changes the next time you open the game.' : LOOKS.find(l => l[0] === LOOK)[2];
   $('gfxN').textContent = {
     auto: 'Looks as good as this phone can run smoothly.',
     sharp: 'Best picture. Older phones may stutter.',
@@ -6486,18 +6518,15 @@ function menu(on) {
   }[gfx];
 }
 // The look is chosen before anything is drawn, so changing it starts the page again (or waits until you are out of a room).
-const lookNow = () => (keep(localStorage, 'lf-look') === 'classic' ? 'classic' : 'story');
+const lookNow = () => ({ ink: 'ink', classic: 'classic' })[keep(localStorage, 'lf-look')] || 'real';
 $('look').append(
-  ...[
-    ['story', 'Storybook'],
-    ['classic', 'Classic'],
-  ].map(([k, n]) => {
+  ...LOOKS.map(([k, n]) => {
     const b = document.createElement('button');
     b.className = 'x seg';
     b.textContent = n;
     b.onclick = () => {
       keep(localStorage, 'lf-look', k);
-      if (!g && (k === 'story') !== painted) return location.reload();
+      if (!g && k !== LOOK) return location.reload();
       menu(true);
     };
     return b;
@@ -6671,10 +6700,11 @@ function adminUp() {
   $('admOn').hidden = !real;
   $('admV').textContent = as ? (owner ? 'Back to the owner’s view' : 'Back to the tester’s view') : 'View as a player';
   $('admW').textContent = as
-    ? 'You’re seeing what players see: three games, and only the outfits you’ve earned.'
+    ? 'You’re seeing what players see: four games, and only the outfits you’ve earned.'
     : owner
     ? 'You’re the owner. Every game and outfit is open on this phone.'
     : 'You’re a tester. Every outfit is unlocked on this phone.';
+  $('admSp').hidden = as;
   $('admC').hidden = !owner || as;
   const c = Tester.code();
   $('admCS').hidden = !c;
@@ -6741,6 +6771,21 @@ $('admSh').onclick = () =>
     blip($('admSh')),
   );
 $('admCr').onclick = () => pass(`${location.origin + location.pathname.replace(/[^/]*$/, '')}crew.html?guest=crew`, blip($('admCr'))); // players can't open it without this link
+// Every game in turn, by itself, against the bots (js/speedtest.js)
+const speedy = {
+  play(i) {
+    choose(i);
+    create(true);
+    ask('start');
+  },
+  on: () => !!g && g.ph !== 'lobby' && $('lobby').hidden,
+  leave: () => leave(),
+};
+$('admSp').onclick = () => {
+  $('adm').hidden = true;
+  audio();
+  Speed.start({ v: __V__, busyNow: !!g }, () => Speed.menuSide(speedy));
+};
 $('bTest').onclick = () => {
   menu(false);
   $('bAdmin').onclick();
@@ -6894,6 +6939,36 @@ function tone(f, f2, len, vol, at = 0, type = 'sine') {
   o.stop(t + len);
 }
 const snd = {
+  // the opening film, shot by shot. Heard only if the phone has been touched: browsers keep quiet until then
+  film: n => {
+    if (n === 'wind') {
+      hiss(520, 3.9, 0.2, 0, 900);
+      hiss(210, 3.9, 0.34, 0, 320);
+      for (const [f, at] of [[73.4, 0], [110, 0], [146.8, 0.65], [174.6, 1.3], [220, 1.95]]) tone(f, f, 3.7 - at, 0.05, at, 'sawtooth');
+    } else if (n === 'swoop') hiss(600, 0.7, 0.35, 0, 2600);
+    else if (n === 'dive') {
+      hiss(300, 1.35, 0.5, 0, 3400);
+      tone(110, 520, 1.3, 0.09, 0, 'sawtooth');
+      tone(220, 1040, 1.3, 0.05, 0, 'triangle');
+    } else if (n === 'hush') hiss(2400, 0.22, 0.3, 0, 700);
+    else if (n === 'slam') {
+      tone(120, 26, 1.3, 0.85);
+      tone(62, 30, 1.6, 0.5, 0.02, 'triangle');
+      noise(700, 0.4, 0.9, 0.85, 'lowpass', 50);
+      noise(4200, 0.7, 0.3, 0.3);
+      hiss(1500, 1.5, 0.12, 0.12, 300);
+      for (let i = 0; i < 4; i++) hiss(2600 + i * 500, 0.06, 0.2, 0.06 + i * 0.05);
+    } else if (n === 'land') {
+      tone(110, 36, 0.35, 0.4);
+      noise(600, 0.5, 0.3, 0.35, 'lowpass', 80);
+    } else if (n === 'windup') tone(260, 620, 0.36, 0.06, 0, 'triangle');
+    else if (n === 'throw') noise(700, 0.8, 0.26, 0.5, 'bandpass', 3200);
+    else if (n === 'title') {
+      noise(1800, 0.5, 0.35, 0.7, 'lowpass', 200);
+      for (const f of [73.4, 146.8, 220, 293.7, 370, 440]) tone(f, f, 1.9, f < 100 ? 0.16 : 0.055, 0.5, 'sawtooth');
+      tone(98, 32, 0.8, 0.6, 0.5);
+    }
+  },
   dance: i => danceTune(i, tone, noise, hiss),
   squeak: f => tone(620 + Math.random() * 500, 1300 + f * 60, 0.1, 0.12, 0, 'triangle'),
   train: () => {
@@ -7223,7 +7298,7 @@ function line(prev) {
     $('wind').hidden = true;
     raceAt = now();
     steerTo = 0;
-    wheel = null;
+    wheel = tapper = null;
     raceUI = '';
     openRace(g.X.seed, g.X.len, g.X.land, g.pl, mine(), wears, HOOKS);
     if (g.ph === 'race') {
@@ -7490,9 +7565,16 @@ $('bNext').onclick = () => {
   ask(g?.ph === 'over' ? 'start' : 'go');
 };
 $('bRoom2').onclick = () => ask('room');
+let tapper = null; // the other thumb
 function grab(e) {
   if (pend) return;
   ready();
+  if (wheel && wheel.id !== e.pointerId && now() - wheel.t > 0.05) {
+    // one thumb steers, the other one hops: it must never touch the steering
+    tapper = { id: e.pointerId, x: e.clientX, y: e.clientY, now: e.clientX, t: now() };
+    canvas.setPointerCapture(e.pointerId);
+    return e.preventDefault();
+  }
   wheel = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, t: now(), far: 0, side: 0 };
   if (!tiltLive()) anchor(e.clientX);
   else steerTo = 0; // a resting thumb leaves the steering to the tilt
@@ -7500,6 +7582,13 @@ function grab(e) {
   e.preventDefault();
 }
 canvas.addEventListener('pointermove', e => {
+  if (tapper?.id === e.pointerId) {
+    tapper.now = e.clientX;
+    const dx = e.clientX - tapper.x,
+      dy = e.clientY - tapper.y;
+    if (Math.hypot(dx, dy) > 46 && flick(Math.abs(dy) > Math.abs(dx) ? 0 : dx > 0 ? 1 : 2)) Object.assign(tapper, { x: e.clientX, y: e.clientY, t: -9 });
+    return;
+  }
   if (!wheel || e.pointerId !== wheel.id) return;
   wheel.far = Math.max(wheel.far, Math.hypot(e.clientX - wheel.x0, e.clientY - wheel.y));
   wheel.side = Math.max(wheel.side, Math.abs(e.clientX - wheel.x0));
@@ -7614,10 +7703,22 @@ $('bTilt').onclick = e => {
 tilts();
 for (const n of ['pointerup', 'pointercancel'])
   canvas.addEventListener(n, e => {
+    if (tapper?.id === e.pointerId) {
+      if (n === 'pointerup' && now() - tapper.t < 0.3 && Math.hypot(e.clientX - tapper.x, e.clientY - tapper.y) < 14) jump();
+      tapper = null;
+      return;
+    }
     if (!wheel || e.pointerId !== wheel.id) return;
     if (n === 'pointerup' && wheel.far < 12 && now() - wheel.t < 0.3) jump();
     wheel = null;
     steerTo = 0;
+    if (tapper) {
+      // the thumbs have changed places: the one that is left takes over the steering
+      const q = tapper;
+      tapper = null;
+      wheel = { id: q.id, x: q.now, y: q.y, x0: q.now, t: q.t, far: now() - q.t < 0.3 ? 0 : 99, side: 0 };
+      if (!tiltLive()) anchor(q.now);
+    }
   });
 const TYPING = /INPUT|TEXTAREA|SELECT/;
 const KEY = { ArrowLeft: -1, a: -1, ArrowRight: 1, d: 1 };
@@ -7633,15 +7734,20 @@ for (const n of ['keydown', 'keyup'])
         jump();
         e.preventDefault();
       }
-      if (e.key === 'Shift' || e.key === 'Enter') fire();
+      if (e.key === 'Shift' || e.key === 'Enter') itemT.press();
     }
+    if (n === 'keyup' && (e.key === 'Shift' || e.key === 'Enter')) itemT.release();
   });
-$('bItem').onpointerdown = e => {
-  e.preventDefault();
-  audio();
-  fire();
-  raceUI = '';
-};
+// The item button is the same trigger as in Snowbrawl: tap for a quick one, hold for a stronger one
+const itemT = trigger($('bItem'), {
+  holds: raceWinds,
+  ready: () => (snd.tick(), Shelf.buzz([8])),
+  go: w => {
+    audio();
+    if (raceOn()) fire(undefined, w);
+    raceUI = '';
+  },
+});
 const nth = n => n + ['th', 'st', 'nd', 'rd'][n % 10 > 3 || ((n / 10) | 0) === 1 ? 0 : n % 10];
 function places() {
   const R = ranks(),
@@ -7813,7 +7919,7 @@ function racing(t, sdt, dt) {
     });
     const r = myRace(),
       T = raceClock();
-    $('hint').style.opacity = T < -2.9 ? 0 : ''; // the name of the mountain has that spot first
+    $('hint').style.opacity = T < -2.9 || $('land').className ? 0 : ''; // the name of the mountain has that spot first
     if (r && !r.fin && !stretch && r.s > raceEndAt()) {
       stretch = 1;
       passAt = now() + 3;
@@ -9107,6 +9213,18 @@ function sit(prev) {
       prev ? 750 : 0,
     );
 }
+// A card that hurts lands like it: the floe dips under it, the snow jumps, and whoever it was meant for is bowled over.
+function slam(s, to, from) {
+  const p = pens[to],
+    you = to === mine() || from === mine();
+  view.dv -= 1.5 * s;
+  bigHit({ x: 0, y: 0.8, z: 0, s, stuff: 'ice', mine: you });
+  snd.thud(4 + 5 * s);
+  if (!p) return;
+  const l = Math.hypot(p.x, p.z) || 1;
+  p.bonk(3 + 6 * s, p.x / l, p.z / l, 0.6);
+  for (const k of pens) if (k !== p && !k.dead) k.sv += 2.4 * s; // the others hop with the ice
+}
 function told(e, prev) {
   const n = g.pl[e.o]?.n,
     you = e.o === mine(),
@@ -9132,6 +9250,7 @@ function told(e, prev) {
         if ((r === TWO || four(e.c)) && C.w === undefined) {
           over(C.t, `+${C.pd}!`, four(e.c) ? 2.6 : 2.1);
           snd.whiff();
+          slam(four(e.c) ? 1 : 0.55, C.t, e.o);
           pens[C.t]?.feel('shock', 1.6);
           pens[e.o]?.feel('smug', 2.2);
           {
@@ -9145,6 +9264,7 @@ function told(e, prev) {
         if (r === QUEEN && e.skip !== undefined) {
           over(e.skip, 'SKIP!');
           snd.boing();
+          slam(0.4, e.skip, e.o);
         }
         if (r === ACE && C.w === undefined) {
           over(e.o, C.h.length > 2 ? 'REVERSE!' : 'AGAIN!');
@@ -9466,6 +9586,16 @@ function loop() {
   if ((resting = !resting && t - actAt > 20 && view.intro >= 1 && (!g || (g.ph === 'lobby' && !g.mg && !g.cd && !g.vo)))) return;
   const dt = Math.min(view.intro < 1 ? 0.034 : 0.25, t - last);
   last = t;
+  view.film = Clip.filming();
+  {
+    // flat ice underfoot everywhere but on the mountain and in the mini games
+    const ph = g?.ph;
+    lively.steps = view.mode !== 'race' && ph !== 'party' && ph !== 'board' && g?.set?.game !== 3 && !(stats.level > 3);
+    lively.cloth = !(stats.level > 3);
+    breeze.floor = view.mode === 'race' ? -1e9 : 0;
+    breeze.v = U.uF3.value.y * (view.mode === 'race' ? 1.1 : 0.45);
+    lively.breath = view.mode === 'race' ? null : breath;
+  }
   draw(t, dt); // the opening shot never skips ahead
 }
 // A life ring throws its penguin off the water, back over the ice, well inside where the edge will break next.
@@ -9522,7 +9652,87 @@ function chatter(dt) {
   const o = pick(O);
   talk(o, lineFor(g ? g.pl[o].n : ['', 'Biscuit', 'Admiral', 'Squid', 'Waffles', 'Pebble'][o], pick(['idle', 'idle', 'hi'])));
 }
+// Aim from overhead. Once they are off, the camera drops down beside whoever matters: your own that is moving most, and what it is about to hit
+let tailing = null;
+function trail(dt) {
+  if (!real || !sim || lead > 0 || view.mode !== 'slide' || g?.set.view === 'top') {
+    if (!sim) tailing = null;
+    return void (view.chase = tailing && view.mode === 'slide' ? view.chase : null);
+  }
+  const me = mine();
+  let best = null,
+    top = -1;
+  for (const b of sim.B) {
+    if (b.ball) continue;
+    const k = pens[b.i],
+      sp = Math.hypot(b.vx, b.vz),
+      going = k.dead && k.doll && !falls.find(f => f.k === k)?.wet;
+    if (k.dead && !going) continue;
+    const v = (going ? 7 : sp) * (g.P[b.i]?.[0] === me ? 1.8 : 1) + (tailing === b.i ? 1.2 : 0);
+    if (v > top) (top = v), (best = b);
+  }
+  if (!best || top < 0.5) return;
+  tailing = best.i;
+  const k = pens[best.i];
+  let mate = null,
+    d = 5;
+  for (const b of sim.B) {
+    if (b === best || (!b.ball && pens[b.i].dead)) continue;
+    const q = Math.hypot(b.x - k.x, b.z - k.z);
+    if (q < d) (d = q), (mate = b);
+  }
+  const w = mate ? 0.42 * (1 - d / 5) : 0,
+    x = k.x + (mate ? (mate.x - k.x) * w : 0),
+    z = k.z + (mate ? (mate.z - k.z) * w : 0),
+    c = (view.chase ||= [x, z, 9, 0.34]);
+  // and never at the cost of your own: whoever of yours is still on the ice, or on the way into the water, stays in the picture
+  const sx = Math.sin(view.az),
+    sz = -Math.cos(view.az),
+    a = [x * sx + z * sz, x * sx + z * sz],
+    b = [x * sz - z * sx, x * sz - z * sx];
+  pens.forEach((q, i) => {
+    if (g.P[i]?.[0] !== me || (q.dead && !(q.doll && !falls.find(f => f.k === q)?.wet))) return;
+    const u = q.x * sx + q.z * sz,
+      w = q.x * sz - q.z * sx;
+    (a[0] = Math.min(a[0], u)), (a[1] = Math.max(a[1], u)), (b[0] = Math.min(b[0], w)), (b[1] = Math.max(b[1], w));
+  });
+  const u = (a[0] + a[1]) / 2,
+    v1 = (b[0] + b[1]) / 2,
+    X = u * sx + v1 * sz,
+    Z = u * sz - v1 * sx,
+    asp = innerWidth / innerHeight,
+    tan = Math.tan(((asp < 1 ? 26 : 20) * Math.PI) / 180),
+    need = Math.max((a[1] - a[0] + 2.2) / 2 / (tan * asp) + (b[1] - b[0]) / 2, ((b[1] - b[0]) * 0.55) / tan),
+    D = Math.min(26, Math.max(7.4 + (mate ? d * 0.35 : 0), need));
+  c[0] += (X - c[0]) * Math.min(1, dt * 7);
+  c[1] += (Z - c[1]) * Math.min(1, dt * 7);
+  c[2] = D;
+  c[3] = 0.34 + 0.2 * Math.min(1, Math.max(0, (D - 9) / 12)); // from further off, a little more from above
+}
+// Whatever has come loose (js/heavy.js). The ground it lies on is told apart by a name, and only made again when that changes
+let floorWas = '',
+  toldFast = 0;
+const rimmed = (x, z) => Math.hypot(x, z) < edgeAt(x, z);
+function heavyTick(t, dt) {
+  if (!real) return;
+  if (document.body.classList.contains('on') && Heavy.state === 'not yet' && (toldFast += dt) > 1.2) Heavy.load();
+  if (!Heavy.running() && Heavy.state !== 'ready') return;
+  const race = view.mode === 'race',
+    hole = MAPS[g?.set?.map]?.hole || 0,
+    ice = (x, z) => rimmed(x, z) && !(hole && g?.ph !== 'lobby' && Math.hypot(x, z) < hole),
+    id = race ? 'race' : ['floe', g?.set?.map, g?.ph === 'lobby', edgeAt(1, 0).toFixed(1), edgeAt(0, 1).toFixed(1)].join();
+  if (id !== floorWas) {
+    floorWas = id;
+    clearLoose();
+    if (!race) Heavy.ground(id, { h: (x, z) => (ice(x, z) ? 0 : -9), size: 11, grip: 0.2, sea: -0.42, wet: (x, z) => !ice(x, z) });
+  }
+  Heavy.step(Math.min(dt, 0.05), about());
+  looseTick(dt);
+}
 function draw(t, dt) {
+  heavyTick(t, Math.min(dt, 0.1));
+  toys(view.mode === 'home' || view.mode === 'lobby', deck, b => b.jump > 3 && snd.thud?.(Math.min(3, b.jump * 0.4)));
+  grove(view.mode === 'home' || view.mode === 'lobby' || view.mode === 'dress', deck, t, Math.min(dt, 0.1));
   if (pend) return; // the old picture stays put under the snow
   const sdt = Math.min(dt, 0.1);
   if (raceOn()) return racing(t, sdt, dt);
@@ -9532,6 +9742,7 @@ function draw(t, dt) {
     stops = stall = 0;
     if (!rep) slow = 1;
   }
+  trail(sdt);
   if (sim && lead > 0) trading(t, sdt);
   else if (sim) {
     if (!rep) slow = !calmly && sim.close && sim.t < sim.close.t + SPAN && (sim.close.b.vx || sim.close.b.vz) && sim.close.b.on ? CREEP : 1;
@@ -9652,6 +9863,28 @@ function draw(t, dt) {
     }
     k.p.g.off = true;
     f.t += ft;
+    if (!f.doll && !f.wet && f.t < 0.1 && f.fate !== 'bones') {
+      k.pose(t, 0.001, f.vx, f.vz);
+      const l = Math.hypot(f.vx, f.vz) || 1;
+      if ((f.doll = k.fall([f.vx, f.vy, f.vz], overEdge))) f.doll.push((f.vx / l) * 1.6 + (Math.random() - 0.5), 0.9, (f.vz / l) * 1.6 + (Math.random() - 0.5), 0.95, (Math.random() - 0.5) * 1.2);
+      if (f.doll && Math.random() < 0.7) shed(k, f.vx * 0.7, 3.4, f.vz * 0.7);
+    }
+    if (f.doll) {
+      const R = k.tumble(t, ft);
+      if (R.y < -0.3 && !f.wet) {
+        const v = Math.hypot(f.vx, f.vz);
+        f.wet = f.t;
+        splash(k.x, k.z);
+        crown(k.x, k.z, 0.7 + v * 0.09);
+        snd.splash();
+      }
+      if (f.t < (f.wet ? f.wet + 1.5 : 5)) return true;
+      k.rise();
+      Object.assign(k, { floating: true, roll: 0, spin: 0, lie: 0, sv: 5, y: -0.9 });
+      k.p.g.off = false;
+      splash(k.x, k.z);
+      return false;
+    }
     f.vy -= 10.5 * ft;
     k.x += f.vx * ft;
     k.z += f.vz * ft;
@@ -9936,24 +10169,27 @@ async function boot(d) {
     ],
     v => L.p(0.65 + 0.35 * v),
   );
-  const again = keep(sessionStorage, 'lf-seen');
-  if (!g && !calmly) {
+  const again = keep(sessionStorage, 'lf-seen'),
+    movie = !g && !calmly;
+  if (movie) {
     keep(sessionStorage, 'lf-seen', 1);
     flyIn();
     opening(!!again);
   }
   last = now();
   draw(last, 0);
-  await L.done();
+  // the first time, the loading screen asks for a tap, which is also what lets a phone play sound. Nobody has to: it goes on by itself
+  await L.done({ movie, ask: movie && !again && !invite(), tap: () => audio() });
+  if (movie) filmReveal();
   last = now();
   requestAnimationFrame(loop);
   setInterval(tick, 100);
   Count.begin();
-  setTimeout(() => document.body.classList.add('on'), g || calmly ? 0 : again ? 2300 : 4000);
+  if (!movie) document.body.classList.add('on');
   addEventListener(
     'pointerdown',
     () => {
-      if (cutShort()) setTimeout(() => document.body.classList.add('on'), 250);
+      cutShort();
     },
     true,
   );
@@ -9971,6 +10207,7 @@ async function boot(d) {
     home();
   });
   setTimeout(keepFiles, 14000);
+  setTimeout(() => !g && Speed.menuSide(speedy), 2500);
 }
 // Once things are quiet: keep the files on this phone, so next time opens almost at once, and fetch the other skies early.
 async function keepFiles() {

@@ -3,7 +3,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stand, track3, drop3 } from './batch.js';
 import { paint, M } from './brawl-kit.js';
-import { LAND, WALLH } from './brawl-maps.js';
+import { LAND, WALLH, SILL, together } from './brawl-maps.js';
 import { seen } from './brawl-games.js';
 import { nearby } from './brawl-ride.js';
 import { shell as shell2, flatKind, NOOKS, scenery, townTick, props as town } from './brawl-town.js';
@@ -28,12 +28,12 @@ function shell(h, wallM) {
     const w = b.hu * 2;
     if (b.open) {
       walls.push(
-        turned(b, bx(c1, w, 0.8, 0.24, 0, 0.4, 0)),
+        turned(b, bx(c1, w, SILL - 0.02, 0.24, 0, SILL / 2, 0)),
         turned(b, bx(c2, w, 0.42, 0.24, 0, 1.89, 0)),
-        turned(b, bx('#f4f1e8', w + 0.1, 0.09, 0.34, 0, 0.84, 0)),
+        turned(b, bx('#f4f1e8', w + 0.1, 0.09, 0.34, 0, SILL - 0.02, 0)),
         turned(b, bx('#f4f1e8', w + 0.1, 0.09, 0.32, 0, 1.66, 0)),
-        turned(b, bx('#f4f1e8', 0.07, 0.8, 0.12, 0, 1.25, 0)),
-        turned(b, bx('#fdfdfd', w, 0.1, 0.4, 0, 0.92, 0)),
+        turned(b, bx('#f4f1e8', 0.07, 1, 0.12, 0, 1.15, 0)),
+        turned(b, bx('#fdfdfd', w, 0.06, 0.4, 0, SILL + 0.03, 0)),
       );
       continue;
     }
@@ -297,11 +297,11 @@ export function campTick(s, t, dt, me, demo) {
     e = 1 - Math.exp(-9 * dt);
   houses.forEach((g, i) => {
     const h = LAND.houses[i],
-      home = !demo && me && !low && me.house === i;
+      home = !demo && me && !low && together(LAND, me.house, i);
     g.visible = demo || near(h.x, h.z, low ? 90 : 46);
     g.k += ((home ? 0 : 1) - g.k) * e;
     g.roof.visible = g.k > 0.45;
-    g.lid.visible = low && !!me && me.house === i;
+    g.lid.visible = low && !!me && together(LAND, me.house, i);
     if (g.lamps) g.lamps.visible = !(s.dark > s.t);
     g.roof.position.y = (1 - g.k) * 2.4;
     g.walls.scale.y = 0.42 + 0.58 * g.k;

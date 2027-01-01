@@ -1,7 +1,11 @@
 // Crash Valley on screen: snow, forest, the wreck, loot on the ground, footprints, pedestals and the storm wall.
+import { fir } from './trees.js';
+import { lite } from './frail.js';
+import * as Air from './air.js';
+import { real as REAL, snowy, windy } from './look.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { story, unink } from './look.js';
+import { story, unink, madeOf, lying } from './look.js';
 import { deck, scene, cam, view, renderer, alps, puff, snowM } from './world.js';
 import { stand, track3, drop3, quality } from './batch.js';
 import { tex } from './assets.js';
@@ -10,7 +14,7 @@ import { KIT, denTick, clear as clearDen } from './brawl-den.js';
 import { isDark } from './brawl-ride.js';
 import { PED, TIER, zone, elapsed } from './brawl-games.js';
 export { nook, diggable, TIER } from './brawl-games.js';
-import { LAND } from './brawl-maps.js';
+import { LAND, stack } from './brawl-maps.js';
 import { twistOn, twistOf, slide, BAND, TWIST } from './brawl-extra.js';
 import { camp, uncamp, campTick, show, chute, lowView } from './brawl-camp.js';
 export { clearFor } from './brawl-camp.js';
@@ -51,9 +55,9 @@ const peek = m => {
   };
   return m;
 };
-const treeM = peek(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide })),
-  wreckM = peek(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: T.DoubleSide }));
-const groundM = new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.92 });
+const treeM = windy(peek(snowy(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), 0.7), '.28'))),
+  wreckM = peek(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: T.DoubleSide }), .7));
+const groundM = lying(new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(0.55, 0.55), roughness: 0.92 }));
 groundM.onBeforeCompile = q => {
   Object.assign(q.uniforms, { uZ, uT });
   q.vertexShader = q.vertexShader
@@ -398,7 +402,8 @@ function build() {
   ground.receiveShadow = true;
   ground.frustumCulled = false;
   G.add(ground);
-  const A = [pine(1), pine(4)],
+  const far = REAL && fir(2, 4, 9), // the wood behind is never seen from close by
+    A = REAL ? (lite ? [fir(1, 4, 11), fir(4, 4, 11)] : [fir(1, 6, 14), fir(4, 6, 14)]) : [pine(1), pine(4)],
     out = [];
   let q = 991;
   const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
@@ -443,7 +448,7 @@ function build() {
     ])
       strips(
         L.filter((_, i) => i % 2 === v),
-        g,
+        far && !sh ? far : g,
         treeM,
         ([x, z, y, k]) => {
           O.position.set(x, y, z);
@@ -747,6 +752,7 @@ function weather(s, t, dt, me, demo) {
   const L = LOOK[look] || LOOK.day,
     want = !demo && twistOn(s, 'whiteout') ? 1 : 0;
   mist += (want - mist) * (1 - Math.exp(-1.6 * dt));
+  if (REAL) Air.sky.kind = want ? 'blizzard' : look === 'dusk' ? 'snow' : 'breezy';
   if (black > 0.004) {
     const d = me ? cam.position.distanceTo(V2.set(me.x, 0.8, me.z)) : 12;
     scene.fog.near = L.near + (max(0.1, d - 2) - L.near) * black;
@@ -874,12 +880,13 @@ export function tick(s, t, dt, me, demo) {
   if (me && !demo) {
     V.set(me.x, 0.8 + max(0, me.y), me.z).project(cam);
     const w = renderer.domElement.width,
-      h = renderer.domElement.height;
+      h = renderer.domElement.height,
+      near = low && cam.position.distanceTo(V2.set(me.x, 0.8 + max(0, me.y), me.z)) > 1.4; // behind the shoulder, and not through your own eyes
     uMe.value.set(
       ((V.x + 1) / 2) * w,
       ((V.y + 1) / 2) * h,
-      h * 0.085,
-      low ? 0 : cam.position.distanceTo(V2.set(me.x, 0.8 + max(0, me.y), me.z)) + 0.9, // only from above: down low the camera stays on your side of the wall
+      h * (near ? 0.19 : 0.085),
+      low && !near ? 0 : cam.position.distanceTo(V2.set(me.x, 0.8 + max(0, me.y), me.z)) + (near ? -0.5 : 0.9), // close up, only what stands between the camera and you: the camera itself keeps to your side of a wall, but branches are wider than trunks
     );
     view.sunAt = [me.x, 0, me.z - 2];
   } else {
@@ -894,10 +901,19 @@ const V = new T.Vector3(),
 // ---- the little map in the corner ------------------------------------------------------------------------------
 let base = null,
   baseOf = '';
-const PAPER = { valley: '#eef6fa', harbor: '#b9e2f0', station: '#e6edf2', village: '#f1e9e2' },
+const PAPER = {
+    valley: '#eef6fa',
+    harbor: '#b9e2f0',
+    station: '#e6edf2',
+    village: '#f1e9e2',
+    village2: '#f1e9e2',
+    harbor2: '#b9e2f0',
+    station2: '#e6edf2',
+    valley2: '#eef6fa',
+  },
   ROOFS = { container: '#c8432b', hull: '#27415c', lab: '#ff7a2f', tunnel: '#7f93a3', inn: '#a8472c', stall: '#e09a26' };
 export function chart(c, s, p, dots) {
-  const { reach, trees, houses, wreck, size, core, thin, hides, rides, tops, id } = LAND;
+  const { reach, trees, houses, wreck, size, core, thin, hides, rides, tops, id, lane, roads, piles } = LAND;
   if (baseOf !== id) {
     // as tall as the place needs, and no wider than it was
     baseOf = id;
@@ -944,6 +960,17 @@ export function chart(c, s, p, dots) {
     for (const [a, z] of trees) disc('#4f8565', a, z, k * 0.95);
     if (wreck) disc('#8cc7e0', wreck.POND[0], wreck.POND[1], wreck.POND[2] * k);
     for (const [a, z, r] of thin) disc('#6db4d6', a, z, r * k);
+    const path = (L, col, wide) => {
+      b.strokeStyle = col;
+      b.lineWidth = wide * k;
+      b.lineCap = b.lineJoin = 'round';
+      b.beginPath();
+      L.forEach(q => b.lineTo(X(q[0]), Y(q[1])));
+      b.stroke();
+    };
+    roads.forEach((q, i) => path(q, 'rgba(190,165,140,.55)', i ? 2 : 3.4));
+    if (lane) path(lane.pts, '#7cc4e0', lane.half * 2);
+    for (const q of piles) for (const [a, z] of stack(q)) disc('#8a5530', a, z, 0.9 * k);
     for (const q of hides) if (q[2] === 'hole') disc('#0c3a5c', q[0], q[1], 1.3 * k);
     for (const r of rides) {
       if (r.k === 'ladder') continue;

@@ -281,3 +281,9 @@ export function ink(m) {
   return m;
 }
 export const unink = () => {};
+// Asked for by the game's own files (v1/js/look.js has the real ones). Here surfaces come from town.js and lens.js, so nothing is done
+export const real = false;
+export const madeOf = m => m;
+export const lying = m => m;
+export const scenic = m => m;
+export const uFire = { value: v() };

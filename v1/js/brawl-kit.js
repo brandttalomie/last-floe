@@ -2,11 +2,13 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ink } from './look.js';
+import { ink, madeOf } from './look.js';
+export { feetOf } from './gait.js';
 import { deck, snowM } from './world.js';
 import { stand } from './batch.js';
 import { tex } from './assets.js';
 import { reach as outline } from './sim.js';
+import { MAPS as ARENAS } from './brawl-sim.js';
 const N = tex('ice_n'),
   { PI, sin, cos } = Math,
   C = c => new T.Color(c);
@@ -36,10 +38,10 @@ const cyl = (c, r, l, x, y, z, r2 = r, n = 12) => paint(new T.CylinderGeometry(r
   box = (c, w, h, d, x, y, z, rx = 0) => paint(new T.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), c),
   orb = (c, r, x, y, z, a = 1, b = 1, d = 1) => paint(new T.SphereGeometry(r, 16, 12).scale(a, b, d).translate(x, y, z), c);
 export const M = {
-  steel: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.35 }),
-  prop: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
+  steel: madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.35 }), 1.4),
+  prop: madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 1),
   snow: snowM,
-  brick: new T.MeshStandardMaterial({ color: '#eef6fa', roughness: 0.85, normalMap: N, normalScale: new T.Vector2(0.5, 0.5) }),
+  brick: madeOf(new T.MeshStandardMaterial({ color: '#eef6fa', roughness: 0.85, normalMap: N, normalScale: new T.Vector2(0.5, 0.5) }), .9),
   char: new T.MeshStandardMaterial({ color: '#17130f', roughness: 1, emissive: '#3a1204', emissiveIntensity: 0.5 }),
   basic: c => new T.MeshBasicMaterial({ color: c, transparent: true, toneMapped: false, depthWrite: false, side: T.DoubleSide }),
   iron: new T.MeshStandardMaterial({ color: '#2b3138', roughness: 0.4, metalness: 0.5 }),
@@ -417,7 +419,8 @@ let bricks = null,
   scenery = [];
 const O = new T.Object3D(),
   Z = new T.Matrix4().makeScale(0, 0, 0);
-export function buildWalls(C, BANKS, map = 'bay') {
+export function buildWalls(C, BANKS, map = 'bay', home = 1) {
+  const like = ARENAS[map]?.like || map;
   if (bricks) {
     deck.remove(bricks);
     bricks.dispose();
@@ -476,11 +479,11 @@ export function buildWalls(C, BANKS, map = 'bay') {
     );
     put(mergeGeometries(B), snowM, x, z);
   }
-  if (map === 'bay' || map === 'ship')
+  if (like === 'bay' || like === 'ship')
     // the team flags belong to the little rinks, not to the big maps
     for (const [z, col] of [
-      [10.1, '#4fc3ff'],
-      [-10.1, '#ff8a4c'],
+      [10.1 * home, '#4fc3ff'],
+      [-10.1 * home, '#ff8a4c'],
     ])
       for (const sx of [-1, 1]) {
         const x = sx * 2.9,
@@ -492,7 +495,7 @@ export function buildWalls(C, BANKS, map = 'bay') {
           p.setY(i, p.getY(i) * (1 - 0.12 * u));
         }
         g.computeVertexNormals();
-        const zz = Math.sign(z) * (map === 'bay' ? 11.6 : 10.4);
+        const zz = Math.sign(z) * (like === 'bay' ? 11.6 : 10.4);
         put(mergeGeometries([up('#8b7259', 0.055, 2.7, 0, 1.35, 0), orb('#ffc51f', 0.09, 0, 2.75, 0)]), M.prop, x, zz);
         const f = put(
           g,
@@ -512,7 +515,7 @@ export function loseBrick(c, h) {
   bricks.instanceMatrix.needsUpdate = true;
 }
 export function shrink(R) {
-  const shape = theme && { bay: 'waist', rink: 'rink', ship: 'claw' }[theme.map];
+  const shape = theme && ARENAS[theme.map].shape;
   scenery = scenery.filter(
     o =>
       Math.hypot(o.x, o.z) < R * outline(shape, o.x / (Math.hypot(o.x, o.z) || 1), o.z / (Math.hypot(o.x, o.z) || 1)) - 0.3 ||
@@ -527,40 +530,6 @@ export function flutter(t) {
     }
 }
 
-// ---- walking feet: the penguin's one-piece feet cut into left, right and tail ----------------------
-const feetK = new Map();
-export function feetOf(g) {
-  if (feetK.has(g)) return feetK.get(g); // bare feet, and one for each kind of shoe
-  const src = g.index ? g.toNonIndexed() : g,
-    P = src.attributes.position,
-    C0 = src.attributes.color,
-    Nn = src.attributes.normal,
-    L = [[], [], []];
-  for (let i = 0; i < P.count; i += 3) {
-    const x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 3,
-      z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 3;
-    L[z < -0.12 ? 2 : x < 0 ? 0 : 1].push(i, i + 1, i + 2);
-  }
-  const out = L.map(I => {
-    const q = new T.BufferGeometry();
-    for (const [k, a] of [
-      ['position', P],
-      ['color', C0],
-      ['normal', Nn],
-    ]) {
-      const f = new Float32Array(I.length * 3);
-      I.forEach((n, j) => {
-        f[j * 3] = a.getX(n);
-        f[j * 3 + 1] = a.getY(n);
-        f[j * 3 + 2] = a.getZ(n);
-      });
-      q.setAttribute(k, new T.BufferAttribute(f, 3));
-    }
-    return q;
-  });
-  feetK.set(g, out);
-  return out;
-}
 export const fishG = mergeGeometries([
   orb('#ff9a3d', 0.15, 0, 0, 0.02, 0.62, 0.95, 1.7),
   orb('#ffe1b8', 0.11, 0, -0.05, 0.05, 0.6, 0.7, 1.7),
@@ -830,6 +799,11 @@ function bay(g) {
       toneMapped: false,
     }),
   );
+  // fades out along its length and towards its edges, or from down on the ice it is a solid cone in the sky
+  props.beam.material.onBeforeCompile = q => {
+    q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLong; varying float vEdge;').replace('#include <fog_vertex>', '#include <fog_vertex>\n { vec3 bn = normalize(normalMatrix * normal); vEdge = abs(dot(bn, normalize(mvPosition.xyz))); vLong = uv.y; }');
+    q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLong; varying float vEdge;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a *= smoothstep(0., .6, min(vLong, 1. - vLong) * 2.) * vEdge * vEdge;');
+  };
   props.beam.position.set(-17, 8.8, -11);
   g.add(props.beam);
   // the fishing boat
@@ -887,10 +861,10 @@ function bay(g) {
   props.hole.visible = false;
   g.add(props.hole);
 }
-const bergM = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
-function rink(g) {
+const bergM = madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), .2);
+function rink(g, shape = 'rink') {
   const floor = new T.Mesh(
-    sheet('rink', null, 0.35, 0, 0),
+    sheet(shape, null, 0.35, 0, 0),
     new T.MeshStandardMaterial({
       map: rinkIce(),
       roughness: 0.28,
@@ -909,14 +883,14 @@ function rink(g) {
         ['#fdfdf9', 0.78, 0.47],
         ['#ffc51f', 0.16, 0.08],
         ['#d8321e', 0.1, 0.91],
-      ].map(([c, h, y]) => paint(sheet('rink', 0.36, 0.36, y - h / 2, y + h / 2), c)),
+      ].map(([c, h, y]) => paint(sheet(shape, 0.36, 0.36, y - h / 2, y + h / 2), c)),
     ),
     new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.5 }),
   );
   boards.receiveShadow = true;
   g.add(boards);
   const glass = new T.Mesh(
-    sheet('rink', 0.36, 0.36, -0.5, 0.5),
+    sheet(shape, 0.36, 0.36, -0.5, 0.5),
     new T.MeshBasicMaterial({ color: '#d9f3ff', transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false }),
   );
   glass.position.y = 1.46;
@@ -925,12 +899,12 @@ function rink(g) {
   const seat = ['#16384c', '#1c475f'].map(c => new T.MeshStandardMaterial({ color: c, roughness: 0.9, side: T.DoubleSide }));
   for (let i = 0; i < 6; i++) {
     const r = 1 + i * 1.25;
-    g.add(flat('rink', r, r + 1.26, 0.35 + i * 0.5, seat[i % 2]));
-    g.add(new T.Mesh(sheet('rink', r, r, i * 0.5 - 0.16, 0.36 + i * 0.5), seat[(i + 1) % 2]));
+    g.add(flat(shape, r, r + 1.26, 0.35 + i * 0.5, seat[i % 2]));
+    g.add(new T.Mesh(sheet(shape, r, r, i * 0.5 - 0.16, 0.36 + i * 0.5), seat[(i + 1) % 2]));
   }
   g.add(
-    flat('rink', 0.3, 1.1, 0.02, new T.MeshStandardMaterial({ color: '#0f2b3a', roughness: 0.9 })),
-    flat('rink', 8.4, 80, 2.4, new T.MeshBasicMaterial({ color: '#071a25' })),
+    flat(shape, 0.3, 1.1, 0.02, new T.MeshStandardMaterial({ color: '#0f2b3a', roughness: 0.9 })),
+    flat(shape, 8.4, 80, 2.4, new T.MeshBasicMaterial({ color: '#071a25' })),
   );
   board(g);
   const n = 260,
@@ -949,7 +923,7 @@ function rink(g) {
   for (let i = 0; i < n; i++) {
     const row = i % 6,
       a = (i * 2.39996) % 6.2832,
-      r = outlineAt('rink', a, 1.65 + row * 1.25);
+      r = outlineAt(shape, a, 1.65 + row * 1.25);
     O.position.set(Math.cos(a) * r, 0.35 + row * 0.5, Math.sin(a) * r);
     O.rotation.set(0, Math.atan2(-Math.cos(a), -Math.sin(a)), 0);
     O.scale.setScalar(0.95 + ((i * 7) % 5) * 0.05);
@@ -1057,11 +1031,23 @@ export const gunG = mergeGeometries([
       [-0.34, 0.3].map(b => paint(new T.CylinderGeometry(0.21, 0.21, 0.12, 14).rotateZ(PI / 2).translate(a * 0.36, 0.21, b), '#8a623d')),
     ),
   ]);
-const hullM = new T.MeshStandardMaterial({ vertexColors: true, color: new T.Color(2.3, 2.1, 1.9), roughness: 0.85 });
-function ship(g) {
+const hullM = madeOf(new T.MeshStandardMaterial({ vertexColors: true, color: new T.Color(2.3, 2.1, 1.9), roughness: 0.85 }), .5);
+const OWNLAMPS = [
+  [-5.6, 1.95, -5.2],
+  [-1.8, 1.95, -3.4],
+  [5.5, 1.1, 4.7],
+  [-5.1, 1.1, 6.8],
+  [2, 1.1, 10.2],
+  [2.4, 1.1, -10],
+  [9.4, 1.1, -1.6],
+  [-9.4, 1.1, 2.6],
+];
+function ship(g, map = 'ship') {
+  const own = map !== 'ship',
+    past = (a, r) => (own ? outlineAt(map, a, r - 11.4) : r); // clear of the shore
   // what else went down with her: rocks, barrels, crates and a rowboat nobody reached
   const junk = [],
-    ring = (a, r) => [cos(a) * r, sin(a) * r];
+    ring = (a, r) => [cos(a) * past(a, r), sin(a) * past(a, r)];
   for (let i = 0; i < 9; i++) {
     const [x, z] = ring(i * 0.7 + 0.3, 14.5 + ((i * 5) % 4) * 1.6),
       s = 0.9 + ((i * 7) % 5) * 0.35;
@@ -1104,10 +1090,13 @@ function ship(g) {
   row.rotation.y = 0.7;
   g.add(row);
   props.drift.push(row);
-  for (const [f, x, z, a] of [
-    [1, -3.3, 1, -0.3],
-    [0, 3.3, -1, -0.3],
-  ]) {
+  // the two halves of the hull; in the new version they still lie in one line
+  for (const [f, x, z, a] of own
+    ? ARENAS[map].once.slice(0, 2).map(([x, z, a], i) => [1 - i, x, z, a])
+    : [
+        [1, -3.3, 1, -0.3],
+        [0, 3.3, -1, -0.3],
+      ]) {
     const o = new T.Mesh(hull(f), hullM);
     o.position.set(x, 0, z);
     o.rotation.y = f ? a : a + PI;
@@ -1130,8 +1119,14 @@ function ship(g) {
   }
   sail.computeVertexNormals();
   const S = new T.Mesh(sail, new T.MeshStandardMaterial({ color: '#e9e2cf', side: T.DoubleSide, roughness: 1 }));
-  S.position.set(-3.1, 2.7, 1.05);
-  S.rotation.y = PI / 2 - 0.3;
+  if (own) {
+    const [x, z, a] = ARENAS[map].once[0];
+    S.position.set(x + 0.2 * cos(a), 2.7, z - 0.2 * sin(a));
+    S.rotation.y = PI / 2 + a;
+  } else {
+    S.position.set(-3.1, 2.7, 1.05);
+    S.rotation.y = PI / 2 - 0.3;
+  }
   S.castShadow = true;
   g.add(S);
   const glow = new T.MeshBasicMaterial({
@@ -1153,7 +1148,7 @@ function ship(g) {
     [6.4, 1.1, -8],
     [9.2, 1.1, 2.6],
     [-9.2, 1.1, -2.6],
-  ]) {
+  ].map((q, i) => (own ? [...OWNLAMPS[i]] : q))) {
     const l = new T.Mesh(new T.SphereGeometry(0.13, 12, 10), lamp);
     l.position.set(x, y, z);
     const w = new T.Mesh(new T.PlaneGeometry(6, 6).rotateX(-PI / 2), glow);
@@ -1170,10 +1165,7 @@ function ship(g) {
     cage.position.copy(l.position);
     g.add(l, w, cage);
   }
-  props.cannons = [
-    [-3.3, 7.6],
-    [3.3, -7.6],
-  ].map(([x, z], n) => {
+  props.cannons = ARENAS[map].cannons.map(([x, z], n) => {
     const o = new T.Group(),
       b = new T.Mesh(gunG, M.steel),
       c = new T.Mesh(carG, M.prop),
@@ -1201,9 +1193,10 @@ function dress(map) {
   props.cannons = [];
   theme = new T.Group();
   theme.map = map;
-  if (map === 'bay') bay(theme);
-  if (map === 'rink') rink(theme);
-  if (map === 'ship') ship(theme);
+  const like = ARENAS[map]?.like || map;
+  if (like === 'bay') bay(theme);
+  if (like === 'rink') rink(theme, ARENAS[map].shape);
+  if (like === 'ship') ship(theme, map);
   deck.add(theme);
 }
 export function liven(t, dt, s) {

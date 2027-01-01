@@ -221,9 +221,9 @@ if (run('host')) {
   await B.game(2);
   await wait(1500);
   ok('with sharing on, the guest can', (await A.see('__lf.g.set.game')) === 2);
-  await B.see("__lf.ask('set',{game:1,lab:31})");
+  await B.see("__lf.ask('set',{game:3,lab:31})");
   await wait(1500);
-  ok('but not to a game outside version 1', (await A.see('__lf.g.set.game')) !== 1);
+  ok('but not to a game outside version 1', (await A.see('__lf.g.set.game')) !== 3);
   await A.tap('tFree');
   await A.tap('pplX');
   await A.game(0);
@@ -460,7 +460,7 @@ if (run('ice')) {
   ok('saved rules come back with one tap', /Family night/.test(await A.says('houL')));
   await A.tap('bStart');
   await C.on("__lf.g.vo&&!document.getElementById('vot').hidden");
-  ok('only the three games are up for a vote', (await B.see("[...document.querySelectorAll('#votL button')].filter(b=>b.checkVisibility()).length")) === 3);
+  ok('only the four games are up for a vote', (await B.see("[...document.querySelectorAll('#votL button')].filter(b=>b.checkVisibility()).length")) === 4);
   await B.see("document.querySelectorAll('#votL button')[2].click()");
   await C.see("document.querySelectorAll('#votL button')[2].click()");
   await C.on("document.querySelectorAll('#votL button')[2].innerText.includes('2')");
@@ -546,8 +546,8 @@ if (run('chat')) {
 if (run('v1')) {
   const A = await phone('Pat');
   await A.open();
-  ok('three games on the front page', await A.see("document.querySelectorAll('#hgames button').length===3"));
-  ok('three games and no Admin', await A.see("document.getElementById('hgames').children.length===3&&document.getElementById('bAdmin').hidden"));
+  ok('four games on the front page', await A.see("document.querySelectorAll('#hgames button').length===4"));
+  ok('four games and no Admin', await A.see("document.getElementById('hgames').children.length===4&&document.getElementById('bAdmin').hidden"));
   await A.tap('bCode');
   await A.see("document.getElementById('code').value='zzqq'");
   await A.tap('bJoin');
@@ -556,7 +556,7 @@ if (run('v1')) {
   await A.tap('bCreate');
   await A.on(LOBBY);
   await wait(1500);
-  ok('three games in the picker', (await A.see("[...document.querySelectorAll('#games button')].filter(b=>!b.hidden).length")) === 3);
+  ok('four games in the picker', (await A.see("[...document.querySelectorAll('#games button')].filter(b=>!b.hidden).length")) === 4);
   for (const p of ['crew', 'fishy', 'founder']) {
     await A.g.goto(URL0 + p + '.html');
     await wait(1200);
@@ -573,7 +573,7 @@ if (run('v1')) {
   ok('and Play starts the one tapped', await A.see("document.getElementById('playW').textContent==='Penguin Party'"));
   await A.g.evaluate(() => localStorage.setItem('lf-as', 'player'));
   await A.open();
-  ok('three again as a player, even with another game picked before', (await A.see(cards)) === 3 && (await A.see("document.getElementById('playW').textContent==='Penguin Slide'")));
+  ok('four as a player, even with another game picked before', (await A.see(cards)) === 4 && (await A.see("document.getElementById('playW').textContent==='Penguin Slide'")));
   await A.g.evaluate(() => localStorage.setItem('lf-as', ''));
   await A.open();
   await A.see("[...document.querySelectorAll('#hgames button')].find(b=>/Colony Crew/.test(b.textContent)).click()");

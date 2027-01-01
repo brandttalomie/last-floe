@@ -20,6 +20,7 @@ const TYPES = [
   T = () => performance.now() / 1000;
 export const onReady = f => (tell = f);
 export const ready = () => !!best;
+export const filming = () => !!now;
 // Your own knockouts first, then being knocked out, then everybody else's. The newest of the best kind is kept.
 export const wants = rank => !now && (!best || rank >= best.rank);
 export function reset() {

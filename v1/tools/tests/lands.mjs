@@ -1,7 +1,7 @@
 // The four maps of the Flipper Games and what is on them: rides, tunnels, thin ice, gadgets, the Yeti, wolves, Hide and Seek and the vote.
 // Run: node tools/tests/lands.mjs
 import { makeBrawl, step, active, chillBy, LEN, rim } from '../../js/brawl-sim.js';
-import { LANDS, landOf, along, decide } from '../../js/brawl-maps.js';
+import { LANDS, TRIALS, landOf, along, decide } from '../../js/brawl-maps.js';
 import { nearby, holeOpen, isDark, cat } from '../../js/brawl-ride.js';
 import { takeGun, RAR } from '../../js/brawl-gear.js';
 import { YETI, howl } from '../../js/brawl-yeti.js';
@@ -32,7 +32,7 @@ const ok = (c, m) => {
     return E;
   },
   tap = (s, i, o) => step(s, { [i]: { mx: 0, mz: 0, ...o } });
-for (const id of LANDS) {
+for (const id of [...LANDS, ...TRIALS]) {
   const L = landOf(id);
   ok(
     L.loot.length > 60 && L.hides.length > 30 && L.houses.length > 9,
@@ -182,7 +182,7 @@ for (const id of LANDS) {
   }
   console.log('    hiders', hid, 'hunters', found);
 }
-for (const map of LANDS)
+for (const map of [...LANDS, ...TRIALS])
   for (let n = 0; n < GAMES; n++) {
     const s = makeBrawl({ mode: 'games', map, uv: n % 2 === 1, pairs: n === 2, humans: [], rnd: rng(n + 11), seed: 0.05 + n * 0.21 });
     let t = 0,

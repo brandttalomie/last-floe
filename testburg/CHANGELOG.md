@@ -93,6 +93,7 @@ Asked for by Brandt: loose snow on the roof, a slide to dodge with, and fights a
 - Three switches: Snow on the roof, Slide button, Fight mode. **Not measured on a phone yet**
 - The code is a fifth smaller, 1,186 KB instead of 1,520: names inside it are shortened when it is built. That made room for this, and it loads sooner. No limit was raised
 - Changed in the checks: The cross is never red beside somebody took "Snowman 6 m" for a penguin's name. It leaves snowmen out now, as it did targets, and measures whoever lies on their belly from head to tail
+- The game has its own copies of the look, the steps, the hits, the loose clothes and the grips now (`v1/js/look.js`, `gait.js`, `react.js`, `sway.js`, `grips.js`). Testburg goes on using what is in `src/`: `lively.off` keeps the copies out
 - Built on 20. The snow that lies on its cabin roof makes way for this one, and comes back when the switch is off
 
 ## 20 (31 December 2026)
