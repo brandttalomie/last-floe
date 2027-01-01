@@ -6057,14 +6057,22 @@ const pals = () => {
   })();
 };
 $('bPals').onclick = $('bPals2').onclick = pals;
-const clipUp = () => ($('bClip').hidden = !(g?.ph === 'over' && !g.set.game && Clip.ready()));
-Clip.onReady(clipUp);
-$('bClip').onclick = async () => {
-  const say = await Clip.share(solo ? location.origin + location.pathname : roomLink());
-  if (!say) return;
-  $('bClip').textContent = say;
-  setTimeout(() => ($('bClip').textContent = 'Share the knockout'), 2500);
+const clipUp = () => {
+  const on = k => !(g?.ph === 'over' && g.set.game === k && Clip.ready());
+  $('bClip').hidden = on(0);
+  $('bClip2').hidden = on(2);
 };
+Clip.onReady(clipUp);
+for (const [id, says] of [
+  ['bClip', 'Share the knockout'],
+  ['bClip2', 'Share your wipeout'],
+])
+  $(id).onclick = async () => {
+    const say = await Clip.share(solo ? location.origin + location.pathname : roomLink());
+    if (!say) return;
+    $(id).textContent = say;
+    setTimeout(() => ($(id).textContent = says), 2500);
+  };
 $('bJoin').onclick = withName(() => join($('code').value, true));
 $('code').onkeydown = e => {
   if (e.key === 'Enter') $('bJoin').click();
@@ -7143,7 +7151,37 @@ let raceAt = 0,
   steerTo = 0,
   keysX = 0,
   raceUI = '';
+// Your own wipeout on the mountain, filmed from the moment it happens. You can't steer while you tumble, and a phone that is
+// already struggling doesn't film at all, so the race itself is not slowed down.
+const SPILLS = {
+  eaten: [2, 'was eaten by a bear'],
+  hawk: [2, 'was caught by a hawk'],
+  train: [2, 'was hit by a train'],
+  burn: [1, 'landed in lava'],
+  ball: [1, 'took a snowball'],
+  crash: [1, 'wiped out'],
+};
+let spillAt = -9;
+const spillTick = () => {
+  const r = myRace();
+  if (Clip.filming() && now() - spillAt > 2.2 && !(r?.tum > 0)) Clip.stop();
+};
 const HOOKS = {
+  film: k => {
+    const q = SPILLS[k];
+    if (!q || stats.level > 3 || Clip.filming()) return;
+    Clip.start({
+      rank: q[0],
+      text: `${g.pl[mine()]?.n ?? nick()} ${q[1]}`,
+      ac: mute ? null : ac,
+      hear: n => {
+        const s = speaker();
+        s.connect(n);
+        return () => s.disconnect(n);
+      },
+    });
+    spillAt = now();
+  },
   tell: (what, a, b) => {
     tell(what, a, b, undefined, b === mine());
     if (b !== mine()) botSay(b, 'ouch', g.id + g.rd + (raceClock() | 0), 0.4);
@@ -7300,6 +7338,7 @@ function line(prev) {
     steerTo = 0;
     wheel = tapper = null;
     raceUI = '';
+    if (g.ph === 'race' && g.rd === 1) Clip.reset();
     openRace(g.X.seed, g.X.len, g.X.land, g.pl, mine(), wears, HOOKS);
     if (g.ph === 'race') {
       const c = $('land');
@@ -7937,7 +7976,10 @@ function racing(t, sdt, dt) {
   beastTick(t, sdt);
   eyeBtn();
   ownCam(t, dt);
+  spillTick();
+  const held = view.hold > 0; // the picture stands still on a hard hit: there is nothing new to film
   if ($('set').hidden) frame(t, dt);
+  if (!held) Clip.frame(canvas);
   talking(dt);
   fpsTick(t);
 }
@@ -9586,7 +9628,7 @@ function loop() {
   if ((resting = !resting && t - actAt > 20 && view.intro >= 1 && (!g || (g.ph === 'lobby' && !g.mg && !g.cd && !g.vo)))) return;
   const dt = Math.min(view.intro < 1 ? 0.034 : 0.25, t - last);
   last = t;
-  view.film = Clip.filming();
+  view.film = Clip.filming() && view.mode !== 'race'; // a replay skips the freeze on a hard hit, a race keeps it
   {
     // flat ice underfoot everywhere but on the mountain and in the mini games
     const ph = g?.ph;
@@ -9654,6 +9696,20 @@ function chatter(dt) {
 }
 // Aim from overhead. Once they are off, the camera drops down beside whoever matters: your own that is moving most, and what it is about to hit
 let tailing = null;
+// Who is going in, and when: the slide is run once ahead of time, as the replay does, so the camera can be there first
+const AHEAD = 0.85;
+let fore = { sim: null, outs: [] };
+function foretold() {
+  if (fore.sim === sim) return fore.outs;
+  const s = makeSim(lastG),
+    outs = [];
+  while (!s.done) {
+    step(s);
+    for (const e of s.events.splice(0)) if (e.k === 'fall' && !e.b.ball) outs.push({ t: s.t, i: e.b.i, x: e.b.x, z: e.b.z });
+  }
+  fore = { sim, outs };
+  return outs;
+}
 function trail(dt) {
   if (!real || !sim || lead > 0 || view.mode !== 'slide' || g?.set.view === 'top') {
     if (!sim) tailing = null;
@@ -9671,8 +9727,19 @@ function trail(dt) {
     const v = (going ? 7 : sp) * (g.P[b.i]?.[0] === me ? 1.8 : 1) + (tailing === b.i ? 1.2 : 0);
     if (v > top) (top = v), (best = b);
   }
-  if (!best || top < 0.5) return;
-  tailing = best.i;
+  const brink = [];
+  for (const q of foretold()) {
+    const k = pens[q.i];
+    if (!k || q.t - sim.t > AHEAD || (k.dead && !falls.some(f => f.k === k && !f.wet))) continue;
+    brink.push([k.x, k.z]);
+    if (!k.dead) brink.push([q.x, q.z]);
+  }
+  // everybody has stopped: whoever is on ice that breaks next goes in the moment the next turn starts
+  const still = !best || top < 0.5;
+  if (still && g.next < g.R) pens.forEach(k => k.dead || onIce(MAPS[g.set.map], g.next, k.x, k.z) || brink.push([k.x, k.z]));
+  if (still && !brink.length) return;
+  if (!best) best = sim.B.find(b => !b.ball && !pens[b.i].dead) || sim.B[0];
+  if (!still) tailing = best.i;
   const k = pens[best.i];
   let mate = null,
     d = 5;
@@ -9696,6 +9763,12 @@ function trail(dt) {
       w = q.x * sz - q.z * sx;
     (a[0] = Math.min(a[0], u)), (a[1] = Math.max(a[1], u)), (b[0] = Math.min(b[0], w)), (b[1] = Math.max(b[1], w));
   });
+  // Nor at the cost of a knockout: somebody about to go over the edge, or on the way down, is in the picture too
+  for (const [px, pz] of brink) {
+    const u = px * sx + pz * sz,
+      w = px * sz - pz * sx;
+    (a[0] = Math.min(a[0], u)), (a[1] = Math.max(a[1], u)), (b[0] = Math.min(b[0], w)), (b[1] = Math.max(b[1], w));
+  }
   const u = (a[0] + a[1]) / 2,
     v1 = (b[0] + b[1]) / 2,
     X = u * sx + v1 * sz,
@@ -10287,6 +10360,15 @@ window.__lf = {
     },
   },
   race: racers,
+  // where a penguin's middle is on the screen right now, 0 to 1 each way, or null if it is behind the camera
+  spot(k) {
+    const v = new T.Vector3(k.x, (k.y || 0) + 0.5, k.z);
+    deck.localToWorld(v).applyMatrix4(cam.matrixWorldInverse);
+    if (v.z > -cam.near) return null;
+    v.applyMatrix4(cam.projectionMatrix);
+    return [v.x * 0.5 + 0.5, -v.y * 0.5 + 0.5];
+  },
+  racePen,
   self() {
     // where this phone's own penguin is on the screen, 0 to 1
     const k = demos[g?.ph === 'lobby' ? meAt() : meDemo()];

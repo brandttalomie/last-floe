@@ -97,6 +97,10 @@ The board (`g.set.bd`): `js/trip.js` is the rules (everybody rolls at once, the 
 
 Twenty mini games in one room game. Rules and schedules: `js/minis.js`. The games: `js/party.js`, `js/party2.js`, `js/party3.js`, `js/party4.js`. Props: `js/props.js`. Settings for each game: `js/places.js` (pictures painted by `tools/places.py`, the whale by `tools/whale.py`). Test: `tools/tests/minis.mjs`.
 
+## Clips and the camera that catches them
+`js/clip.js` films knockouts for sending to friends: the replay in Penguin Slide, the finish camera in Snowbrawl, and your own wipeout in Downhill Dash (`SPILLS` in `js/main.js`, filmed only while you tumble, and never on a phone that is already struggling). The address is drawn on the film itself, because the message with the link gets lost when a film is passed on. It follows from where the page is served, and a room code is never on it. Test: `tools/tests/clips.mjs`.
+In Penguin Slide `trail()` runs each slide once ahead of time (`foretold()`), so whoever is about to go in is in the picture when it happens. Test: `tools/tests/cams.mjs` counts knockouts on the screen, how far off the camera sits, and how long your racer is out of the picture in Downhill Dash.
+
 ## Ultra violence
 `js/deaths.js` holds the deaths every game shares (torn in half, blown up, icicle, orca, squid and so on). To add one, write it in `fateTick` and put its name in `FATES`. The match itself decides who gets which, so every phone and the replay agree.
 

@@ -1944,6 +1944,7 @@ function happened(r, o, e) {
       k.bonk(9);
       if (o === me || far < 14) bigHit({ x: p.x, y: p.y, z: p.z, s: 1, mine: o === me, near: o === me ? 1 : 0.4 * (1 - far / 14), hold: o === me });
       if (o === me) snd.thud(9);
+      if (o === me) H.film?.(e.k);
     }
   }
   if (e.k === 'crate') {
@@ -2241,7 +2242,9 @@ function gag(k, r, o, t, dt, g) {
     const u = k.under;
     u.n.copy(N1);
     Object.assign(u, { x: ground(r.s, r.x).x, y: O.y, z: O.z });
-    k.doll.toward(O.x, k.doll.y, O.z, 1 - Math.exp(-dt * (k.g0 === 5 ? 9 : 5)));
+    // the avalanche carries you at 32 m/s: a body that only drifts after that ends up behind the camera
+    if (r.swept > 0) k.doll.toward(O.x, O.y + 0.7, O.z, 1 - Math.exp(-dt * 18));
+    else k.doll.toward(O.x, k.doll.y, O.z, 1 - Math.exp(-dt * (k.g0 === 5 ? 9 : 5)));
     const hard = k.doll.hard;
     k.tumble(t, dt);
     if (k.doll.hard > 3 && k.doll.hard !== hard) {

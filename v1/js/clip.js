@@ -16,6 +16,9 @@ const TYPES = [
   ],
   CARD = 1.3, // seconds the last picture stays up with the logo
   LONG = 11,
+  // Where to play, written on the film itself: a film that is passed on leaves its message, and the link in it, behind.
+  // Never the room: a stranger who sees the film should get the game, not walk into somebody's match.
+  HOME = (location.host + location.pathname).replace(/^www\.|(index|brawl)\.html$|\/+$/g, '').replace(/\/+$/, ''),
   type = () => (window.MediaRecorder && HTMLCanvasElement.prototype.captureStream ? TYPES.find(t => MediaRecorder.isTypeSupported(t)) : ''),
   T = () => performance.now() / 1000;
 export const onReady = f => (tell = f);
@@ -117,6 +120,7 @@ export function frame(from) {
       h = from.height * k;
     x.drawImage(from, (W - w) / 2, (H - h) / 2, w, h);
     words('Pen Island', H * 0.075, 44, '#fff');
+    words(HOME, H * 0.075 + 38, 24, '#fff');
     words(n.text, H * 0.88, 40, '#ffc51f');
     if (!n.rec) roll(n);
     return;
@@ -127,6 +131,8 @@ export function frame(from) {
     x.fillRect(0, 0, W, H);
     words('Pen Island', H * 0.42, 88, '#fff');
     words('Your turn on the ice', H * 0.42 + 84, 36, '#ffc51f');
+    words('Play free at', H * 0.42 + 160, 28, '#fff');
+    words(HOME, H * 0.42 + 200, 34, '#fff');
   }
   // a film only gets a new picture when something is drawn
   x.fillStyle = Math.floor(T() * 30) % 2 ? '#0b2b3c' : '#0c2c3d';
