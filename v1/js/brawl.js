@@ -37,11 +37,20 @@ import {
   sunReach,
   burst,
   phone,
+  stats,
 } from './world.js';
 import { MAPS, COLORS, HUES, HATS, FACES, SCARVES, GEAR as PACKS, SHOES, BRAWLS, EMOTES, newLook } from './config.js';
-import { real } from './access.js';
+import { real, role } from './access.js';
 import * as F from './brawl-valley.js';
-import { Penguin, wrapAng, asSeen } from './penguin.js';
+import { about, Penguin, wrapAng, asSeen, lively } from './penguin.js';
+import { breeze } from './sway.js';
+import { U, real as REAL } from './look.js';
+import { box, drum } from './solids.js';
+import * as Heavy from './heavy.js';
+import { shed, planks, looseTick, clearLoose } from './loose.js';
+import * as Grip from './grips.js';
+import { bigHit } from './big.js';
+import * as Speed from './speedtest.js';
 import { EGG } from './acts2.js';
 import { HOT, COLD } from './hotbox.js';
 import { gore, bones, feathers, beastTick, clearBeasts, readyBeasts } from './beasts.js';
@@ -55,7 +64,7 @@ import { wolfTick, clearWolves, sample as wolfSample } from './brawl-wolf.js';
 import * as Den from './brawl-den.js';
 import * as Show from './brawl-show.js';
 import { SPOTS } from './brawl-lands.js';
-import { LAND, floorAt } from './brawl-maps.js';
+import { LAND, floorAt, together, TRIALS } from './brawl-maps.js';
 import { RAR, GAD, full } from './brawl-gear.js';
 import { RIDES, nearby, ways, cat } from './brawl-ride.js';
 import { counting, hiders, peek, COUNT } from './brawl-seek.js';
@@ -81,8 +90,8 @@ const save = (k, v) => {
   },
   calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const MAP0 = MAPS.length;
-for (const shape of ['waist', 'rink', 'claw']) MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape, hole: 0, rocks: [], sky: 'day' });
-const floeOf = () => MAP0 + max(0, ['bay', 'rink', 'ship'].indexOf(s.map)),
+for (const shape of ['waist', 'rink', 'claw', 'bay2', 'rink2', 'ship2']) MAPS.push({ id: 'brawl', name: 'Snowbrawl', shape, hole: 0, rocks: [], sky: 'day' });
+const floeOf = () => MAP0 + max(0, ['bay', 'rink', 'ship', 'bay2', 'rink2', 'ship2'].indexOf(s.map)),
   SKIES = ['day', 'dusk', 'night'];
 // Everybody there is: name, where they are from, and what they wear.
 const CREW = [
@@ -161,10 +170,10 @@ let s = null,
   sky = 0,
   heat = 0,
   focus = null;
-const flip = () => (!demo && !solo() && s.P[me]?.team === 1 ? -1 : 1),
+const flip = () => (!demo && !solo() && s.P[me] ? S.homeOf(s, s.P[me].team) : 1),
   has = S.has; // Ember players see the rink from their own end
 // The three views. Far is from above; Close and Eyes are down on the ice, turned with the right thumb.
-const look = eye('brawl'),
+const look = eye('brawl', REAL ? 1 : 0),
   downAt = () => (demo || !s ? 0 : look.n);
 const I = { mx: 0, mz: 0, dash: false, hide: false, hold: false, aim: null, tap: 0 };
 
@@ -294,7 +303,7 @@ function fresh(v) {
   const k = v.k;
   hushAct(v.i);
   v.gone = false;
-  v.die = null;
+  v.die = v.k.doll = v.k.up = null;
   v.tum = 0;
   k.scared = 0;
   k.big = k.bigTo = 1;
@@ -327,6 +336,12 @@ function hatOn(v, on) {
 }
 function flyHat(v, ux = 0, uz = 0) {
   if (!v.hat || !v.hat.visible) return;
+  if (REAL && Heavy.running()) shed(v.k, ux * 4, 5 + rnd() * 2, uz * 4);
+  if (!v.hat.visible) {
+    hatOn(v, false);
+    v.hatT = 5;
+    return;
+  }
   hatOn(v, false);
   v.hatT = 5;
   const o = track3(stand(v.hat.geo, v.hat.mat, { cast: true, mirror: true }));
@@ -360,6 +375,7 @@ function bit(kind, x, y, z, vx, vy, vz, life = 2.2, sc = 1) {
   const [g, m] = Q.DEBRIS[kind],
     same = bits.filter(b => b.kind === kind);
   if (same.length > 28) {
+    Heavy.drop(same[0].body);
     drop3(same[0].o);
     bits.splice(bits.indexOf(same[0]), 1);
   }
@@ -369,7 +385,34 @@ function bit(kind, x, y, z, vx, vy, vz, life = 2.2, sc = 1) {
   o.rotation.set(rnd() * 6, rnd() * 6, 0);
   const b = { o, kind, vx, vy, vz, rx: r2() * 16, rz: r2() * 16, t: 0, life, sc, low: kind === 'brick' ? 0.13 : kind === 'shard' ? 0.1 : 0.05 };
   bits.push(b);
+  const half = HARD[kind];
+  if (half && Heavy.running()) {
+    b.body = Heavy.add({ x, y: max(0.15, y), z, q: o.quaternion, half: half.map(q => q * sc), kg: kind === 'brick' ? 5 : 0.3, grip: 0.35, bounce: kind === 'brick' ? 0.05 : 0.35, float: 2, v: [vx, vy, vz], w: [r2() * 12, r2() * 12, r2() * 12] });
+    b.life = life * 1.6 + 2;
+  }
   return b;
+}
+const HARD = { brick: [0.17, 0.13, 0.16], casing: [0.03, 0.05, 0.03], shellr: [0.045, 0.045, 0.06], drum: [0.11, 0.13, 0.11] };
+let floorWas = '',
+  wallsWas = '',
+  heavyT = 0;
+function heavyTick(dt) {
+  if (!REAL) return;
+  if (Heavy.state === 'not yet' && !demo && stats.level < 3 && (heavyT += dt) > 4) Heavy.load();
+  if (!s || (!Heavy.running() && Heavy.state !== 'ready')) return;
+  const big = solo(),
+    id = [s.map, big, big ? 0 : S.rim(s, 1, 0).toFixed(1)].join(),
+    walls = id + s.C.reduce((n, c) => n + c.h, 0);
+  if (id !== floorWas) Heavy.ground(id, { ...(big ? { flat: true } : { h: (x, z) => (S.onIce(s, x, z) ? 0 : -9), size: S.TUNE.R * 1.35 }), sea: -0.42, wet: (x, z) => !big && !S.onIce(s, x, z) });
+  if (walls !== wallsWas || id !== floorWas) {
+    floorWas = id;
+    wallsWas = walls;
+    const boxes = s.C.filter(c => c.h > 0).map(c => [c.x, c.h * 0.2, c.z, [0.4, c.h * 0.21, 0.42], c.a]);
+    for (const w of s.wall) if (w.hu) boxes.push([w.x, 1.5, w.z, [w.hu, 1.6, w.hw], w.a || 0]);
+    Heavy.stand(walls, boxes);
+  }
+  Heavy.step(min(dt, 0.05), about());
+  looseTick(dt);
 }
 function mark(x, z, size, m = Q.splatM, life = 14) {
   if (!onIce(x * (1 + (size * 0.4) / (hypot(x, z) || 1)), z * (1 + (size * 0.4) / (hypot(x, z) || 1)))) return;
@@ -396,9 +439,22 @@ function tracer(e) {
   if (tracers.length > 26) drop3(tracers.shift().o);
 }
 function litter(dt) {
+  heavyTick(dt);
+  impactTick(dt);
   bits = bits.filter(b => {
     b.t += dt;
     const p = b.o.position;
+    if (b.body) {
+      const B = b.body;
+      p.set(B.x, B.y, B.z);
+      b.o.quaternion.copy(B.q);
+      if (B.wet > 0 && !b.wet) (b.wet = 1), splash(p.x, p.z);
+      b.o.scale.setScalar(max(0.01, min(1, (b.life - b.t) * 3)) * b.sc);
+      if (b.t < b.life && p.y > -20) return true;
+      Heavy.drop(B);
+      drop3(b.o);
+      return false;
+    }
     if (b.t > b.life) {
       drop3(b.o);
       return false;
@@ -449,6 +505,7 @@ const snowPop = (x, y, z, n = 16, v = 3) => {
   while (n--) puff(x, y, z, r2() * v * 1.6, rnd() * v, r2() * v * 1.6, 0.1 + rnd() * 0.17, 0.3 + rnd() * 0.35);
 };
 function fireball(x, z, R) {
+  Heavy.blast(x, 0.2, z, R * 1.6, 9);
   for (let i = 0; i < 46; i++) {
     const a = rnd() * 6.28,
       q = rnd() ** 0.5 * R * 0.5;
@@ -767,11 +824,17 @@ function keepScore(e) {
 }
 // The little cross that says a shot landed. how: '' a hit, 'hd' the head, 'ko' that was the last of them.
 let markT = 0;
-function hitMark(how) {
+function hitMark(how, v, y = 0.9, k = 0.4) {
   if (demo || rep || (how !== 'ko' && nowT < markT)) return;
   if (how === 'ko') markT = nowT + 0.3;
   const m = $('hm');
-  if (!downNow) return;
+  if (!downNow && !(REAL && v)) return;
+  if (REAL) {
+    hmAt = v ? { v, y, t: 0 } : null;
+    if (!v) m.style.left = m.style.top = '';
+    m.style.scale = (1 + 0.55 * k).toFixed(2);
+    if (v) impactTick(0);
+  }
   m.className = '';
   void m.offsetWidth;
   m.className = 'go ' + how;
@@ -849,9 +912,15 @@ function happened(e) {
         for (let i = 0; i < 12; i++) puff(p.x, 1.1, p.z, r2() * 5, 1 + r2() * 3, r2() * 5, 0.1, 0.3, GOLD, 1);
       }
       if (e.big) v.k.bonk(3);
+      if (REAL && p) {
+        // a little snow off the flipper, and the camera goes with your own
+        for (let i = 0; i < 5; i++) puff(p.x + sin(p.yaw) * 0.5, 1.2 + max(0, p.y), p.z + cos(p.yaw) * 0.5, sin(p.yaw) * 3 + r2(), 0.6 + r2(), cos(p.yaw) * 3 + r2(), 0.07 + 0.06 * (e.c || 0), 0.3);
+        if (mine && !calm) view.punch = max(view.punch || 0, 0.012 + 0.028 * (e.c || 0));
+      }
       break;
     case 'splat':
       snowPop(e.x, e.y, e.z, e.big ? 40 : 20, e.big ? 5 : 3);
+      impact(e.x, e.y, e.z, e.big ? 1 : 0.15);
       snd.splat(L);
       jolt(e.big ? 0.35 : 0.1, e.x, e.z);
       if (e.big) pop('Wham!', e.x, 1.9, e.z, '#fff', 34);
@@ -1270,7 +1339,8 @@ function happened(e) {
       executing(e, L);
       break;
     case 'hit':
-      v.k.bonk(4 + e.n * 0.16);
+      v.k.bonk(4 + e.n * 0.16, e.ux || 0.01, e.uz || 0, e.head ? 0.95 : 0.5);
+      if (mine || (e.by === me && !demo)) bigHit({ x: p.x, y: e.head ? 1.3 : 0.8, z: p.z, dx: e.ux || 0, dz: e.uz || 0, s: min(1, 0.2 + e.n / 60 + (e.head || e.perfect ? 0.3 : 0)), near: mine ? 0.8 : 0.6 });
       v.pain = 0.12;
       {
         const q = 2.4 + e.n * 0.1;
@@ -1283,9 +1353,11 @@ function happened(e) {
       }
       if (e.by === me && !demo) {
         snd.tag(e.c ?? p.chill);
-        hitMark(e.head ? 'hd' : '');
+        hitMark(e.head || e.perfect ? 'hd' : '', v, e.head ? 1.3 : 0.9, min(1, e.n / 50));
         if (e.head) snd.tick(true);
       }
+      if (!mine || !downNow) impact(p.x - (e.ux || 0) * 0.35, (e.head ? 1.3 : 0.85) + max(0, p.y), p.z - (e.uz || 0) * 0.35, min(1, e.n / 45), e.head || e.perfect);
+      snowOn(v, e.ux || 0, e.uz || 0, e.head, min(1, e.n / 45));
       snd.hurt(L);
       if (mine) {
         buzz(30);
@@ -1298,12 +1370,12 @@ function happened(e) {
           1.8,
           p.z,
           mine ? '#ff8f7a' : e.head || e.perfect ? '#ffd83d' : '#fff', // gold is for what you did, red for what was done to you
-          e.head || e.perfect ? 32 : 20,
+          REAL ? (e.head || e.perfect ? 38 : 24 + min(10, e.n * 0.25)) : e.head || e.perfect ? 32 : 20,
         );
       break;
     case 'freeze':
       if (e.by === me && !mine) {
-        hitMark('ko');
+        hitMark('ko', v, 0.9, 1);
         snd.down();
       }
       v.ice = 0;
@@ -1358,6 +1430,7 @@ function happened(e) {
       v.k.bonk(12);
       v.tum = 0.001;
       snowPop(p.x, 0.6, p.z, 14, 3);
+      if (e.by === me || mine) bigHit({ x: p.x, z: p.z, s: 0.8, mine });
       jolt(0.25, p.x, p.z);
       if (e.by === me || mine) pop(pick(['Strike!', 'Timber!', 'Bowled!']), p.x, 1.9, p.z, '#ffd83d', 32);
       if (mine) buzz(50);
@@ -1546,6 +1619,7 @@ function happened(e) {
         hitMark('ko');
         snd.down();
       }
+      if (!demo && L > 0.15) bigHit({ x: p.x, z: p.z, dx: (e.kx || 0) * 0.1, dz: (e.kz || 0) * 0.1, s: 1, near: mine || e.by === me ? 1 : 0.35 * L, hold: mine || e.by === me });
       death(e, p, v, L, mine);
       break;
     case 'spawn':
@@ -1910,7 +1984,7 @@ function endReplay() {
   say2();
   V.forEach((v, i) => {
     const p = s.P[i];
-    v.die = null;
+    v.die = v.k.doll = v.k.up = null;
     dress(v);
     fresh(v);
     if (p.out || p.dead) {
@@ -1946,7 +2020,7 @@ function startPodium() {
   };
   Show.podium(true);
   V.forEach((v, i) => {
-    v.die = null;
+    v.die = v.k.doll = v.k.up = null;
     dress(v);
     fresh(v);
     v.tag.visible = v.blob.visible = false;
@@ -2323,8 +2397,57 @@ function death(e, p, v, L, mine) {
     snd.squeal(L);
     pop(pick(['Splat!', 'Blam!', 'Rekt!']), e.x, 2.1, e.z, '#ff6a5a', 32);
   }
+  if (!['flat', 'shatter', 'slice', 'cold', 'burn', 'stand', 'gone', 'sea'].includes(v.die.how) && !k.hidden) {
+    const R = k.fall([d.vx * 0.55, 0, d.vz * 0.55], under());
+    if (R) {
+      R.push(d.vx * 0.6, d.how === 'blast' ? d.vy * 0.9 : 3.4, d.vz * 0.6, 0.75, r2() * 1.2);
+      R.hard = 0;
+    }
+  }
 }
 // ---- silly ways to go ----------------------------------------------------------------
+// The ground for a body that has just been knocked out: the ice and its edge, or the floors of the big maps, and every snow wall
+const under = () => {
+  const L = [],
+    big = solo(),
+    ok = (x, z) => big || S.onIce(s, x, z);
+  for (const c of s.C) if (c.h > 0) L.push(box(c.x, c.z, 0.4, 0.42, -1, c.h * 0.42, c.a));
+  for (const w of s.wall) if (w.hu) L.push(box(w.x, w.z, w.hu, w.hw, w.y0 ?? -1, w.y1 ?? 3, w.a || 0));
+  for (const c of s.T) if (c.length > 2 && c[2] > 0) L.push(drum(c[0], c[1], c[2], -1, 1.2));
+  return { h: (x, z, y) => (ok(x, z) && y > -0.3 ? (big ? floorAt(LAND, x, z, y + 0.4) : 0) : -9), sea: -0.42, wet: (x, z) => !ok(x, z), ice: () => !big, solids: L };
+};
+// Off its feet for real. It ends as the old one did, in the snow or in the sea
+function tumbled(v, d, dt, t) {
+  const k = v.k,
+    R = k.tumble(t, dt);
+  d.x = k.x;
+  d.z = k.z;
+  d.y = k.y;
+  if (R.hard > 2.2) {
+    if (!d.down) snd.bowl(near(d.x, d.z) * 0.6);
+    if (R.y < 1.2) mark(d.x, d.z, d.down ? 0.6 : 1.2, d.how === 'blast' ? Q.scorchM : undefined, 7);
+    for (let i = 0; i < 10; i++) puff(d.x + r2() * 0.6, 0.1 + d.y * 0.6, d.z + r2() * 0.6, r2() * 3, 0.8 + rnd() * 2, r2() * 3, 0.2, 0.6);
+    d.down ||= d.t;
+    R.hard = 0;
+  }
+  if (d.how === 'blast' && !d.down && rnd() < dt * 50) puff(d.x, d.y + 0.4, d.z, 0, 1, 0, 0.4, 0.6, SMOKE[(rnd() * 3) | 0], -1);
+  if (R.y < -0.35 && !d.wet) {
+    d.wet = d.t;
+    splash(d.x, d.z);
+    snd.splash(near(d.x, d.z));
+  }
+  const left = d.wet ? d.wet + 0.9 - d.t : 3.6 - d.t;
+  if (left < 0) {
+    k.doll = null;
+    k.show(false);
+    v.blob.visible = false;
+    snowPop(d.x, max(0, d.y), d.z, 8, 2);
+    return;
+  }
+  v.blob.visible = d.y > -0.2;
+  v.blob.position.x = d.x;
+  v.blob.position.z = d.z;
+}
 function dying(v, dt, t) {
   const d = v.die,
     k = v.k,
@@ -2357,6 +2480,7 @@ function dying(v, dt, t) {
     return;
   }
   k.floating = false;
+  if (k.doll) return tumbled(v, d, dt, t);
   const fly = () => {
     d.vy -= 15 * dt;
     d.x += d.vx * dt;
@@ -2711,7 +2835,7 @@ function draw1(v, p, a, t, dt) {
     P = k.p;
   if (p.wolf > 0 && !k.hidden) {
     k.show(false);
-    v.die = null;
+    v.die = v.k.doll = v.k.up = null;
     v.blob.visible = false;
   }
   if (v.die || k.hidden || p.out || p.wolf > 0) bareTop(v);
@@ -2774,7 +2898,7 @@ function draw1(v, p, a, t, dt) {
   const x = v.px + (p.x - v.px) * a,
     z = v.pz + (p.z - v.pz) * a,
     sp = hypot(p.vx, p.vz),
-    fl = solo() && p.y > 0.05 ? floorAt(LAND, x, z, p.y + 0.3) : 0,
+    fl = solo() && p.y > 0.05 ? floorAt(LAND, x, z, p.y + 0.3) || (p.y > 1.4 && max(0, min(p.y + 0.1, S.roofAt(LAND, x, z)?.y ?? 0))) : 0,
     rides = p.y > 0.3 && solo() && riding(p),
     dashing = (p.dash > 0 || p.sledT > 0) && p.y - fl < 0.3,
     up = (p.y - fl > 0.05 && !rides) || p.fell;
@@ -2962,6 +3086,32 @@ function draw1(v, p, a, t, dt) {
   }
   for (const g in v.guns) v.guns[g].visible = g === gun;
   if (gun) v.guns[gun].mat = Q.RARM[p.gunR || 0];
+  // Both flippers on the weapon, where there is a way to hold it (js/grips.js). Laid on last of all, so nothing moves them off it
+  if (v.rec > 0.7) v.shotT = t;
+  const held = gun && busy && v.hand.visible && Grip.GRIP[gun] && (v.held ||= {});
+  for (const g in v.held || 0) v.held[g].hand.visible = !!held && g === gun;
+  if (held) {
+    const q = (held[gun] ||= Grip.give(gun));
+    if (!q.on) {
+      q.on = true;
+      P.g.add(q.hand);
+      q.hand.visible = true;
+    }
+    v.guns[gun].visible = false;
+    q.kick.add(v.flash);
+    for (const o of [q.H.body, q.H.move]) if (o) o.mat = Q.RARM[p.gunR || 0];
+    q.kick.position.z = -v.rec * 0.22;
+    q.kick.rotation.x = -v.rec * 0.3;
+    const near = t - (v.shotT ?? -9),
+      want = near < 1.6 || p.firing > 0 || p.chg > 0 || p.zoom ? 1 : 0;
+    v.up = (v.up || 0) + (want - (v.up || 0)) * min(1, dt * (want ? 22 : 5));
+    v.spun = (v.spun || 0) + (v.spinB || 0) * dt;
+    v.gripNow = { q, m: { gun, H: q.H, t: t + v.ph, up: v.up, wind: 0, since: near, pitch: 0, at: null, snap: !dt, ease: 1, spin: v.spun, swing: v.sw, walk: w, rec: v.rec } };
+  } else {
+    v.gripNow = null;
+    v.kick.add(v.flash);
+  }
+  if (v.gripNow) Grip.pose(P, v.gripNow.q.hand, v.gripNow.q.kick, v.gripNow.m);
   if (v.ex) strike(v, k, P, x, z, t, dt);
   else {
     v.bx = (v.bx || 0) * Math.exp(-9 * dt);
@@ -3651,6 +3801,82 @@ function cutCam(dt) {
   view.fovR = tall ? 50 : 40;
   return true;
 }
+// ---- a hit you can see: a ring at the spot, snow that sticks to whoever was hit, and the mark where it happened --------------------
+const tailUp = new T.Vector3(0, 1, 0),
+  tailG = new T.ConeGeometry(0.9, 1, 12, 1, true).translate(0, 0.5, 0),
+  tailM = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.42, depthWrite: false, side: T.DoubleSide, toneMapped: false }),
+  tailHot = new T.MeshBasicMaterial({ color: '#ffb13d', transparent: true, opacity: 0.55, depthWrite: false, side: T.DoubleSide, toneMapped: false }),
+  ringFx = [1, 0.7, 0.45, 0.2].map(o => [new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: o * 0.9, depthWrite: false, side: T.DoubleSide, toneMapped: false }), new T.MeshBasicMaterial({ color: '#ffd83d', transparent: true, opacity: o, depthWrite: false, side: T.DoubleSide, toneMapped: false })]),
+  ringFxG = new T.RingGeometry(0.72, 1, 30),
+  patchG = (() => {
+    const g = new T.SphereGeometry(1, 10, 7),
+      q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) {
+      const k = 0.78 + 0.3 * abs(sin(q.getX(i) * 7 + q.getY(i) * 5));
+      q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * 0.34);
+    }
+    g.computeVertexNormals();
+    return g;
+  })();
+let impacts = [],
+  patches = [];
+function impact(x, y, z, k, gold) {
+  if (!REAL || demo) return;
+  if (impacts.length > 7) drop3(impacts.shift().o);
+  const o = track3(stand(ringFxG, ringFx[0][gold ? 1 : 0], { order: 8 }));
+  impacts.push({ o, t: 0, k, gold: gold ? 1 : 0 });
+  o.position.set(x, y, z);
+  o.scale.setScalar(0.01);
+}
+function snowOn(v, ux, uz, head, k) {
+  if (!REAL || demo || v.k.hidden || v.k.doll) return;
+  const P = v.k.p,
+    to = head ? P.head : P.torso,
+    a = atan2(-ux, -uz) - v.k.yaw, // the side it came from, as the one who was hit sees it
+    n = 1 + Math.round(k * 2);
+  for (let i = 0; i < n; i++) {
+    const o = stand(patchG, Q.M.snow, { cast: false }),
+      b = a + r2() * 0.9,
+      y = head ? 0.2 + r2() * 0.16 : 0.62 + r2() * 0.34,
+      r = head ? 0.19 : 0.37 - max(0, y - 0.62) * 0.35;
+    o.position.set(sin(b) * r, y, cos(b) * r + (head ? 0.03 : 0.03));
+    o.rotation.y = b;
+    const size = (0.075 + 0.075 * k) * (1 - i * 0.2) * (0.8 + rnd() * 0.4);
+    o.scale.setScalar(size);
+    to.add(o);
+    patches.push({ o, size, t: 0, life: 3.5 + rnd() * 2.5 });
+  }
+  while (patches.length > 26) patches.shift().o.removeFromParent();
+}
+let hmAt = null;
+function impactTick(dt) {
+  impacts = impacts.filter(q => {
+    q.t += dt;
+    const u = q.t / 0.26;
+    if (u >= 1) return drop3(q.o), false;
+    q.o.mat = ringFx[min(3, (u * 4) | 0)][q.gold];
+    q.o.quaternion.copy(cam.quaternion);
+    q.o.scale.setScalar((0.2 + 0.7 * (1 - (1 - u) ** 3)) * (0.5 + 0.5 * q.k));
+    return true;
+  });
+  patches = patches.filter(q => {
+    q.t += dt;
+    if (q.t > q.life) return q.o.removeFromParent(), false;
+    q.o.scale.setScalar(q.size * min(1, q.t * 14) * min(1, (q.life - q.t) * 1.2));
+    return true;
+  });
+  if (!hmAt) return;
+  // the mark stays on whoever was hit, and not in the middle of the screen, which has moved on by the time a snowball lands
+  hmAt.t += dt;
+  const m = $('hm');
+  if (hmAt.t > 0.6) {
+    hmAt = null;
+    m.style.left = m.style.top = '';
+    return;
+  }
+  const [x, y] = shown(hmAt.v.k.x, hmAt.v.k.y + hmAt.y, hmAt.v.k.z);
+  if (x > -900) (m.style.left = x + 'px'), (m.style.top = y + 'px');
+}
 // ---- things in the air -----------------------------------------------------------------
 function flying(a, dt, L = s.B) {
   const live = new Set();
@@ -3666,12 +3892,21 @@ function flying(a, dt, L = s.B) {
             : stand(Q.ballG, Q.M.snow, { cast: true }),
       );
       if (b.k === 'cannon') m.mat = Q.M.iron;
-      if (b.k === 'snow' || b.k === 'giant' || b.k === 'cannon') m.scale.setScalar(b.r * 1.1);
+      if (b.k === 'snow' || b.k === 'giant' || b.k === 'cannon') m.scale.setScalar(b.r * (REAL && b.k === 'snow' ? 1.35 : 1.1));
+      if (REAL && b.k === 'snow') m.tail = track3(stand(tailG, b.lv ? tailHot : tailM, { order: 5 }));
       shots.set(b.id, m);
       m.n = 0;
     }
     const q = (a - 1) * S.TICK;
     m.position.set(b.x + b.vx * q, b.y + b.vy * q, b.z + b.vz * q);
+    if (m.tail) {
+      // a streak behind it, longer the harder it was thrown, so you can follow it there
+      const v = hypot(b.vx, b.vy, b.vz) || 1;
+      m.age = (m.age || 0) + dt;
+      m.tail.position.copy(m.position);
+      m.tail.quaternion.setFromUnitVectors(tailUp, v3.set(-b.vx / v, -b.vy / v, -b.vz / v));
+      m.tail.scale.set(b.r * 1.2, min(m.age, 0.085) * v, b.r * 1.2);
+    }
     if (b.k === 'rocket') {
       m.rotation.set(0, atan2(b.vx, b.vz), 0);
       if ((m.n += dt) > 0.012) {
@@ -3682,10 +3917,11 @@ function flying(a, dt, L = s.B) {
     } else {
       m.rotation.x += dt * 9;
       m.rotation.z += dt * 5;
-      if ((m.n += dt) > (b.k === 'giant' || b.lv ? 0.015 : 0.035)) {
+      const hard = b.k === 'snow' ? clamp((b.chill - 20) / 30) : 0; // the harder the throw, the longer and thicker its trail
+      if ((m.n += dt) > (b.k === 'giant' || b.lv ? 0.015 : 0.035 - 0.02 * hard)) {
         m.n = 0;
         if (b.lv) puff(b.x, b.y, b.z, 0, 0.3, 0, 0.3 + b.lv * 0.06, 0.22, FIRE[(rnd() * 3) | 0], -1);
-        else puff(b.x + r2() * b.r, b.y + r2() * b.r, b.z + r2() * b.r, 0, 0.2, 0, b.k === 'giant' ? 0.24 : 0.1, 0.3);
+        else puff(b.x + r2() * b.r, b.y + r2() * b.r, b.z + r2() * b.r, 0, 0.2, 0, b.k === 'giant' ? 0.24 : 0.1 + 0.08 * hard, 0.3 + 0.25 * hard);
       }
       if (b.k === 'grenade' && sin(b.t * b.t * 26) > 0) puff(b.x, b.y + 0.3, b.z, 0, 0.5, 0, 0.14, 0.1, RED, 0);
     }
@@ -3693,6 +3929,7 @@ function flying(a, dt, L = s.B) {
   for (const [id, m] of shots)
     if (!live.has(id)) {
       drop3(m);
+      if (m.tail) drop3(m.tail);
       shots.delete(id);
     }
 }
@@ -3721,14 +3958,19 @@ function fishes(t) {
     }
 }
 // ---- aiming marks ------------------------------------------------------------------------
-const dots = Array.from({ length: 11 }, (_, i) => {
-    const o = track3(stand(Q.ballG, meM, { order: 6 }));
-    o.scale.setScalar(0.085 - i * 0.003);
+// dark, to be seen on snow
+const arcM = Q.M.basic(REAL ? '#15355a' : '#ffffff'),
+  dots = Array.from({ length: 16 }, (_, i) => {
+    const o = track3(stand(Q.ballG, arcM, { order: 6 }));
+    o.scale.setScalar(0.085 - i * 0.002);
     o.visible = false;
     return o;
   }),
   goal = track3(stand(new T.RingGeometry(0.42, 0.52, 36).rotateX(-PI / 2), Q.M.basic('#ffd83d'), { order: 3 }));
 goal.visible = false;
+const leadDot = track3(stand(Q.ballG, Q.M.basic('#ffd83d'), { order: 7 }));
+leadDot.scale.setScalar(0.09);
+leadDot.visible = false;
 const laneM = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false }),
   lane = new T.Mesh(new T.PlaneGeometry(0.34, 1).rotateX(-PI / 2).translate(0, 0, 0.5), laneM),
   tipG = (() => {
@@ -3751,8 +3993,55 @@ for (const o of [lane, laneTip]) {
   o.frustumCulled = false;
   deck.add(o);
 }
+// The arc of a wound-up snowball: dots along the way it will really fly, and a ring where it comes down. Longer the longer you hold.
+function arcMarks(p) {
+  const [qx, qz] = I.aim ? aimNow(p) : S.autoAim(s, p),
+    ax = qx / (hypot(qx, qz) || 1),
+    az = qz / (hypot(qx, qz) || 1),
+    w = S.power(p.chg, solo()),
+    { L, hit } = S.flight(s, p, atan2(ax, az), w),
+    dx = V[me].k.x - p.x,
+    dz = V[me].k.z - p.z,
+    n = min(dots.length, max(4, Math.round(L.length * 0.62)));
+  for (let i = 0; i < n; i++) {
+    const u = (0.12 + (0.86 * i) / (n - 1)) * (L.length - 1),
+      k = min(L.length - 2, Math.floor(u)),
+      f = u - k,
+      a = L[k],
+      b = L[k + 1],
+      d = dots[i];
+    d.mat = w.perfect ? hotM : hit ? lateM : arcM;
+    d.scale.setScalar((REAL ? 0.1 : 0.085) * (REAL ? 1 + 0.1 * hypot(a[0] - p.x, a[2] - p.z) : 1 - i * 0.02) * (0.85 + 0.3 * w.c));
+    d.visible = true;
+    // seen from behind it starts at the flipper with the ball in it, or the whole arc would lie on one spot behind the mark
+    const side = (downNow === 1 ? -0.42 : downNow === 2 ? 0.4 : 0) * (1 - i / (n - 1)) ** 1.5;
+    d.position.set(a[0] + (b[0] - a[0]) * f + dx - az * side, a[1] + (b[1] - a[1]) * f - (downNow === 2 ? abs(side) * 0.6 : 0), a[2] + (b[2] - a[2]) * f + dz + ax * side);
+  }
+  if (hit) return;
+  const e = L[L.length - 1];
+  goal.visible = true;
+  goal.position.set(e[0] + dx, max(0.03, e[1] - 0.02), e[2] + dz);
+  goal.scale.setScalar(0.75 + 0.6 * w.c);
+}
+// Where a quick snowball meets a rival who is on the move, once the mark is near them.
+function leadMark(p) {
+  if (!downNow || p.gun || p.ammo < 1 || !live() || !S.active(p) || s.over || s.wait > 0 || p.nest >= 0 || p.dug) return;
+  const q = rivalAt(p, 0.16);
+  if (!q || hypot(q.vx, q.vz) < 1.2) return;
+  const [x, z] = S.lead(p, q, S.power(p.chg, solo()).v);
+  leadDot.visible = true;
+  leadDot.position.set(p.x + x, q.y + 1, p.z + z);
+}
 function aimMarks(p) {
-  lane.visible = laneTip.visible = false;
+  lane.visible = laneTip.visible = leadDot.visible = false;
+  goal.scale.setScalar(1);
+  if (!demo) leadMark(p);
+  if (!p.gun && !has(p, 'giant') && !has(p, 'rapid')) {
+    dots.forEach(d => (d.visible = false));
+    goal.visible = false;
+    if (I.hold && !I.block && p.chg > S.TUNE.tap && S.active(p) && !demo && !s.over) arcMarks(p);
+    return;
+  }
   const on = I.aim && (I.hold || I.exact) && S.active(p) && !demo && !s.over && !(downNow === 2 && !S.WEAPONS[p.gun]?.lob);
   dots.forEach(d => {
     d.visible = false;
@@ -3774,9 +4063,9 @@ function aimMarks(p) {
   let far = !W ? S.power(p.chg, solo()).r : flat ? W.melee || min(13, W.range || 0) || { flame: 4 }[p.gun] || 9 : D;
   let block = false;
   if (flat && !W?.melee) {
-    const w = S.sight(s, X0, Z0, X0 + ux * far, Z0 + uz * far, 0.8);
+    const w = solo() ? S.barrier(s, p, ux, uz, far, S.EYE + p.y) : S.sight(s, X0, Z0, X0 + ux * far, Z0 + uz * far, 0.8);
     if (w) {
-      far = max(0.8, w.d - 0.3);
+      far = max(0.8, w.d - (solo() ? -0.3 : 0.3));
       block = true;
     }
   }
@@ -3796,6 +4085,7 @@ function aimMarks(p) {
     return;
   }
   dots.forEach((d, i) => {
+    if (i > 10) return;
     const u = (i + 1.5) / 12;
     d.mat = block ? lateM : p.chg >= S.TUNE.win[0] && p.chg <= S.TUNE.win[1] ? hotM : meM;
     d.visible = true;
@@ -3806,6 +4096,14 @@ function aimMarks(p) {
     goal.position.set(X0 + ux * D, 0.03, Z0 + uz * D);
   }
 }
+// Snowballs: help for whoever points at the rival, and just as much for whoever points ahead of them.
+function snowAim(p, x, z, v) {
+  const cone = (kind ? 1.5 : 1) * (downNow ? (mouseLook ? 0.06 : 0.15) : I.exact ? 0.05 : 0.13),
+    off = q => (q ? abs(wrapAng(atan2(q[0], q[1]) - atan2(x, z))) : 9),
+    a = S.assist(s, p, x, z, cone, 0.5, v),
+    b = S.assist(s, p, x, z, cone, 1, v);
+  return off(b) < off(a) ? b : a;
+}
 function aimNow(p) {
   const m = min(1, hypot(...I.aim)),
     l = hypot(...I.aim) || 1,
@@ -3813,6 +4111,7 @@ function aimNow(p) {
     x = I.aim[0] / l,
     z = I.aim[1] / l;
   const w = p.gun ? 24 : S.power(p.chg, solo()).v;
+  if (!p.gun && !has(p, 'giant')) return snowAim(p, x, z, w) || [x * d, z * d];
   return (
     S.assist(s, p, x, z, (kind ? 1.5 : 1) * (downNow ? (mouseLook ? 0.06 : 0.15) : I.exact ? 0.05 : p.gun ? 0.16 : 0.13) * (p.ads ? 0.7 : 1), p.gun ? (downNow ? 0 : 0.8) : 0.5, w) || [
       x * d,
@@ -3932,7 +4231,7 @@ function rivalAt(p, cone) {
     if (q === p || q.team === p.team || !S.active(q) || !S.seen(p, q)) continue;
     const d = hypot(q.x - P.x, q.z - P.z),
       e = abs(wrapAng(atan2(q.x - P.x, q.z - P.z) - look.yaw)) / (cone + 0.9 / max(2, d));
-    if (d < reach && d > 1.2 && e < bs && !S.sight(s, p.x, p.z, q.x, q.z, 1.3)) {
+    if (d < reach && d > 1.2 && e < bs && (solo() ? S.clearShot(s, p, q.x - p.x, q.z - p.z, q.y) : !S.sight(s, p.x, p.z, q.x, q.z, 1.3))) {
       bs = e;
       on = q;
     }
@@ -3942,12 +4241,12 @@ function rivalAt(p, cone) {
 function aimHelp(p) {
   const was = helpQ;
   helpQ = null;
-  if (!helpOn || mouseLook || s.over || !S.active(p) || p.nest >= 0 || p.dug || !p.gun || S.WEAPONS[p.gun].lob) return;
+  if (!helpOn || mouseLook || s.over || !S.active(p) || p.nest >= 0 || p.dug || S.WEAPONS[p.gun]?.lob) return;
   if (lookT.id === null && gunT.id === null && !p.ads) return;
   const q = rivalAt(p, 0.03),
     a = q && atan2(q.x - eyeCam.position.x, q.z - eyeCam.position.z);
   if (!q) return;
-  if (q === was) look.yaw += clamp(wrapAng(a - helpA), -0.05, 0.05) * (p.ads ? 0.6 : 0.45);
+  if (q === was) look.yaw += clamp(wrapAng(a - helpA), -0.05, 0.05) * (p.ads ? 0.6 : p.gun ? 0.45 : 0.35);
   helpQ = q;
   helpA = a;
 }
@@ -3961,8 +4260,8 @@ function eyeLine(p) {
     P = eyeCam.position,
     back = (p.x - P.x) * fx + (p.z - P.z) * fz,
     W = S.WEAPONS[p.gun],
-    reach = W?.range || 17;
-  let D = min(14, reach),
+    reach = W?.range || (p.gun ? 17 : S.power(p.chg, solo()).r); // a harder throw is aimed further off
+  let D = p.gun ? min(14, reach) : reach,
     on = null;
   let best = 1;
   for (const q of s.P) {
@@ -4004,7 +4303,9 @@ function room4(X, Z, x, z, y, up) {
   solid.C = s.C;
   const w = S.sight(up ? { ...solid, T: solid.T.filter(q => hypot(q[0] - X, q[1] - Z) > q[2] + 0.1) } : solid, X, Z, x, z, y),
     l = hypot(x - X, z - Z);
-  return w ? min(l, w.d ?? l) : l;
+  // up on a roof there are chimneys, masts and other roofs to keep out of
+  const h = solo() && y > 2.2 && S.ray(s, LAND, X, y, Z, x, y, z);
+  return min(w ? min(l, w.d ?? l) : l, h ? h.t * l : l);
 }
 // Inside a hiding place you look out through a gap, from where your penguin really is, whichever of the two low views is on:
 // a camera behind it would be in the wall. Out in the open, the close view circles the thing instead.
@@ -4077,7 +4378,7 @@ function groundCam(dt, t, p, X, Z, tall) {
     backD = 0.6;
   } else {
     // behind one shoulder, and nearer whenever there is something in the way
-    const want = (nk && nk[2] === 'tree' ? 6.5 : home ? 2.4 : tall ? 5.3 : 3.7) * (1 - 0.45 * aimK),
+    const want = (nk && nk[2] === 'tree' ? 6.5 : home ? 2.4 : tall ? (REAL ? 4.2 : 5.3) : 3.7) * (1 - 0.45 * aimK),
       a = 0.2 - look.pitch * 0.9,
       top = 1.5 + 0.1;
     let d = want;
@@ -4221,7 +4522,7 @@ function stepAside() {
     v.am.scale.setScalar(downNow ? min(1, 90 / px) : 1);
     if (v.crown) v.crown.scale.setScalar(downNow && !pod ? min(1, 50 / (px * 0.6)) : 1);
     if (i === me && !demo) return;
-    const near = downNow > 0 && !demo && !v.k.hidden && hypot(v.k.x - eyeCam.position.x, v.k.z - eyeCam.position.z) < 1.25 && abs(v.k.y - eyeCam.position.y) < 2.6;
+    const near = downNow > 0 && !demo && !v.k.hidden && hypot(v.k.x - eyeCam.position.x, v.k.z - eyeCam.position.z) < (REAL ? 1.9 : 1.25) && abs(v.k.y - eyeCam.position.y) < 2.6;
     if (near && v.crown) v.crown.visible = false;
     if (near) v.k.p.g.visible = v.tag.visible = false;
     else if (v.aside) v.k.p.g.visible = true;
@@ -4245,7 +4546,7 @@ function myHealth() {
   $('myVest').style.setProperty('--u', max(0.04, vest));
 }
 // How far whatever is in your flippers really gets.
-const reachOf = (p, W) => (W ? W.range || W.melee || { flame: 4, bazooka: 24, grenade: 13 }[p.gun] || 12 : solo() ? 13.4 : 12);
+const reachOf = (p, W) => (W ? W.range || W.melee || { flame: 4, bazooka: 24, grenade: 13 }[p.gun] || 12 : S.power(p.chg, solo()).r + 0.6);
 function crosshair() {
   const x = $('xh'),
     p = s?.P[me],
@@ -4253,9 +4554,9 @@ function crosshair() {
   x.hidden = !on;
   if (!on || !I.aim) return;
   const W = S.WEAPONS[p.gun],
-    a = S.assist(s, p, ...I.aim.map(v => v / (hypot(...I.aim) || 1)), 0.1, 0.4, p.gun ? 24 : 19),
-    wall = a && S.sight(s, p.x, p.z, a[0] + p.x, a[1] + p.z, 0.8),
-    blk = !!wall && wall.d < hypot(...a) - 0.4,
+    a = S.assist(s, p, ...I.aim.map(v => v / (hypot(...I.aim) || 1)), 0.1, 0.4, p.gun ? 24 : S.power(p.chg, solo()).v),
+    wall = a && !solo() && S.sight(s, p.x, p.z, a[0] + p.x, a[1] + p.z, 0.8),
+    blk = a && solo() ? !S.clearShot(s, p, a[0], a[1], a.y) : !!wall && wall.d < hypot(...a) - 0.4,
     d = a ? hypot(...a) : 0,
     far = reachOf(p, W),
     // red is a promise: only when the shot cannot stray wider than whoever it is on
@@ -4325,7 +4626,7 @@ function camera(dt, t) {
     Z = d ? d.z : V[p.i].k.z;
   x = clamp(X, -7.6, 7.6) * 0.92;
   const f1 = flip();
-  const long = s.map === 'ship' ? 1 : 1.24;
+  const long = s.map === 'ship' ? 1 : s.map === 'ship2' ? 1.15 : 1.24;
   z = f1 * clamp(Z * f1, -8.4 * long, (tall ? 6.2 : 7.6) * long);
   if (solo()) {
     x = X;
@@ -4375,7 +4676,7 @@ function camera(dt, t) {
 }
 // ---- the words and buttons on top --------------------------------------------------------
 const TIPS = [
-  ['Hold Throw to wind up. Let go when the ring turns gold.', 'throw', e => e.perfect],
+  ['Tap Throw for a quick one. Hold for a long, hard one.', 'throw', e => e.c > 0.5 || e.perfect],
   ['Slide just before a snowball hits to dodge it.', 'dodge', () => true],
   ['Stand still and tap Catch as a snowball arrives. Then throw it back.', 'catch', e => e.i === me],
   ['Slide into a frozen rival to shove them.', 'shove', e => e.by === me],
@@ -4387,7 +4688,7 @@ let tip = +(save('tip') || 0),
 let drill = null;
 const DRILL = [
   ['Drag on the left side to move', () => hypot(s.P[me].x - drill.x, s.P[me].z - drill.z) > 2.2],
-  ['Hold Throw to wind up. Let go to throw', () => drill.did === 'throw'],
+  ['Tap Throw, or hold it to throw harder', () => drill.did === 'throw'],
   ['Keep moving and tap Slide to dodge', () => drill.did === 'dash'],
 ];
 function drillOn() {
@@ -4657,7 +4958,8 @@ function hud() {
   $('gad').hidden = !p.gad || p.out || s.wait > 0;
   if (p.gad) $('gad').firstChild.textContent = { mine: 'Mine', wallkit: 'Wall', decoy: 'Decoy', sled: 'Sled' }[p.gad];
   if (p.gad) $('gad').lastChild.textContent = p.gadN > 1 ? '×' + p.gadN : '';
-  $('fire2').hidden = !(W && look.n > 0 && !W.lob && !p.out && !p.frozen && !p.dug && !(p.nest >= 0) && !s.over);
+  $('fire2').classList.toggle('snow', !W);
+  $('fire2').hidden = !((W ? look.n > 0 && !W.lob : !has(p, 'rapid') && !wolf) && !p.out && !p.frozen && !p.dug && !(p.nest >= 0) && !s.over);
   $('fireN').textContent = wolf
     ? 'Pounce'
     : W
@@ -4988,7 +5290,7 @@ const skyNow = () =>
             : 'dusk'
           : SKIES[sky],
   pickLand = () => (SPOTS[opt.land] ? opt.land : pick(Show.PLACES)),
-  pickMap = m => (S.MAPS[m] && !S.MAPS[m].only ? m : pick(Object.keys(S.MAPS).filter(k => k !== s?.map && !S.MAPS[k].only)));
+  pickMap = m => (S.MAPS[m] && !S.MAPS[m].only ? m : pick(Object.keys(S.MAPS).filter(k => k !== s?.map && !S.MAPS[k].only && !S.MAPS[k].trial)));
 // In the free-for-all everyone wears the color they picked, and the bots share out what is left.
 function dye() {
   const used = new Set();
@@ -5055,7 +5357,7 @@ function open(o) {
   setSky(skyNow());
   if (!solo()) view.sunAt = null;
   renderer.toneMappingExposure = skyNow() === 'night' ? 1.3 : 0.95;
-  Q.buildWalls(s.C, solo() ? [] : s.banks, s.map);
+  Q.buildWalls(s.C, solo() ? [] : s.banks, s.map, solo() ? 1 : S.homeOf(s, 0));
   setItems([]);
   V.forEach((v, i) => {
     v.k.p.all.forEach(m => paints.set(m, m.mat));
@@ -5309,7 +5611,7 @@ function results() {
   $('rS').textContent =
     `${best.i === me ? 'You were' : NAMES[best.i] + ' was'} the best bird on the ice.` +
     (cruel.fins ? ` Most ruthless: ${cruel.i === me ? 'you' : NAMES[cruel.i]}, with ${cruel.fins} finished off.` : '') +
-    (n < 4 && w !== myT() ? (s.P[me].kills ? ' Tip: slide just before a snowball hits to dodge it.' : ' Tip: hold Throw until the ring turns gold for a much harder throw.') : '');
+    (n < 4 && w !== myT() ? (s.P[me].kills ? ' Tip: slide just before a snowball hits to dodge it.' : ' Tip: hold Throw until the ring turns gold for the hardest throw.') : '');
   $('rB').replaceChildren(
     ...[...s.P]
       .sort((a, b) => a.team - b.team || b.kills - a.kills)
@@ -5356,6 +5658,8 @@ document.addEventListener('pointerlockchange', () => {
 });
 const stick = { id: null },
   gunT = { id: null },
+  quickT = { id: null, t: -9 }, // the left thumb's own trigger, for snowballs
+  coast = { x: 0, y: 0, now: 0, t: -9, until: -9 }, // where the stick was pointing when the left thumb left it
   keys = {};
 const live = () => !demo && !paused && s && me >= 0 && $('result').hidden;
 const knob = (el, x, y) => {
@@ -5418,6 +5722,15 @@ $('hud').addEventListener(
       return;
     }
     mouseLook = false;
+    if (e.target.closest('#fire2') && !S.WEAPONS[p.gun]) {
+      // The left thumb throws a quick one at once. While the right one is winding up, it calls that throw off instead.
+      quickT.id = e.pointerId;
+      if (coast.now - coast.t < 0.45) coast.until = coast.now + 0.4;
+      if (gunT.id !== null && p.chg > S.TUNE.tap) I.cancel = I.block = true;
+      else I.quick = 1;
+      $('fire2').classList.add('dn');
+      return;
+    }
     const left = !!e.target.closest('#fire2'),
       trig = left || !!e.target.closest('#fire');
     if (downAt() && (!trig || (gunT.id !== null && !left)) && e.clientX > innerWidth * 0.45) {
@@ -5498,8 +5811,9 @@ addEventListener('pointermove', e => {
 // Everything off the glass. A phone sometimes forgets to say that a finger was lifted (a call, a swipe from the edge, a notification),
 // and then a stick would stay pushed for good.
 function letGo() {
-  stick.id = lookT.id = gunT.id = null;
-  Object.assign(I, { mx: 0, mz: 0, sx: 0, sy: 0, hold: false, aim: null });
+  stick.id = lookT.id = gunT.id = quickT.id = null;
+  coast.until = -9;
+  Object.assign(I, { mx: 0, mz: 0, sx: 0, sy: 0, hold: false, aim: null, quick: 0 });
   knob($('nub'), 0, 0);
   knob($('fire'), 0, 0);
   $('fire').classList.remove('dn');
@@ -5515,7 +5829,7 @@ const overNix = e => {
 };
 function nixTick() {
   const p = s.P[me],
-    on = live() && downNow > 0 && gunT.id !== null && (p.chg > 0.12 || !!S.WEAPONS[p.gun]?.lob);
+    on = live() && downNow > 0 && gunT.id !== null && (p.chg > S.TUNE.tap + 0.05 || !!S.WEAPONS[p.gun]?.lob);
   if ($('nix').hidden === on) $('nix').hidden = !on;
 }
 const lift = e => {
@@ -5539,8 +5853,15 @@ const lift = e => {
     I.hold = false;
     return;
   }
+  if (e.pointerId === quickT.id) {
+    quickT.id = null;
+    $('fire2').classList.remove('dn');
+    return;
+  }
   if (e.pointerId === stick.id) {
     stick.id = null;
+    // the thumb may be on its way to the left trigger: carry on walking for a moment, and for longer if that is where it lands
+    if (!$('fire2').hidden && !S.WEAPONS[s.P[me]?.gun] && hypot(I.sx, I.sy) > 0.6) Object.assign(coast, { x: I.sx, y: I.sy, t: coast.now, until: coast.now + 0.16 });
     I.mx = I.mz = I.sx = I.sy = 0;
     knob($('nub'), 0, 0);
     const q = $('pad').style;
@@ -5649,7 +5970,9 @@ function input() {
     auto = W?.auto || has(p, 'rapid') || (gunT.id !== null && gunT.shot && again(W)),
     f1 = flip(),
     down = downAt() > 0 && look.yaw !== null,
-    [wx, wz] = down ? look.walk(kx || I.sx || 0, kz || I.sy || 0) : [kx * f1 || I.mx, kz * f1 || I.mz];
+    on = stick.id === null && coast.now < coast.until ? coast : { x: I.sx || 0, y: I.sy || 0 },
+    [wx, wz] = down ? look.walk(kx || on.x, kz || on.y) : [kx * f1 || on.x * f1, kz * f1 || on.y * f1];
+  coast.now += S.TICK;
   if (down) sightLine(p);
   const o = {
     mx: wx,
@@ -5682,6 +6005,19 @@ function input() {
     }
     return o;
   }
+  if (I.quick) {
+    if (W || p.ammo < 1 || ++I.quick > 24) I.quick = 0;
+    else if (p.cool <= 0) {
+      const was = p.chg;
+      p.chg = 0; // aimed as the quick throw it is
+      o.fire = I.aim ? aimNow(p) : S.autoAim(s, p);
+      p.chg = was;
+      o.quick = true;
+      o.charge = false;
+      I.quick = 0;
+      return o;
+    }
+  }
   if ((I.hold && auto) || I.tap) {
     if (p.cool <= 0 || W?.fuel) {
       o.fire = I.shot || (I.aim ? aimNow(p) : S.autoAim(s, p));
@@ -5701,8 +6037,9 @@ const pause = on => {
   lookT.id = null;
   I.sx = I.sy = 0;
   I.sight = false;
-  Object.assign(I, { mx: 0, mz: 0, hold: false, aim: null, tap: 0, shot: null });
-  stick.id = gunT.id = null;
+  Object.assign(I, { mx: 0, mz: 0, hold: false, aim: null, tap: 0, shot: null, quick: 0 });
+  coast.until = -9;
+  stick.id = gunT.id = quickT.id = null;
   knob($('nub'), 0, 0);
   knob($('fire'), 0, 0);
   $('fire').classList.remove('dn');
@@ -5795,6 +6132,12 @@ for (const b of document.querySelectorAll('.snd'))
     sound(!audio.mute);
     snd.click();
   };
+// Maps still being built: a button for the owner, and for nobody else
+if (role() === 'owner') {
+  for (const id in S.MAPS)
+    if (S.MAPS[id].trial && !S.MAPS[id].only) $('maps').append(Object.assign(document.createElement('button'), { textContent: S.MAPS[id].tag })), ($('maps').lastChild.dataset.v = id);
+  for (const id of TRIALS) $('lands').append(Object.assign(document.createElement('button'), { textContent: SPOTS[id].tag })), ($('lands').lastChild.dataset.v = id);
+}
 const paintOpts = () => {
   const lock = !!room && G?.host !== pid;
   for (const [id, k] of [
@@ -6667,7 +7010,7 @@ function moveTags() {
           v.gone ||
           p.dug ||
           p.nest >= 0 ||
-          (p.house >= 0 && p.house !== s.P[me].house) ||
+          (p.house >= 0 && !together(LAND, p.house, s.P[me].house)) ||
           (hypot(p.x - C.x, p.z - C.z) > (downNow ? 16 : 9) && p.team !== s.P[me].team))
       ) &&
       S.alive(p) &&
@@ -6843,6 +7186,11 @@ export function tickBy(dt, t) {
   crosshair();
   drawSays(dt);
   moveTags();
+  view.film = Clip.filming();
+  lively.cloth = !(stats.level > 2);
+  breeze.v = U.uF3.value.y * 0.6;
+  lively.breath = (x, y, z, a, b, c, s, l) => puff(x, y, z, a, b, c, s, l, undefined, -0.12, 0.2);
+  breeze.floor = -1e9; // these maps have hills and stairs
   frame(t, paused && !room ? 0 : dt * pace * (slow > 0 && !calm && !sync ? 0.4 : 1));
   Clip.frame(renderer.domElement);
 }
@@ -6969,6 +7317,7 @@ async function boot() {
   Count.begin();
   setTimeout(() => $('load').classList.add('go'), 60);
   setTimeout(() => $('load').remove(), 700);
+  Speed.brawlSide(() => s && !demo && s.t > 0);
   {
     const c = (location.hash.slice(1) || ss('pi-brawl-room') || '').toUpperCase();
     const Q = new URLSearchParams(location.search),
@@ -7014,6 +7363,7 @@ window.brawl = {
   S,
   X2,
   houses: () => F.VAL,
+  arcOn: () => dots.filter(d => d.visible).length,
   land: () => LAND,
   get cam() {
     return cam;

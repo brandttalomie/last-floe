@@ -14,9 +14,9 @@ The room has a host (`g.boss`): they pick games, change settings, start, end a g
 Phones exchange game moves through free public message relays, so don't put anything private in your name.
 
 ## Version 1 and Labs
-Players see three games: Penguin Slide, Downhill Dash and Snowbrawl. Everything else is Labs. Who sees what is in `js/access.js`; the separate pages (`crew.html`, `fishy.html`, `founder.html`) are turned away by `gate.js`. The owner sees every game as a card on the front page (`gamesUp()` in `js/main.js`; a new game only needs a line in `LABS` and a picture `tex/v1_<key>.webp`) and has "View as a player" in the Admin sheet. Testers see the Labs games ticked on the dashboard's Testers page. A room carries what its host may open (`set.lab`), so friends can join the owner's Labs room. All of this is only what a phone shows: until there is a server, it stops nobody who reads the code. Test: `rooms.mjs v1`.
+Players see four games: Penguin Slide, Downhill Dash, Snowbrawl and Crazy Eights (`V1` in `js/access.js`; `TRI` is the three that make up The Triple). Everything else is Labs. Who sees what is in `js/access.js`; the separate pages (`crew.html`, `fishy.html`, `founder.html`) are turned away by `gate.js`. The owner sees every game as a card on the front page (`gamesUp()` in `js/main.js`; a new game only needs a line in `LABS` and a picture `tex/v1_<key>.webp`) and has "View as a player" in the Admin sheet. Testers see the Labs games ticked on the dashboard's Testers page. A room carries what its host may open (`set.lab`), so friends can join the owner's Labs room. All of this is only what a phone shows: until there is a server, it stops nobody who reads the code. Test: `rooms.mjs v1`.
 
-Launch basics in v1: ultra violence asks each phone once for 17 or older (`js/age.js`, kept as `lf-17`); "The Triple" in the lobby is a game night of all three with short lengths (`nite.tri` holds the room's own lengths and puts them back); `privacy.html` must be updated when the relays, accounts or payments change; `sw.js` keeps the last copy of each page so the bots work with no signal; the share picture is `icon/share.jpg`.
+Launch basics in v1: ultra violence asks each phone once for 17 or older (`js/age.js`, kept as `lf-17`); "The Triple" in the lobby is a game night of Penguin Slide, Downhill Dash and Snowbrawl with short lengths (`nite.tri` holds the room's own lengths and puts them back); `privacy.html` must be updated when the relays, accounts or payments change; `sw.js` keeps the last copy of each page so the bots work with no signal; the share picture is `icon/share.jpg`.
 
 Penguin Slide in v1: `js/edge.js` spots a penguin about to stop right at the edge and slows the picture for a moment (about one slide in four). It is worked out from the slide itself so every phone does it together, and `settled()` in `js/main.js` adds the extra time; change `SPAN` or `CREEP` only there. The ice that breaks next cracks as the clock runs (`crackAt()` in `js/world.js`). An X on a landing spot means the water, a flashing ring means ice that breaks next: shapes, because red is also a player. When one person is left aiming, the clock drops to 6 seconds (`HURRY`).
 
@@ -45,19 +45,36 @@ The Flipper Games, in more detail: the ground, buildings, hiding places, loot an
 
 The twelve-penguin maps and what is on them:
 - `js/brawl-lands.js`: the four places as plain lists (outline, buildings, holes, rides). Add a map there; `js/brawl-maps.js` grows it, and `DYE` in `js/brawl-town.js` colours its ground
+- Buildings with corners (L, T, U, stepped): give a place `buildings`, each a list of rectangles and doors. `js/brawl-build.js` makes one plan per rectangle, with a wide opening between them, and adds windows, inside walls, hiding places and loot. `together()` says whether two of them are one building
+- A place marked `trial` is still being built: only the owner gets a button for it, and it is not in the vote or the surprise. `village2`, `harbor2`, `station2` and `valley2` are new versions of the four places and borrow their look (`like`). To let everybody in, take `trial` out. Test: `tools/tests/newmaps.mjs`
+- `bay2`, `rink2` and `ship2` (`MAPS` in `js/brawl-sim.js`) are new versions of the three small maps, also `trial`. Nothing on them is mirrored: `once` lists walls that stand on one side only, and with `swap` the teams change ends every round (`homeOf()`). Their outlines are `OWN` in `js/sim.js`, which the water in `js/world.js` reads too. Test: `tools/tests/newsmall.mjs`
+- `lane` is a strip of ice (quicker, harder to stop on), `piles` are rows of crates, `roads` colour the ground
+- Bots find their way over one net for the whole place (`route()` in `js/brawl-maps.js`). `offWall()` keeps their goals out of walls
 - `js/brawl-ride.js`: lifts, crane, zip lines, ladders, the snowcat, swim holes, vents, thin ice and the light switch
 - `js/brawl-gear.js`: two weapons at a time, rare and golden ones, the harpoon, mines, walls, decoys and the sled
 - `js/brawl-yeti.js`: the Yeti and its chest, and coming back as a wolf. `js/brawl-seek.js`: Hide and Seek
 - `js/brawl-town.js` and `js/brawl-den.js` draw all of it, except decoys: `decoys()` in `js/brawl.js` draws those as a full copy of their owner. Test: `tools/tests/decoy.mjs` `js/brawl-show.js`: the replay and the podium
 - Map cards for the vote are `tex/gl0.webp` to `gl3.webp`. Test: `tools/tests/lands.mjs`, and `rooms.mjs vote` for the vote between phones
 
+### What stops what
+`js/brawl-solid.js` knows every wall, window, floor, roof, chimney, mast and bow at its real height. `ray()` finds the first of them on a line, and everything in the Flipper Games asks it: bullets and the harpoon (`barrier()` in `js/brawl-sim.js`), snowballs, rockets and grenades (`balls()`), blades, blasts (`bare()`), the aim mark, aim help and the bots (`clearShot()`). `aside()` keeps bodies out of chimneys, masts and bows, `roofAt()` slides them off pitched roofs. The three small maps still use the simpler `sight()`.
+- A new kind of building needs a plan in `PLANS` (`js/brawl-maps.js`) and nothing else, unless it has parts of its own: add those in `partsOf()` with the numbers the picture uses
+- A window is open from `SILL` to `HEAD`, in the rules and in the picture alike
+- Test: `node --experimental-default-type=module tools/tests/solid.mjs` (about a minute) tries every building on every map
+
 ### Two thumbs, and looking out of a hiding place
 - The left thumb walks, the right one looks. The fire button also turns the view while it is held, so does any button on the right (`drag()` in `js/brawl.js`). `#fire2` is a second trigger for the left thumb. Guns go off on the press (`atOnce()`), snowballs and grenades on the release. `aimHelp()` is the aim help, with a switch in the pause menu (`lf-aimhelp`)
 - Hidden indoors, both low views look out from the hiding place itself (`gapAt`, heights in `GAP`); outside, the close view circles it. `room4()` is what the camera may not pass through. Test: `tools/tests/thumbs.mjs`
 - What the first playtest of the Close view asked for (SB-01 to SB-13) is measured by `tools/tests/close.mjs`
 - What the first playtest of the Flipper Games asked for (FG-01 to FG-13, all but FG-05) is measured by `tools/tests/flipfix.mjs` (rules) and `tools/tests/flipsee.mjs` (picture). Weapon strength is `EVEN` in `js/brawl-sim.js`: a full load of anything must finish an unhurt rival. `KIND` there makes bots go easier on each other than on people, which is what keeps matches near four minutes; check with `balance.mjs` after touching either
-- `offer()` and `grabGun()` in `js/brawl-sim.js` are the Take button; `stung()` in `js/brawl-games.js` is what bots do when hit from far away; `walled()` is what blades and blasts may not go through
+- `offer()` and `grabGun()` in `js/brawl-sim.js` are the Take button; `stung()` in `js/brawl-games.js` is what bots do when hit from far away. What blades and blasts may not go through is under What stops what
 - Tilt steering in Downhill Dash is offered on the start line (`tilts()` in `js/main.js`). Test: `tools/tests/tilt.mjs`
+
+### Throwing snowballs
+- Tap Throw (shorter than `TUNE.tap`): the quick one. Hold: `power()` makes it go further, faster and colder until `TUNE.charge`, and inside `TUNE.win` it is perfect. Chill is the damage: 20 for a tap, up to 38, 54 for a perfect one
+- `arc()` in `js/brawl-sim.js` is the way a snowball flies, `toss()` throws along it and `flight()` hands the same line to the dots on screen, so change it in one place only. Under a roof it is thrown flatter
+- `#fire2` is the left thumb's button: a quick throw on the press, or it calls off a throw the right thumb is winding up. The penguin walks on for a moment when the left thumb leaves the stick (`coast` in `js/brawl.js`). With a gun it is a second trigger
+- `snowAim()` helps the aim, `leadMark()` draws the spot to aim at in front of somebody who is walking. Tests: `tools/tests/throws.mjs` (rules) and `tools/tests/quick.mjs` (two thumbs)
 
 ### Guns, sights and moving (stage 1 of the bigger Flipper Games)
 - Aiming up and down: `eyeLine()` in `js/brawl.js` turns what the mark rests on into `pit`; without it (from above, or a bot) shots stay flat. `bullet()` in `js/brawl-sim.js` decides body, head or miss
@@ -87,7 +104,7 @@ The page loads `app.js`, bundled from `js/`. After changing anything in `js/`, r
 
 ## Before publishing
     export BUILD=/folder/with/node_modules     # three@0.180 esbuild puppeteer-core aedes ws qrcode-generator
-    for t in emotes brawl-emotes brawl brawl-net flipper lands cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
+    for t in emotes brawl-emotes brawl brawl-net flipper lands solid cards minis powers race; do node --experimental-default-type=module tools/tests/$t.mjs; done
     for p in host name rules manners eyes ice chat night full brawl games; do node tools/tests/rooms.mjs $p; done
 The last one opens several browser windows as phones and plays through a room: joining, ready, countdown, host powers, every game, Snowbrawl and back.
 If phones on the old and new version could misunderstand each other, raise the number in `js/link.js` and rebuild all three bundles.
@@ -99,7 +116,21 @@ Pictures have their own number, `PICS` in `js/assets.js`, shared by every page. 
 `js/brawl-pack.js` has the rules for teaming up and the wolves in the Flipper Games (teaming up is for solo matches; Pairs has fixed partners), `js/brawl-wolf.js` draws the wolves. Map outlines (`waist`, `rink`, `claw`) are in `reach()` in `js/sim.js` and, for the shoreline, in the water shader in `js/world.js`.
 
 ## The look
-Storybook is the standard look; "Art style" in the menu switches a phone back to Classic (`lf-look` in localStorage). `js/look.js` rewords three.js's lighting for every game at once: two bands of light, coloured shade per time of day (`PAL`), and ink outlines, which `js/batch.js` adds to everything solid that casts a shadow. For a shape drawn on its own, wrap it in `ink()`. Outlines switch off by themselves on the two lowest quality steps. Light and water per sky: `SKY` in `js/world.js`. Backdrops with a painted twin (`day2`, `dusk2`, `night2`, `ice_c2`, `p_*2`) are made by `tools/skies.py`; `art()` in `js/assets.js` picks the right one.
+**Real is the standard look** since 31 December 2026: Testburg itself, brought over part by part. "Art style" in the menu switches a phone to Storybook (`lf-look` = `ink`) or Classic (`classic`), which have none of what follows. Each file names the Testburg file it came from. Try changes there first.
+- **Light and surfaces**: `js/look.js`. A new material gets the look by itself; say what it is made of with `madeOf(material, fineness)` (snow, wood, rock and needles are told apart by colour), `lying(material, k)` for ground, `snowy()` for things that carry snow, `windy()` for what bends in the wind, `flown()` for flags on a pole.
+- **Air**: `js/air.js` with `sky.js` (painted sky, mountains, times of day) and `weather.js`. One wind for everything: `uF3.y` in shaders, `wind()` in scripts. `place` says what is special about where a game is played (haze, how far off the mountains are, a sky of its own). A game's own fog still closes in when it moves `scene.fog`.
+- **Film**: `js/film.js` takes the picture once and develops it: soft focus (`lens`), shade where things meet, colour, grain. It is a second pass, and the first thing to look at when a phone is slow.
+- **Penguins**: `js/actor.js` (eyes, beak, belly, hat, scarf ends), `js/bodies.js` (six builds, by colour; for show only, everybody is as big to the game), `js/cloth.js`. `dressed()` in `js/penguin.js` runs just before the picture is taken, once the game has put everybody where they are.
+- **Falls**: `js/ragdoll.js`. `k.fall(speed, ground)`, then `k.tumble(t, dt)` instead of `k.pose()`, then `k.rise()`. The game always says where the body is or ends up.
+- **Loose things**: `js/heavy.js` is Jolt (`jolt.js`, `jolt.wasm`, fetched once the island is up), `js/loose.js` is hats and planks, `js/toys.js` the boxes and balls in rooms. Every phone has its own: nothing here may decide a game.
+- **Too much for a phone**: `js/frail.js`. A page that is closed by the phone leaves a note behind, and is drawn the light way there for a week: no second pass, no physics engine, fewer needles. `jolt.wasm` is cut from 128 to 32 MB by `tools/jolt.mjs`: run that after updating Jolt.
+- **Cameras**: Penguin Slide is aimed from overhead, then `trail()` in `js/main.js` follows the slide. Downhill Dash and Crazy Eights sit lower and closer. Snowbrawl starts in the close view.
+
+**The big hit** (`js/big.js`): the picture holds for an instant, the camera leans in, snow flies and the phone buzzes, together. Only the picture is held (`view.hold`), never the game, so phones cannot drift apart. Penguin Slide has a hold of its own in `smack()`.
+
+**Speed test**: Admin, Speed test, every game (`js/speedtest.js`), for the owner and testers. It plays all four games against the bots, two and a half minutes in all, and reports average and slowest frames a second for each. The slowest should stay at 45 or better. "Test the old look too" runs it again in Storybook to compare. Nothing is sent anywhere. Test for all of this: `tools/tests/look.mjs`.
+
+**Storybook**, the older look: `js/look.js` rewords three.js's lighting for every game at once: two bands of light, coloured shade per time of day (`PAL`), and ink outlines, which `js/batch.js` adds to everything solid that casts a shadow. For a shape drawn on its own, wrap it in `ink()`. Outlines switch off by themselves on the two lowest quality steps. Light and water per sky: `SKY` in `js/world.js`. Backdrops with a painted twin (`day2`, `dusk2`, `night2`, `ice_c2`, `p_*2`) are made by `tools/skies.py`; `art()` in `js/assets.js` picks the right one.
 
 ## The room
 Up to fifteen people (`RULES.room`): `g.pl` holds the six seats, `g.bench` the rest, next in line first, and `g.line` is the order of the queue (`seats()` in `js/main.js`). After a game `wrap()` hands out game night points, moves on whose turn it is to pick, and swaps in whoever waited. The host's rules are the settings in `ROOM`; only the host's phone may change them.

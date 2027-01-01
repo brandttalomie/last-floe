@@ -1,9 +1,12 @@
 import * as T from 'three';
-import { story, tune, inkOn, uPx } from './look.js';
+import { story, real, tune, inkOn, uPx, U, madeOf, scenic } from './look.js';
+import * as Air from './air.js';
+import { lite, tooMuch } from './frail.js';
+import { develop, lens, use as film } from './film.js';
 import { tex, pic, textures } from './assets.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { reach, rocksOf } from './sim.js';
+import { reach, rocksOf, OWN } from './sim.js';
 import { MAPS, RULES } from './config.js';
 import { stand, track3, drop3, setHome, gather, quality, dim } from './batch.js';
 
@@ -12,8 +15,15 @@ const SKY = {
   dusk: { sun: [0.8, 0.3, -0.35], c: '#ffb27a', i: 3.8, env: 1.0, lit: 0.64, amb: '#ddd9e4', water: '#0b2434', shelf: '#3a9fb0' },
   night: { sun: [-0.4, 0.75, 0.6], c: '#a9c8ff', i: 1.5, env: 1.5, lit: 0.34, amb: '#93c0f4', water: '#0b3348', shelf: '#27b3a8' },
 };
-const ENV = { day: 1, dusk: 1, night: 1.5 }; // the photographs' own brightness, which scenes set their light against
-if (story)
+const ENV = { day: 1, dusk: 1, night: real ? 1.3 : 1.5 }; // the photographs' own brightness, which scenes set their light against
+if (real)
+  // Testburg's times of day: the sun that throws the shadows is the one you see in the sky
+  Object.assign(SKY, {
+    day: { sun: Air.TIMES.day.sun, c: '#fff3dc', i: 3.7, env: 1, lit: 1, amb: '#e6f4ff', water: '#0a5b8f', shelf: '#38d0e6' },
+    dusk: { sun: Air.TIMES.dusk.sun, c: '#ffc98a', i: 4.7, env: 1, lit: 0.8, amb: '#f0c6b4', water: '#2f4f86', shelf: '#5fb0c8' },
+    night: { sun: Air.TIMES.night.sun, c: '#a9c8ff', i: 1.6, env: 1.3, lit: 0.4, amb: '#8fbcf5', water: '#0a3558', shelf: '#2cc0b8' },
+  });
+else if (story)
   Object.assign(SKY, {
     day: { sun: [-0.5, 0.62, 0.5], c: '#fff3dc', i: 3.7, env: 1, lit: 0.95, amb: '#e6f4ff', water: '#0a5b8f', shelf: '#38d0e6' },
     dusk: { sun: [-0.85, 0.46, 0.38], c: '#ffd49c', i: 4.6, env: 1, lit: 0.8, amb: '#ffd0ae', water: '#41539a', shelf: '#7ab4cc' },
@@ -25,7 +35,8 @@ export const setTile = n => {
 }; // metres of ice one picture covers
 const canvas = document.getElementById('view');
 export const phone = matchMedia('(pointer:coarse)').matches;
-export const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export const renderer = new T.WebGLRenderer({ canvas, antialias: !real, // the real look smooths its edges in js/film.js, and twice would cost a phone its memory
+  powerPreference: 'high-performance' });
 const R = renderer;
 R.toneMapping = story ? T.NoToneMapping : T.ACESFilmicToneMapping; // painted colours go to the screen as they are
 R.toneMappingExposure = 0.95;
@@ -115,7 +126,7 @@ topMat.onBeforeCompile = s => {
       '#include <map_fragment>',
       `#include <map_fragment>
       float sn = texture2D(roughnessMap, vRoughnessMapUv).b, scuff = texture2D(uTrk, vMapUv).r; vec4 fine = texture2D(map, vMapUv * 7.3);
-      diffuseColor.rgb *= .86 + .32 * fine.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .83, .89), scuff * .8);
+      diffuseColor.rgb *= .86 + .32 * fine.g;${real ? ' diffuseColor.rgb = mix(vec3(.72, 1.02, 1.12) * diffuseColor.rgb, diffuseColor.rgb, smoothstep(.45, .9, sn));' : ''} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .83, .89), scuff * .8);
       diffuseColor.a = mix(.72, 1., max(max(sn, scuff), smoothstep(0., .75, vRim)));`,
     )
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .62, scuff);')
@@ -147,7 +158,7 @@ topMat.onBeforeCompile = s => {
 };
 const deepMat = new T.MeshBasicMaterial({ map: iceC }),
   DEEP = new T.Color('#4c8ea0'); // the dark layer far down in the ice: seen dimly, so it needs no lighting of its own
-const sideMat = new T.MeshStandardMaterial({
+const sideMat = madeOf(new T.MeshStandardMaterial({
   vertexColors: true,
   normalMap: iceN,
   normalScale: new T.Vector2(1.6, 1.6),
@@ -155,8 +166,8 @@ const sideMat = new T.MeshStandardMaterial({
   emissive: '#0a4a5c',
   emissiveIntensity: 0.5,
   side: T.DoubleSide,
-});
-const rockMat = new T.MeshStandardMaterial({
+}));
+const rockMat = madeOf(new T.MeshStandardMaterial({
   color: '#a9dbe8',
   normalMap: iceN,
   normalScale: new T.Vector2(1.4, 1.4),
@@ -164,7 +175,7 @@ const rockMat = new T.MeshStandardMaterial({
   emissive: '#0d5468',
   emissiveIntensity: 0.35,
   flatShading: false,
-});
+}));
 const wu = {
   amb: { value: new T.Color() },
   t: { value: 0 },
@@ -172,38 +183,57 @@ const wu = {
   R: { value: 7 },
   hole: { value: 0 },
   sq: { value: 0 },
+  own: { value: Array.from({ length: 8 }, () => new T.Vector2()) },
   on: { value: 0 },
   rip: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, -99, 0)) },
 };
-const waterMat = new T.MeshStandardMaterial({
+const waterMat = scenic(new T.MeshStandardMaterial({
   roughness: 0.07,
   metalness: 0,
   normalMap: watN,
   transparent: true,
   normalScale: new T.Vector2(0.55, 0.55),
-});
+}));
 waterMat.onBeforeCompile = s => {
   s.fragmentShader = s.fragmentShader.replace(
     '#include <roughnessmap_fragment>',
     '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor + clamp(foam, 0., 1.) * .6, .3, smoothstep(14., 110., r));',
   );
-  Object.assign(s.uniforms, { uT: wu.t, uShelf: wu.shelf, uR: wu.R, uHole: wu.hole, uSq: wu.sq, uRip: wu.rip, uRipOn: wu.on, uAmb: wu.amb });
+  Object.assign(s.uniforms, {
+    uT: wu.t,
+    uShelf: wu.shelf,
+    uR: wu.R,
+    uHole: wu.hole,
+    uSq: wu.sq,
+    uOwn: wu.own,
+    uRip: wu.rip,
+    uRipOn: wu.on,
+    uAmb: wu.amb,
+  });
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position.xz;');
   s.fragmentShader = s.fragmentShader
     .replace(
       '#include <common>',
-      '#include <common>\nvarying vec2 vW; uniform float uT,uR,uHole,uSq; uniform vec3 uShelf; uniform vec4 uRip[4]; uniform float uRipOn; uniform vec3 uAmb;',
+      '#include <common>\nvarying vec2 vW; uniform float uT,uR,uHole,uSq; uniform vec2 uOwn[8]; uniform vec3 uShelf; uniform vec4 uRip[4]; uniform float uRipOn; uniform vec3 uAmb;',
     )
     .replace(
       '#include <map_fragment>',
       `float r = length(vW); vec2 d = vW / max(r, .001);
       float e = uSq > 4.5 ? 1.02 + .06 * ((d.y*d.y-d.x*d.x)*(d.y*d.y-d.x*d.x) - 4.*d.x*d.x*d.y*d.y) + .32 * (d.y*d.y-d.x*d.x)*d.x*d.y + .05 * (d.y*d.y-d.x*d.x) : uSq > 3.5 ? 1. / sqrt(sqrt(d.x*d.x*d.x*d.x / .4096 + d.y*d.y*d.y*d.y / 2.0736)) : uSq > 2.5 ? 1. + .2 * (d.y*d.y-d.x*d.x) : uSq > 1.5 ? .98 + .13 * (4.*d.y*d.y*d.y - 3.*d.y) : uSq > .5 ? min(.88 / max(abs(d.x), abs(d.y)), 1.12) : 1.;
+      if (uSq > 5.5) { e = 0.; vec2 cs = vec2(1., 0.); for (int i = 0; i < 8; i++) { e += dot(uOwn[i], cs); cs = vec2(cs.x*d.x - cs.y*d.y, cs.y*d.x + cs.x*d.y); } }
       float q = max(r - uR * e, uHole > .01 ? uHole - r : -1.); if (q < -.22) discard;
       diffuseColor.rgb = mix(diffuseColor.rgb, uShelf, exp(-max(q, 0.) * 2.3) * .46 + exp(-max(q, 0.) * .5) * .05);
       vec2 fo = texture2D(normalMap, vW * .55 + uT * vec2(.02, -.014)).xy + texture2D(normalMap, vW * 1.3 - uT * vec2(.03, .02)).xy; float lap = .5 + .5 * sin(uT * .9 + d.x * 3. + d.y * 5.);
       float foam = smoothstep(.34 + .16 * lap, .0, q) * smoothstep(.93, 1.12, fo.x) * .8 + smoothstep(.05, .0, abs(q - .03)) * .35; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .94, .96), clamp(foam, 0., 1.));
+      ${
+        real
+          ? `{ // light bent by the waves, dancing over the shelf of ice under the rim
+        vec2 cb = (texture2D(uWarp, vW * .07 + uT * .012).rg - .5) * .5; float c1 = abs(texture2D(uWarp, vW * .23 + cb + uT * vec2(.016, .011)).b - .47), c2 = abs(texture2D(uWarp, vW * .283 - cb - uT * vec2(.013, .017)).b - .47);
+        diffuseColor.rgb += vec3(.35, .8, .8) * smoothstep(.055, .0, max(c1, c2)) * exp(-max(q, 0.) * .9) * step(0., q) * uAmb; }`
+          : ''
+      }
       diffuseColor.a = 1. - smoothstep(34., 120., r);`,
     )
     .replace(
@@ -421,11 +451,19 @@ export function buildFloe(mapIx, R0, r, breaking) {
   }
   wu.R.value = r;
   wu.hole.value = map.hole;
-  wu.sq.value = { circle: 0, square: 1, trefoil: 2, waist: 3, rink: 4, claw: 5 }[map.shape];
+  wu.sq.value = { circle: 0, square: 1, trefoil: 2, waist: 3, rink: 4, claw: 5 }[map.shape] ?? 6;
+  OWN[map.shape]?.forEach(([a, b], i) => wu.own.value[i].set(a, b));
   if (!hidden) setSky(map.sky);
 }
 // The ice that goes next: cracks creep in from the edge while the clock runs, and the strip reddens as time runs out.
-const crackMat = new T.MeshBasicMaterial({ color: '#0d5279', transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false, side: T.DoubleSide }),
+const crackMat = new T.MeshBasicMaterial({
+    color: '#0d5279',
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false,
+    toneMapped: false,
+    side: T.DoubleSide,
+  }),
   bandMat = new T.MeshBasicMaterial({ color: '#ff4a2e', transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: T.DoubleSide });
 let cracks = null,
   band = null,
@@ -553,6 +591,12 @@ export function setSky(id) {
     if (!foggy) scene.background = view.bg || k.t;
     scene.environment = k.e;
   };
+  if (real) {
+    // no photograph: the sky is painted afresh every picture, with clouds that move
+    scene.background = view.bg || null;
+    scene.environment = Air.hour(id);
+    return;
+  }
   if (skies[id]) return use(skies[id]);
   if (!scene.background) scene.background = new T.Color('#8fb4d0');
   return (skyReady = pic(id).then(im => {
@@ -581,14 +625,14 @@ const seedR = (() => {
     p.setXYZ(i, x * s, Math.min(y * 0.5, 0.34) * s, z * s);
   }
   g.computeVertexNormals();
-  const m = new T.MeshStandardMaterial({
+  const m = madeOf(new T.MeshStandardMaterial({
     color: '#dff0f6',
     normalMap: iceN,
     normalScale: new T.Vector2(1.2, 1.2),
     roughness: 0.4,
     emissive: '#1b6a7c',
     emissiveIntensity: 0.22,
-  });
+  }), .8);
   m.onBeforeCompile = s => {
     s.uniforms.uT = wu.t;
     s.vertexShader = s.vertexShader
@@ -615,7 +659,7 @@ const seedR = (() => {
   scene.add(im);
 }
 {
-  const m = new T.MeshStandardMaterial({ vertexColors: true, normalMap: iceN, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.5 }),
+  const m = madeOf(new T.MeshStandardMaterial({ vertexColors: true, normalMap: iceN, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.5 }), 3),
     cA = new T.Color('#1f8ea0'),
     cB = new T.Color('#9fd3e6'),
     cC = new T.Color('#f3f8fb'),
@@ -777,7 +821,7 @@ const qM = new T.SpriteMaterial({ map: qT, transparent: true, depthWrite: false,
 paintCrate();
 document.fonts?.load?.('400 176px Bagel', '?').then(paintCrate, () => {});
 export const crateM = new T.MeshStandardMaterial({ map: crateT, roughness: 0.72 }),
-  snowM = new T.MeshStandardMaterial({ color: '#f4f9fc', roughness: 0.85, normalMap: iceN, normalScale: new T.Vector2(0.5, 0.5) });
+  snowM = madeOf(new T.MeshStandardMaterial({ color: '#f4f9fc', roughness: 0.85, normalMap: iceN, normalScale: new T.Vector2(0.5, 0.5) }));
 const lump = (r, sx, sy, sz, x, y, z) => {
   const g = new T.SphereGeometry(r, 14, 10),
     p = g.attributes.position;
@@ -1249,6 +1293,7 @@ export function setWeather(type, w) {
   wx = type;
   windU.value.set(w ? w[0] * 3.2 : type === 2 ? 5 : 0, w ? w[1] * 3.2 : type === 2 ? 2 : 0, type === 2 ? 1 : w ? 0.35 : 0);
   snow.geometry.setDrawRange(0, type === 2 ? NS : type === 1 ? 420 : 240);
+  if (real) Air.setWeather(type === 2 ? 'blizzard' : type === 1 ? 'snow' : 'breezy');
 }
 export const viewAz = () => c.az;
 export function edgeAt(x, z) {
@@ -1399,7 +1444,9 @@ function bob(t, dt) {
     sealO.body.rotation.y ||= 0;
   }
   blz += ((wx === 2 ? 1 : 0) - blz) * Math.min(1, dt * 1.2);
-  if (blz > 0.02) {
+  if (real) {
+    // the air does it (js/air.js)
+  } else if (blz > 0.02) {
     const d = cam.position.length(),
       night = curSky === 'night';
     fogC.set(
@@ -1457,10 +1504,10 @@ pts.frustumCulled = false;
 pts.renderOrder = 5;
 scene.add(pts);
 const SNOWC = new T.Color(0.93, 0.97, 1);
-export function puff(x, y, z, vx, vy, vz, size, life, col = view.dust || SNOWC, g = 7) {
+export function puff(x, y, z, vx, vy, vz, size, life, col = view.dust || SNOWC, g = 7, al = 0.85) {
   const i = (pi = (pi + 1) % NP);
   pp.set([x, y, z], i * 3);
-  pv[i] = [vx, vy, vz, life, life, g];
+  pv[i] = [vx, vy, vz, life, life, g, al];
   col.toArray(pc, i * 3);
   pa[i * 2] = size;
   pa[i * 2 + 1] = 0.8;
@@ -1521,13 +1568,14 @@ const snow = new T.Points(
 snow.frustumCulled = false;
 sg.setDrawRange(0, 240);
 snow.renderOrder = 6;
-scene.add(snow);
+if (real) Air.begin(R, scene);
+else scene.add(snow);
 
 // ---- camera and frame loop ---------------------------------------------------
 const pd = { t: 0, b: 0, r: 0 },
   trackV = new T.Vector3(),
   trackL = new T.Vector3();
-export const view = { track: null, intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null };
+export const view = { chase: null, track: null, intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null };
 const c = { p: 0.16, d: 13, az: 1.2, fov: 50, ty: 1, tx: 0, tz: 0 };
 let W = 0,
   Hh = 0,
@@ -1563,7 +1611,9 @@ function level(n) {
     sun.shadow.map = null;
   }
   stats.level = lvl;
-  quality.ink = lvl < 3;
+  film.soft = lvl < 3 && !lite;
+  film.samples = lite ? 0 : phone ? 2 : 4;
+  quality.ink = lvl < 3 && !real;
   inkOn(quality.ink);
 }
 export function setGraphics(m, start) {
@@ -1572,6 +1622,7 @@ export function setGraphics(m, start) {
   dud = was = slow = 0;
   avg = 0.016;
   warm = 1;
+  if (lite && m !== 'sharp') return level(LOW - 1);
   level(m === 'sharp' ? 0 : m === 'smooth' ? LOW - 1 : start !== undefined ? Math.max(phone ? 1 : 0, start - 1) : phone ? 1 : 0);
 }
 // Behind the loading screen: time a few real frames and settle on the sharpest picture this phone draws with room to spare.
@@ -1607,7 +1658,7 @@ function pace(dt) {
   if (slow < 0.6) return;
   slow = 0;
   warm = -0.4;
-  if (was && avg > was * 0.93 && ++dud > 1) {
+  if (was && avg > was * 0.93 && avg < 0.036 && ++dud > 1) {
     level(phone ? 1 : 0);
     fixed = true;
     return;
@@ -1662,14 +1713,18 @@ export function frame(t, dt) {
       view.mode === 'replay'
         ? { p: 0.34, fov: asp < 1 ? 58 : 40 }
         : view.mode === 'dress'
-          ? { p: 0.16, fov: asp < 1 ? 50 : 36 }
+          ? { p: 0.16, fov: real ? (asp < 1 ? 30 : 22) : asp < 1 ? 50 : 36 }
           : view.mode === 'cards'
-            ? { p: asp < 1 ? 0.92 : 0.8, fov: asp < 1 ? 46 : 38 }
+            ? real
+              ? { p: asp < 1 ? 0.56 : 0.5, fov: asp < 1 ? 46 : 36 } // from over your own shoulder
+              : { p: asp < 1 ? 0.92 : 0.8, fov: asp < 1 ? 46 : 38 }
             : home
-              ? { p: lobby ? 0.47 : 0.315, fov: asp < 1 ? 56 : 42 }
+              ? { p: real ? (lobby ? 0.4 : 0.085) : lobby ? 0.47 : 0.315, fov: real ? (asp < 1 ? 30 : 22) : asp < 1 ? 56 : 42 } // a long lens, as in Testburg
               : view.mode === 'aim'
                 ? { p: 0.92, fov: asp < 1 ? 50 : 38 }
-                : { p: asp < 1 ? 0.5 : 0.42, fov: asp < 1 ? 58 : 42 };
+                : view.chase
+                  ? { p: view.chase[3] ?? 0.34, fov: asp < 1 ? 52 : 40 }
+                  : { p: asp < 1 ? 0.5 : 0.42, fov: asp < 1 ? 58 : 42 };
   view.intro = Math.min(1, view.intro + dt / 2);
   const e = 1 - Math.exp(-dt * (view.mode === 'replay' ? 7 : 2.6 * Math.min(1, 0.3 + view.intro * 1.6)));
   c.p += (want.p - c.p) * e;
@@ -1679,17 +1734,21 @@ export function frame(t, dt) {
     hw = Math.max(curR, 4.2) * (map.shape === 'square' ? 1.08 : 1.06) + 0.5;
   const fit =
     view.mode === 'cards'
-      ? Math.max(4.05 / (tv * asp), 4.6 / tv) * 1.02
-      : view.mode === 'replay'
+      ? Math.max((real ? 3.75 : 4.05) / (tv * asp), (real ? 3.9 : 4.6) / tv) * 1.02
+      : view.chase && view.mode === 'slide'
+        ? view.chase[2]
+        : view.mode === 'replay'
         ? asp < 1
           ? 8.5
           : 7
         : view.mode === 'dress'
-          ? 4.6
+          ? real
+            ? (4.6 * Math.tan(((asp < 1 ? 50 : 36) * Math.PI) / 360)) / tv
+            : 4.6
           : home
             ? lobby
-              ? Math.max(8.6 / (2 * tv * asp) + 1.5, asp < 1 ? 12 : 14)
-              : Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2
+              ? Math.max(8.6 / (2 * tv * asp) + 1.5, asp < 1 ? 12 : 14) * (real ? 1.1 : 1)
+              : (Math.max(7 / (2 * tv * asp), asp < 1 ? 11 : 13.5) + Math.min(2, tight) * 2) * (real ? 1.16 : 1)
             : Math.max(
                 (hw * W) / (W - pd.r) / (tv * asp),
                 (hw * Math.sin(c.p) * (view.pad ? (1.2 * Hh) / Math.max(120, Hh - pd.t - pd.b) : 1.42)) / tv,
@@ -1706,6 +1765,8 @@ export function frame(t, dt) {
       ? asp < 1
         ? 0.75 - (view.dressUp || 0.5) * 2.35
         : 0.6
+      : view.chase && view.mode === 'slide'
+        ? 0.8
       : close
         ? 0.4
         : home
@@ -1717,8 +1778,9 @@ export function frame(t, dt) {
           : 0) -
       c.ty) *
     e;
-  c.tx += ((close && view.focus ? view.focus[0] : lobby && view.follow ? view.follow[0] : 0) - c.tx) * e;
-  c.tz += ((close && view.focus ? view.focus[1] : lobby && view.follow ? view.follow[1] : 0) - c.tz) * e;
+  const run = view.mode === 'slide' && view.chase;
+  c.tx += ((run ? run[0] : close && view.focus ? view.focus[0] : lobby && view.follow ? view.follow[0] : 0) - c.tx) * e;
+  c.tz += ((run ? run[1] : close && view.focus ? view.focus[1] : lobby && view.follow ? view.follow[1] : 0) - c.tz) * e;
   view.shake *= Math.exp(-dt * 7);
   view.punch = Math.max(0, (view.punch || 0) * Math.exp(-dt * 9) - dt * 0.01);
   cam.fov = c.fov * (1 - view.punch);
@@ -1726,7 +1788,8 @@ export function frame(t, dt) {
     if (cam.view?.enabled) cam.clearViewOffset();
   } else if (home && wide) cam.setViewOffset(W, Hh, W * 0.2, 0, W, Hh);
   else if (view.mode === 'cards') cam.setViewOffset(W, Hh, 0, Hh * (asp < 1 ? 0.075 : 0.1), W, Hh);
-  else if (view.mode === 'home' && tight > 1) cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1), W, Hh); // short phones: the name clears the top bar
+  else if (view.mode === 'home' && tight > 1)
+    cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1), W, Hh); // short phones: the name clears the top bar
   else if (view.pad) cam.setViewOffset(W, Hh, pd.r / 2, (pd.b - pd.t) / 2, W, Hh);
   else if (cam.view?.enabled) cam.clearViewOffset();
   cam.position.set(
@@ -1740,12 +1803,14 @@ export function frame(t, dt) {
       cam.position.lerp(trackV.set(...k.p), k.w);
       trackL.set(c.tx, c.ty, c.tz).lerp(trackV.set(...k.l), k.w);
       cam.lookAt(trackL);
-      cam.fov = view.mode === 'race' ? view.fovR || 60 : k.fov ? c.fov + (k.fov - c.fov) * k.w : c.fov + 9 * k.w;
+      cam.fov = view.mode === 'race' ? (view.fovR || 60) * (1 - view.punch) : k.fov ? c.fov + (k.fov - c.fov) * k.w : c.fov + 9 * k.w;
       if (k.roll) cam.rotateZ(k.roll * k.w);
     } else cam.lookAt(c.tx, c.ty, c.tz);
   }
   cam.updateProjectionMatrix();
   if (hidden) {
+    Air.place.squeeze = Math.min(1, Math.max(0, 1 - scene.fog.far / fogRest) * 1.6);
+    Air.place.low = view.sunAt ? view.sunAt[1] : 0;
     deck.position.set(0, view.tilt?.[2] || 0, 0);
     deck.rotation.set(view.tilt?.[0] || 0, 0, view.tilt?.[1] || 0);
     if (view.sunAt) {
@@ -1769,7 +1834,7 @@ export function frame(t, dt) {
     pp[k] += q[0] * pd;
     pp[k + 1] += q[1] * pd;
     pp[k + 2] += q[2] * pd;
-    pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * 0.85;
+    pa[i * 2 + 1] = Math.max(0, q[3] / q[4]) * (q[6] ?? 0.85);
     if (q[3] <= 0) pp[k + 1] = -99;
   }
   pg.attributes.position.needsUpdate = pg.attributes.k.needsUpdate = pg.attributes.c.needsUpdate = true;
@@ -1801,9 +1866,33 @@ export function frame(t, dt) {
   quality.near = home || close;
   gather();
   R.shadowMap.needsUpdate = ++nf % STEPS[lvl].ev === 0;
+  U.uF1.value.y = hidden ? 0 : 1; // shade round things that touch the ice: only where the ground is flat
   if (story) tune(skyId, sun.intensity, scene.environmentIntensity / ENV[skyId]);
+  if (real) for (const n of ['x', 'y', 'z']) U.uLkK.value[n] *= Air.sky.dim; // clouds of snow take some of the sun
+  // A big hit holds the picture for an instant (js/big.js). What is on screen simply stays there
+  if (view.hold > 0 && !view.film) {
+    view.hold -= dt || 0.016;
+    return pace(dt);
+  }
   R.info.render.frame++;
-  R.render(scene, cam);
+  if (real) {
+    if (!hidden) Air.place.skip = home || view.mode === 'dress' ? Math.max(0, c.d - 9) : 0;
+    // what is far behind the subject goes softly out of focus. Never while you aim or read cards
+    const bl = hidden ? (view.close ?? 0.004) : home || view.mode === 'dress' ? 0.013 : view.chase && view.mode === 'slide' ? 0.004 : view.mode === 'replay' ? 0.009 : 0;
+    lens.blur += (bl - lens.blur) * Math.min(1, dt * 3);
+    if (lens.blur < 0.0006 && !bl) lens.blur = 0;
+    lens.focus = hidden ? view.near3 || 5 : c.d;
+    // loose snow running along the ground with the wind
+    if (dt > 0 && (!hidden || Air.place.far > 1) && Math.random() < dt * 9 * Air.wind()) {
+      const a = Math.random() * 6.28,
+        r = (hidden ? 4 : 1) + Math.random() * (hidden ? 13 : curR),
+        q = view.sunAt || [0, 0, 0],
+        high = Math.random() < 0.4;
+      puff(q[0] + Math.cos(a) * r - 2, q[1] + (high ? 1.5 + Math.random() * 3 : 0.15 + Math.random() * 0.4), q[2] + Math.sin(a) * r, 0.5 + Air.wind() * (high ? 1.1 : 2.4), high ? -0.5 : 0, rn() * 0.4, high ? 0.05 : 0.26, high ? 5 : 1.5, undefined, 0, high ? 0.85 : 0.16);
+    }
+    Air.airTick(t, dt, cam, scale.value, scene.fog, lvl > 4);
+    develop(R, scene, cam, t);
+  } else R.render(scene, cam);
   if (view.pip) window2(view.pip); // the extra count matters: without it three.js skips moving shadow-casters on frames that reuse the old shadow, and bodies trail a frame behind
   // keep the frame rate up: drop internal resolution when a phone can't keep pace
   pace(dt);
@@ -1824,11 +1913,13 @@ addEventListener('pagehide', () => {
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   if (gone) return;
+  tooMuch();
   setTimeout(() => location.reload(), 400);
 });
 
 // Downhill Dash swaps the sea for a mountain: everything of the floe is put away, then brought back exactly as it was.
-let hidden = null;
+let hidden = null,
+  fogRest = 0;
 const mist = new T.Color();
 export function alps(on, look) {
   if (on === !!hidden) return;
@@ -1866,12 +1957,15 @@ export function alps(on, look) {
     scene.fog.color.set(look.fog);
     scene.fog.near = look.near;
     scene.fog.far = look.far;
+    Object.assign(Air.place, { sky: !look.bg, far: look.far > 180 ? 2.6 : 1, haze: look.far > 180 ? 0.9 : 1, rise: look.far > 180 ? 0.012 : 0.06, squeeze: 0, at: null, skip: 0 });
+    fogRest = look.far;
     view.mode = 'race';
   } else {
     hidden.forEach(o => {
       o.visible = true;
     });
     hidden = null;
+    Object.assign(Air.place, { sky: true, far: 1, haze: 1, rise: 0.06, squeeze: 0, low: 0, at: [0, 0, -1] });
     view.tilt = null;
     water.position.y = -0.42;
     view.bg = view.dust = null;

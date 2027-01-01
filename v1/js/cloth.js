@@ -1,0 +1,242 @@
+// (Tried out in testburg/src/cloth.js. Points are kept in the measure of the ice, which bobs, not of the world.)
+// Cloth as a grid of points held together by fixed lengths: capes, scarf ends, the flag and the washing.
+// Anything worn is kept outside the penguin's true shape (its own outline from the game, plus head and flippers), not a few balls.
+import * as T from 'three';
+import { U } from './look.js';
+import { girth, front, breeze } from './sway.js';
+const STEP = 1 / 60,
+  A = new T.Vector3();
+export const cloths = {};
+const sm = (a, b, x) => ((x = Math.max(0, Math.min(1, (x - a) / (b - a)))), x * x * (3 - 2 * x));
+cloths.heavy = 1; // 0: everything falls like thin silk, as it did up to version 3
+cloths.ease = 1; // slower phones do fewer rounds of tidying up
+export class Cloth {
+  // at(i, j, v): where point i, j rests, in the world (threads take their lengths from it). pin(i, j): is it held
+  constructor(nx, ny, mat, at, pin, o = {}) {
+    Object.assign(this, { nx, ny, at, size: 1, acc: 0, balls: [], bodies: null, gap: 0.035, air: 1, turns: 5, fall: 9 }, o); // fall: how hard it is pulled down
+    this.g = new T.PlaneGeometry(1, 1, nx, ny);
+    this.m = new T.Mesh(this.g, mat);
+    this.m.castShadow = this.m.receiveShadow = true;
+    this.m.frustumCulled = false;
+    this.P = [];
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) this.P.push({ i, j, held: pin(i, j), x: 0, y: 0, z: 0, ox: 0, oy: 0, oz: 0 });
+    this.reset();
+    const id = (i, j) => j * (nx + 1) + i,
+      far = (a, b) => [a, b, Math.hypot(this.P[a].x - this.P[b].x, this.P[a].y - this.P[b].y, this.P[a].z - this.P[b].z)];
+    this.S = [];
+    for (let j = 0; j <= ny; j++)
+      for (let i = 0; i <= nx; i++) {
+        if (i < nx) this.S.push(far(id(i, j), id(i + 1, j)));
+        if (j < ny) this.S.push(far(id(i, j), id(i, j + 1)));
+        if (i < nx && j < ny) this.S.push(far(id(i, j), id(i + 1, j + 1)), far(id(i + 1, j), id(i, j + 1)));
+      }
+    // a leash from each point to the nearest place it is held, so nothing stretches like rubber however hard it is yanked
+    const H = this.P.map((p, i) => (p.held ? i : -1)).filter(i => i >= 0);
+    this.P.forEach((p, i) => {
+      if (p.held) return;
+      const [, b, l] = H.map(h => far(i, h)).sort((a, b) => a[2] - b[2])[0];
+      p.leash = b;
+      p.max = l * 1.06;
+    });
+  }
+  reset() {
+    const v = new T.Vector3();
+    for (const p of this.P) {
+      this.at(p.i, p.j, v);
+      p.x = p.ox = v.x;
+      p.y = p.oy = v.y;
+      p.z = p.oz = v.z;
+    }
+    this.show();
+  }
+  hold(v) {
+    for (const p of this.P)
+      if (p.held) {
+        this.at(p.i, p.j, v);
+        p.x = v.x;
+        p.y = v.y;
+        p.z = v.z;
+      }
+  }
+  // Out of the way of whoever is inside it
+  clear(p) {
+    for (const [bx, by, bz, r] of this.balls) {
+      const dx = p.x - bx,
+        dy = p.y - by,
+        dz = p.z - bz,
+        d = Math.hypot(dx, dy, dz);
+      if (d < r) {
+        const k = (r - d) / (d || 1);
+        p.x += dx * k;
+        p.y += dy * k;
+        p.z += dz * k;
+      }
+    }
+    if (!this.bodies) return;
+    for (const b of this.bodies) {
+      if (Math.abs(p.x - b.x) > 1.8 || Math.abs(p.z - b.z) > 1.8 || Math.abs(p.y - b.y) > 1.9) continue;
+      const i = b.i,
+        x = i[0] * p.x + i[4] * p.y + i[8] * p.z + i[12],
+        y = i[1] * p.x + i[5] * p.y + i[9] * p.z + i[13],
+        z = i[2] * p.x + i[6] * p.y + i[10] * p.z + i[14];
+      if (y > -0.12 && y < 1.12) {
+        const h = Math.max(0.03, y),
+          r0 = girth(h),
+          c = front(h) - r0,
+          dz = z - c,
+          d = Math.hypot(x, dz) || 1e-3,
+          t = h / 1.42,
+          fat = dz > 0 ? 1 + 0.12 * sm(0.03, 0.22, t) * (1 - sm(0.45, 0.68, t)) * (dz / d) : 1,
+          r = r0 * 1.02 * fat * b.fat + this.gap;
+        if (d < r) {
+          // a cape stays behind, whatever happens: it is never let round to the front of the middle
+          const ux = x / d,
+            uz = this.back && dz > 0 && Math.abs(ux) < 0.8 ? -Math.abs(dz / d) : dz / d,
+            X = ux * r,
+            Z = c + uz * r,
+            m = b.m,
+            nx = m[0] * X + m[4] * y + m[8] * Z + m[12],
+            ny = m[1] * X + m[5] * y + m[9] * Z + m[13],
+            nz = m[2] * X + m[6] * y + m[10] * Z + m[14];
+          // cloth drags a little on feathers
+          p.ox += (nx - p.x) * 0.9 + (nx - p.ox) * 0.06;
+          p.oy += (ny - p.y) * 0.9 + (ny - p.oy) * 0.06;
+          p.oz += (nz - p.z) * 0.9 + (nz - p.oz) * 0.06;
+          p.x = nx;
+          p.y = ny;
+          p.z = nz;
+        }
+      }
+      const out = (bx, by, bz, r) => {
+        const dx = p.x - bx,
+          dy = p.y - by,
+          dz = p.z - bz,
+          d = dx * dx + dy * dy + dz * dz;
+        if (d > r * r) return;
+        const q = Math.sqrt(d) || 1e-3,
+          k = (r - q) / q;
+        p.x += dx * k;
+        p.y += dy * k;
+        p.z += dz * k;
+      };
+      if (!this.collar || p.j > 1) out(b.hx, b.hy, b.hz, b.hr);
+      for (let n = 0; n < b.fl.length; n += 3) out(b.fl[n], b.fl[n + 1], b.fl[n + 2], 0.075 + this.gap);
+    }
+  }
+  tick(dt, t) {
+    const v = A.clone(),
+      top = this.P.find(p => p.held);
+    this.at(top.i, top.j, v);
+    if (Math.hypot(v.x - top.x, v.y - top.y, v.z - top.z) > 1.2) return this.reset(); // moved in one go: a respawn
+    this.acc = Math.min(this.acc + dt, 0.05);
+    while (this.acc >= STEP) {
+      this.acc -= STEP;
+      this.step(t, v);
+    }
+    // the penguin may have moved since the last step: make sure of the picture that is about to be drawn
+    this.hold(v);
+    for (const p of this.P) p.held || (this.clear(p), this.clear(p)); // twice: a flipper can push it back into the belly
+    this.show();
+  }
+  step(t, v) {
+    const fall = 9 + (this.fall - 9) * cloths.heavy,
+      wind = U.uF3.value.y * this.air * (9 / fall); // heavier cloth also flaps less
+    this.hold(v);
+    for (const p of this.P) {
+      if (p.held) continue;
+      const x = p.x,
+        y = p.y,
+        z = p.z,
+        gust = wind * (0.6 + 0.5 * Math.sin(t * 1.3 + x * 0.6) + 0.55 * Math.sin(t * 5.1 + x * 3 + y * 5) + 0.4 * Math.sin(t * 8.3 + z * 4 - y * 3));
+      let vx = (x - p.ox) * 0.975,
+        vy = (y - p.oy) * 0.975,
+        vz = (z - p.oz) * 0.975;
+      const s = Math.hypot(vx, vy, vz);
+      if (s > 0.22) (vx *= 0.22 / s), (vy *= 0.22 / s), (vz *= 0.22 / s);
+      p.x += vx + gust * 4.2 * STEP * STEP;
+      p.y += vy - fall * STEP * STEP;
+      p.z += vz + (gust - 0.5 * wind) * 1.7 * Math.sin(t * 3.1 + y * 6 + x * 4) * STEP * STEP;
+      p.ox = x;
+      p.oy = y;
+      p.oz = z;
+    }
+    for (let n = 0; n < (this.turns * cloths.ease + 0.5) | 0; n++) {
+      for (const [a, b, l] of this.S) {
+        const p = this.P[a],
+          q = this.P[b];
+        if (p.held && q.held) continue;
+        const dx = q.x - p.x,
+          dy = q.y - p.y,
+          dz = q.z - p.z,
+          d = Math.hypot(dx, dy, dz) || 1e-4,
+          k = (d - l * this.size) / d / (p.held || q.held ? 1 : 2);
+        if (!p.held) {
+          p.x += dx * k;
+          p.y += dy * k;
+          p.z += dz * k;
+        }
+        if (!q.held) {
+          q.x -= dx * k;
+          q.y -= dy * k;
+          q.z -= dz * k;
+        }
+      }
+      for (const p of this.P) {
+        if (p.held) continue;
+        const h = this.P[p.leash],
+          dx = p.x - h.x,
+          dy = p.y - h.y,
+          dz = p.z - h.z,
+          d = Math.hypot(dx, dy, dz);
+        if (d > p.max * this.size) {
+          const k = (p.max * this.size) / d;
+          p.x = h.x + dx * k;
+          p.y = h.y + dy * k;
+          p.z = h.z + dz * k;
+        }
+        const g = breeze.floor + 0.03;
+        if (p.y < g) {
+          p.y = g;
+          p.ox += (p.x - p.ox) * 0.5;
+          p.oz += (p.z - p.oz) * 0.5;
+        }
+        if (n % 2 === 0) this.clear(p); // last, so a body lying on its cape hides it in the snow and not in its belly
+      }
+    }
+  }
+  // a bullet or a blast going by
+  poke(a, d, f, r = 0.3) {
+    for (const p of this.P) {
+      if (p.held) continue;
+      const x = p.x - a.x,
+        y = p.y - a.y,
+        z = p.z - a.z,
+        u = x * d.x + y * d.y + z * d.z,
+        q = Math.hypot(x - d.x * u, y - d.y * u, z - d.z * u);
+      if (u < 0 || q > r) continue;
+      const k = f * (1 - q / r) * STEP;
+      p.ox -= d.x * k;
+      p.oy -= d.y * k;
+      p.oz -= d.z * k;
+    }
+  }
+  blast(x, y, z, f, R) {
+    for (const p of this.P) {
+      if (p.held) continue;
+      const dx = p.x - x,
+        dy = p.y - y,
+        dz = p.z - z,
+        d = Math.hypot(dx, dy, dz) || 1,
+        k = (f * Math.max(0, 1 - d / R) * STEP) / d;
+      p.ox -= dx * k;
+      p.oy -= dy * k;
+      p.oz -= dz * k;
+    }
+  }
+  show() {
+    const a = this.g.attributes.position;
+    this.P.forEach((p, i) => a.setXYZ(i, p.x, p.y, p.z));
+    a.needsUpdate = true;
+    this.g.computeVertexNormals();
+  }
+}

@@ -11,6 +11,7 @@ export const brandNew = () => !Object.values(record()).some(e => e?.p) && !(+get
 export const EASY = {
   slide: { lvl: 0, pow: 0, seal: 0 },
   dash: { lvl: 0, cup: 1, mtn: 1 }, // one race, on Avalanche Peak
+  cards: { lvl: 0 },
   brawl: { lvl: 0, bm: 2, bmap: 0 }, // Deathmatch on Glacier Bay: whoever is knocked out comes straight back
 };
 export const GOAL = {

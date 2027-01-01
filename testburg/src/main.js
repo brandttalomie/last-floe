@@ -36,13 +36,13 @@ import { Sway, MOVES } from './sway.js';
 import { Actor } from './actor.js';
 import { solids } from './solids.js';
 import { brass, shells, chunks, lumps, fish, loose, sparks, tails, spark, hole, unhole, marksOf } from './fx.js';
-import { snd, wake, audio, hum } from './sound.js';
+import { snd, wake, audio, hum, rest } from './sound.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { range } from './range.js';
 import { gather, stand, quality } from './game/batch.js';
 import { jobs } from './game/assets.js';
-import { Penguin, girth, front, warmMats } from './game/penguin.js';
+import { Penguin, girth, front, warmMats, lively } from './game/penguin.js';
 import { GUNS, HOLD, MUZZLE, paint, M as KM, DEBRIS, rocketG } from './game/brawl-kit.js';
 const join = L => mergeGeometries(L.map(g => ((g = g.index ? g.toNonIndexed() : g), Object.keys(g.attributes).forEach(k => ['position', 'normal', 'color'].includes(k) || g.deleteAttribute(k)), g)));
 const { sin, cos, PI, min, max, abs, hypot, atan2, random, round } = Math,
@@ -51,6 +51,7 @@ const { sin, cos, PI, min, max, abs, hypot, atan2, random, round } = Math,
   phone = matchMedia('(pointer:coarse)').matches;
 quality.mirror = false;
 // ---- picture ------------------------------------------------------------------------------------------------------------
+lively.off = true; // steps, hits and loose clothes are Testburg's own here, not the copies the game now has
 const R = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 R.toneMapping = T.NoToneMapping;
 R.shadowMap.enabled = true;
@@ -2235,6 +2236,7 @@ function apply() {
   uLean.value.x = n('lean');
   uFit.value = n('costume');
   $('stick').hidden = !on('walk');
+  $('bPark').hidden = $('bPark2').hidden = !on('park');
   for (const p of props) if (p.kind === 'glass') p.m.material = on('whole') ? mats.pane : mats.glass;
   for (const p of props) if (p.kind === 'board') p.m.visible = (!p.dead || on('popup')) && on('far');
   for (const m of lane.list) if (m.lane) m.parts.forEach(p => ((p.m.visible = on('lane') && !p.dead), p.body && (p.body.off = !on('lane') || p.dead)));
@@ -2498,6 +2500,7 @@ function tick(dt) {
 let testing = false;
 function frame(ms) {
   requestAnimationFrame(frame);
+  if (park) return void (last = ms); // the snow park is open: the town stands still
   const took = min(1000, ms - last || 16),
     real = min(0.1, took / 1000);
   last = ms;
@@ -2718,7 +2721,7 @@ $('list').innerHTML = LIST.filter(g => g[1].length)
   })
   .join('');
 const VER = version.split('.')[0];
-$('ver').textContent = 'Version ' + VER;
+$('ver').textContent = 'Testburg v1, build ' + VER;
 // the number on the menu is what still waits for a verdict
 const waiting = () => {
   const n = NEW.filter(f => !said[f.key]).length;
@@ -3000,6 +3003,37 @@ function go(v) {
   setView('shoulder');
   $('bLane').textContent = there ? 'Town' : 'Range';
 }
+// ---- the snow park: SnowLab, a page of its own (snowlab/), opened over the town. The town waits meanwhile, just as you left it ----
+let park = null,
+  parkFrom = null, // the button that opened it
+  parkSnow = null; // what was built there, for the next time
+function setPark(v) {
+  if (v === !!park || (v && (!on('park') || fight.F.on))) return;
+  if (v) {
+    park = document.createElement('iframe');
+    Object.assign(park, { id: 'park', title: 'Snow park', src: `snow-park.html#${hour}-${sky.kind}` });
+    parkFrom = document.activeElement;
+    window.parkSnow = parkSnow;
+    walk.x = walk.y = 0;
+    walk.keys = {};
+    $('bTown').before(park);
+  } else {
+    try {
+      const { h, pack } = park.contentWindow.snowlab.snow;
+      parkSnow = { h: h.slice(), pack: pack.slice() };
+      park.contentWindow.snowlab.R.forceContextLoss(); // a phone gets its memory back at once
+    } catch {} // it was closed while still loading
+    park.remove();
+    park = null;
+  }
+  rest(v);
+  $('bTown').hidden = !v;
+  for (const e of document.body.children) if (e !== park && e.id !== 'bTown') e.inert = v; // the buttons underneath cannot be reached
+  (v ? $('bTown') : parkFrom)?.focus({ preventScroll: true });
+}
+press('bPark', () => setPark(true));
+press('bPark2', () => setPark(true));
+press('bTown', () => setPark(false));
 press('bLane', () => {
   go(!there);
   remember({ town: !there });
@@ -3159,6 +3193,7 @@ function cheer(b) {
   if (b.plan?.k !== 'yay') b.plan = { k: 'yay', path: [], secs: 9 }, b.k.emote((random() * EMOTES.length) | 0, b.yaw);
 }
 function startFight(kind) {
+  if (park) return;
   if (there) go(false);
   reset();
   if (mode !== 'shoulder' && !first) go(false);
@@ -3277,6 +3312,7 @@ press('bSnd', () => {
   $('bSnd').setAttribute('aria-pressed', String(audio.on));
 });
 addEventListener('keydown', e => {
+  if (park) return;
   if (e.key === 'Escape') pane();
   if (!e.repeat && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') e.key === 'Shift' ? glide() : e.key === 'q' ? setAim(!aiming.want) : e.key === 'e' && mode === 'shoulder' && flip();
   const n = +e.key;
@@ -3338,7 +3374,7 @@ for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEve
 for (const n of ['keydown', 'keyup'])
   addEventListener(n, e => {
     const k = e.key.toLowerCase();
-    if ('wasd'.includes(k) && k.length === 1 && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') walk.keys[k] = n === 'keydown';
+    if (!park && 'wasd'.includes(k) && k.length === 1 && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') walk.keys[k] = n === 'keydown';
   });
 addEventListener('blur', () => ((walk.keys = {}), thumb === null || letGo()));
 addEventListener('resize', size);

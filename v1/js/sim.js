@@ -2,7 +2,52 @@
 import { MAPS, RULES, GHOST, STONE, SWAP, RING, GIANT, BLAST, friction, bounce } from './config.js';
 export const DT = 1 / 120;
 
+// Islands with an outline of their own, as waves: the middle size, then how much of 1, 2, 3... waves around the edge, [along x, along z].
+export const OWN = {
+  bay2: [
+    [1.1143, 0],
+    [-0.0273, -0.0152],
+    [-0.1725, 0.0052],
+    [0.0213, -0.0196],
+    [-0.106, -0.0551],
+    [0.0014, -0.014],
+    [-0.0155, -0.0458],
+    [0.011, -0.0086],
+  ],
+  rink2: [
+    [1.1409, 0],
+    [-0.0655, -0.016],
+    [-0.1261, 0.008],
+    [0.0088, -0.0162],
+    [-0.0886, -0.0123],
+    [0.0132, 0.0124],
+    [0.0278, -0.0091],
+    [-0.0078, 0.0048],
+  ],
+  ship2: [
+    [1.1047, 0],
+    [-0.0291, -0.0082],
+    [-0.0907, 0.0481],
+    [-0.0186, 0.0047],
+    [-0.0471, -0.0455],
+    [-0.0278, -0.0088],
+    [0.001, -0.0219],
+    [-0.0083, -0.0075],
+  ],
+};
 export function reach(shape, x, z) {
+  if (OWN[shape]) {
+    let c = 1,
+      s = 0,
+      e = 0;
+    for (const [a, b] of OWN[shape]) {
+      e += a * c + b * s;
+      const q = c * x - s * z;
+      s = s * x + c * z;
+      c = q;
+    }
+    return e;
+  }
   // edge distance for unit direction (x,z), as a multiple of R
   if (shape === 'square') {
     const m = Math.max(Math.abs(x), Math.abs(z));

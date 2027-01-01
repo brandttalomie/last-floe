@@ -1,6 +1,13 @@
 // Downhill Dash on screen: the snow, the trees and everything on the piste, and the race as this phone sees it. Each
 // phone rides its own penguin and tells the others where it is about eight times a second; whoever runs the room rides the bots.
 import * as Shelf from './shelf.js';
+import { fir } from './trees.js';
+import * as Heavy from './heavy.js';
+import * as Air from './air.js';
+import { shed, planks } from './loose.js';
+import { real as REAL, snowy, windy, flown } from './look.js';
+import { bigHit } from './big.js';
+import { madeOf, lying } from './look.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { deck, scene, sparkle, puff, splash, view, alps, crateM, blob, unblob, burst } from './world.js';
@@ -16,7 +23,8 @@ const { spot, head, pitch, wide, relief } = K,
   V = () => new T.Vector3(),
   UP = new T.Vector3(0, 1, 0);
 export const COUNT = 5.6; // seconds from the picture appearing to GO
-let mats = null,
+let air = 'breezy',
+  mats = null,
   G = null,
   C = null;
 const paper = (w, h, f) => {
@@ -46,10 +54,11 @@ function kit() {
       x.fillRect(Math.random() * w, Math.random() * w, s, s * 1.6);
     }
   });
-  const snow = new T.MeshStandardMaterial({ map: groom, normalMap: N, normalScale: new T.Vector2(0.35, 0.35), vertexColors: true, roughness: 0.78 }),
-    tree = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }),
-    prop = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }),
-    rock = new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.85 });
+  const snow = lying(new T.MeshStandardMaterial({ map: groom, normalMap: N, normalScale: new T.Vector2(0.35, 0.35), vertexColors: true, roughness: 0.78 })),
+    tree = windy(snowy(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), 0.7), '.45'), 1, 5),
+    pole = flown(madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: T.DoubleSide }))),
+    prop = madeOf(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), 1),
+    rock = snowy(madeOf(new T.MeshStandardMaterial({ vertexColors: true, normalMap: N, normalScale: new T.Vector2(1.5, 1.5), roughness: 0.85 }), 0.5));
   const ice = new T.MeshStandardMaterial({
     color: '#8fd4ea',
     normalMap: N,
@@ -213,7 +222,7 @@ function kit() {
   const flag = c =>
     mergeGeometries([
       col(new T.CylinderGeometry(0.04, 0.04, 1.9, 6).translate(0, 0.95, 0), q => q.set('#d8dee2')),
-      col(new T.BoxGeometry(0.7, 0.42, 0.03).translate(0.36, 1.62, 0), q => q.set(c)),
+      col(new T.BoxGeometry(0.7, 0.42, 0.03, 10, 4, 1).translate(0.36, 1.62, 0), q => q.set(c)),
     ]);
   // a fat little golden fish, and a snowmobile
   const fin = (w, h, x, y, z, rx, ry) => {
@@ -347,7 +356,8 @@ function kit() {
     pad,
     banner,
     check,
-    pines: [pine(1), pine(4.2)],
+    pines: REAL ? [fir(1, 6, 13), fir(4.2, 6, 13)].map(g => g.clone().scale(1.32, 1.45, 1.32)) : [pine(1), pine(4.2)],
+    pole,
     stone,
     man,
     flags: [flag('#e8413c'), flag('#2f7df0')],
@@ -359,7 +369,7 @@ function kit() {
 }
 export const slopeMats = () => {
   const k = kit();
-  return [k.snow, k.tree, k.prop, k.rock, k.ice, k.pad, k.check, k.ballM, k.ringM, k.fishM, k.slickM, k.sledM, k.ropeM, ...L.landMats()];
+  return [k.snow, k.pole, k.tree, k.prop, k.rock, k.ice, k.pad, k.check, k.ballM, k.ringM, k.fishM, k.slickM, k.sledM, k.ropeM, ...L.landMats()];
 };
 // ---- the mountain ------------------------------------------------------------------
 const hills = (s, x) => L.hills(C.land, s, x, C.land === 2 ? wide(C, s) : 0);
@@ -477,7 +487,7 @@ function build(c) {
   const by = (a, b) => a.s - b.s;
   woods.forEach((w, i) => group(k.pines[i], k.tree, w.sort(by), 1));
   group(k.stone, k.rock, stones.sort(by), 1);
-  poles.forEach((p, i) => group(k.flags[i], k.prop, p, 0));
+  poles.forEach((p, i) => group(k.flags[i], k.pole || k.prop, p, 0));
   group(
     k.man,
     k.prop,
@@ -851,7 +861,10 @@ let landNow = 0;
 export function openRace(seed, len, land, pl, mine, wears, hooks) {
   closeRace();
   landNow = land;
-  alps(true, L.LOOK[land]);
+  // the same mountain in another light: every phone in the race makes it from the same seed
+  const mood = REAL && land === 0 ? Math.abs(seed | 0) % 4 : 0;
+  alps(true, mood === 2 ? { ...L.LOOK[0], sky: 'dusk' } : L.LOOK[land]);
+  if (REAL) air = Air.sky.kind = land === 1 || land === 2 ? 'clear' : mood === 1 || land === 3 ? 'snow' : 'breezy';
   G = build(K.course(seed, len, land));
   deck.add(G);
   shoal = new T.InstancedMesh(kit().fish, kit().fishM, 70);
@@ -913,6 +926,7 @@ export function closeRace() {
     unblob(k.blob);
     if (k.cube) deck.remove(k.cube);
     if (k.ball) deck.remove(k.ball);
+    if (k.line) deck.remove(k.line.m), k.line.m.geometry.dispose();
     k.dispose();
   });
   pens = [];
@@ -950,6 +964,7 @@ export function reseat(o, p, wears) {
   const n = new Penguin(o, wears(p));
   n.blob = k.blob;
   n.p.g.mirror = false;
+  if (k.line) deck.remove(k.line.m);
   k.dispose();
   pens[o] = n;
 }
@@ -1428,6 +1443,7 @@ export function raceTick(t, dt, u) {
     if (r.fin && drives(o)) fins[o] ??= r.fin;
   });
   if (storm > 0 && (storm -= dt) <= 0) H.storm(0);
+  if (REAL) Air.sky.kind = storm > 0 ? 'blizzard' : air;
   {
     const e = Math.min(1, dt * 2.5),
       F = scene.fog;
@@ -1493,6 +1509,11 @@ export function raceTick(t, dt, u) {
     }
     const got = mineR.got[b.q.id],
       away = got !== undefined && clock - got < 3;
+    if (away && b.visible && REAL && Heavy.running()) {
+      patch(b.q.s, b.q.x);
+      const h = head(C, b.q.s);
+      planks(b.position.x, b.position.y, b.position.z, 9, Math.sin(h) * mineR.v * 0.5, 2.5, Math.cos(h) * mineR.v * 0.5);
+    }
     b.visible = !away;
     b.rotation.set(0.3, t * 1.6 + i, 0.2);
     b.position.y = b.y0 + 0.14 * Math.sin(t * 3 + i);
@@ -1904,13 +1925,15 @@ function happened(r, o, e) {
       for (let i = 0; i < (e.n || 0) * 5; i++) puff(p.x, p.y, p.z, rn() * 9, 3 + Math.random() * 4, rn() * 9, 0.2, 1, FIRE);
     }
     k.dizzy = 1.4;
-    mineOnly(o, () => {
-      snd.thud(9);
-      view.shake = 0.3;
-      try {
-        Shelf.buzz(60);
-      } catch {}
-    });
+    {
+      // the wipeout, felt hardest by whoever it happens to and a little by anybody riding close
+      const p = ground(r.s, r.x, 0.8),
+        q = Rc[me],
+        far = q ? Math.hypot(q.s - r.s, q.x - r.x) : 99;
+      k.bonk(9);
+      if (o === me || far < 14) bigHit({ x: p.x, y: p.y, z: p.z, s: 1, mine: o === me, near: o === me ? 1 : 0.4 * (1 - far / 14), hold: o === me });
+      if (o === me) snd.thud(9);
+    }
   }
   if (e.k === 'crate') {
     const b = C.things[e.id].box;
@@ -2091,17 +2114,46 @@ function split(k, r, all) {
   fling(c.head, r.s, r.x, 1.4, v + 9, rn() * 3, 9);
   c.fins?.forEach((G, i) => fling(G, r.s, r.x, 1, v + rn() * 8, i ? 6 : -6, 7));
 }
+// A crash without a joke in it, or a joke that leaves the body whole: a real tumble. The race still says where it is
+const slopeOf = k => {
+  const P = { x: 0, y: 0, z: 0, n: new T.Vector3(0, 1, 0) };
+  k.under = P;
+  return { h: (x, z) => P.y - ((x - P.x) * P.n.x + (z - P.z) * P.n.z) / Math.max(0.3, P.n.y), n: (x, z, o) => o.copy(P.n), ice: () => true, sea: undefined };
+};
+// The mountain near a crash, flat enough: planks and hats lie on this
+let patchN = 0;
+function patch(s, x) {
+  const o = { ...ground(s, x) },
+    n = new T.Vector3(0, 1, 0);
+  normalAt(s, x, n);
+  const q = new T.Quaternion().setFromUnitVectors(UP, n);
+  Heavy.ground('patch' + ++patchN, { boxes: [[o.x - n.x, o.y - n.y, o.z - n.z, [60, 1, 60], q]], sea: -1e9 });
+}
+function spill(k, r) {
+  const o = { ...ground(r.s, r.x) },
+    v = Math.max(6, r.v),
+    d = k.fall([Math.sin(o.h) * v * 0.7, 2.4, Math.cos(o.h) * v * 0.7], slopeOf(k));
+  if (!d) return;
+  const hit = r.gag === 1 ? -0.7 : 0.5; // off a tree it comes back at you, otherwise it goes on over its own beak
+  d.push(Math.sin(o.h) * 5 * hit + rn() * 4, r.gag === 5 ? 13 : 3.4, Math.cos(o.h) * 5 * hit + rn() * 4, 0.95, rn() * 1.4);
+  k.g0 = r.gag;
+  if (r.o === me || Math.abs(r.s - (cam?.s ?? 0)) < 40) {
+    patch(r.s, r.x);
+    if (Math.random() < 0.6) shed(k, Math.sin(o.h) * v * 0.6, 5, Math.cos(o.h) * v * 0.6);
+  }
+}
 function wipe(k, r) {
   // it starts
   k.gt = 0;
   k.g = r.gag || 0;
   k.red = 0;
-  if (!r.gag) return;
+  if (!r.gag) return void spill(k, r);
   const lvl = H.gore(),
     red = Math.random() < [0, 0.45, 0.75, 1][lvl],
     near = r.o === me || Math.abs(r.s - (cam?.s ?? 0)) < 55,
     p = { ...ground(r.s, r.x, 0.7) };
   k.red = red ? 1 : 0;
+  if (!red && r.gag !== 2 && r.gag !== 3 && r.gag !== 4) spill(k, r);
   if (near) H.tell(red && Math.random() < 0.5 ? 'gone' : r.gag === 1 && landNow === 1 ? 'rock' : WHY[r.gag], -1, r.o); // no trees in a cave
   if (k.g === 1 && red) {
     k.gone = 1;
@@ -2154,6 +2206,7 @@ function mend(k, r) {
   if (k.gone || k.bones || k.fx === 'coal' || k.cube)
     for (let i = 0; i < 26; i++) puff(p.x + rn() * 0.8, p.y + rn() * 0.8, p.z + rn() * 0.8, rn() * 5, 1 + Math.random() * 3, rn() * 5, 0.3, 0.55);
   k.gone = 0;
+  k.rise();
   k.bare(false);
   k.effect('');
   if (k.cube) {
@@ -2173,6 +2226,21 @@ function mend(k, r) {
 function gag(k, r, o, t, dt, g) {
   // every frame of it, after the ordinary pose
   k.gt += dt;
+  if (k.doll) {
+    const u = k.under;
+    u.n.copy(N1);
+    Object.assign(u, { x: ground(r.s, r.x).x, y: O.y, z: O.z });
+    k.doll.toward(O.x, k.doll.y, O.z, 1 - Math.exp(-dt * (k.g0 === 5 ? 9 : 5)));
+    const hard = k.doll.hard;
+    k.tumble(t, dt);
+    if (k.doll.hard > 3 && k.doll.hard !== hard) {
+      for (let i = 0; i < 9; i++) puff(k.x + rn() * 0.6, k.y, k.z + rn() * 0.6, rn() * 4, 1 + Math.random() * 3, rn() * 4, 0.24, 0.6);
+      H.snd.thud?.(3);
+    }
+    k.doll.hard *= Math.exp(-dt * 6);
+    k.blob.visible = true;
+    return;
+  }
   const T0 = LONG[k.g] || 1,
     u = clamp(k.gt / T0),
     p = k.p;
@@ -2272,6 +2340,67 @@ let jumps = 0;
 const TRICKS = ['Backflip!', 'Barrel roll!', 'Helicopter!'],
   SPARK = [null, '#57c8ff', '#ff9b26', '#d15bff'].map(c => c && new T.Color(c));
 const ZERO = new T.Matrix4().makeScale(0, 0, 0);
+// ---- the groove a belly leaves: a dent with a rim pushed up round it, laid down behind everybody ----------------------------------
+const GROOVE = 110; // pieces
+let grooveM = null;
+function groove(k, r, on) {
+  if (!REAL) return;
+  let q = k.line;
+  if (!q) {
+    grooveM ||= new T.MeshStandardMaterial({
+      map: paper(64, 8, (x, w, h) => {
+        const g = x.createLinearGradient(0, 0, w, 0);
+        for (const [a, c] of [[0, 'rgba(255,255,255,0)'], [0.1, 'rgba(255,255,255,.95)'], [0.22, 'rgba(226,238,250,.9)'], [0.3, 'rgba(120,152,196,.8)'], [0.5, 'rgba(150,180,214,.62)'], [0.7, 'rgba(120,152,196,.8)'], [0.78, 'rgba(226,238,250,.9)'], [0.9, 'rgba(255,255,255,.95)'], [1, 'rgba(255,255,255,0)']]) g.addColorStop(a, c);
+        x.clearRect(0, 0, w, h);
+        x.fillStyle = g;
+        x.fillRect(0, 0, w, h);
+      }),
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.95,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const g = new T.BufferGeometry(),
+      I = [];
+    for (let i = 0; i < GROOVE; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array(GROOVE * 12), 3).setUsage(T.DynamicDrawUsage));
+    const N = new Float32Array(GROOVE * 12);
+    for (let i = 1; i < N.length; i += 3) N[i] = 1;
+    g.setAttribute('normal', new T.BufferAttribute(N, 3));
+    g.setAttribute('uv', new T.BufferAttribute(new Float32Array(GROOVE * 8).map((_, i) => (i % 2 ? 0.5 : (i >> 1) % 2)), 2));
+    g.setIndex(I);
+    q = k.line = { m: new T.Mesh(g, grooveM), n: 0, s: r.s, x: r.x, was: null };
+    q.m.frustumCulled = false;
+    q.m.receiveShadow = true;
+    deck.add(q.m);
+  }
+  if (!q.m.parent) deck.add(q.m);
+  const far = Math.hypot(r.s - q.s, r.x - q.x);
+  if (!on || far > 6) {
+    q.was = null;
+    q.s = r.s;
+    q.x = r.x;
+    return;
+  }
+  if (far < 0.55) return;
+  const w = 0.42 * k.big,
+    side = (r.x - q.x) / Math.max(0.3, r.s - q.s),
+    now = [-1, 1].map(d => {
+      const o = ground(r.s - d * w * side * 0.7, r.x + d * w, 0.025);
+      return [o.x, o.y, o.z];
+    });
+  if (q.was) {
+    const a = q.m.geometry.attributes.position;
+    [...q.was, ...now].forEach((v, i) => a.setXYZ((q.n % GROOVE) * 4 + i, ...v));
+    a.needsUpdate = true;
+    q.n++;
+  }
+  q.was = now;
+  q.s = r.s;
+  q.x = r.x;
+}
 function dressed(k, r, t, dt) {
   // put a penguin on the slope: belly down, leaning into its turns
   if (k.grab > 0) k.grab -= dt;
@@ -2287,29 +2416,34 @@ function dressed(k, r, t, dt) {
   if (k.gt === undefined) k.effect(r.ghost > 0 ? 'ghost' : '');
   if (r.boost > 0.3 && k.gt === undefined && !(k.mindT > 0)) k.feel('smug', 0.3);
   k.ringOn = !!r.ring;
-  const drift = clamp(r.vx / 14, -0.9, 0.9),
+  // on the snowmobile you sit: the machine turns under you, calmly, and you hold on to the bar
+  const ridden = REAL && r.sled > 0 && !r.fin;
+  k.sit = clamp((k.sit || 0) + (ridden ? dt * 5 : -dt * 4));
+  k.sd = (k.sd || 0) + (clamp(r.vx / 16, -0.5, 0.5) - (k.sd || 0)) * Math.min(1, dt * 5);
+  const drift = ridden ? k.sd : clamp(r.vx / 14, -0.9, 0.9),
     yaw = o.h - drift * 0.9 - (k.dy = (k.dy || 0) + ((r.dr || 0) * 0.5 - (k.dy || 0)) * Math.min(1, dt * 9));
   k.scared = r.tum > 0 ? 1 : 0;
   k.yaw = yaw;
   k.cheer = r.fin && r.v < 4 && ranks()[0] === r.o ? 1 : 0;
   k.face = Math.atan2((cam?.p[0] ?? 0) - k.x, (cam?.p[2] ?? 0) - k.z);
   if (r.fin && r.v < 1.5) k.yaw = k.face;
-  const slow = (r.v < 1.5 && clock < 0) || (r.fin && r.v < 3);
+  const slow = (r.v < 1.5 && clock < 0) || (r.fin && r.v < 3) || ridden;
   k.pose(t, dt, slow ? 0 : Math.sin(yaw) * Math.max(3, r.v), slow ? 0 : Math.cos(yaw) * Math.max(3, r.v));
-  if (!slow) k.yaw = yaw;
-  k.lean = (k.lean || 0) + ((on ? clamp(r.vx / 10, -1, 1) * 0.5 + (r.dr || 0) * 0.3 : 0) - (k.lean || 0)) * Math.min(1, dt * 8);
+  if (!slow || ridden) k.yaw = yaw;
+  k.lean = (k.lean || 0) + ((ridden ? k.sd * 0.5 : on ? clamp(r.vx / 10, -1, 1) * 0.5 + (r.dr || 0) * 0.3 : 0) - (k.lean || 0)) * Math.min(1, dt * 8);
   normalAt(r.s, r.x, N1);
   k.n ||= N1.clone();
-  k.n.lerp(on ? N1 : UP, Math.min(1, dt * (on ? 14 : 2))).normalize();
+  k.n.lerp(on ? N1 : UP, Math.min(1, dt * (ridden ? 7 : on ? 14 : 2))).normalize();
   Q1.setFromUnitVectors(UP, k.n);
-  Q2.setFromAxisAngle(UP, k.dk > 0.3 || slow ? k.p.g.rotation.y : yaw);
+  Q2.setFromAxisAngle(UP, (k.dk > 0.3 || slow) && !ridden ? k.p.g.rotation.y : yaw);
   Q3.setFromAxisAngle(FW, k.lean);
+  groove(k, r, on && r.v > 3 && !(landNow === 2));
   const g = k.p.g;
   g.quaternion.copy(Q1).multiply(Q2).multiply(Q3);
   if (r.o !== me && cam) {
     const d = Math.hypot(o.x - cam.p[0], o.y - cam.p[1], o.z - cam.p[2]);
-    k.show(d > 4.2);
-    k.blob.visible = d > 4.2 && d < 160;
+    k.show(d > (REAL ? 2.4 : 4.2));
+    k.blob.visible = d > (REAL ? 2.4 : 4.2) && d < 160;
   }
   if (k.gone) {
     k.show(false);
@@ -2356,8 +2490,30 @@ function dressed(k, r, t, dt) {
     k.sledO.position.set(o.x, o.y, o.z);
     k.sledO.quaternion.copy(g.quaternion);
     k.sledO.scale.setScalar(1.15);
-    e2.set(0, 0.78, -0.25).applyQuaternion(g.quaternion);
-    g.position.add(e2);
+    if (REAL) {
+      const jog = on ? 0.022 * Math.sin(t * 37) + 0.016 * Math.sin(t * 23 + 1) : 0.05,
+        p = k.p,
+        q = k.sit;
+      k.sledO.position.y += jog * 0.6;
+      e2.set(0, 0.56 + jog, -0.34).applyQuaternion(g.quaternion);
+      g.position.set(o.x, o.y, o.z).add(e2);
+      p.tilt.position.set(0, 0, 0);
+      p.tilt.rotation.set(0.3 * q, 0, -k.sd * 0.5);
+      p.head.rotation.x = -0.18 * q;
+      p.fl.forEach((f, i) => f.rotation.set(-1.15 * q, 0, (i ? 1 : -1) * 0.22)); // both on the bar
+      p.all[1].rotation.x = -0.9 * q;
+      if (on && Math.abs(r.s - (cam?.s ?? 0)) < 60)
+        for (let i = 0; i < 4; i++)
+          if (Math.random() < dt * 60) {
+            // a plume off the track, and a wing of snow from each ski
+            const ski = i < 2 ? (i ? 1 : -1) : 0;
+            e2.set(ski * 0.55, 0.1, ski ? 1.1 : -1.5).applyQuaternion(g.quaternion);
+            puff(o.x + e2.x, o.y + e2.y, o.z + e2.z, Math.cos(o.h) * ski * 3 + rn() * 2 + Math.sin(o.h) * r.v * (ski ? 0.5 : 0.3), ski ? 1.2 : 2.5 + Math.random() * 2.5, -Math.sin(o.h) * ski * 3 + rn() * 2 + Math.cos(o.h) * r.v * (ski ? 0.5 : 0.3), ski ? 0.13 : 0.3, ski ? 0.35 : 0.6);
+          }
+    } else {
+      e2.set(0, 0.78, -0.25).applyQuaternion(g.quaternion);
+      g.position.add(e2);
+    }
   } else if (k.sledO?.parent) deck.remove(k.sledO);
   if (r.dr && on && Math.abs(r.s - (cam?.s ?? 0)) < 60) {
     const l = K.level(r),
@@ -2439,7 +2595,8 @@ const soft = (s, x) => {
 // Which view the rider has picked: 0 far, 1 close, 2 through the eyes. near eases between them; seat is how much of it is eyes.
 let picked = 0,
   near3 = 0,
-  seat3 = 0;
+  seat3 = 0,
+  sat3 = 0; // on a snowmobile there is more to fit in the picture
 export const watch = n => (picked = n);
 function shoot(t, dt) {
   // the chase camera: behind and above, swinging a little late through the bends
@@ -2456,7 +2613,8 @@ function shoot(t, dt) {
     eyes = picked === 2 && steady ? 1 : 0;
   near3 += ((picked ? 1 : 0) - near3) * Math.min(1, dt * 5);
   seat3 += (eyes - seat3) * Math.min(1, dt * (eyes ? 6 : 12));
-  const back = ((asp < 1 ? 8.2 : 6.8) + fast * 1.6) * (1 - 0.45 * near3) * (1 - seat3) - 0.35 * seat3,
+  sat3 += ((r.sled > 0 && !r.fin ? 1 : 0) - sat3) * Math.min(1, dt * 3);
+  const back = (REAL ? 3.9 + sat3 * 2.1 + fast * 1.1 : (asp < 1 ? 8.2 : 6.8) + fast * 1.6) * (1 - (REAL ? 0.28 : 0.45) * near3) * (1 - seat3) - 0.35 * seat3,
     first = !cam;
   cam ||= { x: r.x, up: 0, h: head(C, r.s), s: r.s, p: [0, 0, 0], l: [0, 0, 0], f: 60 };
   const e = first ? 1 : Math.min(1, dt * 5);
@@ -2483,7 +2641,7 @@ function shoot(t, dt) {
     ox = m.x + Math.sin(an) * rad,
     oz = m.z + Math.cos(an) * rad,
     w = Math.max(intro > 0 ? Math.min(1, intro * 3) : 0, clamp(fin * 5)),
-    h = (4.3 + fast * 0.5) * (1 - 0.36 * near3) * (1 - seat3) + 1.4 * seat3 + cam.up * (0.62 + 0.38 * seat3);
+    h = (REAL ? 1.95 + sat3 * 0.9 + fast * 0.35 : 4.3 + fast * 0.5) * (1 - (REAL ? 0.2 : 0.36) * near3) * (1 - seat3) + 1.4 * seat3 + cam.up * (0.62 + 0.38 * seat3);
   const px = bx + (ox - bx) * w,
     pz = bz + (oz - bz) * w,
     py = Math.max(by, m.y - 0.5 * w) + h - w * 0.9;

@@ -67,7 +67,9 @@ import {
 } from './hangout.js';
 import qrcode from 'qrcode-generator';
 import { jobs, url, PICS, art } from './assets.js';
-import { story as painted } from './look.js';
+import { LOOK, real } from './look.js';
+import { bigHit } from './big.js';
+import * as Speed from './speedtest.js';
 import {
   renderer,
   scene,
@@ -134,7 +136,14 @@ import {
   four,
 } from './cards.js';
 import { table, lay, fly, tableTick, tableMats, face as cardFace, suitSVG, onDeck, picsReady, SEAT, TOP } from './table.js';
-import { asSeen, Penguin, snowball, wrapAng, warmMats } from './penguin.js';
+import { about, asSeen, Penguin, snowball, wrapAng, warmMats, lively } from './penguin.js';
+import { breeze } from './sway.js';
+import { grove } from './grove.js';
+import { toys } from './toys.js';
+import * as Heavy from './heavy.js';
+import { shed, planks, looseTick, clearLoose } from './loose.js';
+import { U } from './look.js';
+const breath = (x, y, z, a, b, c, s, l) => puff(x, y, z, a, b, c, s, l, undefined, -0.12, 0.2);
 import { stand, track3, drop3, dulls } from './batch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { teeter, CREEP, SPAN, EXTRA } from './edge.js';
@@ -756,8 +765,8 @@ function rule(k, d) {
     // the Triple: all three games of v1, short enough for one sitting. tri keeps the room's own lengths, to put back afterward
     const s = g.set;
     return push({
-      nite: { L: [...Access.V1], i: 0, pts: {}, n: {}, tri: { win: s.win, cup: s.cup, len: s.len } },
-      set: { ...s, game: Access.V1[0], win: Math.min(s.win, 2), cup: Math.min(s.cup, 2), len: Math.min(s.len, 1) },
+      nite: { L: [...Access.TRI], i: 0, pts: {}, n: {}, tri: { win: s.win, cup: s.cup, len: s.len } },
+      set: { ...s, game: Access.TRI[0], win: Math.min(s.win, 2), cup: Math.min(s.cup, 2), len: Math.min(s.len, 1) },
       crown: undefined,
     });
   }
@@ -2404,6 +2413,13 @@ function clear(k, dt) {
   k.x += (k.x / l) * m;
   k.z += (k.z / l) * m;
 }
+// The rim of the floe, for a body that is going over it: ice, and then nothing until the water
+const solidIce = (x, z) => {
+    const l = Math.hypot(x, z),
+      h = MAPS[g?.set.map]?.hole;
+    return l < edgeAt(x, z) && !(h && l < h);
+  },
+  overEdge = { h: (x, z, y) => (y > -0.2 && solidIce(x, z) ? 0 : -9), sea: -0.42, wet: (x, z) => !solidIce(x, z), ice: () => true };
 function drop(i, vx, vz) {
   const k = pens[i];
   if (!k || k.dead) return;
@@ -2640,6 +2656,7 @@ function begin(prev) {
         const k = pens[i];
         if (k.dead) {
           falls = falls.filter(f => f.k !== k);
+          k.doll = k.up = null;
           Object.assign(k, { dead: false, floating: false, spin: 0, roll: 0 });
           k.haunt(false);
           k.whole();
@@ -3632,8 +3649,7 @@ function onEvent(e) {
   if (e.k === 'hit') {
     wallop(e);
     snowed(e);
-    pens[e.a]?.bonk(e.f);
-    pens[e.b]?.bonk(e.f);
+    for (const k of [pens[e.a], pens[e.b]]) k?.bonk(e.f, k.x - e.x, k.z - e.z);
     if (e.f > 3.5) {
       const lose = e.hurt === e.a ? e.a : e.b,
         win = lose === e.a ? e.b : e.a;
@@ -3642,7 +3658,7 @@ function onEvent(e) {
       smack(pens[lose], pens[win], e);
     }
     if (e.f > 3 && Math.random() < 0.7) snd.squeak(e.f);
-  } else if (e.a >= 0) pens[e.a]?.bonk(e.f);
+  } else if (e.a >= 0) pens[e.a]?.bonk(e.f, pens[e.a].x - e.x, pens[e.a].z - e.z);
   if (e.k === 'stalk' && !rep) stalk(e.beast, pens[e.i], snd);
   if (e.k === 'maul') {
     const k = pens[e.b.i],
@@ -5021,7 +5037,7 @@ function lobby() {
       Object.assign(document.createElement('small'), { textContent: standings(g.nite) || 'Everybody starts on zero' }),
     );
   $('niteK').hidden = !top;
-  $('bTri').hidden = !top || solo || !!g.nite || !Access.V1.every(i => inRoom(i));
+  $('bTri').hidden = !top || solo || !!g.nite || !Access.TRI.every(i => inRoom(i));
   votePanel();
   miniSync();
   $('iceW').hidden = !top || solo;
@@ -5447,7 +5463,7 @@ $('niteA').append(
   }),
 );
 $('niteR').onclick = () => {
-  plan = [...Access.V1].sort(() => Math.random() - 0.5);
+  plan = [...Access.TRI].sort(() => Math.random() - 0.5);
   snd.box();
   nightPlan();
 };
@@ -5835,11 +5851,12 @@ function choose(i) {
     keep(localStorage, 'lf-set5', JSON.stringify({ ...DEFAULTS, ...s, game: i }));
   } catch {}
 }
-const HCARDS = { 0: ['Knock them off', 'v1_slide'], 2: ['Race to the bottom', 'v1_dash'], 4: ['Win the snowball war', 'v1_brawl'] };
-// Everybody gets the three games of v1. The owner gets every game made so far, and a tester the ones switched on for them.
+const HCARDS = { 0: ['Knock them off', 'v1_slide'], 2: ['Race to the bottom', 'v1_dash'], 4: ['Win the snowball war', 'v1_brawl'], 1: ['Get rid of your cards', 'v1_cards'] };
+// Everybody gets the four games of v1. The owner gets every game made so far, and a tester the ones switched on for them.
 function gamesUp() {
   const L = [...Access.V1.map(i => ({ game: i, n: GAMES[i], s: HCARDS[i][0], pic: HCARDS[i][1] })), ...Access.mine().map(x => ({ ...x, pic: 'v1_' + x.k }))];
-  $('hgames').classList.toggle('all', L.length > 3);
+  $('hgames').classList.toggle('all', L.length > 4);
+  $('hgames').classList.toggle('four', L.length === 4);
   $('hgames').replaceChildren(
     ...L.map(x => {
       const c = document.createElement('button'),
@@ -6446,6 +6463,11 @@ function how() {
   $('how').hidden = false;
 }
 // ---- menu: sound, graphics and frame rate, remembered on this phone ----------------------
+const LOOKS = [
+  ['real', 'Real', 'Soft light, feathers, wood and snow you could touch.'],
+  ['ink', 'Storybook', 'Painted, with ink outlines.'],
+  ['classic', 'Classic', 'Photos and soft light, like the first version.'],
+];
 const GFX = [
   ['auto', 'Auto'],
   ['sharp', 'Sharp'],
@@ -6472,13 +6494,8 @@ function menu(on) {
   $('tFps').setAttribute('aria-checked', showFps);
   $('fps').hidden = !showFps;
   [...$('gfx').children].forEach((b, i) => b.setAttribute('aria-pressed', GFX[i][0] === gfx));
-  [...$('look').children].forEach((b, i) => b.setAttribute('aria-pressed', ['story', 'classic'][i] === lookNow()));
-  $('lookN').textContent =
-    (lookNow() === 'story') !== painted
-      ? 'Changes the next time you open the game.'
-      : painted
-        ? 'Painted, with ink outlines.'
-        : 'Photos and soft light, like before.';
+  [...$('look').children].forEach((b, i) => b.setAttribute('aria-pressed', LOOKS[i][0] === lookNow()));
+  $('lookN').textContent = lookNow() !== LOOK ? 'Changes the next time you open the game.' : LOOKS.find(l => l[0] === LOOK)[2];
   $('gfxN').textContent = {
     auto: 'Looks as good as this phone can run smoothly.',
     sharp: 'Best picture. Older phones may stutter.',
@@ -6486,18 +6503,15 @@ function menu(on) {
   }[gfx];
 }
 // The look is chosen before anything is drawn, so changing it starts the page again (or waits until you are out of a room).
-const lookNow = () => (keep(localStorage, 'lf-look') === 'classic' ? 'classic' : 'story');
+const lookNow = () => ({ ink: 'ink', classic: 'classic' })[keep(localStorage, 'lf-look')] || 'real';
 $('look').append(
-  ...[
-    ['story', 'Storybook'],
-    ['classic', 'Classic'],
-  ].map(([k, n]) => {
+  ...LOOKS.map(([k, n]) => {
     const b = document.createElement('button');
     b.className = 'x seg';
     b.textContent = n;
     b.onclick = () => {
       keep(localStorage, 'lf-look', k);
-      if (!g && (k === 'story') !== painted) return location.reload();
+      if (!g && k !== LOOK) return location.reload();
       menu(true);
     };
     return b;
@@ -6671,10 +6685,11 @@ function adminUp() {
   $('admOn').hidden = !real;
   $('admV').textContent = as ? (owner ? 'Back to the owner’s view' : 'Back to the tester’s view') : 'View as a player';
   $('admW').textContent = as
-    ? 'You’re seeing what players see: three games, and only the outfits you’ve earned.'
+    ? 'You’re seeing what players see: four games, and only the outfits you’ve earned.'
     : owner
     ? 'You’re the owner. Every game and outfit is open on this phone.'
     : 'You’re a tester. Every outfit is unlocked on this phone.';
+  $('admSp').hidden = as;
   $('admC').hidden = !owner || as;
   const c = Tester.code();
   $('admCS').hidden = !c;
@@ -6741,6 +6756,21 @@ $('admSh').onclick = () =>
     blip($('admSh')),
   );
 $('admCr').onclick = () => pass(`${location.origin + location.pathname.replace(/[^/]*$/, '')}crew.html?guest=crew`, blip($('admCr'))); // players can't open it without this link
+// Every game in turn, by itself, against the bots (js/speedtest.js)
+const speedy = {
+  play(i) {
+    choose(i);
+    create(true);
+    ask('start');
+  },
+  on: () => !!g && g.ph !== 'lobby' && $('lobby').hidden,
+  leave: () => leave(),
+};
+$('admSp').onclick = () => {
+  $('adm').hidden = true;
+  audio();
+  Speed.start({ v: __V__, busyNow: !!g }, () => Speed.menuSide(speedy));
+};
 $('bTest').onclick = () => {
   menu(false);
   $('bAdmin').onclick();
@@ -9107,6 +9137,18 @@ function sit(prev) {
       prev ? 750 : 0,
     );
 }
+// A card that hurts lands like it: the floe dips under it, the snow jumps, and whoever it was meant for is bowled over.
+function slam(s, to, from) {
+  const p = pens[to],
+    you = to === mine() || from === mine();
+  view.dv -= 1.5 * s;
+  bigHit({ x: 0, y: 0.8, z: 0, s, stuff: 'ice', mine: you });
+  snd.thud(4 + 5 * s);
+  if (!p) return;
+  const l = Math.hypot(p.x, p.z) || 1;
+  p.bonk(3 + 6 * s, p.x / l, p.z / l, 0.6);
+  for (const k of pens) if (k !== p && !k.dead) k.sv += 2.4 * s; // the others hop with the ice
+}
 function told(e, prev) {
   const n = g.pl[e.o]?.n,
     you = e.o === mine(),
@@ -9132,6 +9174,7 @@ function told(e, prev) {
         if ((r === TWO || four(e.c)) && C.w === undefined) {
           over(C.t, `+${C.pd}!`, four(e.c) ? 2.6 : 2.1);
           snd.whiff();
+          slam(four(e.c) ? 1 : 0.55, C.t, e.o);
           pens[C.t]?.feel('shock', 1.6);
           pens[e.o]?.feel('smug', 2.2);
           {
@@ -9145,6 +9188,7 @@ function told(e, prev) {
         if (r === QUEEN && e.skip !== undefined) {
           over(e.skip, 'SKIP!');
           snd.boing();
+          slam(0.4, e.skip, e.o);
         }
         if (r === ACE && C.w === undefined) {
           over(e.o, C.h.length > 2 ? 'REVERSE!' : 'AGAIN!');
@@ -9466,6 +9510,16 @@ function loop() {
   if ((resting = !resting && t - actAt > 20 && view.intro >= 1 && (!g || (g.ph === 'lobby' && !g.mg && !g.cd && !g.vo)))) return;
   const dt = Math.min(view.intro < 1 ? 0.034 : 0.25, t - last);
   last = t;
+  view.film = Clip.filming();
+  {
+    // flat ice underfoot everywhere but on the mountain and in the mini games
+    const ph = g?.ph;
+    lively.steps = view.mode !== 'race' && ph !== 'party' && ph !== 'board' && g?.set?.game !== 3 && !(stats.level > 3);
+    lively.cloth = !(stats.level > 3);
+    breeze.floor = view.mode === 'race' ? -1e9 : 0;
+    breeze.v = U.uF3.value.y * (view.mode === 'race' ? 1.1 : 0.45);
+    lively.breath = view.mode === 'race' ? null : breath;
+  }
   draw(t, dt); // the opening shot never skips ahead
 }
 // A life ring throws its penguin off the water, back over the ice, well inside where the edge will break next.
@@ -9522,7 +9576,67 @@ function chatter(dt) {
   const o = pick(O);
   talk(o, lineFor(g ? g.pl[o].n : ['', 'Biscuit', 'Admiral', 'Squid', 'Waffles', 'Pebble'][o], pick(['idle', 'idle', 'hi'])));
 }
+// Aim from overhead. Once they are off, the camera drops down beside whoever matters: your own that is moving most, and what it is about to hit
+let tailing = null;
+function trail(dt) {
+  if (!real || !sim || lead > 0 || view.mode !== 'slide' || g?.set.view === 'top') {
+    if (!sim) tailing = null;
+    return void (view.chase = tailing && view.mode === 'slide' ? view.chase : null);
+  }
+  const me = mine();
+  let best = null,
+    top = -1;
+  for (const b of sim.B) {
+    if (b.ball) continue;
+    const k = pens[b.i],
+      sp = Math.hypot(b.vx, b.vz),
+      going = k.dead && k.doll && !falls.find(f => f.k === k)?.wet;
+    if (k.dead && !going) continue;
+    const v = (going ? 7 : sp) * (g.P[b.i]?.[0] === me ? 1.8 : 1) + (tailing === b.i ? 1.2 : 0);
+    if (v > top) (top = v), (best = b);
+  }
+  if (!best || top < 0.5) return;
+  tailing = best.i;
+  const k = pens[best.i];
+  let mate = null,
+    d = 5;
+  for (const b of sim.B) {
+    if (b === best || (!b.ball && pens[b.i].dead)) continue;
+    const q = Math.hypot(b.x - k.x, b.z - k.z);
+    if (q < d) (d = q), (mate = b);
+  }
+  const w = mate ? 0.42 * (1 - d / 5) : 0,
+    x = k.x + (mate ? (mate.x - k.x) * w : 0),
+    z = k.z + (mate ? (mate.z - k.z) * w : 0),
+    c = (view.chase ||= [x, z, 9, 0.34]);
+  c[0] += (x - c[0]) * Math.min(1, dt * 7);
+  c[1] += (z - c[1]) * Math.min(1, dt * 7);
+  c[2] = 7.4 + (mate ? d * 0.35 : 0);
+}
+// Whatever has come loose (js/heavy.js). The ground it lies on is told apart by a name, and only made again when that changes
+let floorWas = '',
+  toldFast = 0;
+const rimmed = (x, z) => Math.hypot(x, z) < edgeAt(x, z);
+function heavyTick(t, dt) {
+  if (!real) return;
+  if (document.body.classList.contains('on') && Heavy.state === 'not yet' && (toldFast += dt) > 1.2) Heavy.load();
+  if (!Heavy.running() && Heavy.state !== 'ready') return;
+  const race = view.mode === 'race',
+    hole = MAPS[g?.set?.map]?.hole || 0,
+    ice = (x, z) => rimmed(x, z) && !(hole && g?.ph !== 'lobby' && Math.hypot(x, z) < hole),
+    id = race ? 'race' : ['floe', g?.set?.map, g?.ph === 'lobby', edgeAt(1, 0).toFixed(1), edgeAt(0, 1).toFixed(1)].join();
+  if (id !== floorWas) {
+    floorWas = id;
+    clearLoose();
+    if (!race) Heavy.ground(id, { h: (x, z) => (ice(x, z) ? 0 : -9), size: 11, grip: 0.2, sea: -0.42, wet: (x, z) => !ice(x, z) });
+  }
+  Heavy.step(Math.min(dt, 0.05), about());
+  looseTick(dt);
+}
 function draw(t, dt) {
+  heavyTick(t, Math.min(dt, 0.1));
+  toys(view.mode === 'home' || view.mode === 'lobby', deck, b => b.jump > 3 && snd.thud?.(Math.min(3, b.jump * 0.4)));
+  grove(view.mode === 'home' || view.mode === 'lobby' || view.mode === 'dress', deck, t, Math.min(dt, 0.1));
   if (pend) return; // the old picture stays put under the snow
   const sdt = Math.min(dt, 0.1);
   if (raceOn()) return racing(t, sdt, dt);
@@ -9532,6 +9646,7 @@ function draw(t, dt) {
     stops = stall = 0;
     if (!rep) slow = 1;
   }
+  trail(sdt);
   if (sim && lead > 0) trading(t, sdt);
   else if (sim) {
     if (!rep) slow = !calmly && sim.close && sim.t < sim.close.t + SPAN && (sim.close.b.vx || sim.close.b.vz) && sim.close.b.on ? CREEP : 1;
@@ -9652,6 +9767,28 @@ function draw(t, dt) {
     }
     k.p.g.off = true;
     f.t += ft;
+    if (!f.doll && !f.wet && f.t < 0.1 && f.fate !== 'bones') {
+      k.pose(t, 0.001, f.vx, f.vz);
+      const l = Math.hypot(f.vx, f.vz) || 1;
+      if ((f.doll = k.fall([f.vx, f.vy, f.vz], overEdge))) f.doll.push((f.vx / l) * 1.6 + (Math.random() - 0.5), 0.9, (f.vz / l) * 1.6 + (Math.random() - 0.5), 0.95, (Math.random() - 0.5) * 1.2);
+      if (f.doll && Math.random() < 0.7) shed(k, f.vx * 0.7, 3.4, f.vz * 0.7);
+    }
+    if (f.doll) {
+      const R = k.tumble(t, ft);
+      if (R.y < -0.3 && !f.wet) {
+        const v = Math.hypot(f.vx, f.vz);
+        f.wet = f.t;
+        splash(k.x, k.z);
+        crown(k.x, k.z, 0.7 + v * 0.09);
+        snd.splash();
+      }
+      if (f.t < (f.wet ? f.wet + 1.5 : 5)) return true;
+      k.rise();
+      Object.assign(k, { floating: true, roll: 0, spin: 0, lie: 0, sv: 5, y: -0.9 });
+      k.p.g.off = false;
+      splash(k.x, k.z);
+      return false;
+    }
     f.vy -= 10.5 * ft;
     k.x += f.vx * ft;
     k.z += f.vz * ft;
@@ -9971,6 +10108,7 @@ async function boot(d) {
     home();
   });
   setTimeout(keepFiles, 14000);
+  setTimeout(() => !g && Speed.menuSide(speedy), 2500);
 }
 // Once things are quiet: keep the files on this phone, so next time opens almost at once, and fetch the other skies early.
 async function keepFiles() {

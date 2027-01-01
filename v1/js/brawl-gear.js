@@ -1,7 +1,7 @@
 // What penguins carry in the Flipper Games: two weapons at a time, common, rare and golden ones, the harpoon, and gadgets to
 // put down: an ice mine, an instant wall, a decoy, and a sled for your belly. Rules only.
 import { LAND, floorAt, RH } from './brawl-maps.js';
-import { WEAPONS, active, alive, tell, say, knock, hurt, sight, seen } from './brawl-sim.js';
+import { WEAPONS, active, alive, tell, say, knock, hurt, sight, seen, barrier } from './brawl-sim.js';
 import { TIER } from './brawl-games.js';
 import { haul } from './brawl-ride.js';
 const hyp = Math.hypot,
@@ -78,7 +78,7 @@ export function hook(s, p, ux, uz, A) {
     d = Math.max(0, u - 0.2);
     hit = q;
   }
-  const w = sight(s, x0, z0, x0 + ux * d, z0 + uz * d, Math.max(p.y, hit?.y || 0) > 1.6 ? 3 : 0.8);
+  const w = barrier(s, p, ux, uz, d, hit ? hit.y + 1 : p.y + 1.25);
   if (w) {
     d = w.d;
     hit = null;
