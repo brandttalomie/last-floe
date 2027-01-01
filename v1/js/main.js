@@ -7288,7 +7288,7 @@ function line(prev) {
     $('wind').hidden = true;
     raceAt = now();
     steerTo = 0;
-    wheel = null;
+    wheel = tapper = null;
     raceUI = '';
     openRace(g.X.seed, g.X.len, g.X.land, g.pl, mine(), wears, HOOKS);
     if (g.ph === 'race') {
@@ -7561,7 +7561,7 @@ function grab(e) {
   ready();
   if (wheel && wheel.id !== e.pointerId && now() - wheel.t > 0.05) {
     // one thumb steers, the other one hops: it must never touch the steering
-    tapper = { id: e.pointerId, x: e.clientX, y: e.clientY, t: now() };
+    tapper = { id: e.pointerId, x: e.clientX, y: e.clientY, now: e.clientX, t: now() };
     canvas.setPointerCapture(e.pointerId);
     return e.preventDefault();
   }
@@ -7573,6 +7573,7 @@ function grab(e) {
 }
 canvas.addEventListener('pointermove', e => {
   if (tapper?.id === e.pointerId) {
+    tapper.now = e.clientX;
     const dx = e.clientX - tapper.x,
       dy = e.clientY - tapper.y;
     if (Math.hypot(dx, dy) > 46 && flick(Math.abs(dy) > Math.abs(dx) ? 0 : dx > 0 ? 1 : 2)) Object.assign(tapper, { x: e.clientX, y: e.clientY, t: -9 });
@@ -7701,6 +7702,13 @@ for (const n of ['pointerup', 'pointercancel'])
     if (n === 'pointerup' && wheel.far < 12 && now() - wheel.t < 0.3) jump();
     wheel = null;
     steerTo = 0;
+    if (tapper) {
+      // the thumbs have changed places: the one that is left takes over the steering
+      const q = tapper;
+      tapper = null;
+      wheel = { id: q.id, x: q.now, y: q.y, x0: q.now, t: q.t, far: now() - q.t < 0.3 ? 0 : 99, side: 0 };
+      if (!tiltLive()) anchor(q.now);
+    }
   });
 const TYPING = /INPUT|TEXTAREA|SELECT/;
 const KEY = { ArrowLeft: -1, a: -1, ArrowRight: 1, d: 1 };
