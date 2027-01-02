@@ -1,10 +1,11 @@
 # Versions
 
-## 27 (1 January 2027)
+## 28 (1 January 2027)
 Asked for by Brandt: the blue flash, a calmer waddle, and as little drawn as possible.
 
 - **The blue flash is gone.** A phone that falls behind is given fewer pixels. That wipes the picture, and it was done right after drawing, so the blue page behind the game showed until the next one. Now it waits until just before a new picture is drawn
 - **Nothing is drawn behind your back** (`cull.js`, switch `unseen`): penguins are looked at one by one, with the end of their shadow, and the sea, the peaks and the lab's snow are in pieces. On average 252,000 triangles a view instead of 393,000, and half of them at the lake
+- Arriving somewhere by the map or through a hole no longer draws everything far away for a few frames
 - **The waddle** rocks and bounces a tenth less, for everybody
 
 From Brandt's phone test and his recording of version 25 in the snow lab. The phone: 60 fps, slowest 56 (version 21: 45 and 37). In a blizzard full of explosions 56, slowest 38, still under the 45 we ask for.
@@ -15,6 +16,18 @@ From Brandt's phone test and his recording of version 25 in the snow lab. The ph
 - No empty dark strip where the hint was. The button at the top says Range again once you have walked away from the range
 - The speed test now says what the late frames were waiting for: code, new shaders, shadows or the picture itself
 - Tried and dropped: drawing the kept shadows in four parts. It made no difference that could be measured
+
+## 27 (1 January 2027)
+Asked for by Brandt: a longer downhill through a space that could not exist, that you dive into and ride with the mechanics of Downhill Dash. Built on `main` (26), on the branch `deep-run`.
+
+- **The Deep Run** (`deeprun.js`, `deep.js`, switch `deep`): a hole on the summit, a hole at the foot, 80 m apart. Between them lie 1200 m and a drop of 250. Map, Deep Run, and walk, slide or jump in
+- **The dive**: up, over, and head first down a shaft of ice. Halfway down you change from one place to the other. The same shaft stands in both, and in there you see 9 m, so neither end can give it away. A check compares the last picture of one with the first of the other
+- **Downhill Dash's own riding**, not a copy: steering, carving for a push, jumps and tricks, boosts, gifts, fish, falling ice. Five gifts work here: rocket, life ring, giant, ghost and snowball
+- **New, to try out for Dash**: you come in behind Chef, Sunny and Scarlet at the speed of the fall and have to catch them; brushing past a tree or a rock gives a little push (So close!); your time at 300, 600 and 900 m against your best; the view opens up as you get faster
+- **Three stretches**: a gorge of ice, an open slope through the bones of a whale, a hall of arches
+- **The way out** shoots you from the hole at the foot of the hill. That hole leads back to the top, so it goes downhill for ever
+- New checks (`npm run check -- deep`): six times round, both changes dot by dot, what it costs, leaving halfway, the buttons on four screens
+- Not in here: other players, the rest of Dash's gifts, a shot at somebody from the saddle. **Not measured on a phone, and not reviewed by another chat yet**
 
 ## 26 (1 January 2027)
 Asked for by Brandt: the card house after photos of a real lake house, with its dock, and an open floor inside that is much larger than the outside, reached by a cut. Built on 25, on the branch `card-house`. The plan, with a floor plan: https://claude.ai/artifact/RW1AnF3UVfivbSeLhi1QHz (only its owner can open it).
