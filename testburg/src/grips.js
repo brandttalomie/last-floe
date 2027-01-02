@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GUNS, paint, M as KM, MUZZLE } from './game/brawl-kit.js';
 import { stand } from './game/batch.js';
 import { ink } from './look.js';
+import { SHAPE } from './arms.js';
 const { sin, cos, PI, min, max, sqrt, hypot } = Math,
   V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z),
   mix = (a, b, k) => a + (b - a) * k,
@@ -80,6 +81,9 @@ const BUILD = {
   },
   harpoon: () => split(shorten(mirror(flat(GUNS.harpoon)), -0.2, 0.55), is('dfe9ee')),
   mackerel: () => [flat(GUNS.mackerel)],
+  ballista: () => ((a, b, c) => [a, b, null, c])(...SHAPE.ballista()),
+  boomerang: SHAPE.boomerang,
+  roller: SHAPE.roller,
 };
 // p: where it is, r: which way it points, turn: how far the chest is turned (a right-sided stance), lean: forward, head: [nod, turn, tilt]
 // trig and fore are the two places held, on the weapon. palm: which way the flat of the flipper faces there
@@ -133,6 +137,24 @@ export const GRIP = {
     ready: { p: [-0.26, 0.74, 0.4], r: [-1.55, -0.6, 0], turn: -0.7, lean: 0.02, head: [0, 0, 0] },
     trig: { at: [-0.03, 0, 0.02], palm: [1, 0, 0] }, fore: { at: [0.03, 0, 0.13], palm: [-1, 0, 0] },
   },
+  ballista: {
+    size: 1, how: 'Stock on the chest, left flipper under the bow',
+    carry: { p: [-0.12, 0.62, 0.52], r: [0.45, 0.6, 0], turn: -0.5, lean: 0.05, head: [0, 0, 0] },
+    ready: { p: [-0.17, 0.8, 0.55], r: [0, 0, 0], turn: -0.7, lean: 0.11, head: [0.03, 0, -0.1] },
+    trig: { at: [-0.04, -0.09, -0.05], palm: [1, 0, 0] }, fore: { at: [0, -0.07, 0.28], palm: [0, 1, 0] },
+  },
+  boomerang: {
+    size: 1, how: 'By the tail in both flippers, drawn back from the hips',
+    carry: { p: [-0.2, 0.62, 0.46], r: [-0.9, -0.3, 0], turn: -0.3, lean: 0, head: [0, 0, 0] },
+    ready: { p: [-0.3, 0.84, 0.4], r: [0, 0, 0], turn: -0.6, lean: 0.03, head: [0, 0, 0] },
+    trig: { at: [-0.05, 0, 0.02], palm: [1, 0, 0] }, fore: { at: [0.05, 0, 0.12], palm: [-1, 0, 0] },
+  },
+  roller: {
+    size: 1, how: 'Both flippers on the yoke, the ball out in front',
+    carry: { p: [0, 0.5, 0.52], r: [0.1, 0, 0], turn: 0, lean: 0.08, head: [0, 0, 0] },
+    ready: { p: [0, 0.56, 0.56], r: [0, 0, 0], turn: 0, lean: 0.2, head: [-0.04, 0, 0] },
+    trig: { at: [-0.2, 0, 0], palm: [0, 0, 1] }, fore: { at: [0.2, 0, 0], palm: [0, 0, 1] },
+  },
   snowball: { size: 1, how: 'In the right flipper, the left one points' },
 };
 export const HELD = {};
@@ -143,11 +165,12 @@ const part = (g, on) => {
 };
 export function make(kick, torso) {
   for (const w in BUILD) {
-    const [body, move, back] = BUILD[w](),
+    const [body, move, back, slack] = BUILD[w](),
       root = new T.Group(),
       G = (HELD[w] = { root, geo: [body, move].filter(Boolean) });
-    part(body, root);
+    G.body = part(body, root);
     if (move) G.move = part(move, root);
+    if (slack) G.slack = part(slack, root); // a string with nothing on it
     if (w === 'minigun') G.barrels = part(GUNS.barrels, root);
     if (back) {
       // tanks and a hose round the right side to the lance
@@ -222,7 +245,7 @@ export function pose(p, hand, kick, m) {
   if (m.gun === 'snowball') return ball(p, hand, m);
   eased = m.H?.eased || mine;
   blend(G.carry, G.ready, up);
-  if (m.side && m.gun !== 'mackerel' && m.gun !== 'bazooka') {
+  if (m.side && !['mackerel', 'bazooka', 'roller'].includes(m.gun)) {
     // over the shoulder: held out on the side the camera is on, so that you can see what you have in your flippers
     S.p[0] -= 0.21 * m.side;
     S.p[2] -= 0.05 * m.side;
@@ -257,6 +280,36 @@ export function pose(p, hand, kick, m) {
   }
   if (H.move) H.move.position.set(0, 0, 0), (H.move.visible = true);
   const u = m.since;
+  if (m.gun === 'ballista') {
+    // the left flipper takes the string back, and the next icicle with it
+    const q = ease(min(1, max(0, (u - 0.3) / 0.34))),
+      w = ease(min(1, max(0, (u - 0.1) / 0.18))) * (1 - ease(min(1, max(0, (u - 0.66) / 0.14))));
+    H.move.visible = u > 0.3;
+    H.move.position.z = 0.26 * (1 - q);
+    if (H.slack) H.slack.visible = u <= 0.3;
+    fore = fore.map((v, i) => mix(v, [0.07, 0.02, 0.27 - 0.24 * q][i], w));
+    S.p[2] -= 0.06 * w;
+    S.r[0] += 0.2 * w;
+  }
+  if (m.gun === 'boomerang') {
+    // back from the hips, then flat across. The flippers stay up while it is away, to catch it
+    S.turn -= 0.45 * m.wind;
+    S.p[0] -= 0.1 * m.wind;
+    S.p[2] -= 0.14 * m.wind;
+    if (u < 0.34) {
+      const k = bell(u / 0.34);
+      S.turn += 0.9 * k;
+      S.r[1] += 0.9 * k;
+      S.lean += 0.14 * k;
+    }
+    if (H.body) H.body.visible = !m.away;
+  }
+  if (m.gun === 'roller') {
+    S.p[0] -= 0.14 * m.side;
+    S.lean += 0.1 * m.wind;
+    S.p[2] += 0.16 * bell(u / 0.3); // a shove sends it off
+    S.lean += 0.16 * bell(u / 0.4);
+  }
   if (m.gun === 'shotgun') {
     slide = bell((u - 0.2) / 0.32);
     H.move.position.z = -0.13 * slide;

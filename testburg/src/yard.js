@@ -10,7 +10,7 @@ import { V } from './util.js';
 const { min, max, hypot, round, PI } = Math,
   $ = i => document.getElementById(i),
   ORDER = ['wood', 'snow', 'ice', 'stone'],
-  CALL = { shotgun: 'Shotgun', rifle: 'Rifle', minigun: 'Minigun', sniper: 'Sniper', bazooka: 'Bazooka', flame: 'Flamer', harpoon: 'Harpoon', mackerel: 'Mackerel', snowball: 'Snowball', test: 'Test weapon' },
+  CALL = { shotgun: 'Shotgun', rifle: 'Rifle', minigun: 'Minigun', sniper: 'Sniper', bazooka: 'Bazooka', flame: 'Flamer', harpoon: 'Harpoon', mackerel: 'Mackerel', snowball: 'Snowball', test: 'Test weapon', ballista: 'Icicle', boomerang: 'Fish', roller: 'Snow Roller' },
   AWAY = 24, // this far off, and for so long: then it mends itself
   PATIENCE = 20;
 let toast = () => {},

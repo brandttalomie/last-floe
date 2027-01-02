@@ -1,13 +1,15 @@
 # Versions
 
-## 31 (1 January 2027)
+## 31 (2 January 2027)
 Everything that was finished on separate branches, joined. Several of them used the same number for different things: every entry below is kept, with the branch it came from.
 
+- From `main` its 30 (Weapons testing, `testburg-weapons`). The crossbow, the fish and the roller were made without knowing of the buildings that break: now they break them too, by the same rules as the rest
 - From `deep-run-fixes` (its 30), `card-house-fixes` (its 27), `testburg-breakable` (its 28) and `combine-v1` (tears made ready behind the loading screen)
 - The camera of 29 and the card house that makes way for it both stay: five lines of sight are tried, and what the card house takes out of the way is not among them. A breakable building does count as a wall
 - Shots, throws and heavy things all start from how high your feet are (`foot()` in `main.js`), on a dock, a porch or what fell of a cabin
+- `main.js` is split: the renderer, the sun and the loop are in `picture.js`, getting ready behind the loading screen in `ready.js`. Nothing else changed by that: draws, triangles, textures and bytes in 14 places were the same before and after
 - In `../v1`: `m1` (the camera of Penguin Slide and Downhill Dash) and `clips-recruit` (clips of wipeouts). Both ran the slide ahead of time to see who goes in; the one of `m1` stays, because it also frames your own, moves without jolts and has a test
-- **The code is 1534 KB, over the limit of 1500.** No branch was over it alone. The limit stays: parts that are only needed in one place should be fetched there
+- **The code is 1547 KB, over the limit of 1500.** No branch was over it alone: `main` was at 1499, and the breakable buildings and the Deep Run fixes come on top. The limit stays: parts that are only needed in one place should be fetched there
 
 ## 30 on the branch `deep-run-fixes` (1 January 2027)
 What Brandt found in the Deep Run of 27, on the branch `deep-run-fixes`.
@@ -20,6 +22,24 @@ What Brandt found in the Deep Run of 27, on the branch `deep-run-fixes`.
 - Loading now also prepares clothes that only one penguin wears. By chance they could hold up the first shot
 - New checks: touching each of them, leaning, where the gifts are drawn
 - **Tilt and speed not tried on a real phone, and not reviewed by another chat yet**
+
+## 30 (1 January 2027)
+Asked for by Brandt: Weapons testing back where he can find it, and the experimental weapons made good enough to fight with. Branch `testburg-weapons`, built on `main` (29).
+
+**Why it seemed lost.** It was never taken out. Since the town opens as a game, its button is folded away under Tools. Now it is on the map, and a button comes up where you stand at the range. On a phone a snowman of the range stood right in front of its camera too: the snowmen and their flags step aside while it is open.
+
+**What was wrong with the three weapons**, measured on 28: from the tap until something left, the Snow Roller took 2.1 seconds, the Icicle Crossbow 1.7 and the Fish Boomerang 0.6. They only worked in the town view, without cross, Aim, hold or Perfect, did no harm, and a fight did not allow them.
+
+**Now** (`arms.js`, switch `newarms`) they are weapons like the others: in your own flippers, over the shoulder and in first person, tap or hold, Perfect when let go at the right moment, and allowed in a fight. Each has a reason to be picked:
+
+- **Icicle Crossbow**: always loaded. Quiet, so nobody turns on you. A perfect one goes through one penguin into the next
+- **Fish Boomerang**: hits going out, and harder coming back to wherever you are by then. Hit somebody and the next throw is stronger, up to three times. A miss starts that over
+- **Snow Roller**: the ball grows while you hold and walk, stops what is shot at you from in front, and bowls over a row
+- One rival in a weapons battle carries the crossbow too
+- Weapons testing: Fight with it takes one straight into town. The page of each shows your shots, hits and knockdowns so far, to help with Keep, Change or Drop. The machines there are quicker as well
+- A computer player that never misses the cross fought twelve weapons battles with each. Won: crossbow 12 (15 to 22 seconds), boomerang 12 (17 to 27), roller 10 (11 to 23). Rifle, shotgun and sniper: 12 each, in 11 to 17. So all three can win, a little slower than the guns. That says nothing about how they feel
+- New checks: `npm run check -- newarms`
+- The code is 1499 KB of the 1500 allowed. The next big part needs room made for it first
 
 ## 29 (1 January 2027)
 Asked for by Brandt, with a recording of 28 on his phone (2 min 39 s, 59 to 60 new pictures a second): the major faults in it. Not in here: the branch `card-house-fixes`, which calls itself 27.

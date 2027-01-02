@@ -12,6 +12,7 @@ const GUNS = ['rifle', 'shotgun', 'rifle', 'sniper', 'shotgun', 'bazooka'],
     shotgun: { far: 4, rest: [1.7, 2.8], wind: 0.65, off: 0.25 },
     sniper: { far: 9, rest: [3.6, 5.5], wind: 1.35, off: 0.2 },
     bazooka: { far: 7.5, rest: [4.5, 7], wind: 1, off: 0.7 },
+    ballista: { far: 7.5, rest: [2.6, 4.2], wind: 0.9, off: 0.24 },
   };
 let C;
 export const TOUGH = 240, // health in a weapons battle, so that it lasts longer than a burst
@@ -22,7 +23,7 @@ export function start(kind) {
   Object.assign(F, { on: true, kind, t: -3, hp: 100, over: '', place: 0, hitAt: -9, out: 0 });
   C.me.out = false;
   C.birds.forEach((b, i) => {
-    Object.assign(b, { out: false, cold: 0, hp: kind === 'snow' ? 100 : TOUGH, plan: null, arms: kind === 'snow' ? 'snowball' : GUNS[i % 6] });
+    Object.assign(b, { out: false, cold: 0, hp: kind === 'snow' ? 100 : TOUGH, plan: null, arms: kind === 'snow' ? 'snowball' : i % 6 === 4 && C.fresh() ? 'ballista' : GUNS[i % 6] });
     b.f = { rest: 0.4 + random() * 2, move: 0, pick: 0, dodge: 1, at: null, up: 0 };
   });
 }
@@ -114,7 +115,7 @@ export function think(b, dt) {
     b.yaw += max(-5 * dt, min(5 * dt, turn(b.yaw, atan2(o.x - b.x, o.z - b.z))));
     if (P.t > S.wind && !P.done) {
       P.done = 1;
-      const T1 = b.arms === 'snowball' ? D / 11 : b.arms === 'bazooka' ? D / 15 : 0.12,
+      const T1 = b.arms === 'snowball' ? D / 11 : b.arms === 'bazooka' ? D / 15 : b.arms === 'ballista' ? D / 24 : 0.12,
         lead = 0.5 + random() * 0.6,
         [vx, vz] = o === me ? [C.walk.vx, C.walk.vz] : [o.vx || 0, o.vz || 0],
         off = S.off * (0.6 + D * 0.08);
