@@ -10,6 +10,7 @@ import { Rig } from './rig.js';
 import { WEAPONS as SET } from './contraptions.js';
 import { TRIAL, icicle, herring } from './trial.js';
 import { said, judge, did } from './note.js';
+import { score } from './arms.js';
 // new ones go last, so a number always means the same weapon
 const WEAPONS = [...SET, ...TRIAL];
 const $ = i => document.getElementById(i),
@@ -453,6 +454,10 @@ function pick(i) {
   $('rWorn').textContent = W.worn;
   $('rWorks').textContent = W.works;
   $('rPick').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.value === i)));
+  $('rTake').textContent = W.test ? 'Fight with it' : 'Use in town';
+  const sofar = W.test ? score(W.id) : '';
+  $('rStat').hidden = !sofar;
+  $('rStat').lastChild.textContent = sofar;
   $('rSay').hidden = !W.test; // only the undecided ones need deciding
   verdict();
   $('rTags').replaceChildren(
@@ -615,6 +620,7 @@ function take() {
   const i = S.i;
   if (S.walk) $('rWalk').click();
   open(false);
+  if (W.test && api.fight(W.id)) return;
   range.out = true;
   root.visible = true;
   man.base.visible = false;

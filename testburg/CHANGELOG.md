@@ -1,5 +1,23 @@
 # Versions
 
+## 30 (1 January 2027)
+Asked for by Brandt: Weapons testing back where he can find it, and the experimental weapons made good enough to fight with. Branch `testburg-weapons`, built on `main` (29).
+
+**Why it seemed lost.** It was never taken out. Since the town opens as a game, its button is folded away under Tools. Now it is on the map, and a button comes up where you stand at the range. On a phone a snowman of the range stood right in front of its camera too: the snowmen and their flags step aside while it is open.
+
+**What was wrong with the three weapons**, measured on 28: from the tap until something left, the Snow Roller took 2.1 seconds, the Icicle Crossbow 1.7 and the Fish Boomerang 0.6. They only worked in the town view, without cross, Aim, hold or Perfect, did no harm, and a fight did not allow them.
+
+**Now** (`arms.js`, switch `newarms`) they are weapons like the others: in your own flippers, over the shoulder and in first person, tap or hold, Perfect when let go at the right moment, and allowed in a fight. Each has a reason to be picked:
+
+- **Icicle Crossbow**: always loaded. Quiet, so nobody turns on you. A perfect one goes through one penguin into the next
+- **Fish Boomerang**: hits going out, and harder coming back to wherever you are by then. Hit somebody and the next throw is stronger, up to three times. A miss starts that over
+- **Snow Roller**: the ball grows while you hold and walk, stops what is shot at you from in front, and bowls over a row
+- One rival in a weapons battle carries the crossbow too
+- Weapons testing: Fight with it takes one straight into town. The page of each shows your shots, hits and knockdowns so far, to help with Keep, Change or Drop. The machines there are quicker as well
+- A computer player that never misses the cross fought twelve weapons battles with each. Won: crossbow 12 (15 to 22 seconds), boomerang 12 (17 to 27), roller 10 (11 to 23). Rifle, shotgun and sniper: 12 each, in 11 to 17. So all three can win, a little slower than the guns. That says nothing about how they feel
+- New checks: `npm run check -- newarms`
+- The code is 1499 KB of the 1500 allowed. The next big part needs room made for it first
+
 ## 29 (1 January 2027)
 Asked for by Brandt, with a recording of 28 on his phone (2 min 39 s, 59 to 60 new pictures a second): the major faults in it. Not in here: the branch `card-house-fixes`, which calls itself 27.
 
