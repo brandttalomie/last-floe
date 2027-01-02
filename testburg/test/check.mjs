@@ -15,8 +15,8 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'deep', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones', 'unseen'],
-  QUICK = ['unseen', 'lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'deep', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones', 'unseen', 'view'],
+  QUICK = ['unseen', 'view', 'lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
   took = [];
@@ -2155,6 +2155,88 @@ try {
     });
     say(!was.length && !errs.length, 'switched off, the card cabin and its dock are back', [...was, ...errs].join(', '));
     await o.close();
+  });
+  // what his recording of version 28 showed: the camera on the lift, trees over you, the magnifying glass of an iPhone, words over you in a race
+  await part('view', async () => {
+    const m = await open(browser, url, { width: 300, height: 566, touch: true, play: true });
+    const v = await m.evaluate(() => {
+      const T = testburg, out = {}, at = () => { const c = T.cam.position, g = T.me.k.p.g.position; return [c.x - g.x, c.y - g.y, c.z - g.z]; };
+      T.reset();
+      T.travel('hill');
+      T.DO.lift();
+      let was = null, seat = 0, most = 0, near = 99, lost = 0;
+      for (let i = 0; i < 2400 && (T.me.ride || i < 5); i++) {
+        T.step(1 / 60, 1, true);
+        const o = at();
+        if (T.time() < T.me.ride?.at + 1.6) { was = null; continue; } // it is still swinging round
+        if (!T.me.ride) break;
+        seat++;
+        near = Math.min(near, Math.hypot(...o));
+        if (was) most = Math.max(most, Math.hypot(...o.map((q, k) => q - was[k])));
+        const p = T.me.k.p.g.position.clone();
+        p.y += 0.6;
+        p.project(T.cam);
+        if (Math.abs(p.x) > 0.95 || Math.abs(p.y) > 0.95) lost++;
+        was = o;
+      }
+      out.lift = { seat, most, near, lost };
+      // off at the top: the view swings round, no more than some degrees a picture
+      let q0 = T.cam.quaternion.clone(), turn = 0;
+      for (let i = 0; i < 120; i++) { T.step(1 / 60, 1, true); turn = Math.max(turn, 2 * Math.acos(Math.min(1, Math.abs(T.cam.quaternion.dot(q0)))) * 57.3); q0 = T.cam.quaternion.clone(); }
+      out.turn = turn;
+      // right in front of a tree you are still there to see
+      const wood = T.scene.children.filter(o => o.isInstancedMesh && o.material.defines?.TREE !== undefined).map(o => [o.instanceMatrix.array[12], o.instanceMatrix.array[14]]).find(([a, b]) => a < -20 && b > -15 && b < 20);
+      const seen = () => {
+        T.travel('village');
+        T.step(1 / 60, 20);
+        const put = () => Object.assign(T.me, { x: wood[0], z: wood[1] + 1.2, yaw: Math.PI, y: undefined });
+        put();
+        T.orbit.az = 0;
+        T.step(1 / 60, 40);
+        put();
+        T.step(1 / 60, 8);
+        const c = document.createElement('canvas'), g = T.R.domElement;
+        c.width = 75;
+        c.height = 141;
+        const q = c.getContext('2d');
+        q.drawImage(g, 0, 0, 75, 141);
+        const d = q.getImageData(0, 0, 75, 90).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] > d[i + 2] * 1.25 && d[i] > 50) n++;
+        return n;
+      };
+      out.tree = seen();
+      // a second touch that stays down brings up a magnifying glass, unless the touch is refused
+      const refused = id => { const e = new Event('touchstart', { bubbles: true, cancelable: true }); document.getElementById(id).dispatchEvent(e); return e.defaultPrevented; };
+      out.touch = ['view', 'stick', 'bThrow', 'bFast', 'bSlide'].filter(id => !refused(id));
+      out.click = ['bMap', 'bFight', 'bAim'].filter(refused); // these wait for a click, and would never get one
+      // the race: in the air you are never above the picture nor under the words
+      T.travel('deep');
+      T.step(1 / 60, 10);
+      T.DO.dive();
+      const S = T.deep.S;
+      let top = 0, over = 0, air = 0;
+      for (let i = 0; i < 4000 && (S.on || i < 60); i++) {
+        T.step(1 / 60, 1, true);
+        if (S.ph !== 'ride') continue;
+        if (S.r.a < 0.1 && i % 40 === 0) T.deep.jump();
+        const p = T.me.k.p.g.position.clone();
+        p.y += 0.9;
+        p.project(T.cam);
+        if (S.r.a > 0.5) air++;
+        top = Math.max(top, p.y);
+        const w = document.getElementById('dSay').getBoundingClientRect(), y = ((1 - p.y) / 2) * innerHeight;
+        if (w.height && y > w.top && y < w.bottom) over++;
+      }
+      T.deep.stop();
+      return { ...out, top, over, air };
+    });
+    say(v.lift.seat > 300 && v.lift.most < 0.3 && v.lift.near > 3 && !v.lift.lost && !m.errors.length, 'on the lift the camera keeps its distance, past every post', `${v.lift.seat} pictures, moved ${v.lift.most.toFixed(2)} m at most in one, never nearer than ${v.lift.near.toFixed(1)} m ${m.errors.join(', ')}`);
+    say(v.turn < 8, 'getting off, the view swings round and does not jump', `${v.turn.toFixed(1)} degrees in a picture`);
+    say(v.tree > 60, 'a tree over you lets you show through', `${v.tree} dots of you`);
+    say(!v.touch.length && !v.click.length, 'no magnifying glass over the pad, and every button still works', [...v.touch, ...v.click].join(', '));
+    say(v.air > 60 && v.top < 0.8 && !v.over, 'in the air of a race you are in the picture, and no words lie over you', `${v.air} pictures in the air, ${v.top.toFixed(2)} up, ${v.over} under words`);
+    await m.close();
   });
   await part('unseen', async () => {
     const m = await open(browser, url, { width: 240, height: 453, touch: true, play: true });

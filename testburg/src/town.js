@@ -60,19 +60,22 @@ export const uG = { trail: { value: trails.t }, blood: { value: blood.t }, k: { 
     Object.assign(s.uniforms, { uTr: uG.trail, uBl: uG.blood, uGk: uG.k, uGw: uG.w, uMid: mid });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sh; varying float vSh; varying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vSh = sh; vWp = (modelMatrix * vec4(position, 1.)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSh; varying vec3 vWp; uniform sampler2D uTr, uBl; uniform vec4 uGk, uGw; uniform vec2 uMid; float gRock, gIce, gPond; vec2 gSl;')
+      .replace('#include <common>', '#include <common>\nvarying float vSh; varying vec3 vWp; uniform sampler2D uTr, uBl; uniform vec4 uGk, uGw; uniform vec2 uMid; float gRock, gIce, gPond, steepN; vec2 gSl;')
       .replace(
         '#include <map_fragment>',
         `vec2 q = vWp.xz, qx = dFdx(q), qy = dFdy(q); vec4 a1 = vec4(.5); if (uF1.z > 0.) a1 = texture2D(uWarp, q * .058); vec4 a2 = texture2D(uWarp, q.yx * .21 + .37), a3 = vec4(.5, .5, .47, 1.); float eyeD = length(vViewPosition) - uLn.x;
         // what has faded out at that distance is not looked up. How fine it is has to be worked out before any branch, or its edge would shimmer
         if (eyeD < 24.) a3 = mix(textureGrad(uWarp, q * .9, qx * .9, qy * .9), a3, smoothstep(16., 24., eyeD));
+        // looked up from above, a steep bank is one long smear: there the same snow is looked up from the side
+        { vec3 wN = inverseTransformDirection(normalize(vNormal), viewMatrix); float st = smoothstep(.8, .6, wN.y); vec2 sq = abs(wN.x) > abs(wN.z) ? vec2(q.y, vWp.y) : vec2(q.x, vWp.y), sx = dFdx(sq), sy = dFdy(sq); steepN = st;
+          if (st > 0.) { a1 = mix(a1, textureGrad(uWarp, sq * .058, sx * .058, sy * .058), st * step(.001, uF1.z)); a2 = mix(a2, textureGrad(uWarp, sq.yx * .21 + .37, sx.yx * .21, sy.yx * .21), st); if (eyeD < 24.) a3 = mix(a3, mix(textureGrad(uWarp, sq * .9, sx * .9, sy * .9), vec4(.5, .5, .47, 1.), smoothstep(16., 24., eyeD)), st); } }
         gSl = ((a1.xy - .5) * 1.5 + (a2.yx - .5) * .6 + (a3.xy - .5) * .22 * smoothstep(16., 3., length(vViewPosition) - uLn.x)) * uF1.z;
         diffuseColor.rgb *= 1. + (a1.b - .47) * .3 * uF1.z;
         // finished: ripples the wind has drawn across the snow, long and low, in patches, with blue in the hollows. They fade out before they
         // could shimmer. This is what the empty part of the picture is made of, so it has to be worth looking at
         float rip = 0.;
         if (uFin > 0.) { float far = smoothstep(17., 4., length(vViewPosition) - uLn.x * .9); vec2 rq = vec2(q.x * .28 + q.y * .1, q.y * 1.15 - q.x * .32) + (a1.xy - .5) * .5;
-          rip = uFin * smoothstep(.3, .5, a2.b * .5 + a1.b * .5); vec2 rx = dFdx(rq), ry = dFdy(rq); if (rip > .003) { vec4 r1 = textureGrad(uWarp, rq * .5, rx * .5, ry * .5), r2 = textureGrad(uWarp, rq * 1.3 + .3, rx * 1.3, ry * 1.3);
+          rip = uFin * (1. - steepN) * smoothstep(.3, .5, a2.b * .5 + a1.b * .5); vec2 rx = dFdx(rq), ry = dFdy(rq); if (rip > .003) { vec4 r1 = textureGrad(uWarp, rq * .5, rx * .5, ry * .5), r2 = textureGrad(uWarp, rq * 1.3 + .3, rx * 1.3, ry * 1.3);
           gSl += (vec2(.12, -.95) * ((r1.g - .5) * 2.4 + (r2.g - .5) * 1.1) * (.35 + .65 * far) + (r1.xy - .5) * .2) * rip;
           diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.70, .80, .95), vec3(1.05), smoothstep(.36, .56, r1.b * .6 + r2.b * .4)), rip * (.4 + .6 * far)); }
           diffuseColor.rgb *= mix(vec3(1.), vec3(.86, .91, .985), uFin * .8 * smoothstep(.56, .34, a1.b)); }
@@ -441,6 +444,7 @@ function pine(s0) {
   }
   return all(P);
 }
+mats.tree.defines = { ...mats.tree.defines, TREE: '' };
 mats.tree.onBeforeCompile = s => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uF3;').replace(
     '#include <begin_vertex>',
@@ -499,7 +503,7 @@ for (const [x, z, k] of [
     stems.push([x, z]);
   }
   // one draw for each part of the island, so the trees behind your back are left out
-  const M = snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3 } }), '(.6 - .32 * uOne)'),
+  const M = snowy(std({ side: T.DoubleSide, defines: { STANDARD: '', GRAIN: 3, TREE: '' } }), '(.6 - .32 * uOne)'),
     m = new T.Matrix4(),
     parts = new Map();
   L.forEach(([x, z], i) => {
