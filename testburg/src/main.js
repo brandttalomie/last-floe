@@ -2302,7 +2302,7 @@ function look(dt) {
     cam.position.lerpVectors(cut.p, C.copy(cam.position), u);
     cam.quaternion.slerpQuaternions(cut.q, cam.quaternion.clone(), u);
   }
-  if (deep.S.on) viewGun.visible = false, (me.k.p.g.visible ||= !(deep.S.r?.ghost > 0)), deep.view(cam, dt, innerWidth < innerHeight, calm);
+  if (deep.S.on) viewGun.visible = false, (me.k.p.g.visible = !deep.S.blink), deep.view(cam, dt, innerWidth < innerHeight, calm);
   // the Deep Run lies high above the sea, where the haze would be gone: as thick there as down here, and a little more, so its far end fades.
   // Worked out after you have moved: one picture with the haze of the other place would give the change away
   if (deep.S.on && deep.below(me.x)) U.uHz.value.x = 2.1 * base.haze * sky.fog * Math.exp(max(0, cam.position.y) * U.uHz.value.y);
@@ -2592,11 +2592,13 @@ function dive(which) {
   if (ptr) clearTimeout(ptr.timer);
   Object.assign(me, { sl: 0, run: null, air: false, fast: false });
   toast('');
+  // chosen last time. An iPhone asks again after each visit, and only when you have just tapped something
+  if (!deep.lean.on && store.get('lean', false)) deep.setLean(true);
   deep.dive(which, cam);
 }
 const plunge = () => on('deep') && walk.roam && !me.air && dive(deep.close(me, 1.95));
 deep.wire({
-  me, walk, snd, store,
+  me, walk, snd, store, toast,
   jolt: v => jolt(v),
   sound: (k, ph) => on('town') && hum('wind', 380 + 900 * k, ph === 'ride' ? 0.9 : 2.5, 0.05 + 0.2 * k * k, 'bandpass'),
   leave: () => (deep.stop(), travel('deep')),
@@ -4061,6 +4063,15 @@ async function warm() {
     scene.add(o);
     return o;
   });
+  // and one at a time: somebody who is the only one to wear a thing has it drawn by itself, and that is another shader
+  for (const m of [KM.steel, ...warmMats()]) {
+    const o = new T.Mesh(paint(new T.SphereGeometry(0.1, 8, 6), '#ffffff'), m);
+    o.position.set(0, 1, 0);
+    o.castShadow = o.receiveShadow = true;
+    o.frustumCulled = false;
+    scene.add(o);
+    many.push(o);
+  }
   // and every kind of shadow. three.js only makes a new one when it goes from a heap to a loose thing or back, so they take turns
   for (const [heap, thin] of [[1, 0], [0, 1], [1, 1], [0, 0]]) {
     const g1 = new T.SphereGeometry(0.1, 8, 6).translate(0, 1, 0),

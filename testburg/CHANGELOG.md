@@ -1,5 +1,17 @@
 # Versions
 
+## 28 (1 January 2027)
+What Brandt found in the Deep Run of 27, on the branch `deep-run-fixes`.
+
+- **Everything you touch now answers.** Rivals shove you and you shove them, and there is a slipstream behind them, as in Downhill Dash: 27 had left that out, so you went right through each other. For a moment after a fall nothing can hurt you; you blink for as long as that lasts, and still bounce off what you meet (Lucky!). The lamp poles and the whale's ribs are solid. What became of a snowball is always told
+- **Tilt to steer**: a button under Leave. The same sum as in the game, a thumb on the pad goes first, and it is remembered. In the Claude phone app a page is not allowed to feel the phone lean, and then it says so; in the phone's browser it works. An iPhone asks for leave
+- **Gifts are acted out**: the snowball is pressed together in a flipper, goes up behind and over past the head, flies in an arc and rolls its victim up; a rocket fish is strapped on, lights, shakes you and falls off; a giant thumps along and the camera makes room; the ghost is a real ghost; the life ring is round your belly and bursts
+- A snowball with nobody near stays in your flipper
+- The track behind you no longer has teeth at high speed
+- Loading now also prepares clothes that only one penguin wears. By chance they could hold up the first shot
+- New checks: touching each of them, leaning, where the gifts are drawn
+- **Tilt and speed not tried on a real phone, and not reviewed by another chat yet**
+
 ## 27 (1 January 2027)
 Asked for by Brandt: a longer downhill through a space that could not exist, that you dive into and ride with the mechanics of Downhill Dash. Built on `main` (26), on the branch `deep-run`.
 

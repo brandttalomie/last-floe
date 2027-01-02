@@ -1900,6 +1900,109 @@ try {
     say(seam.every(q => q.far > 500 && !q.blank && q.off < 3), 'nothing in the picture gives the change away', seam.map(q => `${q.off.toFixed(1)}% of the dots differ, ${q.far.toFixed(0)} m apart`).join('; '));
     const cost = await m.evaluate(() => (testburg.travel('deep'), testburg.step(1 / 60, 10, true), testburg.DO.dive(), ridden(1, 45)));
     say(cost.most <= limit.calmDraws && cost.tri <= limit.calmTriangles, 'the whole way costs no more than the town may', `${cost.most} / ${Math.round(cost.tri / 1000)}k`);
+    // what Brandt found in 27: touching somebody or something and nothing happens, no steering by leaning, gifts that only happen in words
+    const touch = await m.evaluate(() => {
+      const T = testburg, S = T.deep.S, K = T.deep.K, C = T.deep.C, bad = [], sayIt = () => document.getElementById('dSay').textContent;
+      T.travel('deep');
+      T.step(1 / 60, 10, true);
+      T.DO.dive();
+      for (let i = 0; i < 400 && S.ph !== 'ride'; i++) T.step(1 / 60, 1, true);
+      const clear = (s, x = 0) => {
+        Object.assign(S.r, { s, x, v: 25, vx: 0, a: 0, va: 0, tum: 0, inv: 0, big: 0, ghost: 0, ring: 0, boost: 0, item: -1, bump: 0, got: {}, u: 0, dr: 0, ht: 0 });
+        S.balls.length = 0;
+        S.bots.forEach((b, i) => Object.assign(b.r, { s: s + 400 + i * 20, tum: 0, inv: 0, a: 0, ring: 0, big: 0, ghost: 0, bump: 0, item: -1 }));
+        T.walk.x = 0;
+      };
+      const near = C.things.filter(q => q.t !== K.FISH),
+        empty = s => !near.some(q => q.s > s - 15 && q.s < s + 22),
+        flat = [...Array(1000).keys()].map(i => 60 + i).filter(empty);
+      // a rival, from either side
+      for (const side of [-1, 1]) {
+        clear(flat[30]);
+        Object.assign(S.bots[0].r, { s: S.r.s + 0.3, x: side * 0.8, v: 25 });
+        const n = S.felt;
+        T.step(1 / 60, 2, true);
+        if (S.felt === n || S.r.vx * side >= -2) bad.push('you go through a rival');
+      }
+      // a rock and a tree, fresh, and in the moment after a fall when nothing can hurt you
+      for (const kind of [K.ROCK, K.TREE]) for (const inv of [0, 2]) {
+        const q = C.things.find(q => q.t === kind && q.s > 100);
+        clear(q.s - 4, q.x + 0.2);
+        S.r.inv = inv;
+        const n = S.felt;
+        T.step(1 / 60, 20, true);
+        if (S.felt === n) bad.push(`nothing happens at a ${kind === K.ROCK ? 'rock' : 'tree'}${inv ? ' right after a fall' : ''}`);
+      }
+      // a lamp pole at the edge
+      {
+        const s = [...Array(40).keys()].map(i => i * 24).find(s => s > 100 && empty(s));
+        clear(s - 3, K.wide(C, s - 3) + 1.15);
+        const n = S.felt;
+        T.step(1 / 60, 12, true);
+        if (S.felt === n) bad.push('you go through a lamp pole');
+      }
+      // thrown at each other: it is always told what became of it
+      for (const to of [0, 1]) {
+        clear(flat[60]);
+        const a = to ? S.bots[0].r : S.r, b = to ? S.r : S.bots[0].r;
+        Object.assign(S.bots[0].r, { s: S.r.s + (to ? -12 : 12), x: 0, v: 25 });
+        a.item = K.SNOW;
+        const n = S.felt;
+        T.deep.use(a, to ? 'Chef' : null);
+        T.step(1 / 60, 75, true);
+        if (S.felt < n + 2 || b.tum <= 0 && b.inv <= 0) bad.push(to ? 'a snowball at you does nothing' : 'your snowball does nothing');
+      }
+      // with nobody there it stays in your flipper
+      clear(flat[60]);
+      S.r.item = K.SNOW;
+      T.deep.use();
+      if (S.r.item !== K.SNOW || !/Nobody/.test(sayIt())) bad.push('a snowball thrown at nobody is lost');
+      // gifts are drawn on the body, also at full speed
+      clear(flat[60]);
+      S.r.item = K.ROCKET;
+      T.deep.use();
+      T.step(1 / 60, 24, true);
+      const r = T.deep.giftMeshes().rock, g = T.me.k.p.g.position;
+      if (!r.visible || Math.hypot(r.instanceMatrix.array[12] - g.x, r.instanceMatrix.array[14] - g.z) > 0.5) bad.push('the rocket is not on your back');
+      clear(flat[60]);
+      S.r.item = K.BIG;
+      T.deep.use();
+      T.step(1 / 60, 40, true);
+      if (T.me.k.big < 1.7) bad.push('a giant is not big');
+      clear(flat[60]);
+      S.r.ring = 1;
+      T.step(1 / 60, 2, true);
+      if (!T.me.k.ringOn) bad.push('you cannot see the life ring');
+      S.r.ring = 0;
+      T.step(1 / 60, 2, true);
+      if (T.me.k.ringOn) bad.push('the life ring stays on');
+      return bad;
+    });
+    say(!touch.length, 'nothing is touched without a sign of it, and gifts show on the body', [...new Set(touch)].join(', '));
+    const leant = await m.evaluate(async () => {
+      const T = testburg, S = T.deep.S, out = [];
+      const tip = (beta, gamma) => { for (let i = 0; i < 12; i++) dispatchEvent(Object.assign(new Event('deviceorientation'), { beta, gamma })); };
+      tip(50, 0);
+      await T.deep.setLean(true);
+      out.push(T.deep.lean.on);
+      for (const g of [25, -25, 0]) {
+        Object.assign(S.r, { s: 60, x: 0, vx: 0, u: 0, tum: 0, a: 0, inv: 9, v: 22 });
+        T.walk.x = 0;
+        for (let i = 0; i < 20; i++) tip(50, g), T.step(1 / 60, 1, true);
+        out.push(+S.r.u.toFixed(2));
+      }
+      // a thumb on the pad goes first
+      T.walk.x = -1;
+      for (let i = 0; i < 20; i++) tip(50, 25), T.step(1 / 60, 1, true);
+      out.push(+S.r.u.toFixed(2));
+      T.walk.x = 0;
+      await T.deep.setLean(false);
+      tip(50, 25);
+      out.push(T.deep.lean.now());
+      T.deep.stop();
+      return out;
+    });
+    say(leant[0] && leant[1] > 0.3 && leant[2] < -0.3 && Math.abs(leant[3]) < 0.1 && leant[4] < -0.8 && leant[5] === 0, 'leaning the phone steers, and a thumb goes first', leant.join(', '));
     const ends = await m.evaluate(() => {
       const T = testburg, S = T.deep.S, bad = [];
       for (const [n, f] of [['the map', () => T.travel('lake')], ['Reset', () => T.reset()], ['Leave', () => document.getElementById('dQuit').click()], ['a fight', () => T.startFight('snow')]]) {
@@ -1927,7 +2030,7 @@ try {
         T.step(1 / 60, 10, true);
         T.DO.dive();
         for (let i = 0; i < 200; i++) T.step(1 / 60, 1, true);
-        const R = ['dTop', 'dQuit', 'dJump', 'dItem', 'stick'].map(id => [id, document.getElementById(id).getBoundingClientRect()]), bad = [];
+        const R = ['dTop', 'dQuit', 'dJump', 'dItem', 'stick', 'dLean'].filter(id => !document.getElementById(id).hidden).map(id => [id, document.getElementById(id).getBoundingClientRect()]), bad = [];
         R.forEach(([a, r], i) => {
           if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push(a + ' off the screen');
           if (a !== 'dTop' && Math.min(r.width, r.height) < 44) bad.push(a + ' too small');
