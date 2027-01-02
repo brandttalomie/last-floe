@@ -20,7 +20,7 @@ export const TOUGH = 240, // health in a weapons battle, so that it lasts longer
 export const init = c => (C = c);
 export const standing = () => C.birds.filter(b => !b.out).length;
 export function start(kind) {
-  Object.assign(F, { on: true, kind, t: -3, hp: 100, over: '', place: 0, hitAt: -9, out: 0 });
+  Object.assign(F, { on: true, kind, t: -3, hp: 100, over: '', place: 0, hitAt: -9, out: 0, end: 0, snowstorm: kind === 'snow' && C.storm(), pressure: false });
   C.me.out = false;
   C.birds.forEach((b, i) => {
     Object.assign(b, { out: false, cold: 0, hp: kind === 'snow' ? 100 : TOUGH, plan: null, arms: kind === 'snow' ? 'snowball' : i % 6 === 4 && C.fresh() ? 'ballista' : GUNS[i % 6] });
@@ -164,12 +164,15 @@ export function tick(dt) {
   if (!F.on) return;
   F.t += dt;
   if (F.over) return;
-  if (F.t - F.hitAt > 5) F.hp = min(100, F.hp + 5 * dt); // out of trouble for a while, you warm up again
   for (const b of C.birds)
     if (!b.out && ((b.rag && !b.wake) || b.old || b.st === 'burn' || b.st === 'dance')) {
       b.out = true;
       F.out++;
       C.gone(b);
     }
-  if (!standing()) (F.over = 'won'), (F.place = 1);
+  const n = standing();
+  F.pressure = F.snowstorm && (F.t >= 45 || n === 1);
+  // The bots never heal. In the final duel or after 45 seconds, neither does the player.
+  if (!F.pressure && F.t - F.hitAt > 5) F.hp = min(100, F.hp + 5 * dt);
+  if (!n) (F.over = 'won'), (F.place = 1);
 }

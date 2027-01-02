@@ -2015,10 +2015,11 @@ function walkTick(dt) {
     else (q.x = me.x), (q.z = me.z);
   }
   walled(q);
-  if (fight.F.on) (q.x = max(-7.8, q.x)), (q.z = max(-3.1, min(5.6, q.z))); // the street is the ring
+  if (fight.F.on) (q.x = max(-7.8, fight.F.snowstorm ? min(7, q.x) : q.x)), (q.z = max(-3.1, min(5.6, q.z))); // the street is the ring
   if (me.sl && hypot(q.x - me.x, q.z - me.z) < me.sv * dt * 0.4) me.sv *= Math.exp(-14 * dt); // up against something
   // somebody in your way may have moved you into a wall: out of it again, and with no room at all you stay where you were
   if (inside(q, 0.31, true) && inside(q, 0.21) && !inside({ x: me.x, y: 0.4, z: me.z }, 0.21)) (q.x = me.x), (q.z = me.z);
+  if (fight.F.on && fight.F.snowstorm && q.x > 7) (q.x = me.x), (q.z = me.z); // a collision must not push you through the ring
   me.x = me.x0 = q.x;
   me.z = me.z0 = q.z;
   // over the shoulder the body stays on the cross, whichever way the feet go: a shooter that turns its back on what it aims at cannot aim
@@ -3883,6 +3884,7 @@ $('bSlide').addEventListener('pointerdown', e => {
 fight.init({
   me, birds, walk, onIce, groove,
   fresh: () => on('newarms'),
+  storm: () => on('snowstorm'),
   // somebody fires. Snowballs fly, the rest is as it is for you, only weaker
   fire(b, o, x, z) {
     const s = sin(b.yaw),
@@ -4019,7 +4021,7 @@ function fightTick(dt) {
   const F = fight.F;
   if (!F.on) return;
   const n = fight.standing(),
-    s = `${n} left`,
+    s = F.pressure ? `${n} left · no heal` : `${n} left`,
     c = F.t < 0 ? String(Math.ceil(-F.t)) : F.t < 0.8 ? 'Go!' : F.over ? (F.over === 'won' ? 'You won!' : `Out! ${['', '1st', '2nd', '3rd'][F.place] || F.place + 'th'} place`) : '';
   if ($('duelN').textContent !== s) $('duelN').textContent = s;
   $('duelB').style.width = F.hp + '%';

@@ -205,6 +205,50 @@ export async function fight(E, say) {
       return out;
     }, kind), say);
 }
+// Snowstorm: deterministically exercise the rule boundary without waiting 45 real seconds.
+export async function snowstorm(E, say) {
+  put(await E(() => {
+    const T = testburg, F = T.fight.F, out = [],
+      ok = (pass, name, detail) => out.push([!!pass, name, detail]),
+      setup = (enabled, kind = 'snow') => {
+        T.reset(); T.set('snowstorm', enabled); T.startFight(kind);
+        T.birds.forEach(b => { b.f.rest = 999; b.f.dodge = 999; });
+        F.hp = 50; F.hitAt = 0;
+      },
+      step = t => { F.t = t; const hp = F.hp; T.fight.tick(0.1); return F.hp - hp; };
+    setup(true);
+    ok(!F.pressure && step(10) > 0, 'snowstorm: early recovery still works');
+    ok(step(44.8) > 0 && !F.pressure, 'snowstorm: recovery continues before 45 seconds');
+    ok(step(45) === 0 && F.pressure, 'snowstorm: recovery stops at the time limit');
+    setup(true);
+    T.birds.slice(1).forEach(b => b.out = true);
+    ok(step(10) === 0 && F.pressure, 'snowstorm: final rival stops recovery early');
+    T.tick(1 / 60);
+    ok(document.getElementById('duelN').textContent.includes('no heal'), 'snowstorm: HUD explains no recovery');
+    setup(false);
+    T.birds.slice(1).forEach(b => b.out = true);
+    ok(step(50) > 0 && !F.pressure, 'snowstorm: switch off preserves recovery');
+    setup(true, 'arms');
+    ok(step(50) > 0 && !F.pressure, 'snowstorm: weapons battle is unchanged');
+    setup(true);
+    ok(!F.pressure && F.t === -3 && F.end === 0, 'snowstorm: replay resets pressure and result timer');
+    const edge = enabled => {
+      setup(enabled);
+      F.t = 1;
+      T.birds.forEach((b, i) => { b.x = -5 + i * .5; b.z = -1; });
+      T.view('shoulder'); T.orbit.az = 0;
+      Object.assign(T.me, {x: 6.7, x0: 6.7, z: 2, z0: 2});
+      Object.assign(T.walk, {x: 1, y: 0, vx: 0, vz: 0});
+      for (let i = 0; i < 60; i++) T.tick(1 / 60);
+      T.walk.x = T.walk.y = T.walk.vx = T.walk.vz = 0;
+      return T.me.x;
+    };
+    const before = edge(false), after = edge(true);
+    ok(before > 7.05 && after <= 7.01, 'snowstorm: eastern retreat is bounded', `${before.toFixed(2)} m off, ${after.toFixed(2)} m on`);
+    T.reset(); T.set('snowstorm', true);
+    return out;
+  }), say);
+}
 // the buttons during one: big enough, on the screen, none on top of another
 export async function buttons(m, say, name) {
   const bad = await m.evaluate(() => {
@@ -225,6 +269,11 @@ export async function buttons(m, say, name) {
     $('fSnow').click();
     testburg.tick(0.02);
     look('snowballs');
+    testburg.fight.F.t = 45;
+    testburg.tick(0.02);
+    look('snowstorm pressure');
+    const label = $('duelN'), bar = $('duelB').parentElement, r = label.getBoundingClientRect();
+    if (!label.textContent.includes('no heal') || r.right > innerWidth || r.bottom > bar.getBoundingClientRect().top) bad.push('pressure label missing or clipped');
     testburg.startFight('arms');
     testburg.tick(0.02);
     look('weapons');

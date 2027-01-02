@@ -1,5 +1,8 @@
 # Versions
 
+## 31 (Operation Snowstorm candidate, 1 January 2027)
+Isolated from main at Testburg 30 (3d91fd1). Snowball fights only, switch `snowstorm`. The east edge of the ring is bounded. Recovery ends after 45 seconds or with one rival remaining, and the HUD marks the pressure phase. Early recovery, weapons battles and the switch-off path retain their old rules. This is a trial, not an owner-approved upgrade. Device performance and independent acceptance remain required.
+
 ## 30 (1 January 2027)
 Asked for by Brandt: Weapons testing back where he can find it, and the experimental weapons made good enough to fight with. Branch `testburg-weapons`, built on `main` (29).
 
