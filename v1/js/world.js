@@ -1577,7 +1577,7 @@ const mixN = (a, b, u) => a + (b - a) * u;
 const pd = { t: 0, b: 0, r: 0 },
   trackV = new T.Vector3(),
   trackL = new T.Vector3();
-export const view = { chase: null, track: null, intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null };
+export const view = { track: null, intro: 1, dip: 0, dv: 0, mode: 'home', az: Math.PI / 2, shake: 0, focus: null };
 const c = { p: 0.16, d: 13, az: 1.2, fov: 50, ty: 1, tx: 0, tz: 0 };
 let W = 0,
   Hh = 0,
@@ -1724,9 +1724,7 @@ export function frame(t, dt) {
               ? { p: real ? (lobby ? 0.4 : 0.085) : lobby ? 0.47 : 0.315, fov: real ? (asp < 1 ? 30 : 22) : asp < 1 ? 56 : 42 } // a long lens, as in Testburg
               : view.mode === 'aim'
                 ? { p: 0.92, fov: asp < 1 ? 50 : 38 }
-                : view.chase
-                  ? { p: view.chase[3] ?? 0.34, fov: asp < 1 ? 52 : 40 }
-                  : { p: asp < 1 ? 0.5 : 0.42, fov: asp < 1 ? 58 : 42 };
+                : { p: asp < 1 ? 0.5 : 0.42, fov: asp < 1 ? 58 : 42 };
   view.intro = Math.min(1, view.intro + dt / 2);
   const e = 1 - Math.exp(-dt * (view.mode === 'replay' ? 7 : 2.6 * Math.min(1, 0.3 + view.intro * 1.6)));
   c.p += (want.p - c.p) * e;
@@ -1737,9 +1735,7 @@ export function frame(t, dt) {
   const fit =
     view.mode === 'cards'
       ? Math.max((real ? 3.75 : 4.05) / (tv * asp), (real ? 3.9 : 4.6) / tv) * 1.02
-      : view.chase && view.mode === 'slide'
-        ? view.chase[2]
-        : view.mode === 'replay'
+      : view.mode === 'replay'
         ? asp < 1
           ? 8.5
           : 7
@@ -1767,8 +1763,6 @@ export function frame(t, dt) {
       ? asp < 1
         ? 0.75 - (view.dressUp || 0.5) * 2.35
         : 0.6
-      : view.chase && view.mode === 'slide'
-        ? 0.8
       : close
         ? 0.4
         : home
@@ -1780,9 +1774,8 @@ export function frame(t, dt) {
           : 0) -
       c.ty) *
     e;
-  const run = view.mode === 'slide' && view.chase;
-  c.tx += ((run ? run[0] : close && view.focus ? view.focus[0] : lobby && view.follow ? view.follow[0] : 0) - c.tx) * e;
-  c.tz += ((run ? run[1] : close && view.focus ? view.focus[1] : lobby && view.follow ? view.follow[1] : 0) - c.tz) * e;
+  c.tx += ((close && view.focus ? view.focus[0] : lobby && view.follow ? view.follow[0] : 0) - c.tx) * e;
+  c.tz += ((close && view.focus ? view.focus[1] : lobby && view.follow ? view.follow[1] : 0) - c.tz) * e;
   view.shake *= Math.exp(-dt * 7);
   view.punch = Math.max(0, (view.punch || 0) * Math.exp(-dt * 9) - dt * 0.01);
   cam.fov = c.fov * (1 - view.punch);
@@ -1793,7 +1786,10 @@ export function frame(t, dt) {
   else if (view.mode === 'cards') cam.setViewOffset(W, Hh, 0, Hh * (asp < 1 ? 0.075 : 0.1), W, Hh);
   else if (view.mode === 'home' && tight > 1)
     cam.setViewOffset(W, Hh, 0, -Hh * 0.09 * Math.min(1, tight - 1) * menu, W, Hh); // short phones: the name clears the top bar
-  else if (view.pad) cam.setViewOffset(W, Hh, pd.r / 2, (pd.b - pd.t) / 2, W, Hh);
+  else if (view.pad) {
+    const k = view.track?.slide ? 1 - view.track.w : 1; // that camera keeps clear of the buttons by itself
+    cam.setViewOffset(W, Hh, (pd.r / 2) * k, ((pd.b - pd.t) / 2) * k, W, Hh);
+  }
   else if (cam.view?.enabled) cam.clearViewOffset();
   cam.position.set(
     c.tx + Math.cos(c.az) * Math.cos(c.p) * c.d + rn() * view.shake,
@@ -1881,7 +1877,7 @@ export function frame(t, dt) {
   if (real) {
     if (!hidden) Air.place.skip = home || view.mode === 'dress' ? Math.max(0, c.d - 9) : 0;
     // what is far behind the subject goes softly out of focus. Never while you aim or read cards
-    const bl = hidden ? (view.close ?? 0.004) : home || view.mode === 'dress' ? 0.013 : view.chase && view.mode === 'slide' ? 0.004 : view.mode === 'replay' ? 0.009 : 0;
+    const bl = hidden ? (view.close ?? 0.004) : home || view.mode === 'dress' ? 0.013 : view.track?.slide ? 0.004 : view.mode === 'replay' ? 0.009 : 0;
     lens.blur += (bl - lens.blur) * Math.min(1, dt * 3);
     if (lens.blur < 0.0006 && !bl) lens.blur = 0;
     lens.focus = hidden ? view.near3 || 5 : c.d;

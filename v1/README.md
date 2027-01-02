@@ -134,7 +134,7 @@ Pictures have their own number, `PICS` in `js/assets.js`, shared by every page. 
 - **Falls**: `js/ragdoll.js`. `k.fall(speed, ground)`, then `k.tumble(t, dt)` instead of `k.pose()`, then `k.rise()`. The game always says where the body is or ends up.
 - **Loose things**: `js/heavy.js` is Jolt (`jolt.js`, `jolt.wasm`, fetched once the island is up), `js/loose.js` is hats and planks, `js/toys.js` the boxes and balls in rooms. Every phone has its own: nothing here may decide a game.
 - **Too much for a phone**: `js/frail.js`. A page that is closed by the phone leaves a note behind, and is drawn the light way there for a week: no second pass, no physics engine, fewer needles. `jolt.wasm` is cut from 128 to 32 MB by `tools/jolt.mjs`: run that after updating Jolt.
-- **Cameras**: Penguin Slide is aimed from overhead, then `trail()` in `js/main.js` follows the slide. Downhill Dash and Crazy Eights sit lower and closer. Snowbrawl starts in the close view.
+- **Cameras**: Penguin Slide is aimed from overhead, then `trail()` in `js/main.js` follows the slide. `js/frame.js` decides where that camera goes: it runs the slide once in secret, so it is already looking when somebody goes over the edge. Test: `tools/tests/camera.mjs` (seconds, no browser). What is left of this piece of work is in `M1.md`. Downhill Dash and Crazy Eights sit lower and closer. Snowbrawl starts in the close view.
 
 **The big hit** (`js/big.js`): the picture holds for an instant, the camera leans in, snow flies and the phone buzzes, together. Only the picture is held (`view.hold`), never the game, so phones cannot drift apart. Penguin Slide has a hold of its own in `smack()`.
 
