@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { BoxGeometry, ConeGeometry, CylinderGeometry, SphereGeometry } from 'three';
 import { all, rb, up, ob, add, mats, tree, stems, wood2, fire } from './town.js';
-import { scene, hAt, puff, trails } from './world.js';
+import { scene, hAt, puff, trails, over } from './world.js';
 import { HOMES, LAB, LIFT, RUNS, JUMPS, HEAD, swing, pier, plot, inLab, place } from './island.js';
 import { wide, here, wall, stem, sign, letters, P as K, Plot } from './build.js';
 import { houses, turning, POOL, SAYS } from './homes.js';
@@ -513,6 +513,7 @@ export const floor = (x, z) => {
   }
   return abs(x - q.x) < 2.65 && z > q.z + 1.8 && z < q.z + 4.1 ? max(0, q.y + 0.16 - hAt(x, z)) : 0;
 };
+over.f = floor;
 let knocks = 0;
 export const answer = id => SAYS[id][knocks++ % SAYS[id].length];
 // a door that slams or a good knock shakes the eave over it

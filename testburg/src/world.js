@@ -38,6 +38,9 @@ export function hAt(x, z) {
   y = y * (1 - sm(-3.5, 0, d)) - sm(-0.6, 1.1, d) * 0.75 - sm(0.6, 9, d) * 2.4;
   return lie(x, z, y, d);
 }
+// What feet stand on: the ground, or the boards laid over it, such as a dock. lands.js says where there are any
+export const over = { f: null };
+export const standAt = (x, z) => hAt(x, z) + (over.f ? over.f(x, z) : 0);
 // The frozen pond in the street. No grip on it, and no tracks
 export const POND = { x: 0.2, z: 2.95, a: 2.5, b: 1.2, on: 1 };
 export const onIce = (x, z) =>

@@ -52,6 +52,16 @@ Asked for by Brandt: a longer downhill through a space that could not exist, tha
 - New checks (`npm run check -- deep`): six times round, both changes dot by dot, what it costs, leaving halfway, the buttons on four screens
 - Not in here: other players, the rest of Dash's gifts, a shot at somebody from the saddle. **Not measured on a phone, and not reviewed by another chat yet**
 
+## 27 on the branch `card-house-fixes` (1 January 2027)
+Asked for by Brandt, with a recording of 26 on his phone: the faults of the card house. On the branch `card-house-fixes`. (The `26` on the branch `testburg-wall-fixes` is another piece of work and is not in here.)
+
+- **Shooting from the dock**: shots, the cross and hits on you were worked out from the ground, which under a dock is the bottom of the sea. Everything now asks how high your feet are (`foot()` in `main.js`, `standAt` in `world.js`). Your feet and your shadow are on the boards too, on the dock and on both porches
+- **Going in and out**: both pairs of doors swing, on both sides, and you walk through them yourself. You come out far enough from the wall for the camera to have its place, and at the front you look down the path to town
+- **The camera** no longer jumps into the porch roof or into your neck. The card house makes way for it: a wall behind you is not there from its far side. What you walk on never thins out
+- **Walking in the room**: real steps, and you look where you go. Going somewhere with the map in the middle of the cut works. View: Town and Follow bring you outside first
+- Less glare on your back in the room at dusk
+- New checks in `house`: you are in the picture from every spot in and round the house, shots from the dock, feet on the boards
+
 ## 26 (1 January 2027)
 Asked for by Brandt: the card house after photos of a real lake house, with its dock, and an open floor inside that is much larger than the outside, reached by a cut. Built on 25, on the branch `card-house`. The plan, with a floor plan: https://claude.ai/artifact/RW1AnF3UVfivbSeLhi1QHz (only its owner can open it).
 

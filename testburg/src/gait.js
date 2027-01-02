@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { stand } from './game/batch.js';
 import { feetOf } from './game/brawl-kit.js';
-import { hAt, norm } from './world.js';
+import { standAt, over, norm } from './world.js';
 import { PLAIN } from './bodies.js';
 const { sin, cos, min, max, hypot, PI } = Math,
   M = new T.Matrix4(),
@@ -181,10 +181,10 @@ export class Gait {
         f.yaw = this.k.yaw;
         f.a = null;
       } else {
-        norm(f.x, f.z, NV);
+        over.f?.(f.x, f.z) ? NV.set(0, 1, 0) : norm(f.x, f.z, NV);
         Q.setFromUnitVectors(U1, NV);
         Q2.setFromEuler(E.set((f.pitch || 0) - si * 0.75, f.yaw, 0, 'YXZ'));
-        M.compose(P.set(f.x + sin(f.yaw) * si * 0.13, hAt(f.x, f.z) + f.y + (f.lift || 0) + 0.004 + si * 0.07 + (this.hop || 0) + (this.lift && f.s === this.liftS ? this.lift : 0), f.z + cos(f.yaw) * si * 0.13), Q.multiply(Q2), S.set(KX, this.ky, KX));
+        M.compose(P.set(f.x + sin(f.yaw) * si * 0.13, standAt(f.x, f.z) + f.y + (f.lift || 0) + 0.004 + si * 0.07 + (this.hop || 0) + (this.lift && f.s === this.liftS ? this.lift : 0), f.z + cos(f.yaw) * si * 0.13), Q.multiply(Q2), S.set(KX, this.ky, KX));
       }
       f.o.matrix.multiplyMatrices(I, M);
       f.o.matrixWorldNeedsUpdate = true;
