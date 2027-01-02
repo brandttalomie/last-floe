@@ -75,7 +75,7 @@ export async function speed(k1 = 1) {
     }
     const q = perf.read(),
       i = R.info.render;
-    out.push({ n, fps: q && Math.round(q.fps), low: q && Math.round(q.low), cpu: q?.cpu, calls: i.calls, tris: i.triangles, each: rough ? perf.each() : [] });
+    out.push({ n, fps: q && Math.round(q.fps), low: q && Math.round(q.low), cpu: q?.cpu, calls: i.calls, tris: i.triangles, each: rough ? perf.each() : [], late: rough ? perf.late() : null });
   }
   Object.assign(F, keep);
   app.after = was;
@@ -91,11 +91,12 @@ export async function speed(k1 = 1) {
   const by = n => out.find(o => o.n.startsWith(n)),
     run = { v: +VER, on: [by('Every').fps, by('Every').low], rough: [by('Rough').fps, by('Rough').low], px: full },
     old = [...RESULTS.runs, ...store.get('runs', [])].filter(r => r.v !== run.v).at(-1),
-    each = by('Rough').each;
+    { each, late } = by('Rough');
   if (run.on[0] && run.rough[0]) store.set('runs', [...store.get('runs', []), run].slice(-6));
   const text = [
     ...out.map(o => `${o.n}: ${o.fps ? `${o.fps} fps, slowest ${o.low}, code ${o.cpu.toFixed(1)} ms` : 'too slow to measure'} (${o.calls} draws, ${Math.round(o.tris / 1000)}k triangles)`),
     ...(each.length ? ['Slowest with each: ' + each.map(q => `${q.k} ${Math.round(q.low)}`).join(', ')] : []),
+    ...(late?.n ? [`Late frames when rough: ${late.n} of ${late.all}. Slow code ${late.code}, new shaders ${late.fresh}, kept shadows redrawn ${late.kept}, moving shadows ${late.shadow}, only the picture ${late.rest}`] : []),
     ...(old && old.px !== full ? [`Version ${old.v} was measured at ${old.px} pixels, so it is not a fair comparison`] : []),
     `${full} pixels, Testburg v${VER}${pr0 < app.PR ? '. This phone had been running at lower sharpness before the test' : ''}`,
   ].join('\n');

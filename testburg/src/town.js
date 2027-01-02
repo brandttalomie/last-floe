@@ -9,6 +9,7 @@ import { LAKE, LAB, NORTH, WEST, HOUSE, free, onRun, swing } from './island.js';
 import { hole } from './deeprun.js';
 import { S, SKYF } from './sky.js';
 import { V } from './util.js';
+import { pieces, grid } from './cull.js';
 import { box, drum } from './solids.js';
 import { paint } from './game/brawl-kit.js';
 const { sin, cos, PI, hypot, max, min, abs } = Math;
@@ -248,10 +249,14 @@ export let water;
   water.rotation.x = -PI / 2;
   water.position.y = SEA;
   water.renderOrder = 2;
-  water.frustumCulled = false;
   const mirror = water.onBeforeRender;
-  water.onBeforeRender = (...a) => uW.uWk.value.z > 0.5 && mirror.apply(water, a);
+  let drawn = -1;
   scene.add(water);
+  // in pieces, so the sea behind you is not drawn. The mirror needs its picture once, for all of them together
+  g.computeBoundingBox();
+  const wide = (g.boundingBox.max.x - g.boundingBox.min.x) / 4.001;
+  for (const o of pieces(water, g.index, grid(wide, g.boundingBox.min.x, g.boundingBox.min.y)).list)
+    o.onBeforeRender = (...a) => uW.uWk.value.z > 0.5 && drawn !== U.uF3.value.z && ((drawn = U.uF3.value.z), mirror.apply(water, a));
 }
 // ---- cliff and waterfall ------------------------------------------------------------------------------------------------
 export const falls = { m: null, u: { value: 1 }, k: { value: 1 } }; // k: how much of it is left when it is in the way
