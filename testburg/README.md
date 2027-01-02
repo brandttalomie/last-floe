@@ -53,6 +53,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/pace.js` how sharp the picture is, so that it keeps moving
 - `src/shoulder.js` the camera behind the shoulder, Aim, and where the focus goes
 - `src/heavy.js` things with weight, moved by Jolt (`site/jolt.js`, `site/jolt.wasm`, fetched after the town is up). `src/lane.js` the snowman range. `lab/` a small page to try Jolt on a phone
+- `src/door.js` the button back to Pen Island, and who may come in (the owner, and testers it is switched on for). Only on the website, where `../v1` is next door; a preview has neither. The card that leads here is in `LABS`, `../v1/js/access.js`. Test: `npm run check -- door`
 - `src/island.js` is the one list of every place on the island: where it is, what it is for, how the ground lies. The ground, the map, the signs and the checks all read it. A new place starts here
 - `src/lands.js` what stands and moves outside the square: snow lab and crew, lift, Old Fin, homes, card cabin, signs. `thin()` leaves out what is too far to see
 - `src/build.js` what to build with out there: a plot, parts, signs, and a house with a roof that carries snow. Whatever you put up is solid if you say so. `src/homes.js` the six homes and the card cabin

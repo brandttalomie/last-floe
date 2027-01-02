@@ -13,6 +13,7 @@ export const LABS = [
   { k: 'crew', n: 'Colony Crew', s: 'Co-op: shout at your friends', page: 'crew.html' },
   { k: 'fishy', n: 'Fishy Business', s: 'Find the seal hiding among six bots', page: 'fishy.html' },
   { k: 'founder', n: 'Founder Mode', s: 'Build a penguin empire', page: 'founder.html?from=pen' },
+  { k: 'testburg', n: 'Testburg', s: 'Where new things are tried out', page: '../testburg/site/' }, // its own door: testburg/src/door.js
 ];
 export const real = () => (get('lf-admin') === ADMIN ? 'owner' : get('lf-tester') === TESTER ? 'tester' : 'player');
 export const asPlayer = () => get('lf-as') === 'player';

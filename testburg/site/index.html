@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="door.js"></script>
 <link rel="icon" href="data:,"><title>Testburg v1</title>
 <meta name="claude:search" content="Testburg is a small 3D snow town for testing Pen Island's graphics and animation. Tap to shoot penguins, crates, barrels and windows with nine weapons, see every outfit and emote, change the weather, watch ragdolls, cloth, casings and blood, and switch each upgrade on or off or compare before and after. Weapons testing is a range in the street with eleven friendly snow contraptions, such as a slingshot, an icicle crossbow and a fish boomerang, tried out on a snowman or used in town. The Deep Run is a downhill race you dive into through a hole. Look test scene, effects sandbox.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -46,12 +47,12 @@ h1{font:400 30px/1 Bagel,sans-serif;margin:0;color:#fff;-webkit-text-stroke:7px 
 @media(max-width:350px){#bot #bThrow{width:70px;height:70px;font-size:16px}.snow #bot #bAim{top:-46px;width:47px;height:47px}#bot #bFast{top:-53px;width:47px;height:47px}.snow #bot #bSide,#bNote{display:none}body:not(.play) #bot #bThrow{width:72px;height:72px}body:not(.play) #bot :is(#bAim,#bFast){width:44px;height:44px;font-size:12px}#top #bTools,#top #ba button{padding:0 7px}}
 /* playing: everything for testing is folded into one small button */
 body:not(.play) :is(#bLane,#bMap,#bFight),.fight #bLane,.fight #bMap,.sf #arms{display:none}#bTools,#bLane,#bMap,#bFight{padding:0 12px;font-size:14px;background:rgba(244,249,253,.82)}#bTools[aria-expanded=true]{background:var(--ink);color:#fff}
-.play #top>:not(#bTools,#bLane,#bMap,#bFight,#duel),.play #tools{display:none}@media(max-width:899px){h1{display:none}}
+.play #top>:not(#bTools,#bLane,#bMap,#bFight,#duel,#bPen),.play #tools{display:none}@media(max-width:899px){h1{display:none}}
 #bot #bSlide{position:absolute;right:calc(max(12px,env(safe-area-inset-right)) + 98px);top:-10px;width:60px;height:60px;padding:0;border-radius:50%;border:3px solid var(--ink);font-size:14px;touch-action:none}#bot #bSlide:active{background:var(--sun)}
 @media(max-width:350px){#bot #bSlide{width:47px;height:47px;top:14px;right:84px}}
 body:not(.play) #bot #bSlide{display:none}
 .play #top #bFight{background:var(--red);color:#fff}
-#duel{margin-left:auto;width:112px;pointer-events:none;color:#fff;font:400 18px/1 Bagel,sans-serif;text-align:right;text-shadow:0 0 3px var(--ink),0 1px 3px var(--ink)}#duel i{display:block;height:12px;margin-top:5px;border-radius:6px;border:2px solid var(--ink);background:rgba(13,44,73,.6);overflow:hidden}#duelB{display:block;height:100%;background:#5fd36a}#duel.low #duelB{background:#ff5a3c}
+#bPen{margin-left:auto}body:not(.play) #bPen,#duel:not([hidden])~#bPen{display:none}#duel{margin-left:auto;width:112px;pointer-events:none;color:#fff;font:400 18px/1 Bagel,sans-serif;text-align:right;text-shadow:0 0 3px var(--ink),0 1px 3px var(--ink)}#duel i{display:block;height:12px;margin-top:5px;border-radius:6px;border:2px solid var(--ink);background:rgba(13,44,73,.6);overflow:hidden}#duelB{display:block;height:100%;background:#5fd36a}#duel.low #duelB{background:#ff5a3c}
 #cry{position:fixed;inset:14% 0 auto;text-align:center;pointer-events:none;color:#fff;font:400 clamp(30px,10vw,46px)/1.1 Bagel,sans-serif;-webkit-text-stroke:9px var(--ink);paint-order:stroke fill}
 #ouch{position:fixed;left:50%;top:50%;width:230px;height:230px;margin:-115px;pointer-events:none}#ouch::before{content:"";position:absolute;left:50%;top:0;margin-left:-26px;border:26px solid transparent;border-top:0;border-bottom:20px solid #ff5a3c}
 #pick{position:fixed;z-index:2;left:50%;top:max(66px,calc(env(safe-area-inset-top) + 60px));transform:translateX(-50%);width:min(300px,calc(100% - 24px));background:var(--snow);border-radius:14px;padding:12px;display:grid;gap:8px;text-align:center}#pickT{font:400 20px Bagel,sans-serif}#pick button{background:var(--sun)}#pick #fNo{background:#dbe8f3}.fight #pick{top:33%}
@@ -75,7 +76,7 @@ body:not(.play) #bot #bSlide{display:none}
 <section id="map" role="dialog" aria-label="Map of Testburg" hidden><header><h2>Testburg</h2><button id="mapW">Weapons testing</button><button id="mapX">Close</button></header><div id="mapB"><canvas id="mapC" aria-hidden="true"></canvas><i id="mapY" aria-hidden="true"></i><div id="mapP"></div></div><p>Tap a place to go there.</p><ul id="mapL"></ul></section><div id="ouch" hidden></div><div id="cry" role="status" hidden></div>
 <div id="pick" role="group" aria-labelledby="pickT" hidden><b id="pickT"></b><button id="fSnow">Snowball fight</button><button id="fArms">Weapons battle</button><button id="fNo">Not now</button></div>
 <header class="hud" id="top">
-  <button id="bTools" aria-expanded="false">Tools</button><button id="bLane">Range</button><button id="bMap" aria-expanded="false" aria-controls="map">Map</button><button id="bFight">Fight</button><div id="duel" hidden><b id="duelN"></b><i><span id="duelB"></span></i></div>
+  <button id="bTools" aria-expanded="false">Tools</button><button id="bLane">Range</button><button id="bMap" aria-expanded="false" aria-controls="map">Map</button><button id="bFight">Fight</button><div id="duel" hidden><b id="duelN"></b><i><span id="duelB"></span></i></div><button id="bPen" data-pen hidden>Pen Island</button>
   <h1>Testburg</h1><button id="fps" aria-label="Pictures a second. Press for a quick speed test">-- fps</button>
   <button id="bNote">Report</button>
   <div class="seg" id="ba" role="group" aria-label="Compare"><button value="before">Before</button><button value="after">After</button></div>
@@ -116,7 +117,7 @@ label small{display:block;font-weight:500;font-size:13.5px;line-height:1.35;marg
 <div id="town" class="panel" hidden>
 <h3>Time of day</h3><div class="seg" id="hours" role="group" aria-label="Time of day"><button value="day">Day</button><button value="dusk">Dusk</button><button value="alpen">Alpenglow</button><button value="night">Night</button></div>
 <h3>Weather</h3><div class="seg" id="wx" role="group" aria-label="Weather"><button value="clear" aria-pressed="true">Clear</button><button value="snow" aria-pressed="false">Snowfall</button><button value="blizzard" aria-pressed="false">Blizzard</button></div>
-<h3>Play</h3><div class="acts"><button id="bToss">Toss everyone</button><button id="bSlow" aria-pressed="false">Slow motion</button><button id="bReset">Reset town</button><button id="bSnd" aria-pressed="true">Sound</button><button id="bBare">Hide the buttons</button><button id="bRange2">Weapons testing</button><button id="bPark2">Snow park</button></div></div>
+<h3>Play</h3><div class="acts"><button id="bToss">Toss everyone</button><button id="bSlow" aria-pressed="false">Slow motion</button><button id="bReset">Reset town</button><button id="bSnd" aria-pressed="true">Sound</button><button id="bBare">Hide the buttons</button><button id="bRange2">Weapons testing</button><button id="bPark2">Snow park</button><button data-pen hidden>Back to Pen Island</button></div></div>
 <div id="style" class="panel" hidden>
 <h3>Everybody</h3><div class="acts"><button id="bDress">New outfits</button><button id="bPlain">Usual outfits</button><button id="bDance">Dance together</button><button id="bMix">Mix of emotes</button></div>
 <h3>Show me every one</h3><div id="walk"></div><p>One penguin goes through the whole list from the game, with the name on screen.</p></div>
@@ -156,7 +157,7 @@ label small{display:block;font-weight:500;font-size:13.5px;line-height:1.35;marg
 <div id="res" hidden><b id="resV" hidden></b><textarea id="note" aria-label="What went wrong" placeholder="What went wrong, or could be better?" hidden></textarea><span id="resT" role="status"></span><button id="copy">Copy result</button><button id="resX">Close</button></div>
 <style>
 /* playing: the buttons step back. Dark glass with a light rim, so the brightest thing in the picture is the snow, and Fire the only loud one */
-.play #bot :is(#bAim,#bFast,#bSlide,#bSide,#guns button),.play #top :is(#bTools,#bLane,#bMap),#kit button{background:rgba(10,30,52,.5);color:#fff;border-color:transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}
+.play #bot :is(#bAim,#bFast,#bSlide,#bSide,#guns button),.play #top :is(#bTools,#bLane,#bMap,#bPen),#kit button{background:rgba(10,30,52,.5);color:#fff;border-color:transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}
 .play #bot :is(#bAim[aria-pressed=true],#bFast.dn,#bSlide:active,#guns button[aria-pressed=true]){background:var(--sun);color:var(--ink);box-shadow:none}
 @media(min-width:351px){.play #bot #guns button{min-height:44px;font-size:14px;padding:0 12px}}.play #bot #stick{background:rgba(10,30,52,.26);border-color:rgba(255,255,255,.5)}.play #bot #stick i{background:rgba(244,249,253,.88);border-color:rgba(10,30,52,.5)}
 </style>

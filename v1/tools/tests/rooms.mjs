@@ -568,7 +568,7 @@ if (run('v1')) {
   await A.g.goto(URL0);
   await A.g.evaluate(f => localStorage.setItem('lf-admin', f), fp);
   await A.open();
-  ok('the owner sees all eight games', (await A.see(cards)) === 8, await A.see(cards));
+  ok('the owner sees all nine games', (await A.see(cards)) === 9, await A.see(cards));
   await A.see("[...document.querySelectorAll('#hgames button')].find(b=>/Penguin Party/.test(b.textContent)).click()");
   ok('and Play starts the one tapped', await A.see("document.getElementById('playW').textContent==='Penguin Party'"));
   await A.g.evaluate(() => localStorage.setItem('lf-as', 'player'));

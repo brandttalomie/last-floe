@@ -1,5 +1,6 @@
 // Every promise Testburg makes, tested. Run with `npm run check`. One line for each; any "FAIL" stops a change from going in.
 import * as fights from './fight.mjs';
+import { door } from './door.mjs';
 import fs from 'fs';
 import path from 'path';
 import { root, serve, launch, open } from './browser.mjs';
@@ -15,7 +16,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'newarms', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'deep', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones', 'unseen', 'view'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'newarms', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'deep', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones', 'unseen', 'view', 'door'],
   QUICK = ['unseen', 'view', 'lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -2326,6 +2327,7 @@ try {
     say(v.air > 60 && v.top < 0.8 && !v.over, 'in the air of a race you are in the picture, and no words lie over you', `${v.air} pictures in the air, ${v.top.toFixed(2)} up, ${v.over} under words`);
     await m.close();
   });
+  await part('door', () => door(browser, say, out));
   await part('unseen', async () => {
     const m = await open(browser, url, { width: 240, height: 453, touch: true, play: true });
     const u = await m.evaluate(() => {

@@ -437,7 +437,7 @@ function people() {
       'section',
       {},
       h('h2', {}, 'Labs games'),
-      h('p', {}, 'Players see Penguin Slide, Downhill Dash and Snowbrawl. Choose what testers can open as well. You always see everything.'),
+      h('p', {}, 'Players see Penguin Slide, Downhill Dash, Snowbrawl and Crazy Eights. Choose what testers can open as well. You always see everything.'),
       h(
         'ul',
         { class: 'list' },
