@@ -6,7 +6,7 @@ const { min, max, abs, hypot, cos, sin, PI } = Math;
 // kg a joint carries: pressed down on, sideways, hanging. kg: what a cubic metre weighs. give: how soon an overloaded joint snaps (0: at once).
 // tough: how hard a landing it stands, in m/s. bend: how far it is seen to sag
 export const HOLD = {
-  wood: { press: 9000, side: 900, hang: 330, kg: 500, give: 1.9, tough: 4.2, bend: 1 },
+  wood: { press: 9000, side: 900, hang: 330, kg: 500, give: 1.9, tough: 2.7, bend: 1 },
   snow: { press: 2600, side: 210, hang: 60, kg: 250, give: 3.5, tough: 1.7, bend: 0.5 },
   ice: { press: 7000, side: 520, hang: 190, kg: 700, give: 0, tough: 2.3, bend: 0 },
   stone: { press: 20000, side: 620, hang: 120, kg: 1700, give: 0, tough: 2.6, bend: 0 },
@@ -46,7 +46,7 @@ export function join(a, b, { gap, rest = false } = {}) {
   const f = PAIR(a, b), n = f && touch(a, b, gap);
   if (!n) return null;
   const up = abs(n.y) > 0.5, lo = up && n.y < 0 ? b : a, hi = lo === a ? b : a, A = HOLD[a.mat], B = HOLD[b.mat],
-    l = { lo, hi, up, rest, f, press: min(A.press, B.press) * max(f, 0.3), side: min(A.side, B.side) * f * (rest ? 0.3 : 1), hang: rest ? 0 : min(A.hang, B.hang) * f, tired: 0, firm: 1, load: 0, hung: false, give: min(A.give, B.give), tough: min(A.tough, B.tough) * (f < 0.2 ? 0.25 : f < 1 ? 0.55 : 1),
+    l = { lo, hi, up, rest, f, press: min(A.press, B.press) * max(f, 0.3), side: min(A.side, B.side) * f * (rest ? 0.3 : 1), hang: rest ? 0 : min(A.hang, B.hang) * f, tired: 0, firm: 1, load: 0, hung: false, give: min(A.give, B.give), tough: min(A.tough, B.tough) * (f < 0.2 ? 0.25 : f < 1 ? 0.55 : 1) * (a.role === 'ridge' || b.role === 'ridge' ? 0.45 : 1),
       // where they touch, seen from above
       x0: max(a.lo[0], b.lo[0]), x1: min(a.hi[0], b.hi[0]), z0: max(a.lo[2], b.lo[2]), z1: min(a.hi[2], b.hi[2]) };
   if (l.x0 > l.x1) l.x0 = l.x1 = (l.x0 + l.x1) / 2;

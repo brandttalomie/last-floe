@@ -375,9 +375,11 @@ export class Building {
         if (l < 0.07) continue;
         const a = p.a.clone().lerp(p.b, i / m), b = p.a.clone().lerp(p.b, j / m), cut = [i ? 1 + burnt : p.cut[0], j < m ? 1 + burnt : p.cut[1]];
         if (!inside && l > 0.3 && !(cut[0] && cut[1] && l < 0.6)) {
-          const { id, P, N, C, c0, ax, half, give, marked, u, u0, ...rest } = p, q = this.add({ ...rest, a, b, cut, hp: max(20, min(p.hp, p.max) * 0.8), max: p.max }, false);
+          const { id, P, N, C, c0, ax, half, give, marked, u, u0, low, on, ...rest } = p, q = this.add({ ...rest, a, b, cut, hp: max(20, min(p.hp, p.max) * 0.8), max: p.max }, false);
           q.u = u;
           q.u0 = u0;
+          q.low = low && q.lowY < hAt(q.c0.x, q.c0.z) + 0.16;
+          q.on = on;
           this.show(q);
           fresh.push(q);
         } else if (p.mat === 'glass') for (let e = 0; e < 7; e++) shards.add(p.c0.x + r2() * 0.3, p.c0.y + r2() * 0.3, p.c0.z + r2() * 0.1, r2() * 2, 1 + random() * 2, r2() * 2, 0.3 + random() * 0.4, 3, pick(STUFF.glass.bits));
@@ -409,9 +411,19 @@ export class Building {
       o.divideScalar(D);
       if (d) o.multiplyScalar(0.5).addScaledVector(d, random() < 0.6 ? 0.5 : -0.6);
       const v = V(o.x * force * (0.5 + random()) + r2(), abs(o.y) * force * 0.5 + force * 0.3 * random() + 0.8, o.z * force * (0.5 + random()) + r2());
+      if (!d) {
+        // out of the wall, not along it: that way is the rest of the log. Most goes outside, where there is room
+        P3.copy(p.ax[1]);
+        v.addScaledVector(P3, -0.85 * v.dot(P3));
+        const side = P3.set(q.x - this.x, 0, q.z - this.z).normalize();
+        v.addScaledVector(side.addScaledVector(p.ax[1], -side.dot(p.ax[1])).normalize(), force * (0.35 + 0.5 * random()) * (random() < 0.72 ? 1 : -0.8));
+      }
       const few = p.mat === 'snow' ? 4 : 5;
       for (let i = 0; i < few; i++) (p.mat === 'snow' ? lumps : p.mat === 'ice' ? shards : chunks).add(q.x + r2() * 0.2, q.y + r2() * 0.1, q.z + r2() * 0.2, v.x * (0.5 + random()) + r2(), v.y * (0.6 + random()), v.z * (0.5 + random()) + r2(), 0.25 + random() * 0.6, 5 + random() * 5, pick(S.bits));
       if (p.role === 'bit') continue;
+      E1.copy(A).lerp(B, 0.07);
+      B.lerp(A, 0.07);
+      A.copy(E1);
       drop(this, p, A, B, v, V(r2() * 8, r2() * 8, r2() * 8), 0);
     }
   }
@@ -445,7 +457,7 @@ export class Building {
   }
   // a blow pushes what is round it, and what comes loose in the next moment goes away from it
   struck(c, d, R, kg) {
-    this.kick = { c: d ? c.clone().addScaledVector(d, -0.8) : c.clone(), R, t: now, kg, new: true };
+    this.kick = { c: d ? c.clone().addScaledVector(d, -0.8) : c.clone(), R, t: now, kg, new: 1 };
   }
   // a harpoon takes a part out whole, towards whoever holds the line
   yank(p, to) {
@@ -469,7 +481,7 @@ export class Building {
     if (L.length) return this.fall(L, me), true;
     const S = this.parts, k = this.kick;
     let blow = null;
-    if (k?.new) (k.new = false), (P1.copy(k.c).applyMatrix4(this.I)), (blow = { x: P1.x, y: P1.y, z: P1.z, far: k.R * 1.7, kg: k.kg });
+    if (k?.new) k.new--, (P1.copy(k.c).applyMatrix4(this.I)), (blow = { x: P1.x, y: P1.y, z: P1.z, far: k.R * 1.7, kg: k.kg });
     const t = tips(S.filter(p => !p.hidden && !p.fallen), this.tall + 1, blow);
     if (t) {
       // over it goes: what held it at the foot lets go
@@ -559,6 +571,39 @@ export class Building {
   }
   // what hangs together leaves the building together. way: where it tips to
   part(g, way = null) {
+    // what had sunk further than what it was fixed to is not fixed to it any more
+    for (const p of g) this.leave(p);
+    const G = new Set(g);
+    for (const p of g) for (const l of [...p.links]) if (!G.has(other(l, p)) || !touch(l.lo, l.hi, 0.08)) unjoin(l);
+    const kg = g.reduce((a, p) => a + p.kg, 0), big = kg > 1200 && !g[0].fallen;
+    if (big) {
+      // that much does not go as one block. It lets go along its seams: wall from wall, walls from roof, the roof along its ridge
+      for (const p of g) for (const l of [...p.links]) if (seam(l.lo) !== seam(l.hi)) unjoin(l);
+      if (!this.kick || now - this.kick.t > 0.5) this.kick = { c: V(this.x, this.y + 0.4, this.z), R: this.r, t: now, kg: 75, new: 5 };
+    }
+    for (const q of groups(g)) this.go(q, way);
+    if (big) this.spread(g);
+  }
+  // a roof that comes loose wrenches at the walls it stood on: the top of them goes with it, and what is left is driven apart
+  spread(g) {
+    let y = 1e9;
+    for (const p of g) y = min(y, p.lowY);
+    const grip = {}, L = [];
+    for (const p of this.parts) {
+      if (p.role !== 'wall' || p.fallen) continue;
+      grip[p.wall] ??= 0.12 + 0.5 * random() ** 2;
+      for (const l of p.links) l.firm *= grip[p.wall];
+      if (p.c0.y > y - 0.25 && random() < 0.8 && g.some(q => q.lowY < p.topY + 0.1 && hypot(q.c0.x - p.c0.x, q.c0.z - p.c0.z) < p.reach + min(q.reach, 1))) L.push(p);
+    }
+    if (L.length) {
+      for (const p of L) this.leave(p);
+      const S = new Set(L);
+      for (const p of L) for (const l of [...p.links]) S.has(other(l, p)) || unjoin(l);
+      for (const q of groups(L)) this.go(q, null);
+    }
+    this.due = now + 0.05;
+  }
+  go(g, way) {
     const k = this.kick && now - this.kick.t < 0.9 ? this.kick : null, v = V(), w = V(), c = V();
     let kg = 0;
     for (const p of g) c.addScaledVector(p.c0, p.kg), (kg += p.kg);
@@ -574,7 +619,7 @@ export class Building {
     if (way) v.addScaledVector(way, 0.5), w.x += way.z * 0.7, w.z -= way.x * 0.7;
     const wood = g.filter(p => p.k !== 'glass');
     if (wood.length > 2 && kg > 25 && sections.length < FALLING && rubble.ready() && !(g[0].tries > 3)) return void new Section(this, g, v, w);
-    for (const p of g) this.leave(p), single(this, p, v.clone().add(P3.set(r2() * 0.4, 0, r2() * 0.4)), V(r2(), r2(), r2()).add(w), random() * 0.08);
+    for (const p of g) single(this, p, v.clone().add(P3.set(r2() * 0.4, 0, r2() * 0.4)), V(r2(), r2(), r2()).add(w), random() * 0.08);
   }
   // out of the building, still in one piece: it takes along how far it had sunk, and its soot
   leave(p) {
@@ -601,7 +646,7 @@ export class Building {
   lie(L) {
     const mine = new Set(L);
     for (const p of L) {
-      Object.assign(p, { at: -1, hidden: false, gone: false, fallen: true, role: 'fallen', row: undefined, wall: undefined, axes: p.ax, tries: (p.tries || 0) + 1, u: 0, u0: 0, on: null });
+      Object.assign(p, { at: -1, hidden: false, gone: false, fallen: true, role: 'fallen', row: undefined, wall: undefined, axes: p.ax, tries: (p.tries || 0) + 1, u: 0, u0: 0, on: null, low: false });
       P1.copy(p.c0).addScaledVector(p.ax[1], -p.half[1]).applyMatrix4(this.I);
       p.a = P1.clone();
       p.b = P1.copy(p.c0).addScaledVector(p.ax[1], p.half[1]).applyMatrix4(this.I).clone();
@@ -653,8 +698,14 @@ function wake(q) {
   if (q.under) (q.under.due ||= now + 0.05), (q.under = null);
   if (q.id) rubble.wake(q.id);
   else if (!q.fake || q.p.y < hAt(q.p.x, q.p.z) + 0.4) return;
-  Object.assign(q, { rest: false, still: 0, slow: 9, woke: now, t: min(q.t, 5) });
+  Object.assign(q, { rest: false, still: 0, slow: 0, woke: now, t: min(q.t, 5) });
+  above(q);
 }
+// and whatever lay on top of that
+function above(q) {
+  for (const o of loose) if (o.rest && o !== q && o.p.y > q.p.y && o.p.distanceTo(q.p) < (o.s.length() + q.s.length()) * 0.5 + 0.1) wake(o);
+}
+const seam = p => (p.role === 'chimney' ? 'chimney' : p.s ? (p.s < 0 ? 'west' : 'east') : p.wall ? p.wall + (p.role === 'gable' ? ' gable' : '') : p.role);
 const SHAKE = { wood: 0.7, snow: 0.7, ice: 0.8, stone: 0.6, glass: 0.7 },
   BEAT = 0.1, // how often an unquiet building is looked at again
   E = [0, 0, 0];
@@ -731,11 +782,9 @@ export const sections = [];
 class Section {
   constructor(of, L, v, w) {
     Object.assign(this, { of, parts: L, t: 0, still: 0, v: v.clone(), was: v.clone(), meshes: [], hit: 0 });
-    const mine = new Set(L), c = (this.c = V());
+    const c = (this.c = V());
     let kg = 0;
     for (const p of L) {
-      if (of.parts.includes(p)) of.leave(p);
-      for (const l of [...p.links]) mine.has(other(l, p)) || unjoin(l);
       c.addScaledVector(p.c0, p.kg);
       kg += p.kg;
     }
@@ -849,8 +898,12 @@ class Section {
         if (s.hidden || s.role === 'floor' || hypot(s.c0.x - this.p.x, s.c0.z - this.p.z) > 6) continue;
         for (const [p, c] of at) if (c.y > s.c0.y - 0.05 && c.distanceToSquared(s.c0) < (min(p.reach, 0.7) + min(s.reach, 0.7)) ** 2 * 0.6) { H.push(s); break; }
       }
-      const f = (this.kg * blow * 0.3) / (H.length + 3);
-      for (const s of H) b.harm(s, s.c0.clone(), DOWN, min(f, 160), 'blunt', b.score?.gun);
+      if (!H.length) continue;
+      const f = (this.kg * blow * 0.5) / (H.length + 3), k = clamp(1 - (this.kg * blow) / 9000, 0.3, 0.95);
+      for (const s of H) for (const l of s.links) l.firm *= k;
+      // a roof that comes down between its walls drives them apart
+      if (this.kg > 300 && H.some(s => s.role === 'wall')) b.kick = { c: P1.set(this.p.x, b.y + b.tall * 0.3, this.p.z).clone(), R: b.r, t: now, kg: min(70, (this.kg * blow) / 90), new: 2 }, (b.due ||= now + 0.05);
+      for (const s of H) b.harm(s, s.c0.clone(), DOWN, min(f, 170), 'blunt', b.score?.gun);
     }
   }
   free() {
@@ -887,6 +940,8 @@ function pieces(dt) {
   // kicked awake again, all at once: those that have been about the longest lie down
   // (not one that has just lost what it lay on: it would stay in the air)
   for (const q of loose) if (live > LIVE && q.id && !q.rest && q.slow < 0.3 && now - (q.woke || -9) > 0.6) rubble.sleep(q.id), (q.rest = true), live--;
+  // still too many: these drop without the engine
+  for (const q of loose) if (live > LIVE + 4 && q.id && !q.rest && q.slow < 3) rubble.drop(q.id), (q.id = null), (q.fake = true), q.v.set(0, 0, 0), live--;
   for (const q of loose) {
     q.t += dt;
     if (q.wait > 0) {
@@ -897,7 +952,7 @@ function pieces(dt) {
       continue;
     }
     if (!q.id && !q.fake && !q.rest) {
-      if (live < LIVE && rubble.ready()) (q.id = rubble.add([q.s.x / 2, q.s.y / 2, q.s.z / 2].map(h => max(0.03, h * (q.kind === 'lump' ? 0.85 : 0.95))), q.p, q.q, max(2, q.kg), q.v, q.w, q.big, q.kind === 'lump' ? 0.85 : 0.6)), live++;
+      if (live < LIVE && rubble.ready()) (q.id = rubble.add([q.s.x / 2, q.s.y / 2, q.s.z / 2].map(h => max(0.03, h * (q.kind === 'lump' ? 0.85 : 0.88))), q.p, q.q, max(2, q.kg), q.v, q.w, q.big, q.kind === 'lump' ? 0.85 : 0.6)), live++;
       else q.fake = true;
     }
     if (q.id) {
@@ -932,7 +987,7 @@ function pieces(dt) {
     const q = loose[i];
     if (q.t < q.life && q.of) continue;
     if (q.id) rubble.drop(q.id);
-    if (q.of && q.big) for (const o of loose) if (o !== q && o.rest && o.p.y > q.p.y && o.p.distanceTo(q.p) < (o.s.length() + q.s.length()) / 2) wake(o);
+    if (q.of) above(q);
     if (q.under) q.under.due ||= now + 0.05;
     loose.splice(i, 1);
   }
@@ -985,6 +1040,7 @@ export function shove(q, d, f) {
   q.rest = false;
   q.still = 0;
   q.t = min(q.t, 4);
+  above(q);
   if (q.id) rubble.push(q.id, P1.copy(d).setY(max(0.25, d.y)).multiplyScalar(min(f, q.kg * 5)));
   else if (q.fake) q.fake = false, q.v.copy(d).multiplyScalar(min(4, f / q.kg)).setY(1.5), q.w.set(r2() * 4, r2() * 4, r2() * 4);
 }
