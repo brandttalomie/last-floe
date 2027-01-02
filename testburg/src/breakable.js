@@ -1,5 +1,6 @@
 // Buildings that break (switch: breakable). A building is a list of parts: logs, blocks, planks, stones. Each knows how much it can take,
-// each weapon takes something else off it, and what has nothing left to rest on comes down. What a part looks like is worked out once and
+// each weapon takes something else off it. What holds it up is in weight.js: what comes loose together falls as one section, turns, breaks where
+// it is weakest when it lands, and what is left of it lies there as a part of the building again, to be shot at and climbed on. What a part looks like is worked out once and
 // written into one large mesh for each material, so a building is a handful of draws however much of it is broken, and breaking one log
 // only rewrites that log. Recipes are in recipes.js. The plan: "Buildings that break" in the snow building and weapons plan.
 import * as T from 'three';
@@ -10,17 +11,17 @@ import { mats } from './town.js';
 import { SMOKE, HOT, ICY } from './palette.js';
 import { chunks, lumps, shards, hole, unhole, spark } from './fx.js';
 import { rubble } from './heavy.js';
+import { HOLD, joinAll, join, touch, part as unjoin, freeOf, other, groups, LEVER, adrift, weigh, tips } from './weight.js';
 import { V, r2, pick } from './util.js';
 const { min, max, abs, hypot, sin, cos, PI, round, sqrt, ceil, floor, random } = Math,
   clamp = (x, a, b) => max(a, min(b, x));
 // hp: what one part of it stands. take: how much of each kind of blow gets through. cut: how much of a blast's reach it is cut away in.
-// span: how far a gap it bridges when it is held on both sides, and hang: how far it sticks out from one
 export const STUFF = {
-  wood: { hp: 265, take: { pierce: 1, blunt: 1, heat: 0.5 }, cut: 0.43, span: 1.5, hang: 0.55, bits: ['#7a4a2a', '#d9a86a', '#875433', '#b9824a'] },
-  snow: { hp: 150, take: { pierce: 0.6, blunt: 2, heat: 0.5 }, cut: 0.44, span: 0.8, hang: 0.35, bits: ['#f4f9fd', '#e6f0f9'] },
-  ice: { hp: 240, take: { pierce: 0.8, blunt: 1.1, heat: 0.6 }, cut: 0.48, span: 1, hang: 0.5, bits: ['#a5e6fa', '#dff6fd'] },
-  stone: { hp: 650, take: { pierce: 0.35, blunt: 0.5, heat: 0.03 }, cut: 0.27, span: 0.7, hang: 0.3, bits: ['#8d99a6', '#a3adb8', '#7f90a4'] },
-  glass: { hp: 8, take: { pierce: 1, blunt: 1, heat: 0.3 }, cut: 0.9, span: 9, hang: 9, bits: ['#a5e6fa', '#dff6fd'] },
+  wood: { hp: 265, take: { pierce: 1, blunt: 1, heat: 0.5 }, cut: 0.43, bits: ['#7a4a2a', '#d9a86a', '#875433', '#b9824a'] },
+  snow: { hp: 150, take: { pierce: 0.6, blunt: 2, heat: 0.5 }, cut: 0.44, bits: ['#f4f9fd', '#e6f0f9'] },
+  ice: { hp: 240, take: { pierce: 0.8, blunt: 1.1, heat: 0.6 }, cut: 0.48, bits: ['#a5e6fa', '#dff6fd'] },
+  stone: { hp: 650, take: { pierce: 0.35, blunt: 0.5, heat: 0.03 }, cut: 0.27, bits: ['#8d99a6', '#a3adb8', '#7f90a4'] },
+  glass: { hp: 8, take: { pierce: 1, blunt: 1, heat: 0.3 }, cut: 0.9, bits: ['#a5e6fa', '#dff6fd'] },
 };
 const PALE = '#d9a86a',
   CHAR = '#1d1612',
@@ -28,7 +29,8 @@ const PALE = '#d9a86a',
   STEP = 0.6, // as high as you can step up
   TALL = 1.15, // what you need over your feet
   LIVE = 34, // pieces the physics moves at one time. A few more are woken by what falls on them
-  DRAWN = 150; // pieces lying about, all told
+  DRAWN = 150, // pieces lying about, all told
+  FALLING = 7; // sections in the air at one time
 export const all = []; // every building there is
 let on = true,
   fx = { snd: null, jolt() {}, near: () => 1, say() {} };
@@ -157,11 +159,14 @@ let ids = 1;
 export class Building {
   // recipe: () => parts in its own measure, each { k, a, b, r | w, h, c, mat, role, wall, row, ... }
   constructor(name, recipe, { x, z, y = hAt(x, z), yaw = 0, r = 6, tall = 3 }) {
-    Object.assign(this, { name, recipe, x, y, z, yaw, r, tall, sheets: {}, soots: [], parts: [], glow: [], hot: 0, due: 0, xray: false, score: null, statics: null });
+    Object.assign(this, { name, recipe, x, y, z, yaw, r, tall, sheets: {}, soots: [], parts: [], glow: [], hot: 0, due: 0, busy: 0, kick: null, r0: r, xray: false, score: null, statics: null });
     this.M = new T.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
     this.I = this.M.clone().invert();
     all.push(this);
     this.raise();
+  }
+  get lever() {
+    return LEVER[this.recipe.mat] || LEVER.snow;
   }
   get broken() {
     return this.lost > 0;
@@ -171,23 +176,31 @@ export class Building {
     this.recipe = recipe;
     this.down();
     const L = recipe();
-    Object.assign(this, { soots: [], glow: [], parts: [], lost: 0, score: null, due: 0, hurt: false });
+    Object.assign(this, { soots: [], glow: [], parts: [], lost: 0, score: null, due: 0, busy: 0, kick: null, hurt: false, r: this.r0 });
     for (const o of L) this.add(o, growing);
     this.whole = this.parts.length;
     const need = {};
     for (const p of this.parts) need[p.sheet] = (need[p.sheet] || 0) + p.P.length / 3;
     for (const k in need) this.sheets[k] = new Sheet(MAT[k], ceil(need[k] * 1.5) + 900, V(this.x, this.y + this.tall / 2, this.z), this.r);
     for (const p of this.parts) growing || this.show(p);
+    joinAll(this.parts);
+    growing || this.calm();
+  }
+  // how it stands by itself: what it sinks later on is measured from here
+  calm() {
+    weigh(this.parts, holds, this.lever);
+    for (const p of this.parts) p.u0 = p.u;
   }
   down() {
     for (const k in this.sheets) this.sheets[k].free();
     for (const p of this.parts) p.marked && unhole(p);
     for (const q of loose) if (q.of === this) q.t = q.life = 0;
+    for (const q of [...sections]) if (q.of === this) q.free();
     this.ground(false);
     this.sheets = {};
   }
   add(o, hidden) {
-    const p = Object.assign({ cut: [0, 0] }, o, { id: ids++, of: this, gone: false });
+    const p = Object.assign({ cut: [0, 0] }, o, { id: ids++, of: this, gone: false, links: [], sag: 0, on: null });
     p.len = p.a.distanceTo(p.b);
     p.mat ||= 'wood';
     p.max ||= STUFF[p.mat].hp * (p.hard || 1);
@@ -196,11 +209,12 @@ export class Building {
     // where it is in the world: middle, axes, half sizes
     const A = P1.copy(p.a).applyMatrix4(this.M).clone(), B = P2.copy(p.b).applyMatrix4(this.M).clone();
     p.c0 = A.clone().add(B).multiplyScalar(0.5);
-    p.ax = turn(B.sub(A).normalize());
+    p.ax = p.axes ? p.axes.map(a => a.clone()) : turn(B.sub(A).normalize());
     p.half = p.k === 'log' ? [p.r, p.len / 2, p.r] : [p.w / 2, p.len / 2, p.h / 2];
     p.reach = hypot(...p.half);
-    p.topY = p.c0.y + [0, 1, 2].reduce((s, i) => s + abs(p.ax[i].y) * p.half[i], 0);
-    p.lowY = 2 * p.c0.y - p.topY;
+    p.kg ||= 0;
+    p.kg = (p.k === 'log' ? PI * p.r * p.r * p.len : p.w * p.len * p.h) * (p.k === 'slab' ? 90 : HOLD[p.mat].kg);
+    this.place(p);
     const s = shape(p), n = s.P.length / 3, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
     M1.makeBasis(...p.ax).setPosition(p.c0);
     for (let i = 0; i < n; i++) P3.fromArray(s.P, i * 3).applyMatrix4(M1).toArray(P, i * 3), P3.fromArray(s.N, i * 3).transformDirection(M1).toArray(N, i * 3);
@@ -211,6 +225,16 @@ export class Building {
     p.hidden = hidden;
     this.parts.push(p);
     return p;
+  }
+  // where it is, for the sums
+  place(p) {
+    p.topY = p.c0.y + [0, 1, 2].reduce((s, i) => s + abs(p.ax[i].y) * p.half[i], 0);
+    p.lowY = 2 * p.c0.y - p.topY;
+    p.mid = P3.copy(p.c0).applyMatrix4(this.I).toArray();
+    const e = [0, 0, 0];
+    for (let i = 0; i < 3; i++) P3.copy(p.ax[i]).transformDirection(this.I).toArray(E), (e[0] += abs(E[0]) * p.half[i]), (e[1] += abs(E[1]) * p.half[i]), (e[2] += abs(E[2]) * p.half[i]);
+    p.lo = p.mid.map((v, i) => v - e[i]);
+    p.hi = p.mid.map((v, i) => v + e[i]);
   }
   // into its mesh
   show(p) {
@@ -224,17 +248,12 @@ export class Building {
         s.used = 0;
         const L = this.parts.filter(q => q.sheet === p.sheet && q.at >= 0 && !q.gone), N = L.reduce((a, q) => a + q.P.length / 3, n);
         if (N > s.cap) s.free(), (s = this.sheets[p.sheet] = new Sheet(MAT[p.sheet], ceil(N * 1.5) + 900, V(this.x, this.y + this.tall / 2, this.z), this.r));
-        for (const q of L) (q.at = s.used), (s.used += q.P.length / 3), s.write(q.at, q.P, q.N, this.paint(q));
+        for (const q of L) (q.at = s.used), (s.used += q.P.length / 3), s.write(q.at, moved(q), q.N, this.paint(q));
       }
       p.at = s.used;
       s.used += n;
     }
-    let P = p.P;
-    if (p.give) {
-      P = new Float32Array(p.P.length);
-      for (let i = 0; i < P.length; i += 3) (P[i] = p.P[i] + p.give.x), (P[i + 1] = p.P[i + 1] + p.give.y), (P[i + 2] = p.P[i + 2] + p.give.z);
-    }
-    s.write(p.at, P, p.N, this.paint(p));
+    s.write(p.at, moved(p), p.N, this.paint(p));
     s.g.setDrawRange(0, s.used);
   }
   hide(p) {
@@ -311,7 +330,7 @@ export class Building {
     this.note(gun);
     p.hp -= f;
     if (by === 'heat') this.soot(at, 0.75, 0.3);
-    if (p.hp <= 0) return this.burst(p, at, d, by === 'heat'), true;
+    if (p.hp <= 0) return this.burst(p, at, d, by === 'heat', gun), true;
     const k = p.hp / p.max;
     // it gives a little before it breaks
     if (by === 'blunt' && p.role === 'wall') (p.give = P2.copy(d).setY(0).multiplyScalar(0.14 * (1 - k)).clone()), this.show(p);
@@ -329,9 +348,10 @@ export class Building {
     if (this.score) (this.score.n += n), (this.score.end = now);
   }
   // one part gives way where it was hit. What is long enough stays, with torn ends
-  burst(p, at, d, burnt) {
+  burst(p, at, d, burnt, gun) {
     this.cutUp([p], at, p.k === 'log' ? 0.47 : 0.4, { force: 2.6, burnt, d, sure: true });
-    this.count(1);
+    this.count(+!p.fallen);
+    if (gun === 'mackerel') this.struck(at, d, 1.6, 15);
     if (burnt) for (let i = 0; i < 3; i++) this.glow.length < 24 && this.glow.push({ p: at.clone().add(P1.set(r2() * 0.5, r2() * 0.15, r2() * 0.1)), t: 5 + random() * 4 });
     crack(p, at);
     this.due ||= now + 0.05;
@@ -339,6 +359,7 @@ export class Building {
   cutUp(L, c, R, { force, burnt = false, d = null, rough = 0, sure = false }) {
     const edge = q => R * (1 + rough * (sin(q.x * 2.3 + q.y * 3.1 + 1) * 0.45 + sin(q.z * 2.7 - q.y * 4.3) * 0.35 + sin(round(q.y / 0.27) * 12.9) * 0.3));
     let n = 0;
+    const fresh = [];
     for (const p of L) {
       const m = max(3, ceil(p.len / 0.08)), IN = [], S = [];
       for (let i = 0; i <= m; i++) {
@@ -348,26 +369,36 @@ export class Building {
       if (!IN.includes(true)) { if (!sure) continue; IN[round(m / 2)] = true; }
       for (let i = 1, s = 0; i <= m + 1; i++) if (i > m || IN[i] !== IN[s]) S.push([s, min(i, m), IN[s]]), (s = i);
       this.take(p);
-      n++;
+      n += !p.fallen;
       for (const [i, j, inside] of S) {
         const l = ((j - i) / m) * p.len;
         if (l < 0.07) continue;
         const a = p.a.clone().lerp(p.b, i / m), b = p.a.clone().lerp(p.b, j / m), cut = [i ? 1 + burnt : p.cut[0], j < m ? 1 + burnt : p.cut[1]];
         if (!inside && l > 0.3 && !(cut[0] && cut[1] && l < 0.6)) {
-          const { id, P, N, C, c0, ax, half, give, marked, ...rest } = p;
-          this.show(this.add({ ...rest, a, b, cut, hp: max(20, min(p.hp, p.max) * 0.8), max: p.max }, false));
+          const { id, P, N, C, c0, ax, half, give, marked, u, u0, ...rest } = p, q = this.add({ ...rest, a, b, cut, hp: max(20, min(p.hp, p.max) * 0.8), max: p.max }, false);
+          q.u = u;
+          q.u0 = u0;
+          this.show(q);
+          fresh.push(q);
         } else if (p.mat === 'glass') for (let e = 0; e < 7; e++) shards.add(p.c0.x + r2() * 0.3, p.c0.y + r2() * 0.3, p.c0.z + r2() * 0.1, r2() * 2, 1 + random() * 2, r2() * 2, 0.3 + random() * 0.4, 3, pick(STUFF.glass.bits));
         else if (!burnt) this.fling(p, a, b, c, force, d);
       }
     }
+    for (const p of fresh) this.tie(p);
     return n;
+  }
+  // joins it to whatever it touches
+  tie(p, o = {}) {
+    for (const q of this.parts) if (q !== p && !q.hidden && (!o.not || !o.not.has(q)) && !q.links.some(l => other(l, q) === p)) join(p, q, o);
   }
   take(p) {
     this.hide(p);
     p.gone = true;
+    freeOf(p);
     if (p.marked) unhole(p);
     this.parts.splice(this.parts.indexOf(p), 1);
     if (p.body) rubble.drop(p.body), (p.body = null);
+    stir(p);
   }
   // a stretch of a part flies off: a few pieces worth seeing, and splinters
   fling(p, a, b, c, force, d) {
@@ -401,12 +432,20 @@ export class Building {
     this.note(gun);
     let n = 0;
     for (const k in S) n += this.cutUp(S[k], c, R * STUFF[k].cut, { force: k === 'snow' ? 5 : 6.5, rough: 0.28 });
+    // what it does not cut it shakes loose: the joints round about hold less from now on
+    const far = R * 1.9, seen = new Set();
+    for (const p of this.parts) if (!p.fallen && p.c0.distanceTo(c) < far) for (const l of p.links) if (!seen.has(l)) seen.add(l), (l.firm *= 1 - SHAKE[p.mat] * (1 - p.c0.distanceTo(c) / far));
     for (const [p, k] of L) if (!p.gone) (p.hp -= 260 * k), p.hp <= 0 && (this.cutUp([p], p.c0, 0.4, { force: 3, sure: true }), n++);
     this.count(n);
+    this.struck(c, null, R, 60);
     this.soot(c, R * 0.72, 0.8);
     this.due = now + 0.05;
     for (let i = 0; i < 18; i++) puff(x + r2() * R * 0.4, y + r2() * R * 0.3, z + r2() * R * 0.4, r2() * 3, random() * 2.5, r2() * 3, 0.3 + random() * 0.5, 0.9 + random() * 0.7, S.snow ? pick(ICY) : SMOKE[0], 0.4, 0.5);
     return n;
+  }
+  // a blow pushes what is round it, and what comes loose in the next moment goes away from it
+  struck(c, d, R, kg) {
+    this.kick = { c: d ? c.clone().addScaledVector(d, -0.8) : c.clone(), R, t: now, kg, new: true };
   }
   // a harpoon takes a part out whole, towards whoever holds the line
   yank(p, to) {
@@ -415,71 +454,67 @@ export class Building {
     this.hurt = true;
     const A = P1.copy(p.a).applyMatrix4(this.M).clone(), B = P2.copy(p.b).applyMatrix4(this.M).clone(), v = P3.copy(to).sub(p.c0).setY(0).normalize().clone().multiplyScalar(5.5).setY(1.6);
     this.take(p);
-    this.count(1);
+    this.count(+!p.fallen);
     crack(p, p.c0);
     this.due ||= now + 0.12;
     return drop(this, p, A, B, v, V(r2() * 2, r2() * 2, r2() * 2), 0, true);
   }
-  // ---- what still has something to rest on. One look; whatever is loose goes, and a moment later it looks again
+  // ---- what no way leads to from the ground
   loosened() {
-    const W = {}, by = {}, out = [];
+    return adrift(this.parts.filter(p => !p.hidden), holds);
+  }
+  // one look at the whole of it. Gives back whether there is more to come
+  strain(me) {
+    const L = this.loosened();
+    if (L.length) return this.fall(L, me), true;
+    const S = this.parts, k = this.kick;
+    let blow = null;
+    if (k?.new) (k.new = false), (P1.copy(k.c).applyMatrix4(this.I)), (blow = { x: P1.x, y: P1.y, z: P1.z, far: k.R * 1.7, kg: k.kg });
+    const t = tips(S.filter(p => !p.hidden && !p.fallen), this.tall + 1, blow);
+    if (t) {
+      // over it goes: what held it at the foot lets go
+      for (const l of t.links) unjoin(l);
+      const g = groups(t.parts);
+      P1.set(t.x, 0, t.z).transformDirection(this.M);
+      for (const q of g) this.part(q, P1.clone());
+      this.snap(t.links[0]);
+      return true;
+    }
+    const over = weigh(S.filter(p => !p.hidden), holds, this.lever);
+    let n = 0;
+    for (const l of over) {
+      l.tired += l.give ? BEAT * l.give * (l.load - 0.8) : 1;
+      if (l.tired < 1 || n > (l.give ? 5 : 14)) continue;
+      unjoin(l);
+      if (!n++) this.snap(l);
+    }
+    // it is heard and seen before it goes
+    if (over.length && !n && now > (this.creak || 0)) {
+      const c = over[0].hi.c0;
+      this.creak = now + 0.35 + random() * 0.3;
+      over[0].give ? fx.snd?.wood() : 0;
+      for (let i = 0; i < 4; i++) puff(c.x + r2() * 0.4, c.y, c.z + r2() * 0.4, r2() * 0.3, -0.4, r2() * 0.3, 0.1 + random() * 0.12, 0.8, over[0].hi.mat === 'snow' ? ICY[0] : SMOKE[1], 0.6, 0.5);
+    }
+    const sags = this.bend();
+    if (n) this.due = now + 0.02;
+    return n > 0 || over.length > 0 || sags;
+  }
+  snap(l) {
+    crack(l.give ? l.lo : l.hi, l.lo.c0);
+    for (let i = 0; i < 5; i++) (l.hi.mat === 'snow' ? lumps : chunks).add(l.hi.c0.x + r2() * 0.3, l.hi.lowY, l.hi.c0.z + r2() * 0.3, r2() * 1.5, random() * 1.2, r2() * 1.5, 0.2 + random() * 0.3, r2() * 6, pick(STUFF[l.hi.mat].bits));
+  }
+  // wood bends and snow sinks where more hangs on it than before
+  bend() {
+    let n = 0;
     for (const p of this.parts) {
-      if (p.hidden) continue;
-      if (p.role === 'wall') ((W[p.wall] ||= [])[p.row] ||= []).push(p);
-      (by[p.role] ||= []).push(p);
+      if (p.hidden || p.fallen) continue;
+      const to = clamp(((p.u || 0) - (p.u0 || 0)) * (0.009 / this.lever) * HOLD[p.mat].bend, 0, 0.32), d = to - p.sag;
+      if (abs(d) < 0.006) continue;
+      p.sag += clamp(d, -0.03, 0.03);
+      if (p.at >= 0) this.sheets[p.sheet].write(p.at, moved(p));
+      n++;
     }
-    const no = [], side = p => (p.wall === 'left' || p.wall === 'right' ? ['a', 'z'] : ['a', 'x']), iv = p => { const k = side(p)[1]; return [min(p.a[k], p.b[k]), max(p.a[k], p.b[k])]; };
-    for (const w in W) {
-      const rows = W[w];
-      for (let r = 0; r < rows.length; r++) {
-        const L = (rows[r] || []).map(p => ({ p, i: iv(p) })).sort((a, b) => a.i[0] - b.i[0]);
-        rows[r] = L;
-        if (!r) { L.forEach(q => (q.ok = true)); continue; }
-        const under = (rows[r - 1] || []).filter(q => q.ok !== false);
-        for (const q of L) {
-          let s = 0;
-          for (const u of under) s += max(0, min(q.i[1], u.i[1]) - max(q.i[0], u.i[0]));
-          q.rest = s >= 0.28 * (q.i[1] - q.i[0]);
-          // logs that cross at a corner hold each other
-          if (q.p.k === 'log') for (const [e, v] of [[0, q.i[0]], [1, q.i[1]]]) {
-            const half = this.recipe.half?.[w];
-            if (half && abs(v) > half - 0.1) {
-              const o = w === 'front' || w === 'back' ? (v < 0 ? 'left' : 'right') : v < 0 ? 'front' : 'back', far = w === 'front' || w === 'left' ? -1 : 1, H = this.recipe.half[o];
-              if ([r, r - 1].some(k => (W[o]?.[k] || []).some(t => { const i = t.i || iv(t); return far < 0 ? i[0] < -H + 0.1 : i[1] > H - 0.1; }))) q.held = (q.held || 0) + 1;
-            }
-          }
-        }
-        // across a gap: held on both sides, or a short way out from one
-        for (const q of L) {
-          q.ok = q.rest;
-          if (q.ok) continue;
-          const S = STUFF[q.p.mat];
-          let lo = 1e9, hi = 1e9, e = q.i[0];
-          for (let k = L.indexOf(q) - 1; k >= 0 && L[k].i[1] > e - 0.12; k--) { if (L[k].rest) { lo = q.i[0] - L[k].i[1] + (q.i[0] - e); lo = q.i[0] - L[k].i[1]; break; } e = L[k].i[0]; }
-          e = q.i[1];
-          for (let k = L.indexOf(q) + 1; k < L.length && L[k].i[0] < e + 0.12; k++) { if (L[k].rest) { hi = L[k].i[0] - q.i[1]; break; } e = L[k].i[1]; }
-          const l = q.i[1] - q.i[0];
-          q.ok = (lo < 99 && hi < 99 && lo + hi + l < S.span + 0.9) || (min(lo, hi) < 99 && min(lo, hi) + l < S.hang + 0.1) || q.held === 2 || (q.held && (min(lo, hi) < 0.5 || l < 1.9));
-        }
-        for (const q of L) q.ok || no.push(q.p);
-      }
-    }
-    const last = this.recipe.rows - 1,
-      over = (w, v) => (W[w]?.[last] || []).some(q => q.ok && v > q.i[0] - 0.16 && v < q.i[1] + 0.16),
-      HD = this.recipe.half || {},
-      good = p => !out.includes(p);
-    for (const p of by.gable || []) p.cut[0] || !over(p.wall, p.a.x) ? out.push(p) : 0;
-    const raf = (by.rafter || []).filter(p => (!p.cut[0] && !p.cut[1] && over(p.s < 0 ? 'left' : 'right', clamp(p.z, 0.25 - HD.left, HD.left - 0.25)) ? true : (out.push(p), false)));
-    for (const p of by.ridge || []) raf.some(q => q.z > min(p.a.z, p.b.z) - 0.3 && q.z < max(p.a.z, p.b.z) + 0.3) || out.push(p);
-    const pl = (by.plank || []).filter(p => { const R = raf.filter(q => q.s === p.s && abs(q.z - p.z) < 0.95); return p.len > 0.5 && R.some(q => q.z <= p.z + 0.06) && R.some(q => q.z >= p.z - 0.06) ? true : (out.push(p), false); });
-    for (const p of by.snow || []) { const y = (p.a.y + p.b.y) / 2; pl.filter(q => q.s === p.s && abs(q.z - p.z) < 0.45 && min(q.a.y, q.b.y) < y && max(q.a.y, q.b.y) > y - 0.4).length >= 2 || out.push(p); }
-    const C = [];
-    for (const p of by.chimney || []) (C[p.row] ||= []).push(p);
-    for (let r = 1, ok = true; r < C.length; r++) { ok = ok && (C[r - 1]?.length || 0) > 0; if (!ok) for (const p of C[r] || []) out.push(p); }
-    for (const p of by.trim || []) (W[p.wall] || []).some(R => R?.some(q => q.ok && P1.copy(p.a).add(p.b).multiplyScalar(0.5).distanceTo(P2.set(...near3(q.p, P1))) < 1.05)) && !(p.cut[0] && p.cut[1]) || out.push(p);
-    const legs = (by.leg || []).length;
-    for (const p of by.top || []) legs < 3 && out.push(p);
-    return [...no, ...out];
+    return n > 0;
   }
   tick(dt, me) {
     // blocks that are still on their way, and snow that is still setting
@@ -489,13 +524,9 @@ export class Building {
       const k = 1 - this.setting / 4;
       for (const p of this.parts) if (p.fresh) { const m = 60 + 90 * k; if (m > p.max) (p.hp += m - p.max), (p.max = m); }
     }
-    if (this.due && now >= this.due) {
-      const L = this.loosened();
+    if ((this.due && now >= this.due) || (this.busy && now >= this.busy)) {
       this.due = 0;
-      if (L.length) {
-        this.due = now + 0.11;
-        this.fall(L, me);
-      }
+      this.busy = this.strain(me) ? now + BEAT : 0;
     }
     // edges go on glowing for a while
     if (this.glow.length) {
@@ -513,31 +544,80 @@ export class Building {
     if (!v) { for (const p of this.parts) p.body && rubble.drop(p.body), (p.body = null); this.statics = null; return; }
     if (!rubble.ready()) return;
     this.statics = true;
-    for (const p of this.parts) if (p.role === 'wall' || p.role === 'chimney' || p.role === 'floor' && p.k === 'board') this.solid(p);
+    for (const p of this.parts) this.solid(p);
   }
   solid(p) {
-    if (!this.statics || p.body || p.len < 0.3) return;
+    if (!this.statics || p.body || p.hidden || p.len < 0.3 || p.role === 'trim' || p.k === 'slab' || p.k === 'glass' || (p.role === 'floor' && p.k !== 'board')) return;
     Q1.setFromRotationMatrix(M1.makeBasis(...p.ax));
     p.body = rubble.still(p.half.map(h => h * 0.94), p.c0, Q1);
   }
   fall(L, me) {
-    const roof = L.filter(p => p.role !== 'wall').length;
     fx.snd?.wood();
-    if (L.length > 12) fx.snd?.thud(0.7 * fx.near(this.x, this.z)), fx.jolt(0.25);
-    this.count(L.length);
-    for (const p of L) {
-      const A = P1.copy(p.a).applyMatrix4(this.M).clone(), B = P2.copy(p.b).applyMatrix4(this.M).clone(), wait = p.role === 'wall' || p.role === 'block' ? 0.05 + random() * 0.15 : 0.35 + random() * 0.55;
-      this.take(p);
-      if (p.mat === 'glass') continue;
-      // snow off the roof comes down in lumps
-      if (p.k === 'slab') {
-        for (const u of [0.25, 0.75]) drop(this, { ...p, k: 'lump' }, A.clone().lerp(B, u - 0.22), A.clone().lerp(B, u + 0.22), V(r2(), 0, r2()), V(r2() * 3, r2() * 3, r2() * 3), wait * 0.5);
-        continue;
-      }
-      drop(this, p, A, B, V(r2() * 0.5, 0, r2() * 0.5), V(r2(), r2(), r2()), wait);
-    }
+    if (L.length > 12) fx.snd?.thud(0.5 * fx.near(this.x, this.z)), fx.jolt(0.12);
+    for (const g of groups(L)) this.part(g);
     for (let i = 0; i < min(24, L.length); i++) { const q = L[i].c0; puff(q.x, q.y, q.z, r2() * 0.8, -0.3, r2() * 0.8, 0.25 + random() * 0.3, 1.1, L[i].mat === 'snow' ? ICY[0] : SMOKE[0], 0.8, 0.45); }
-    if (roof > 10 && me && !me.hop && hypot(me.x - this.x, me.z - this.z) < 3 && random() < 0.5) fx.bonk?.();
+  }
+  // what hangs together leaves the building together. way: where it tips to
+  part(g, way = null) {
+    const k = this.kick && now - this.kick.t < 0.9 ? this.kick : null, v = V(), w = V(), c = V();
+    let kg = 0;
+    for (const p of g) c.addScaledVector(p.c0, p.kg), (kg += p.kg);
+    c.divideScalar(kg);
+    this.count(g.filter(p => !p.fallen).length);
+    if (k) {
+      P2.copy(c).sub(k.c).setY(0);
+      const d = P2.length() || 1, f = 2.8 * max(0.2, 1 - d / (k.R * 3.2)) * clamp(900 / kg, 0.45, 1) * (k.kg > 30 ? 1 : 0.5);
+      P2.divideScalar(d);
+      v.addScaledVector(P2, f);
+      w.set(P2.z, 0, -P2.x).multiplyScalar(f * 0.32);
+    }
+    if (way) v.addScaledVector(way, 0.5), w.x += way.z * 0.7, w.z -= way.x * 0.7;
+    const wood = g.filter(p => p.k !== 'glass');
+    if (wood.length > 2 && kg > 25 && sections.length < FALLING && rubble.ready() && !(g[0].tries > 3)) return void new Section(this, g, v, w);
+    for (const p of g) this.leave(p), single(this, p, v.clone().add(P3.set(r2() * 0.4, 0, r2() * 0.4)), V(r2(), r2(), r2()).add(w), random() * 0.08);
+  }
+  // out of the building, still in one piece: it takes along how far it had sunk, and its soot
+  leave(p) {
+    if (p.sag) {
+      for (let i = 1; i < p.P.length; i += 3) p.P[i] -= p.sag;
+      p.c0.y -= p.sag;
+      p.a.y -= p.sag;
+      p.b.y -= p.sag;
+      p.sag = 0;
+    }
+    p.give = null;
+    const x = this.xray;
+    this.xray = false;
+    p.C = this.paint(p);
+    this.xray = x;
+    this.hide(p);
+    if (p.marked) unhole(p);
+    if (p.body) rubble.drop(p.body), (p.body = null);
+    const i = this.parts.indexOf(p);
+    if (i >= 0) this.parts.splice(i, 1);
+    stir(p);
+  }
+  // and what has come to rest is a part of it again, where it lies
+  lie(L) {
+    const mine = new Set(L);
+    for (const p of L) {
+      Object.assign(p, { at: -1, hidden: false, gone: false, fallen: true, role: 'fallen', row: undefined, wall: undefined, axes: p.ax, tries: (p.tries || 0) + 1, u: 0, u0: 0, on: null });
+      P1.copy(p.c0).addScaledVector(p.ax[1], -p.half[1]).applyMatrix4(this.I);
+      p.a = P1.clone();
+      p.b = P1.copy(p.c0).addScaledVector(p.ax[1], p.half[1]).applyMatrix4(this.I).clone();
+      this.place(p);
+      const far = hypot(p.c0.x - this.x, p.c0.z - this.z) + p.reach;
+      if (far > this.r) { this.r = far; for (const k in this.sheets) this.sheets[k].g.boundingSphere.radius = far, this.sheets[k].g.boundingBox.setFromCenterAndSize(this.sheets[k].g.boundingSphere.center, V(far * 2, far * 2, far * 2)); }
+    }
+    for (const p of L) {
+      const gap = 0.05 + 0.04 * p.tries;
+      this.tie(p, { gap, rest: true, not: mine });
+      // on a piece that lies about: as long as that stays where it is
+      if (p.lowY < hAt(p.c0.x, p.c0.z) + 0.1 + 0.03 * p.tries) p.low = true;
+      else for (const q of loose) if (q.rest && abs(q.p.y - p.c0.y) < 2 && touch(p, boxOf(q), gap)) { p.on = q; q.under = this; break; }
+    }
+    for (const p of L) this.parts.push(p), this.show(p), this.solid(p);
+    this.due = now + 0.05;
   }
   // ---- being built: block by block, a course at a time
   rise(secs, from) {
@@ -558,14 +638,35 @@ export class Building {
       for (let i = 0; i < 6; i++) puff(p.c0.x + r2() * 0.3, p.c0.y, p.c0.z + r2() * 0.3, r2() * 1.6, 0.4 + random(), r2() * 1.6, 0.12 + random() * 0.14, 0.5, ICY[0]);
     }
     this.grow = this.grow.filter(g => !g.done);
-    if (!this.grow.length) (this.grow = null), (this.setting = 4);
+    if (!this.grow.length) (this.grow = null), (this.setting = 4), this.calm();
   }
   free() {
     this.down();
     all.splice(all.indexOf(this), 1);
   }
 }
-const near3 = (p, m) => { P3.copy(p.b).sub(p.a); const t = clamp(E1.copy(m).sub(p.a).dot(P3) / P3.lengthSq(), 0, 1); return E2.copy(p.a).addScaledVector(P3, t).toArray(); };
+// what lay on it, or leaned on it, has to find somewhere else
+function stir(p) {
+  for (const q of loose) if (q.rest && q.p.distanceToSquared(p.c0) < (p.reach + q.s.length() * 0.5 + 0.1) ** 2) wake(q);
+}
+function wake(q) {
+  if (q.under) (q.under.due ||= now + 0.05), (q.under = null);
+  if (q.id) rubble.wake(q.id);
+  else if (!q.fake || q.p.y < hAt(q.p.x, q.p.z) + 0.4) return;
+  Object.assign(q, { rest: false, still: 0, slow: 9, woke: now, t: min(q.t, 5) });
+}
+const SHAKE = { wood: 0.7, snow: 0.7, ice: 0.8, stone: 0.6, glass: 0.7 },
+  BEAT = 0.1, // how often an unquiet building is looked at again
+  E = [0, 0, 0];
+// stands on the ground, or on something that lies on it
+const holds = p => p.role === 'floor' || (p.role === 'wall' && p.row === 0) || p.low || (p.on ? p.on.rest && p.on.t < p.on.life : p.lowY < hAt(p.c0.x, p.c0.z) + 0.1);
+const moved = p => {
+  if (!p.give && !p.sag) return p.P;
+  const P = p.P.slice(), x = p.give?.x || 0, y = (p.give?.y || 0) - p.sag, z = p.give?.z || 0;
+  for (let i = 0; i < P.length; i += 3) (P[i] += x), (P[i + 1] += y), (P[i + 2] += z);
+  return P;
+};
+const boxOf = q => { M1.makeRotationFromQuaternion(q.q); const h = [q.s.x / 2, q.s.y / 2, q.s.z / 2]; return { c0: q.p, half: h, reach: hypot(...h), ax: [V(), V(), V()].map((a, i) => a.setFromMatrixColumn(M1, i)) }; };
 function crack(p, at) {
   const v = fx.near(at.x, at.z);
   if (!fx.snd) return;
@@ -610,6 +711,158 @@ function kinds() {
   KINDS.stone = mk(geo(G), mats.rock, 60);
   KINDS.ice = mk(geo(G), mats.icicle, 60);
 }
+// one part by itself
+function single(of, p, v, w, wait = 0) {
+  const A = P1.copy(p.c0).addScaledVector(p.ax[1], -p.half[1]).clone(), B = P2.copy(p.c0).addScaledVector(p.ax[1], p.half[1]).clone();
+  freeOf(p);
+  if (p.k === 'glass') { for (let e = 0; e < 7; e++) shards.add(p.c0.x + r2() * 0.3, p.c0.y + r2() * 0.3, p.c0.z + r2() * 0.1, r2() * 2, 1 + random() * 2, r2() * 2, 0.3 + random() * 0.4, 3, pick(STUFF.glass.bits)); return; }
+  // snow off the roof comes down in lumps
+  if (p.k === 'slab') {
+    for (const u of [0.25, 0.75]) {
+      if (random() < 0.45) drop(of, { ...p, k: 'lump' }, A.clone().lerp(B, u - 0.22), A.clone().lerp(B, u + 0.22), v.clone().add(P3.set(r2(), 0, r2())), V(r2() * 3, r2() * 3, r2() * 3), wait * 0.5);
+      for (let i = 0; i < 5; i++) lumps.add(p.c0.x + r2() * 0.5, p.c0.y + r2() * 0.1, p.c0.z + r2() * 0.5, v.x + r2() * 2, 0.5 + random() * 2, v.z + r2() * 2, 0.4 + random() * 0.8, 4, pick(STUFF.snow.bits));
+    }
+    return;
+  }
+  drop(of, p, A, B, v, w, wait);
+}
+// ---- a section: what came loose together. It falls as one, turns, and breaks where it is weakest when it lands ------------------------------------
+export const sections = [];
+class Section {
+  constructor(of, L, v, w) {
+    Object.assign(this, { of, parts: L, t: 0, still: 0, v: v.clone(), was: v.clone(), meshes: [], hit: 0 });
+    const mine = new Set(L), c = (this.c = V());
+    let kg = 0;
+    for (const p of L) {
+      if (of.parts.includes(p)) of.leave(p);
+      for (const l of [...p.links]) mine.has(other(l, p)) || unjoin(l);
+      c.addScaledVector(p.c0, p.kg);
+      kg += p.kg;
+    }
+    c.divideScalar(kg);
+    this.kg = kg;
+    this.p = c.clone();
+    this.q = new T.Quaternion();
+    this.id = rubble.group(L.filter(p => p.k !== 'glass' && !(p.role === 'trim' && L.length > 40)).map(p => {
+      // crossing logs lie in each other at the corners: the engine would push them apart
+      const h = p.half.map(x => x * 0.92), e = p.k === 'log' && p.role === 'wall' && p.len > 1.3 ? [p.cut[0] ? 0 : 0.4, p.cut[1] ? 0 : 0.4] : [0, 0];
+      h[1] -= (e[0] + e[1]) / 2;
+      return { h, p: p.c0.clone().addScaledVector(p.ax[1], (e[0] - e[1]) / 2).sub(c), q: new T.Quaternion().setFromRotationMatrix(M1.makeBasis(...p.ax)) };
+    }), c, kg, v, w);
+    const by = {};
+    for (const p of L) (by[p.sheet] ||= []).push(p);
+    for (const k in by) {
+      const n = by[k].reduce((a, p) => a + p.P.length, 0), P = new Float32Array(n), N = new Float32Array(n), C = new Float32Array(n), g = new T.BufferGeometry();
+      let i = 0;
+      for (const p of by[k]) P.set(p.P, i), N.set(p.N, i), C.set(p.C, i), (i += p.P.length);
+      for (let i = 0; i < n; i += 3) (P[i] -= c.x), (P[i + 1] -= c.y), (P[i + 2] -= c.z);
+      for (const [a, b] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(a, new T.BufferAttribute(b, 3));
+      const o = new T.Mesh(g, MAT[k]);
+      o.castShadow = k !== 'glass';
+      o.receiveShadow = o.whole = o.brk = true;
+      o.raycast = () => {};
+      o.position.copy(c);
+      scene.add(o);
+      this.meshes.push(o);
+    }
+    sections.push(this);
+  }
+  tick(dt, me) {
+    this.t += dt;
+    this.was.copy(this.v);
+    const a = rubble.read(this.id, this.p, this.q, this.v);
+    for (const o of this.meshes) o.position.copy(this.p), o.quaternion.copy(this.q);
+    if (this.p.y < -3) return this.free();
+    if (a) {
+      // stopped short: that was the ground, or something on the way to it
+      const blow = P1.copy(this.was).setY(this.was.y - 12 * dt).distanceTo(this.v);
+      if (me && !this.struck && this.v.y < -1.5) this.over(me);
+      if (blow > 1.3 && this.t > 0.06 && this.land(blow)) return;
+      this.still = this.v.lengthSq() < 0.03 ? this.still + dt : 0;
+    } else this.still = 9;
+    if (this.still > 0.45 || this.t > 9) { const { of, parts } = this; this.bake(); this.free(); of.lie(parts); }
+  }
+  // came down on somebody
+  over(me) {
+    const y = me.y ?? hAt(me.x, me.z);
+    for (const p of this.parts) {
+      P2.copy(p.c0).sub(this.c).applyQuaternion(this.q).add(this.p);
+      if (abs(P2.y - y - 0.8) < 0.9 && hypot(P2.x - me.x, P2.z - me.z) < 0.55) return (this.struck = true), fx.bonk?.(this.kg, P2);
+    }
+  }
+  // the parts themselves go to where the engine has taken them
+  bake() {
+    M2.compose(this.p, this.q, ONE).multiply(M1.makeTranslation(-this.c.x, -this.c.y, -this.c.z));
+    const e = M2.elements;
+    for (const p of this.parts) {
+      p.c0.applyMatrix4(M2);
+      for (const a of p.ax) a.applyQuaternion(this.q);
+      const P = p.P, N = p.N;
+      for (let i = 0; i < P.length; i += 3) {
+        let x = P[i], y = P[i + 1], z = P[i + 2];
+        P[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        x = N[i]; y = N[i + 1]; z = N[i + 2];
+        N[i] = e[0] * x + e[4] * y + e[8] * z; N[i + 1] = e[1] * x + e[5] * y + e[9] * z; N[i + 2] = e[2] * x + e[6] * y + e[10] * z;
+      }
+    }
+  }
+  land(blow) {
+    const L = this.parts, at = new Map();
+    let low = null, y = 1e9;
+    for (const p of L) { const c = P2.copy(p.c0).sub(this.c).applyQuaternion(this.q).add(this.p).clone(); at.set(p, c); if (c.y < y) (y = c.y), (low = c); }
+    const v = fx.near(low.x, low.z), big = min(1, this.kg / 900);
+    if (now - this.hit > 0.15) {
+      this.hit = now;
+      L.some(p => p.mat === 'wood') ? fx.snd?.smash() : 0;
+      fx.snd?.thud(min(1, 0.25 + blow * 0.12 * (0.4 + big)) * v);
+      fx.jolt(min(0.35, blow * 0.05 * big) * v);
+      for (let i = 0; i < 6 + 14 * big; i++) puff(low.x + r2() * (0.5 + big), low.y, low.z + r2() * (0.5 + big), r2() * 2.4, 0.3 + random() * 0.8, r2() * 2.4, 0.25 + random() * 0.4, 1.1, L[0].mat === 'snow' ? ICY[0] : SMOKE[0], 0.5, 0.5);
+      this.crush(at, blow);
+    }
+    const all = new Set();
+    for (const p of L) for (const l of p.links) all.add(l);
+    let n = 0;
+    for (const l of all) if (blow * (0.5 + 0.8 * random()) * max(0.4, 1.2 - at.get(l.lo).distanceTo(low) / 7) > l.tough) unjoin(l), n++;
+    if (!n) return false;
+    const g = groups(L);
+    if (g.length < 2) return false;
+    const { of, c, p, q } = this, spin = rubble.spin(this.id, V()), from = this.v.clone().multiplyScalar(0.6);
+    this.bake();
+    const mid = this.p.clone();
+    this.free();
+    for (const G of g.sort((a, b) => b.length - a.length)) {
+      const m = V();
+      let kg = 0;
+      for (const o of G) m.addScaledVector(o.c0, o.kg), (kg += o.kg);
+      m.divideScalar(kg);
+      const u = from.clone().add(P1.copy(spin).cross(P2.copy(m).sub(mid))).clampLength(0, 7).add(P3.set(r2() * 0.5, random() * 0.5, r2() * 0.5));
+      if (G.length > 2 && kg > 25 && sections.length < FALLING) new Section(of, G, u, spin.clone().multiplyScalar(0.8));
+      else for (const o of G) single(of, o, u.clone(), V(r2() * 2, r2(), r2() * 2).add(spin));
+    }
+    return true;
+  }
+  // what is under it pays for it
+  crush(at, blow) {
+    for (const b of all) {
+      const H = [];
+      for (const s of b.parts) {
+        if (s.hidden || s.role === 'floor' || hypot(s.c0.x - this.p.x, s.c0.z - this.p.z) > 6) continue;
+        for (const [p, c] of at) if (c.y > s.c0.y - 0.05 && c.distanceToSquared(s.c0) < (min(p.reach, 0.7) + min(s.reach, 0.7)) ** 2 * 0.6) { H.push(s); break; }
+      }
+      const f = (this.kg * blow * 0.3) / (H.length + 3);
+      for (const s of H) b.harm(s, s.c0.clone(), DOWN, min(f, 160), 'blunt', b.score?.gun);
+    }
+  }
+  free() {
+    rubble.drop(this.id);
+    for (const o of this.meshes) scene.remove(o), o.geometry.dispose();
+    const i = sections.indexOf(this);
+    if (i >= 0) sections.splice(i, 1);
+  }
+}
+const M2 = new T.Matrix4(),
+  ONE = V(1, 1, 1),
+  DOWN = V(0, -1, 0);
 const CALM = V();
 function drop(of, p, A, B, v, w, wait, big) {
   const l = A.distanceTo(B), kind = p.k === 'log' ? 'log' : p.k === 'board' ? 'board' : p.mat === 'snow' || p.k === 'slab' || p.k === 'lump' ? 'lump' : p.mat === 'ice' ? 'ice' : 'stone';
@@ -617,14 +870,14 @@ function drop(of, p, A, B, v, w, wait, big) {
   if (l < 0.16 || (loose.length >= DRAWN && !trim())) return null;
   const size = p.k === 'log' ? V(p.r * 2, l, p.r * 2) : V(p.w, l, p.h);
   if (kind === 'lump') size.set(size.x * (0.55 + 0.3 * random()), size.y * (0.7 + 0.25 * random()), size.z * (0.7 + 0.3 * random()));
-  const q = { of, kind, p: A.clone().add(B).multiplyScalar(0.5), q: new T.Quaternion().setFromRotationMatrix(M1.makeBasis(...turn(B.clone().sub(A).normalize()))), s: size, v, w, wait, t: 0, life: 1e9, id: null, still: 0, kg: size.x * size.y * size.z * (kind === 'stone' ? 1200 : kind === 'lump' ? 250 : kind === 'ice' ? 700 : 500), c: new T.Color(kind === 'log' ? '#ffffff' : p.c).multiplyScalar(0.85 + 0.25 * random()), y0: 0 };
+  const q = { of, kind, p: A.clone().add(B).multiplyScalar(0.5), q: new T.Quaternion().setFromRotationMatrix(M1.makeBasis(...(p.ax || turn(B.clone().sub(A).normalize())))), s: size, v, w, wait, t: 0, life: 1e9, id: null, still: 0, slow: 9, kg: size.x * size.y * size.z * (kind === 'stone' ? 1200 : kind === 'lump' ? 250 : kind === 'ice' ? 700 : 500), c: new T.Color(kind === 'log' ? '#ffffff' : p.c).multiplyScalar(0.85 + 0.25 * random()), y0: 0 };
   q.big = q.kg > 14;
   loose.push(q);
   return q;
 }
 // room for one more: the oldest small piece that has come to rest goes
 function trim() {
-  const q = loose.find(q => q.rest && !q.big && q.life > 9) || loose.find(q => q.rest && q.life > 9);
+  const q = loose.find(q => q.rest && !q.big && !q.under && q.life > 9) || loose.find(q => q.rest && !q.under && q.life > 9) || loose.find(q => q.rest && q.life > 9);
   if (q) q.life = q.t + 0.5;
   return loose.length < DRAWN + 20;
 }
@@ -632,7 +885,8 @@ function pieces(dt) {
   let live = 0;
   for (const q of loose) if (q.id && !q.rest) live++;
   // kicked awake again, all at once: those that have been about the longest lie down
-  for (const q of loose) if (live > LIVE && q.id && !q.rest) rubble.sleep(q.id), (q.rest = true), live--;
+  // (not one that has just lost what it lay on: it would stay in the air)
+  for (const q of loose) if (live > LIVE && q.id && !q.rest && q.slow < 0.3 && now - (q.woke || -9) > 0.6) rubble.sleep(q.id), (q.rest = true), live--;
   for (const q of loose) {
     q.t += dt;
     if (q.wait > 0) {
@@ -651,10 +905,12 @@ function pieces(dt) {
       if (!a) q.rest = true;
       else {
         q.rest = false;
+        if (q.under) (q.under.due ||= now + 0.05), (q.under = null);
         // shaking itself to sleep: that is enough
-        q.still = CALM.lengthSq() < 0.03 ? q.still + dt : 0;
+        q.slow = CALM.length();
+        q.still = q.slow < 0.17 ? q.still + dt : 0;
         if (q.still > 0.7) rubble.sleep(q.id), (q.rest = true);
-        if (q.t > 9) rubble.sleep(q.id), (q.rest = true);
+        if (q.t > 9 && q.slow < 0.5) rubble.sleep(q.id), (q.rest = true);
       }
       if (q.p.y < -3) q.life = 0;
     } else if (q.fake && !q.rest) {
@@ -662,7 +918,7 @@ function pieces(dt) {
       q.p.addScaledVector(q.v, dt);
       const s = min(1, q.w.length() * dt);
       q.q.premultiply(Q1.setFromAxisAngle(P1.copy(q.w).normalize(), s));
-      const g = hAt(q.p.x, q.p.z) + min(q.s.x, q.s.z) * 0.45 + (q.y0 ||= random() * 0.25);
+      const g = hAt(q.p.x, q.p.z) + min(q.s.x, q.s.z) * 0.45 + (q.y0 ||= random() * 0.06);
       if (q.p.y < g) {
         q.p.y = g;
         q.rest = true;
@@ -676,6 +932,8 @@ function pieces(dt) {
     const q = loose[i];
     if (q.t < q.life && q.of) continue;
     if (q.id) rubble.drop(q.id);
+    if (q.of && q.big) for (const o of loose) if (o !== q && o.rest && o.p.y > q.p.y && o.p.distanceTo(q.p) < (o.s.length() + q.s.length()) / 2) wake(o);
+    if (q.under) q.under.due ||= now + 0.05;
     loose.splice(i, 1);
   }
   const n = {};
@@ -691,6 +949,7 @@ function pieces(dt) {
     o.instanceMatrix.needsUpdate = o.instanceColor.needsUpdate = true;
   }
 }
+export { LEVER } from './weight.js';
 // ---- for everybody else ----------------------------------------------------------------------------------------------------------------------------
 let now = 0;
 export const clock = () => now;
@@ -734,6 +993,7 @@ export function blast(x, y, z, R, gun = 'bazooka') {
   let n = 0;
   for (const b of [...all]) n += b.blast(x, y, z, R, gun);
   for (const q of loose) { const D = hypot(q.p.x - x, q.p.y - y, q.p.z - z); if (D < R * 1.2 && q.t > 0.2) shove(q, P2.set(q.p.x - x, abs(q.p.y - y) + 0.6, q.p.z - z).normalize().clone(), 60 * (1 - D / (R * 1.2)) + q.kg * 3); }
+  for (const q of sections) { const D = q.p.distanceTo(P1.set(x, y, z)); if (D < R * 1.6) rubble.push(q.id, P2.copy(q.p).sub(P1).setY(1).normalize().multiplyScalar(q.kg * 3 * (1 - D / (R * 1.6)))); }
   return n;
 }
 // a body at (q.x, q.z) with its feet at y is moved out of whatever it cannot step over
@@ -802,11 +1062,12 @@ export function tick(dt, v, me) {
   if (v !== on) {
     on = v;
     for (const b of all) for (const k in b.sheets) b.sheets[k].o.visible = v;
-    if (!v) loose.forEach(q => (q.life = 0));
+    if (!v) loose.forEach(q => (q.life = 0)), [...sections].forEach(q => q.free());
   }
   if (!on) return void (loose.length && pieces(dt));
   if (dt <= 0) return;
-  for (const b of all) b.tick(dt, me);
+  for (const b of [...all]) b.tick(dt, me);
+  for (const q of [...sections]) q.tick(dt, me);
   if (loose.length || flying.length || KINDS.log.visible || KINDS.lump.visible) pieces(dt);
 }
 // one thing that stands in for all of them, for the camera's own rays

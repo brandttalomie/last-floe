@@ -413,6 +413,39 @@ export const rubble = {
     rubble.n++;
     return id;
   },
+  // many boxes that move as one
+  group(L, p, kg, v, w) {
+    const s = new J.StaticCompoundShapeSettings();
+    for (const b of L) {
+      t1.Set(...b.h.map(x => max(0.02, x)));
+      const sh = new J.BoxShape(t1, 0.01);
+      t1.Set(b.p.x, b.p.y, b.p.z);
+      q1.Set(b.q.x, b.q.y, b.q.z, b.q.w);
+      s.AddShapeShape(t1, q1, sh, 0);
+    }
+    const id = make(s.Create().Get(), p.x, p.y, p.z, { x: 0, y: 0, z: 0, w: 1 }, J.EMotionType_Dynamic, LAYER.heavy, c => {
+      c.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+      c.mMassPropertiesOverride.mMass = kg;
+      c.mFriction = 0.6;
+      c.mRestitution = 0.03;
+      c.mMaxLinearVelocity = 12;
+      c.mMaxAngularVelocity = 5;
+      c.mLinearDamping = 0.05;
+      c.mAngularDamping = 0.35;
+    });
+    J.destroy(s);
+    B.AddBody(id, J.EActivation_Activate);
+    t1.Set(v.x, v.y, v.z);
+    B.SetLinearVelocity(id, t1);
+    t1.Set(w.x, w.y, w.z);
+    B.SetAngularVelocity(id, t1);
+    rubble.n++;
+    return id;
+  },
+  spin(id, o) {
+    const a = B.GetAngularVelocity(id);
+    return o.set(a.GetX(), a.GetY(), a.GetZ());
+  },
   still(half, p, q) {
     t1.Set(...half);
     const id = make(new J.BoxShape(t1, 0.01), p.x, p.y, p.z, q, J.EMotionType_Static, LAYER.still, s => (s.mFriction = 0.6));
@@ -441,6 +474,7 @@ export const rubble = {
     return true;
   },
   sleep: id => B.DeactivateBody(id),
+  wake: id => B.ActivateBody(id),
   push(id, f) {
     B.ActivateBody(id);
     t1.Set(f.x, f.y, f.z);

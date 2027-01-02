@@ -58,6 +58,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 - `src/lands.js` what stands and moves outside the square: snow lab and crew, lift, Old Fin, homes, card cabin, signs. `thin()` leaves out what is too far to see
 - `src/build.js` what to build with out there: a plot, parts, signs, and a house with a roof that carries snow. Whatever you put up is solid if you say so. `src/homes.js` the six homes and the card cabin
 - `src/cardhouse.js` the card house: outside, the room inside, its doors and who is in. `src/deal.js` Crazy Eights at its table. Where you are (`within(x)` in `world.js`) decides whether you are inside
+- `src/deeprun.js` where everything of the Deep Run lies: its course, its two holes, the shafts, and the line where one place turns into the other. `src/deep.js` draws it and lets you ride. Its course and riding are the game's own (`../v1/js/course.js`), taken as they are
 - `src/shade.js` shadows of what keeps still are drawn once and kept
 - `src/cast.js` finds quickly what a line meets. `src/feet.js` the dark patch under whoever stands
 - `snowlab/` the digging, building and snow of the snow lab. The town plants it in its own ground (`lands.js`); the page with every tool is still there, in Menu, Town, Snow park. `npm run build` makes it too, as `site/snow-park.html`. It takes light, lens, ground shader and penguins from `src`; if a piece it needs has moved, the build stops and says which

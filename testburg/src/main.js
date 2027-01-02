@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { U, uPx, woven, ink } from './look.js';
 import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, follow as sheets, shoreX, SEA, POND, onIce, within, INN } from './world.js';
-import { setTime, aimTime, S, now, dome, uSt, stormAir } from './sky.js';
+import { setTime, aimTime, S, now, dome, peaks, uSt, stormAir } from './sky.js';
 import { Gait } from './gait.js';
 import { tilt, aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip } from './shoulder.js';
 import * as throws from './throws.js';
@@ -31,10 +31,11 @@ import * as cull from './cull.js';
 import * as lands from './lands.js';
 import * as card from './cardhouse.js';
 import * as deal from './deal.js';
+import * as deep from './deep.js';
 import { HOUSE, PLACES, place as spot, south, inLab, onLake, plot, LAB, LIFT, RUNS, HOMES, HEAD, FOOT, NORTH, WEST, PIERS, pier, swing as weave, onPath, RISE } from './island.js';
 import { SMOKE, HOT, RED, ICY, PARTY, DOWN } from './palette.js';
 import { speed, quick, hunt, verdict, past, wire as wireSpeed } from './speed.js';
-import { clear, none as noClear, scenery, keep as keepWhole } from './clear.js';
+import { clear, none as noClear, scenery, keep as keepWhole, nearLens } from './clear.js';
 import * as feet from './feet.js';
 import * as brk from './breakable.js';
 import * as works from './yard.js';
@@ -358,7 +359,8 @@ const ray = new T.Raycaster(),
   A = V(0, 0, 0),
   B = V(0, 0, 0),
   C = V(0, 0, 0),
-  UP = V(0, 1, 0);
+  UP = V(0, 1, 0),
+  SIDE = V(0, 0, 0);
 let solidsM = [];
 // What a line meets first: { d, p, n, bird, h, side, prop, mat }
 function cast(o, d, far = 60) {
@@ -2008,6 +2010,7 @@ function walkTick(dt) {
 function place(dt) {
   const k = me.k,
     p = k.p;
+  if (deep.S.on) return tuck(true), deep.pose(dt, t);
   // the gun's own spring: a sharp push back, then a settle that goes a hair past
   if (on('kick')) {
     me.recV = (me.recV || 0) + (-me.rec * 210 - (me.recV || 0) * 17) * dt;
@@ -2289,10 +2292,12 @@ function look(dt) {
       G = f ? (b.rag ? [b.rag.x, b.rag.y + 0.35, b.rag.z] : [b.k.p.g.position.x, b.k.p.g.position.y + 0.8, b.k.p.g.position.z]) : walk.roam ? [me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.95, me.z] : [1, tall ? 0.9 : 1.25, 0.1],
       e = k => (soft ? 1 - Math.exp(-k * dt) : 1);
     cam.fov = tall ? 62 : 46;
-    n.az += (orbit.az - n.az) * e(mode === 'shoulder' ? 24 : 11);
+    // getting on and off the lift it swings round you in a second, not in three pictures
+    me.swing = max(0, (me.swing || 0) - dt);
+    n.az += (orbit.az - n.az) * e(me.swing > 0 ? 7 * min(1, (SWING - me.swing) * 1.6 + 0.08) : mode === 'shoulder' ? 24 : 11);
     n.el += (orbit.el - n.el) * e(11);
     n.d += (orbit.d - n.d) * e(8);
-    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? (me.ride || me.sl || me.air ? 45 : 16) : walk.roam && !f ? 9 : 5)));
+    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? (me.swing > 0 ? 9 : me.ride || me.sl || me.air ? 45 : 16) : walk.roam && !f ? 9 : 5)));
     const el = lean(n.el, n.x, n.z, n.az, n.d + lens.skip, soft ? dt : 0),
       c = cos(el);
     A.set(sin(n.az) * c, sin(el), cos(n.az) * c);
@@ -2313,8 +2318,20 @@ function look(dt) {
       tilt.fast += ((me.sl ? min(1, max(0, (me.sv || 0) - 7) / 13) : 0) - tilt.fast) * (calm ? 1 : 1 - Math.exp(-3 * dt));
       eye.k += (0 - eye.k) * min(1, dt * 6);
       behind(n, n.az, gun, tall, cam.aspect, (o, d, far) => {
-        ray.set(o, d);
+        // On the lift nothing pushes the camera: every post going by behind you threw it into your neck and out again. What is in the way thins out
+        if (me.ride || me.swing > 0) return 99;
         ray.far = far + 0.3;
+        // And elsewhere only what is wide: a post or the edge of a sign covers one line of sight, a wall at least three of these five
+        const L = on('clear') ? walls : null,
+          free = (x, y) => (ray.set(C.copy(o).addScaledVector(SIDE, x).addScaledVector(UP, y), d), !ray.intersectObjects(L, false).length);
+        if (L) {
+          SIDE.set(-d.z, 0, d.x).normalize();
+          ray.set(o, d);
+          const h = ray.intersectObjects(L, false)[0];
+          if (!h) return 99;
+          return free(0.34, 0) + free(-0.34, 0) + free(0, 0.3) + free(0, -0.3) > 2 ? 99 : h.distance;
+        }
+        ray.set(o, d);
         // what can thin out does not have to push the camera about
         return ray.intersectObjects(on('clear') ? walls : [...walls, ...props.filter(p => !p.dead && p.r >= 0.4 && p.body).map(p => p.m)], false)[0]?.distance ?? 99;
       }, glide, on('clear'), on('frame'));
@@ -2350,6 +2367,10 @@ function look(dt) {
     cam.position.lerpVectors(cut.p, C.copy(cam.position), u);
     cam.quaternion.slerpQuaternions(cut.q, cam.quaternion.clone(), u);
   }
+  if (deep.S.on) viewGun.visible = false, (me.k.p.g.visible ||= !(deep.S.r?.ghost > 0)), deep.view(cam, dt, innerWidth < innerHeight, calm);
+  // the Deep Run lies high above the sea, where the haze would be gone: as thick there as down here, and a little more, so its far end fades.
+  // Worked out after you have moved: one picture with the haze of the other place would give the change away
+  if (deep.S.on && deep.below(me.x)) U.uHz.value.x = 2.1 * base.haze * sky.fog * Math.exp(max(0, cam.position.y) * U.uHz.value.y);
   if (window.testburg.look) {
     // tests only: a close look at one penguin
     const [i, az, d] = window.testburg.look,
@@ -2388,7 +2409,8 @@ function look(dt) {
     const L = window.testburg.look,
       play = first || mode === 'shoulder';
     standBack(cam, L ? L[2] : play ? 0 : min(now1.d, now1.wall), on('lens') && (L || !play) ? 1 : 0, calm || L ? 0 : dt, innerWidth < innerHeight, behindWall);
-    if (play && !L) sight(cast, dt, calm, on('lens'), inFront, on('gale') ? sky.storm : 0);
+    if (deep.S.on) (lens.focus = 9), (lens.blur = 0.0006);
+    else if (play && !L) sight(cast, dt, calm, on('lens'), inFront, on('gale') ? sky.storm : 0);
     else if (lens.k) {
       // somebody stepping in front of the lens gets the focus, instead of filling the picture as a blur
       const to = inFront(lens.focus, lens.skip + 0.3);
@@ -2398,7 +2420,8 @@ function look(dt) {
   }
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
-  if (!on('clear') || first || me.sit || window.testburg.look) noClear();
+  if (on('clear') && deep.S.on && deep.S.ph === 'ride') nearLens(0.35, 1); // racing past a pole or a rock: it thins out before it fills the picture
+  else if (!on('clear') || first || me.sit || deep.S.on || window.testburg.look) noClear();
   else if (mode === 'shoulder') clear(cam, A.set(me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.7 - 0.35 * min(1, me.k.lie || 0), me.z), true, cam.position.distanceTo(A), 0, 0.6 * min(1, me.k.lie || 0));
   else clear(cam, A.set(now1.x, now1.y, now1.z), false, 0, lens.skip);
   uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
@@ -2625,6 +2648,40 @@ function indoors() {
   uAir.value = 0;
   U.uF3.value.y = 0;
 }
+// ---- the Deep Run: walk, slide or jump into one of the two holes -----------------------------------------------------------------------
+function dive(which) {
+  if (!which || deep.S.on || me.ride || me.hop || me.dash || me.rag || range.on || range.out || fight.F.on) return;
+  if (mode !== 'shoulder') setView('shoulder');
+  setAim(false);
+  unwind(false);
+  queue = null;
+  if (ptr) clearTimeout(ptr.timer);
+  Object.assign(me, { sl: 0, run: null, air: false, fast: false });
+  toast('');
+  deep.dive(which, cam);
+}
+const plunge = () => on('deep') && walk.roam && !me.air && dive(deep.close(me, 1.95));
+deep.wire({
+  me, walk, snd, store,
+  jolt: v => jolt(v),
+  sound: (k, ph) => on('town') && hum('wind', 380 + 900 * k, ph === 'ride' ? 0.9 : 2.5, 0.05 + 0.2 * k * k, 'bandpass'),
+  leave: () => (deep.stop(), travel('deep')),
+  done(o) {
+    // out in the open again: the camera flies from where it is to behind your shoulder
+    orbit.az = PI;
+    aiming.pitch = -0.1;
+    cut.p.copy(cam.position);
+    cut.q.copy(cam.quaternion);
+    cut.k = calm ? 1 : 0;
+    Object.assign(now1, { x: me.x, y: me.y + 0.95, z: me.z, az: PI, wall: 99 });
+    me.gait.reset();
+    me.px = undefined;
+    was = null;
+    if (!o) return;
+    const n = ['', 'first', 'second', 'third', 'last'][o.place];
+    toast(`Deep Run: ${o.t.toFixed(1)} s, ${n} of four. ${!o.best ? 'That is the time to beat.' : o.t < o.best ? `Your best by ${(o.best - o.t).toFixed(1)} s!` : `Your best is ${o.best.toFixed(1)} s.`} The hole takes you back to the top`, 7);
+  },
+});
 // sit down at the table, and get up again
 function rise(v = true) {
   if (me.sit) (me.sit = 0), (me.y = undefined), deal.stand(), v && ([me.x, me.z] = card.seatAt(0, 3.45)), (me.x0 = me.x), (me.z0 = me.z);
@@ -2685,7 +2742,8 @@ let last = 0,
   still = 0;
 // Another size wipes the picture. So it waits until just before the next one is drawn: done at once, the page behind it showed for a moment,
 // as a blue flash, each time a phone that could not keep up was given fewer pixels
-let resized = true;
+let loading = true,
+  resized = true;
 const size = () => (resized = true);
 function fit() {
   resized = false;
@@ -2719,8 +2777,8 @@ function tick(dt) {
   }
   if (me.dash) dashTick(dt);
   snowHand(dt);
-  walkTick(dt);
-  heights(dt);
+  if (!deep.S.on) walkTick(dt), heights(dt), plunge();
+  if (deep.S.on) deep.tick(dt, t);
   around(dt);
   if (first && !queue && !me.dash) me.yaw = eye.yaw;
   place(dt);
@@ -2733,6 +2791,7 @@ function tick(dt) {
   }
   // too far off to be seen, and nobody is being chased: the town waits
   const gone = hypot(me.x, me.z) > 38 && !fight.F.on && !birds.some(b => b.rag);
+  if (deep.DEEP) peaks.visible = !deep.below(me.x);
   if (gone !== away) {
     away = gone;
     for (const b of birds) (b.k.p.g.visible = !away), b.cape && (b.cape.m.visible = b.stiff.visible = false);
@@ -2888,9 +2947,9 @@ export function draw(dt, real = dt) {
     if (w.t > 1.3 || A.z > 1) w.e.remove(), words.splice(words.indexOf(w), 1);
   }
   feet.tick(on('finish') && !range.on, [...birds, me], heavy.list);
-  // penguins that cannot be in the picture stay out of it, with all they wear, and are put back right after
+  // Penguins that cannot be in the picture stay out of it, with all they wear, and are put back right after
   const away1 = [];
-  if (on('unseen')) {
+  if (on('unseen') && !loading) { // behind the loading screen everything has to be drawn once
     cull.look(cam, sun.dir);
     const leave = o => o?.visible && ((o.visible = false), away1.push(o));
     for (const b of birds)
@@ -2934,6 +2993,7 @@ function target(x, y) {
   return h.p;
 }
 function fire1(x, y, held) {
+  if (deep.S.on) return deep.jump();
   if (within(me.x)) return; // weapons stay at the door
   if (range.out) {
     if (held) return;
@@ -3010,6 +3070,8 @@ view.addEventListener('pointermove', e => {
   swing(dx, dy);
 });
 function swing(dx, dy) {
+  if (deep.S.on) return deep.drag(dx);
+  me.swing = 0;
   const k = first || mode === 'shoulder' ? (aiming.a > 0 ? slowTurn(innerWidth < innerHeight) : 1) : 1;
   if (first) (eye.yaw += dx * 0.0042 * k), (eye.pitch = max(-0.7, min(0.6, eye.pitch + dy * 0.0036 * k)));
   else if (mode === 'shoulder') (orbit.az -= dx * 0.0062 * k), (aiming.pitch = max(-0.6, min(0.5, aiming.pitch - dy * 0.0046 * k)));
@@ -3103,6 +3165,7 @@ $('list').onchange = e => {
   after = true;
   save();
   if (e.target.name === 'cardhouse' && on('cardhouse') !== HOUSE) return location.reload(); // the land itself is another one
+  if (e.target.name === 'deep' && on('deep') !== deep.DEEP) return location.reload();
   apply();
 };
 const every = v => {
@@ -3393,7 +3456,7 @@ press('bLane', () => {
 });
 // ---- a belly slide, to get somewhere fast or out of the way ---------------------------------------------------------------------
 function glide() {
-  if (within(me.x) || !on('glide') || me.sl || me.slCool || range.on || range.out || me.dash || me.out || !['shoulder', 'first'].includes(mode)) return false;
+  if (deep.S.on || within(me.x) || !on('glide') || me.sl || me.slCool || range.on || range.out || me.dash || me.out || !['shoulder', 'first'].includes(mode)) return false;
   const K = walk.keys,
     x = walk.x || (K.d ? 1 : 0) - (K.a ? 1 : 0),
     y = walk.y || (K.w ? 1 : 0) - (K.s ? 1 : 0),
@@ -3483,6 +3546,11 @@ function heights(dt) {
     }
   }
 }
+const SWING = 1.5;
+function turnTo(az) {
+  orbit.az = now1.az + turn(now1.az, az); // the short way round
+  me.swing = calm ? 0 : SWING;
+}
 function riding() {
   const r = me.ride,
     u = t - r.at;
@@ -3491,11 +3559,15 @@ function riding() {
   if (u < 0) return void ((me.x += (LIFT.x + 0.95 - me.x) * 0.12), (me.z += (LIFT.z0 - 0.1 - me.z) * 0.12), (r.y = hAt(me.x, me.z)));
   me.x = LIFT.x + 0.95;
   me.z = LIFT.z0 - u * lands.SPEED;
-  r.y = max(hAt(me.x, me.z), lands.seatY(me.z) - 0.08);
+  {
+    // lifted off the snow, not put on the chair from one picture to the next
+    const g = hAt(me.x, me.z), k = min(1, u / 0.5);
+    r.y = g + max(0, lands.seatY(me.z) - 0.08 - g) * k * k * (3 - 2 * k);
+  }
   me.z -= 0.3; // in front of the back rest
   if (me.z > LIFT.z1 + 0.1) return;
-  Object.assign(me, { ride: null, x: LIFT.x + 1.2, z: LIFT.z1 - 1, y: undefined, px: undefined, yaw: 0 });
-  orbit.az = PI;
+  Object.assign(me, { ride: null, x: LIFT.x + 1.2, z: LIFT.z1 - 1, y: r.y, air: true, vy: 0, flown: 0, px: undefined, yaw: PI });
+  turnTo(PI);
   aiming.pitch = -0.12;
   toast('Pick a run and press Slide');
 }
@@ -3664,13 +3736,14 @@ function around(dt) {
   if (queue || !(lab && kit) || me.sl) planT = 0;
   lands.plan(planT > 0 ? chosen : null, me);
   document.body.classList.toggle('lab', lab);
-  if (me.ride && me.ride.side === undefined) (me.ride.side = 1), (orbit.az = -0.95);
-  deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : (me.sit ? null : within(me.x) && hypot(me.x - card.TABLE.x, me.z - card.TABLE.z) < 3.9 ? ['sit', 'Sit down and play'] : lands.offer(me, DARK())) || ledge() || (lab && !kit ? ['kit', 'Build'] : null);
+  if (me.ride && me.ride.side === undefined) (me.ride.side = 1), turnTo(-0.95);
+  deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : (me.sit ? null : within(me.x) && hypot(me.x - card.TABLE.x, me.z - card.TABLE.z) < 3.9 ? ['sit', 'Sit down and play'] : on('deep') && deep.close(me, 5.5) ? ['dive', 'Dive in'] : lands.offer(me, DARK())) || ledge() || (lab && !kit ? ['kit', 'Build'] : null);
   const b = $('bDo');
   b.hidden = !deed;
   if (deed && b.textContent !== deed[1]) b.textContent = deed[1];
 }
 const DO = {
+  dive: () => dive(deep.close(me, 5.6)),
   door: way => {
     if (!card.push(way, (x, z, yaw) => {
       Object.assign(me, { x, z, yaw, x0: x, z0: z, px: undefined, y: undefined, sl: 0, air: false, hop: null, run: null });
@@ -4066,6 +4139,17 @@ for (const n of ['keydown', 'keyup'])
   });
 addEventListener('blur', () => ((walk.keys = {}), thumb === null || letGo()));
 addEventListener('resize', size);
+// An iPhone answers a second touch that stays down with its magnifying glass, over whatever is there: a bubble on the pad, in the middle of
+// a race. Turning off the choosing of text does not stop that, refusing the touch itself does. Buttons that wait for a click keep theirs
+document.addEventListener(
+  'touchstart',
+  e => {
+    if (!e.cancelable || !e.target.closest?.('#view,#stick,#bThrow,#bFast,#bSlide,#dJump,#dItem')) return;
+    e.preventDefault();
+    if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) document.activeElement.blur(); // and the keyboard goes, as it would have
+  },
+  { passive: false },
+);
 // ---- what the other files need from this one ----------------------------------------------------------------------------------
 wireProps({ on, say, me, boom, clock: () => t, birds, push: () => (me.load?.push || W[gun]?.push || 3) * (me.load?.best ? 1.3 : 1), relight: () => skySet(skyT) });
 wireSpeed({
@@ -4158,6 +4242,12 @@ async function warmIn() {
   Object.assign(me, { x, z, x0: x, z0: z, px: undefined, y: undefined });
   draw(0.016);
 }
+async function warmDeep() {
+  const [x, z] = [me.x, me.z];
+  deep.rehearse(() => draw(0.016), (x, z) => Object.assign(me, { x, z, y: undefined, px: undefined }));
+  Object.assign(me, { x, z, x0: x, z0: z, px: undefined, y: undefined });
+  draw(0.016);
+}
 async function start() {
   furnish();
   lane.build(props.filter(p => p.kind.startsWith('snow')));
@@ -4183,6 +4273,7 @@ async function start() {
   walls.push(block, brk.proxy);
   for (const m of brk.skins()) scenery(m, true);
   works.start({ snd, jolt, near, say, toast, bonk: () => me.k.bonk(4) });
+  deep.build();
   lands.list(o => trees.includes(o) || props.some(p => p.m === o) || cloths.some(c => c.m === o) || o === flag.m || o === oldFlag);
   size();
   setHour(['day', 'dusk', 'alpen', 'night'].includes(keep1.hour) ? keep1.hour : hour, true);
@@ -4220,12 +4311,15 @@ async function start() {
   document.head.appendChild(document.createElement('style')).textContent = '.inside #yard{display:none!important}.inside :is(#bThrow,#bFast,#bSlide,#bAim,#bSide,#guns,#cross,#bFight,#hint){display:none!important}.dealt :is(#bot,#bDo){display:none!important}';
   await warm();
   await warmIn();
+  await warmDeep();
   // old trails, so the snow has been walked on
   for (let i = 0; i < 46; i++) trails.add(-4 + i * 0.19, 3 + 0.5 * sin((-4 + i * 0.19) * 0.7), 0.27, 0, [1, 1, 1], 0.5);
   draw(0.016);
   // what a visitor gets is the game: over the shoulder, no tools. The checks ask for the test bench
   tools(!!window.testbench || !!keep1.tools);
   if (!window.testbench && on('shoulder') && on('walk')) go(!keep1.town), (cut.k = 1), draw(0.016);
+  draw(0.016); // in the clothes they really wear
+  loading = false;
   const code = /[#&]s=([\w-]+)/.exec(location.hash)?.[1];
   if (code) tools(true), restore(code), draw(0.016);
   if (window.testbench) await heavy.load();
@@ -4238,4 +4332,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { brk, works, chip, sharper: v => ((pr = v), size()), card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, cull, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { brk, works, chip, sharper: v => ((pr = v), size()), cull, deep, card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1, blind = false) => { if (blind) n++; /* everything but the picture */ while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } if (blind) return; draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

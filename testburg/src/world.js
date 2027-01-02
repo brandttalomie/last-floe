@@ -4,6 +4,7 @@ import * as T from 'three';
 import { bump, U } from './look.js';
 import { setHome } from './game/batch.js';
 import { ground as lie, point, onLake, inLab, plot, LAB, yard } from './island.js';
+import { below, height } from './deeprun.js';
 export const scene = new T.Scene(),
   deck = new T.Group(),
   cam = new T.PerspectiveCamera(48, 1, 0.05, 400);
@@ -29,6 +30,7 @@ export const within = x => x > INN.from;
 const pit = d => (d < 3.85 ? -0.3 : d < 4.3 ? -0.15 : 0);
 // The ground. Flat where penguins stand, drifts behind the town, and a shelf that drops away under the sea.
 export function hAt(x, z) {
+  if (below(x)) return height(x, z); // the Deep Run, a space of its own
   if (x > INN.from) return pit(Math.hypot(x - INN.x - 12, z - INN.z));
   const out = sm(6.5, 13, Math.hypot(x * 0.95 + 1, z)),
     d = x - shoreX(z);
