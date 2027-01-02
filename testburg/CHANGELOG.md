@@ -1,6 +1,15 @@
 # Versions
 
-## 30 (1 January 2027)
+## 31 (1 January 2027)
+Everything that was finished on separate branches, joined. Several of them used the same number for different things: every entry below is kept, with the branch it came from.
+
+- From `deep-run-fixes` (its 30), `card-house-fixes` (its 27), `testburg-breakable` (its 28) and `combine-v1` (tears made ready behind the loading screen)
+- The camera of 29 and the card house that makes way for it both stay: five lines of sight are tried, and what the card house takes out of the way is not among them. A breakable building does count as a wall
+- Shots, throws and heavy things all start from how high your feet are (`foot()` in `main.js`), on a dock, a porch or what fell of a cabin
+- In `../v1`: `m1` (the camera of Penguin Slide and Downhill Dash) and `clips-recruit` (clips of wipeouts). Both ran the slide ahead of time to see who goes in; the one of `m1` stays, because it also frames your own, moves without jolts and has a test
+- **The code is 1534 KB, over the limit of 1500.** No branch was over it alone. The limit stays: parts that are only needed in one place should be fetched there
+
+## 30 on the branch `deep-run-fixes` (1 January 2027)
 What Brandt found in the Deep Run of 27, on the branch `deep-run-fixes`.
 
 - **Everything you touch now answers.** Rivals shove you and you shove them, and there is a slipstream behind them, as in Downhill Dash: 27 had left that out, so you went right through each other. For a moment after a fall nothing can hurt you; you blink for as long as that lasts, and still bounce off what you meet (Lucky!). The lamp poles and the whale's ribs are solid. What became of a snowball is always told
