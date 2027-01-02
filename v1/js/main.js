@@ -6059,14 +6059,22 @@ const pals = () => {
   })();
 };
 $('bPals').onclick = $('bPals2').onclick = pals;
-const clipUp = () => ($('bClip').hidden = !(g?.ph === 'over' && !g.set.game && Clip.ready()));
-Clip.onReady(clipUp);
-$('bClip').onclick = async () => {
-  const say = await Clip.share(solo ? location.origin + location.pathname : roomLink());
-  if (!say) return;
-  $('bClip').textContent = say;
-  setTimeout(() => ($('bClip').textContent = 'Share the knockout'), 2500);
+const clipUp = () => {
+  const on = k => !(g?.ph === 'over' && g.set.game === k && Clip.ready());
+  $('bClip').hidden = on(0);
+  $('bClip2').hidden = on(2);
 };
+Clip.onReady(clipUp);
+for (const [id, says] of [
+  ['bClip', 'Share the knockout'],
+  ['bClip2', 'Share your wipeout'],
+])
+  $(id).onclick = async () => {
+    const say = await Clip.share(solo ? location.origin + location.pathname : roomLink());
+    if (!say) return;
+    $(id).textContent = say;
+    setTimeout(() => ($(id).textContent = says), 2500);
+  };
 $('bJoin').onclick = withName(() => join($('code').value, true));
 $('code').onkeydown = e => {
   if (e.key === 'Enter') $('bJoin').click();
@@ -7145,7 +7153,37 @@ let raceAt = 0,
   steerTo = 0,
   keysX = 0,
   raceUI = '';
+// Your own wipeout on the mountain, filmed from the moment it happens. You can't steer while you tumble, and a phone that is
+// already struggling doesn't film at all, so the race itself is not slowed down.
+const SPILLS = {
+  eaten: [2, 'was eaten by a bear'],
+  hawk: [2, 'was caught by a hawk'],
+  train: [2, 'was hit by a train'],
+  burn: [1, 'landed in lava'],
+  ball: [1, 'took a snowball'],
+  crash: [1, 'wiped out'],
+};
+let spillAt = -9;
+const spillTick = () => {
+  const r = myRace();
+  if (Clip.filming() && now() - spillAt > 2.2 && !(r?.tum > 0)) Clip.stop();
+};
 const HOOKS = {
+  film: k => {
+    const q = SPILLS[k];
+    if (!q || stats.level > 3 || Clip.filming()) return;
+    Clip.start({
+      rank: q[0],
+      text: `${g.pl[mine()]?.n ?? nick()} ${q[1]}`,
+      ac: mute ? null : ac,
+      hear: n => {
+        const s = speaker();
+        s.connect(n);
+        return () => s.disconnect(n);
+      },
+    });
+    spillAt = now();
+  },
   tell: (what, a, b) => {
     tell(what, a, b, undefined, b === mine());
     if (b !== mine()) botSay(b, 'ouch', g.id + g.rd + (raceClock() | 0), 0.4);
@@ -7302,6 +7340,7 @@ function line(prev) {
     steerTo = 0;
     wheel = tapper = null;
     raceUI = '';
+    if (g.ph === 'race' && g.rd === 1) Clip.reset();
     openRace(g.X.seed, g.X.len, g.X.land, g.pl, mine(), wears, HOOKS);
     if (g.ph === 'race') {
       const c = $('land');
@@ -7939,7 +7978,10 @@ function racing(t, sdt, dt) {
   beastTick(t, sdt);
   eyeBtn();
   ownCam(t, dt);
+  spillTick();
+  const held = view.hold > 0; // the picture stands still on a hard hit: there is nothing new to film
   if ($('set').hidden) frame(t, dt);
+  if (!held) Clip.frame(canvas);
   talking(dt);
   fpsTick(t);
 }
@@ -9588,7 +9630,7 @@ function loop() {
   if ((resting = !resting && t - actAt > 20 && view.intro >= 1 && (!g || (g.ph === 'lobby' && !g.mg && !g.cd && !g.vo)))) return;
   const dt = Math.min(view.intro < 1 ? 0.034 : 0.25, t - last);
   last = t;
-  view.film = Clip.filming();
+  view.film = Clip.filming() && view.mode !== 'race'; // a replay skips the freeze on a hard hit, a race keeps it
   {
     // flat ice underfoot everywhere but on the mountain and in the mini games
     const ph = g?.ph;
@@ -10264,8 +10306,16 @@ window.__lf = {
   },
   race: racers,
   // for the camera check: a penguin's feet and head on the screen, 0 to 1 from the top left, and whether it has gone over the edge.
-  // Without a number, your own rider in the race. null while it is not drawn
+  // Without a number, your own rider in the race. null while it is not drawn.
+  // Given a penguin instead of its number (tools/tests/cams.mjs): its middle, as [x, y], or null if it is behind the camera
   spot(i) {
+    if (i && typeof i === 'object') {
+      const v = new T.Vector3(i.x, (i.y || 0) + 0.5, i.z);
+      deck.localToWorld(v).applyMatrix4(cam.matrixWorldInverse);
+      if (v.z > -cam.near) return null;
+      v.applyMatrix4(cam.projectionMatrix);
+      return [v.x * 0.5 + 0.5, -v.y * 0.5 + 0.5];
+    }
     const k = i === undefined ? rider() : pens[i];
     if (!k || (k.hidden && i !== undefined)) return null;
     const on = (x, y, z) => {
@@ -10278,6 +10328,7 @@ window.__lf = {
       b = on(k.x, k.y + 1.5, k.z);
     return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, tall: Math.abs(a[1] - b[1]), ahead: a[2] && b[2], gone: !!k.dead, wet: !!falls.find(f => f.k === k)?.wet };
   },
+  racePen,
   self() {
     // where this phone's own penguin is on the screen, 0 to 1
     const k = demos[g?.ph === 'lobby' ? meAt() : meDemo()];

@@ -1945,6 +1945,7 @@ function happened(r, o, e) {
       k.bonk(9);
       if (o === me || far < 14) bigHit({ x: p.x, y: p.y, z: p.z, s: 1, mine: o === me, near: o === me ? 1 : 0.4 * (1 - far / 14), hold: o === me });
       if (o === me) snd.thud(9);
+      if (o === me) H.film?.(e.k);
     }
   }
   if (e.k === 'crate') {
