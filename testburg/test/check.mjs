@@ -15,7 +15,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'deep', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones', 'unseen', 'view'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'newarms', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'deep', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones', 'unseen', 'view'],
   QUICK = ['unseen', 'view', 'lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -639,6 +639,7 @@ try {
       go = n => { while (n--) T.tick(1 / 60); },
       bad = [], miss = [];
     T.set('outfits', false);
+    T.set('newarms', false); // the three that are fought with have a part of their own, newarms. Here, all of them as machines
     R.WEAPONS.forEach((w, i) => {
       try {
         R.open(true);
@@ -674,12 +675,99 @@ try {
         R.open(false);
       }
     });
+    T.set('newarms', true);
     T.reset();
     T.set('outfits', true);
     return { n: R.WEAPONS.length, bad, miss };
   });
   say(!arms.bad.length, `all ${arms.n} weapons in Weapons testing work to the end, on the range and in town`, arms.bad.join(', '));
   say(!arms.miss.length, 'each of them reaches a penguin in town', arms.miss.length ? 'missed: ' + arms.miss.join(', ') : '');
+  });
+  await part('newarms', async () => {
+  // ---- the three experimental weapons, found and fought with the way a player would: no testing tools on screen
+  const q = await open(browser, url, { width: 390, height: 844, sharp: 0.35, play: true }),
+    seen = s => q.evaluate(s => !!document.querySelector(s)?.checkVisibility(), s);
+  await q.evaluate(() => testburg.step(1 / 60, 5));
+  const door = [!(await seen('#bRange')), await seen('#bDo')];
+  await q.click('#bMap');
+  await q.click('#mapW');
+  await q.evaluate(() => testburg.step(1 / 60, 90));
+  const inn = await q.evaluate(() => {
+    const T = testburg, r = T.range, c = T.cam.position, b = r.WEAPONS[r.S.i], V = c.constructor,
+      // nothing solid between the camera and the penguin being shown
+      to = new V(1.5, 0.8, 4.75), d = to.clone().sub(c), L = d.length(), h = T.cast(c.clone(), d.normalize(), L - 0.6);
+    return { on: r.on, test: b.test, cross: document.getElementById('cross').checkVisibility(), free: h.mat === 'sky' || !!h.bird, mat: h.mat };
+  });
+  say(door[0] && door[1] && inn.on && inn.test, 'a player finds Weapons testing: on the map, and where you stand at the range', door.join());
+  say(inn.free && !inn.cross, 'on a phone nothing stands in front of the weapon being shown', inn.mat);
+  await q.click('#rTake');
+  const v = await q.evaluate(() => {
+    const T = testburg, V = T.cam.position.constructor, me = T.me, out = [],
+      ok = (a, n, d = '') => out.push([!!a, n, d]),
+      run = (n, f) => { for (let i = 0; i < n; i++) T.tick(1 / 60), f?.(i); },
+      arm = k => document.querySelector(`#guns [value=${k}]`).click(),
+      // alone with some of them, standing still
+      stage = (...L) => { T.reset(); T.go(false); me.x = me.x0 = 0.5; me.z = me.z0 = 5; T.birds.forEach((b, i) => { const q = L[i]; b.plan = null; b.think = 1e9; b.hp = 240; [b.x, b.z] = q || [-7.2, -2 + i * 0.9]; }); run(20, still); },
+      still = () => T.birds.forEach(b => { b.plan = null; b.think = 1e9; }),
+      at = b => b.k.p.g.position.clone().setY(b.k.p.g.position.y + 0.8);
+    ok(!T.range.on && T.mode() === 'shoulder' && document.querySelector('#guns [aria-pressed=true]').value === 'ballista', 'Fight with it puts it in your own flippers, over the shoulder');
+    T.set('lives', false);
+    // how long from letting go until somebody at 5 m is hit. Before: 1.7, 0.7 and 2.1 seconds before it even left
+    const wait = {};
+    for (const k of ['ballista', 'boomerang', 'roller']) {
+      stage([0.5, 0]); arm(k); run(30, still);
+      const b = T.birds[0]; let n = -1;
+      T.fireAt(at(b), 0);
+      run(120, i => { still(); if (n < 0 && (b.hp < 240 || b.rag)) n = i; });
+      wait[k] = n / 60;
+    }
+    ok(Object.values(wait).every(s => s > 0 && s < 0.9), 'a quick tap hits somebody 5 m away in under a second', JSON.stringify(wait));
+    // crossbow: nobody knows, and a perfect one goes through
+    stage([0.5, 1.5], [0.5, 0]); arm('ballista'); run(30, still);
+    T.fight.F.on = true;
+    T.birds.forEach(b => (b.f = { at: null, pick: 0, dodge: 1 }));
+    const [a, b] = T.birds;
+    T.fireAt(at(a), 0.7);
+    run(40, still);
+    ok(a.hp < 240 && b.hp < 240, 'a perfect icicle goes through one into the next', [a.hp, b.hp].map(Math.round).join());
+    ok(T.birds.every(q => q.f.at !== me), 'nobody turns on you for it');
+    T.fight.F.on = false;
+    // fish: there, back, caught, stronger. And nothing to throw meanwhile
+    stage([0.5, 1.5]); arm('boomerang'); run(30, still);
+    const c = T.birds[0], n0 = T.snow.n;
+    c.hp = 9e3;
+    T.fireAt(at(c), 0);
+    run(4, still);
+    const again = T.fireAt(at(c), 0);
+    let t = 4; while (T.fishing() && t++ < 400) { me.x = me.x0 -= 0.01; T.tick(1 / 60); still(); }
+    ok(!again && T.snow.n === n0 + 1, 'one fish, one throw at a time');
+    ok(t < 180 && T.arms.S.hot === 1 && c.hp < 9e3, 'it comes back to wherever you are, and a hit makes the next one stronger', `${(t / 60).toFixed(1)} s`);
+    run(5, still);
+    const left = T.fireAt(new V(me.x, 1, me.z + 6), 0); // up the hill, where nobody is
+    run(200, still);
+    ok(left && T.arms.S.hot === 0, 'a miss cools it down again');
+    // roller: a row, and a shield
+    stage([0.5, 2], [0.45, 0.9], [0.55, -0.3]); arm('roller'); run(30, still);
+    T.wind(at(T.birds[0]));
+    run(40, still);
+    const S = T.arms.S, r = S.r, o = new V(me.x, T.ground(me.x, me.z) + 0.6, me.z - 5), d = S.p.clone().sub(o).normalize();
+    ok(r > 0.5 && T.arms.stops(o, d, 5), 'while you hold, the ball grows and stops a shot', r.toFixed(2) + ' m');
+    T.unwind(true);
+    let down = new Set();
+    run(150, () => { still(); T.birds.forEach((q, i) => (q.rag || q.st === 'down') && down.add(i)); });
+    ok(down.size === 3, 'a full one bowls over three in a row', down.size);
+    ok(!T.shots().length, 'and nothing is left rolling', T.shots().length);
+    // off is off
+    T.set('newarms', false);
+    ok(!['ballista', 'boomerang', 'roller'].some(k => document.querySelector(`#guns [value=${k}]`).checkVisibility()) && document.querySelector('#guns [aria-pressed=true]').value === 'shotgun', 'switched off, they are gone from the row');
+    T.set('newarms', true);
+    T.set('lives', true);
+    T.reset();
+    return out;
+  });
+  v.forEach(r => say(...r));
+  say(!q.errors.length, 'and no errors in any of it', q.errors.join(' | '));
+  await q.close();
   });
   await part('throws', async () => {
   // ---- snowballs: quick on a tap, further and harder the longer they are held, and always where the dots say
@@ -1074,7 +1162,7 @@ try {
       out = [],
       ok = (a, n, d = '') => out.push([!!a, n, d]),
       G = Object.keys(T.W).filter(w => w !== 'snowball'),
-      worth = (w, o) => (w === 'shotgun' ? o.dmg / o.spread : w === 'rifle' ? (o.dmg * o.n) / o.spread : w === 'sniper' ? o.dmg : w === 'bazooka' ? o.R * o.r : w === 'harpoon' ? o.push * o.r : w === 'mackerel' ? o.push * o.dmg : w === 'minigun' ? o.dmg / o.gap : o.dmg * o.far),
+      worth = (w, o) => (w === 'shotgun' ? o.dmg / o.spread : w === 'rifle' ? (o.dmg * o.n) / o.spread : w === 'sniper' ? o.dmg : w === 'bazooka' ? o.R * o.r : w === 'harpoon' ? o.push * o.r : w === 'mackerel' ? o.push * o.dmg : w === 'minigun' ? o.dmg / o.gap : w === 'ballista' ? o.dmg * o.v : w === 'boomerang' ? o.dmg * o.r : w === 'roller' ? o.dmg * o.R : o.dmg * o.far),
       bad = G.filter(w => [0, 0.25, 0.4, 0.55].map(s => worth(w, load(w, s))).some((x, i, a) => i && !(x > a[i - 1])));
     ok(!bad.length, 'the longer the hold, the stronger, on every weapon', bad.join() || G.map(w => `${w} x${(worth(w, load(w, 0.59)) / worth(w, load(w, 0))).toFixed(1)}`).join(', '));
     const flat = G.filter(w => !POUR.includes(w) && !(worth(w, load(w, 0.7)) > worth(w, load(w, 1.2))));
@@ -2657,6 +2745,10 @@ try {
       for (const b of ['#rUse', '#rSlow', '#rSlow', '#rWalk', '#rWalk', '#rCam', '#rTag', '#rTag']) press(b);
       press('#rPick button[value="8"]');
       for (const v of ['good', 'work', 'drop', 'drop']) { const s = `#rSay button[value=${v}]`, w = lit(s); press(s, () => lit(s) !== w); }
+      press('#rTake', () => $('#range').hidden && $('#out').hidden && lit('#guns button[value=ballista]') && T.mode() === 'shoulder'); // an experimental one goes into the fight
+      for (const v of ['First', 'Follow', 'Town']) press('#bView', () => $('#bView').textContent.includes(v));
+      press('#bRange', () => !$('#range').hidden);
+      press('#rPick button[value="0"]');
       press('#rTake', () => $('#range').hidden && !$('#out').hidden);
       press('#outB', () => !$('#range').hidden && $('#out').hidden);
       press('#rTake', () => !$('#out').hidden);
