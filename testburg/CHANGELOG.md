@@ -1,5 +1,16 @@
 # Versions
 
+## 29 (1 January 2027)
+Asked for by Brandt, with a recording of 28 on his phone (2 min 39 s, 59 to 60 new pictures a second): the major faults in it. Not in here: the branch `card-house-fixes`, which calls itself 27.
+
+- **The lift**: every post that went by behind you threw the camera into your neck and out again, nine times a ride. On the lift nothing pushes it any more. Elsewhere only what is wide does: five lines of sight are tried, and a post covers one of them
+- **Getting on and off the lift** the view swings round in a second instead of three pictures, you are lifted onto the chair, and you drop off it at the top
+- **Trees over you** let you show through. They went by where the trunk stands, and the branches reach out a meter and a half from there
+- **The magnifying glass** of an iPhone no longer comes up over the pad
+- **Deep Run**: a pole or a rock thins out before it fills the picture, the camera looks up after you when you fly, and the words stand below you, not across you
+- **Steep snow** is looked up from the side, so a bank is no longer one long smear
+- New checks: `npm run check -- view`
+
 ## 28 (1 January 2027)
 Asked for by Brandt: the blue flash, a calmer waddle, and as little drawn as possible.
 

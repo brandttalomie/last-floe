@@ -35,7 +35,7 @@ import * as deep from './deep.js';
 import { HOUSE, PLACES, place as spot, south, inLab, onLake, plot, LAB, LIFT, RUNS, HOMES, HEAD, FOOT, NORTH, WEST, PIERS, pier, swing as weave, onPath } from './island.js';
 import { SMOKE, HOT, RED, ICY, PARTY, DOWN } from './palette.js';
 import { speed, quick, hunt, verdict, past, wire as wireSpeed } from './speed.js';
-import { clear, none as noClear, scenery, keep as keepWhole } from './clear.js';
+import { clear, none as noClear, scenery, keep as keepWhole, nearLens } from './clear.js';
 import * as feet from './feet.js';
 import { lens, lean, stand as standBack, develop, choose as develops } from './lens.js';
 import { Ragdoll, crowd } from './ragdoll.js';
@@ -357,7 +357,8 @@ const ray = new T.Raycaster(),
   A = V(0, 0, 0),
   B = V(0, 0, 0),
   C = V(0, 0, 0),
-  UP = V(0, 1, 0);
+  UP = V(0, 1, 0),
+  SIDE = V(0, 0, 0);
 let solidsM = [];
 // What a line meets first: { d, p, n, bird, h, side, prop, mat }
 function cast(o, d, far = 60) {
@@ -2242,10 +2243,12 @@ function look(dt) {
       G = f ? (b.rag ? [b.rag.x, b.rag.y + 0.35, b.rag.z] : [b.k.p.g.position.x, b.k.p.g.position.y + 0.8, b.k.p.g.position.z]) : walk.roam ? [me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.95, me.z] : [1, tall ? 0.9 : 1.25, 0.1],
       e = k => (soft ? 1 - Math.exp(-k * dt) : 1);
     cam.fov = tall ? 62 : 46;
-    n.az += (orbit.az - n.az) * e(mode === 'shoulder' ? 24 : 11);
+    // getting on and off the lift it swings round you in a second, not in three pictures
+    me.swing = max(0, (me.swing || 0) - dt);
+    n.az += (orbit.az - n.az) * e(me.swing > 0 ? 7 * min(1, (SWING - me.swing) * 1.6 + 0.08) : mode === 'shoulder' ? 24 : 11);
     n.el += (orbit.el - n.el) * e(11);
     n.d += (orbit.d - n.d) * e(8);
-    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? (me.ride || me.sl || me.air ? 45 : 16) : walk.roam && !f ? 9 : 5)));
+    ['x', 'y', 'z'].forEach((a, i) => (n[a] += (G[i] - n[a]) * e(mode === 'shoulder' ? (me.swing > 0 ? 9 : me.ride || me.sl || me.air ? 45 : 16) : walk.roam && !f ? 9 : 5)));
     const el = lean(n.el, n.x, n.z, n.az, n.d + lens.skip, soft ? dt : 0),
       c = cos(el);
     A.set(sin(n.az) * c, sin(el), cos(n.az) * c);
@@ -2266,8 +2269,20 @@ function look(dt) {
       tilt.fast += ((me.sl ? min(1, max(0, (me.sv || 0) - 7) / 13) : 0) - tilt.fast) * (calm ? 1 : 1 - Math.exp(-3 * dt));
       eye.k += (0 - eye.k) * min(1, dt * 6);
       behind(n, n.az, gun, tall, cam.aspect, (o, d, far) => {
-        ray.set(o, d);
+        // On the lift nothing pushes the camera: every post going by behind you threw it into your neck and out again. What is in the way thins out
+        if (me.ride || me.swing > 0) return 99;
         ray.far = far + 0.3;
+        // And elsewhere only what is wide: a post or the edge of a sign covers one line of sight, a wall at least three of these five
+        const L = on('clear') ? walls : null,
+          free = (x, y) => (ray.set(C.copy(o).addScaledVector(SIDE, x).addScaledVector(UP, y), d), !ray.intersectObjects(L, false).length);
+        if (L) {
+          SIDE.set(-d.z, 0, d.x).normalize();
+          ray.set(o, d);
+          const h = ray.intersectObjects(L, false)[0];
+          if (!h) return 99;
+          return free(0.34, 0) + free(-0.34, 0) + free(0, 0.3) + free(0, -0.3) > 2 ? 99 : h.distance;
+        }
+        ray.set(o, d);
         // what can thin out does not have to push the camera about
         return ray.intersectObjects(on('clear') ? walls : [...walls, ...props.filter(p => !p.dead && p.r >= 0.4 && p.body).map(p => p.m)], false)[0]?.distance ?? 99;
       }, glide, on('clear'), on('frame'));
@@ -2356,7 +2371,8 @@ function look(dt) {
   }
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
-  if (!on('clear') || first || me.sit || deep.S.on || window.testburg.look) noClear();
+  if (on('clear') && deep.S.on && deep.S.ph === 'ride') nearLens(0.35, 1); // racing past a pole or a rock: it thins out before it fills the picture
+  else if (!on('clear') || first || me.sit || deep.S.on || window.testburg.look) noClear();
   else if (mode === 'shoulder') clear(cam, A.set(me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.7 - 0.35 * min(1, me.k.lie || 0), me.z), true, cam.position.distanceTo(A), 0, 0.6 * min(1, me.k.lie || 0));
   else clear(cam, A.set(now1.x, now1.y, now1.z), false, 0, lens.skip);
   uPt.value = (innerHeight * R.getPixelRatio() * 0.5) / Math.tan((cam.fov * PI) / 360);
@@ -3003,6 +3019,7 @@ view.addEventListener('pointermove', e => {
 });
 function swing(dx, dy) {
   if (deep.S.on) return deep.drag(dx);
+  me.swing = 0;
   const k = first || mode === 'shoulder' ? (aiming.a > 0 ? slowTurn(innerWidth < innerHeight) : 1) : 1;
   if (first) (eye.yaw += dx * 0.0042 * k), (eye.pitch = max(-0.7, min(0.6, eye.pitch + dy * 0.0036 * k)));
   else if (mode === 'shoulder') (orbit.az -= dx * 0.0062 * k), (aiming.pitch = max(-0.6, min(0.5, aiming.pitch - dy * 0.0046 * k)));
@@ -3477,6 +3494,11 @@ function heights(dt) {
     }
   }
 }
+const SWING = 1.5;
+function turnTo(az) {
+  orbit.az = now1.az + turn(now1.az, az); // the short way round
+  me.swing = calm ? 0 : SWING;
+}
 function riding() {
   const r = me.ride,
     u = t - r.at;
@@ -3485,11 +3507,15 @@ function riding() {
   if (u < 0) return void ((me.x += (LIFT.x + 0.95 - me.x) * 0.12), (me.z += (LIFT.z0 - 0.1 - me.z) * 0.12), (r.y = hAt(me.x, me.z)));
   me.x = LIFT.x + 0.95;
   me.z = LIFT.z0 - u * lands.SPEED;
-  r.y = max(hAt(me.x, me.z), lands.seatY(me.z) - 0.08);
+  {
+    // lifted off the snow, not put on the chair from one picture to the next
+    const g = hAt(me.x, me.z), k = min(1, u / 0.5);
+    r.y = g + max(0, lands.seatY(me.z) - 0.08 - g) * k * k * (3 - 2 * k);
+  }
   me.z -= 0.3; // in front of the back rest
   if (me.z > LIFT.z1 + 0.1) return;
-  Object.assign(me, { ride: null, x: LIFT.x + 1.2, z: LIFT.z1 - 1, y: undefined, px: undefined, yaw: 0 });
-  orbit.az = PI;
+  Object.assign(me, { ride: null, x: LIFT.x + 1.2, z: LIFT.z1 - 1, y: r.y, air: true, vy: 0, flown: 0, px: undefined, yaw: PI });
+  turnTo(PI);
   aiming.pitch = -0.12;
   toast('Pick a run and press Slide');
 }
@@ -3658,7 +3684,7 @@ function around(dt) {
   if (queue || !(lab && kit) || me.sl) planT = 0;
   lands.plan(planT > 0 ? chosen : null, me);
   document.body.classList.toggle('lab', lab);
-  if (me.ride && me.ride.side === undefined) (me.ride.side = 1), (orbit.az = -0.95);
+  if (me.ride && me.ride.side === undefined) (me.ride.side = 1), turnTo(-0.95);
   deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : (me.sit ? null : within(me.x) && hypot(me.x - card.TABLE.x, me.z - card.TABLE.z) < 3.9 ? ['sit', 'Sit down and play'] : on('deep') && deep.close(me, 5.5) ? ['dive', 'Dive in'] : lands.offer(me, DARK())) || ledge() || (lab && !kit ? ['kit', 'Build'] : null);
   const b = $('bDo');
   b.hidden = !deed;
@@ -4060,6 +4086,17 @@ for (const n of ['keydown', 'keyup'])
   });
 addEventListener('blur', () => ((walk.keys = {}), thumb === null || letGo()));
 addEventListener('resize', size);
+// An iPhone answers a second touch that stays down with its magnifying glass, over whatever is there: a bubble on the pad, in the middle of
+// a race. Turning off the choosing of text does not stop that, refusing the touch itself does. Buttons that wait for a click keep theirs
+document.addEventListener(
+  'touchstart',
+  e => {
+    if (!e.cancelable || !e.target.closest?.('#view,#stick,#bThrow,#bFast,#bSlide,#dJump,#dItem')) return;
+    e.preventDefault();
+    if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) document.activeElement.blur(); // and the keyboard goes, as it would have
+  },
+  { passive: false },
+);
 // ---- what the other files need from this one ----------------------------------------------------------------------------------
 wireProps({ on, say, me, boom, clock: () => t, birds, push: () => (me.load?.push || W[gun]?.push || 3) * (me.load?.best ? 1.3 : 1), relight: () => skySet(skyT) });
 wireSpeed({

@@ -19,7 +19,7 @@ float seen(vec3 v, vec3 p, float scenery, bool whole) { // from the camera, z fo
           reach = uCl.z + (whole || scenery > .5 ? 0. : .35); // capes and scarf ends hang in front of whoever wears them, and go when they go
     k = max(smoothstep(reach - .25, reach + .1, v.z), smoothstep(wide * .86, wide, r));
   }
-  if (uCm.z > 0.) k = min(k, smoothstep(uCm.y, uCm.z, uCm.x > .5 ? length(p) : v.z));
+  if (uCm.z > 0.) k = min(k, smoothstep(uCm.y, uCm.z, uCm.x > .5 ? length(p) : uCm.x < -.5 ? p.z : v.z));
   return k;
 }
 // what is whole stays whole: without the .996 one dot in 250 fell out of everything, and the snow behind showed as white specks
@@ -42,6 +42,12 @@ C.color_fragment = `#if defined(STANDARD) && !defined(GROUND) && !defined(KEEP)
   thin(cw, cv, 1., whole);
 #else
   thin(cw, cv, 0., whole);
+#endif
+#ifdef TREE
+  // A tree goes by its trunk, but its branches reach out a good way from there: one beside you, or just past the camera, filled the picture.
+  // How far is the trunk from the line between the lens and you? Just beyond you it stays, but you show through
+  if (uCl.z > 0.) { float to = uCl.z + .55, past = max(0., cw.z - to), d = length(vec2(cw.x - uCl.x * clamp(cw.z, 0., to), past + max(0., -cw.z)));
+    float k = max(smoothstep(1.5, 2.3, d), .4 * smoothstep(.1, .6, past)); if (k < .996 && k < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) + .004) discard; }
 #endif
 }
 #endif
@@ -81,6 +87,11 @@ export function keep(scene, v) {
     else if (m.defines) delete m.defines.KEEP;
     m.needsUpdate = true;
   }
+}
+// only what comes too close to the lens, and of that only the part that does: the other end of a whale stays
+export function nearLens(a, b) {
+  none();
+  Object.assign(uCm.value, { x: -1, y: a, z: b });
 }
 export function none() {
   fire.k.value = falls.k.value = 1;
