@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { bump, U } from './look.js';
 import { setHome } from './game/batch.js';
-import { ground as lie, point, onLake, inLab, plot, LAB } from './island.js';
+import { ground as lie, point, onLake, inLab, plot, LAB, yard } from './island.js';
 import { below, height } from './deeprun.js';
 export const scene = new T.Scene(),
   deck = new T.Group(),
@@ -36,7 +36,7 @@ export function hAt(x, z) {
     d = x - shoreX(z);
   let y = out * (bump(x / 34, z / 34) - 0.42) * 3.4 + sm(12, 30, Math.hypot(x, z)) * 1.6;
   y = y * (1 - sm(-3.5, 0, d)) - sm(-0.6, 1.1, d) * 0.75 - sm(0.6, 9, d) * 2.4;
-  return lie(x, z, y, d);
+  return yard(x, z, lie(x, z, y, d));
 }
 // What feet stand on: the ground, or the boards laid over it, such as a dock. lands.js says where there are any
 export const over = { f: null };

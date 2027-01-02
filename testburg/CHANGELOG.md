@@ -23,6 +23,20 @@ Asked for by Brandt, with a recording of 28 on his phone (2 min 39 s, 59 to 60 n
 - **Steep snow** is looked up from the side, so a bank is no longer one long smear
 - New checks: `npm run check -- view`
 
+## 28 on the branch `testburg-breakable` (1 January 2027)
+Asked for by Brandt: buildings made of parts, so that they can be destroyed, with a different result for each weapon and each material, and a building at the range to try it on. Built on 27 (`testburg-fast`), on the branch `testburg-breakable`. The plan, with pictures: https://claude.ai/artifact/N1RYPEcpCTvhswXx71FyRd (only its owner can open it).
+
+- **The cabin up the hill at the range** (switch `breakable`) is 479 parts: logs, rafters, planks, stones, panes, snow. Each part knows what it can take and what it rests on. A weapon breaks what it hits, and what has nothing left under it comes down
+- **Every weapon does something else**: a rocket blows out a corner, bullets crack a log and then split it, the flamer burns a hole whose edges go on glowing, the harpoon pulls a whole log out on its line, the mackerel bends logs in until they snap, a sniper round goes through
+- **Walk up to it and in**: by the door, or through the hole. You step over low things, climb on what fell and kick the small pieces. The range used to stop you 13 m from the town; up the hill it no longer does, and its snowmen are solid
+- **Buttons near it**: Rebuild, Logs (then snow, ice, stone), X-ray (green is strong, red about to go), and a line that says what you broke and how long it took. Nobody near for 20 seconds: it is built up again
+- **Block wall** in the building zone: 24 blocks of snow with a slot to shoot through, up in 4 seconds, weak until the snow has set 4 seconds later. A soft snowball patches it. Slide through it on your belly. Three at most
+- One set of large meshes for a building, however much of it is broken. At most about 40 pieces are moved by Jolt at one time and 150 lie about; the rest are the small chunks the town already had
+- Measured here with full shots, in seconds. Five logs: rifle 11, shotgun 9, flamer 8, harpoon 7, minigun 7, mackerel 24, sniper 15, snowball 49. A way through the block wall: 3 to 9, one rocket
+- The ground under the cabin is level now, also with the switch off, and two round targets have moved from in front of it and behind it to beside it, and two snowmen made way
+- `breakable.js` how things break, `recipes.js` what they are made of, `yard.js` what stands where and the buttons. `npm run check -- breakable`
+- Not in here: the penguins do not use walls, the crew only walks round them, snow lies on the logs indoors too, nothing of this goes between phones. **Not measured on a phone, and not reviewed by another chat yet**
+
 ## 28 (1 January 2027)
 Asked for by Brandt: the blue flash, a calmer waddle, and as little drawn as possible.
 
