@@ -27,6 +27,7 @@ import { flag, oldFlag, wash1 } from './linen.js';
 import { V, r2, pick } from './util.js';
 import { quicken } from './cast.js';
 import { bake, count as baked } from './shade.js';
+import * as cull from './cull.js';
 import * as lands from './lands.js';
 import * as card from './cardhouse.js';
 import * as deal from './deal.js';
@@ -2673,7 +2674,13 @@ let last = 0,
   pace = new Pace(PR),
   pr = pace.at,
   still = 0;
-function size() {
+// Another size wipes the picture. So it waits until just before the next one is drawn: done at once, the page behind it showed for a moment,
+// as a blue flash, each time a phone that could not keep up was given fewer pixels
+let loading = true,
+  resized = true;
+const size = () => (resized = true);
+function fit() {
+  resized = false;
   R.setPixelRatio(pr);
   R.setSize(innerWidth, innerHeight, false);
   cam.aspect = innerWidth / innerHeight;
@@ -2830,9 +2837,11 @@ function frame(ms) {
   const due = still > ((on('lean') && smog.now > 0.7) || sky.storm > 0.6 ? 2 : 1); // in a storm too: shadows are faint there
   if (due) still = 0;
   R.shadowMap.autoUpdate = due;
+  const made = baked.made,
+    programs = R.info.programs.length;
   draw(dt, real);
   R.shadowMap.autoUpdate = true;
-  perf.frame(took, performance.now() - c0);
+  perf.frame(took, performance.now() - c0, (due ? 1 : 0) | (baked.made > made ? 2 : 0) | (R.info.programs.length > programs ? 4 : 0));
   acc += real;
   if (++frames && acc > 0.5) {
     fps = frames / acc;
@@ -2844,6 +2853,7 @@ function frame(ms) {
   }
 }
 export function draw(dt, real = dt) {
+  if (resized) fit();
   tick(dt);
   look(real);
   me.fl -= dt;
@@ -2869,11 +2879,26 @@ export function draw(dt, real = dt) {
     if (w.t > 1.3 || A.z > 1) w.e.remove(), words.splice(words.indexOf(w), 1);
   }
   feet.tick(on('finish') && !range.on, [...birds, me], heavy.list);
+  // Penguins that cannot be in the picture stay out of it, with all they wear, and are put back right after
+  const away1 = [];
+  if (on('unseen') && !loading) { // behind the loading screen everything has to be drawn once
+    cull.look(cam, sun.dir);
+    const leave = o => o?.visible && ((o.visible = false), away1.push(o));
+    for (const b of birds)
+      if (!b.k.hidden && !cull.seen(b.k)) {
+        leave(b.k.p.g);
+        leave(b.cape?.m);
+        for (const c of b.act.ends || []) leave(c.m);
+        for (const q of b.sway.L) leave(q.m), leave(q.line);
+      }
+    for (const k of [...lands.people(), ...card.guests.map(q => q.k)]) if (!k.hidden && (k.p.g.updateMatrixWorld(true), !cull.seen(k))) leave(k.p.g);
+  }
   gather();
   trails.draw(R);
   blood.draw(R);
   dome.position.copy(cam.position);
   develop(R, scene, cam, t);
+  for (const o of away1) o.visible = true;
 }
 // ---- fingers and keys --------------------------------------------------------------------------------------------------------
 const view = $('view');
@@ -3610,6 +3635,7 @@ function ledge() {
 let was = null,
   kit = true,
   sure = 0, // until when a second press of Clear counts
+  planT = 0, // how much longer the blue outline shows
   chosen = 'wall', // what the blue shape in the building zone shows
   deed = null;
 const DARK = () => hour !== 'day';
@@ -3622,9 +3648,15 @@ function around(dt) {
     was = p;
   } else if (!p && was) was = undefined;
   const lab = inLab(me.x, me.z) && !range.on && on('island') && !fight.F.on;
-  $('kit').hidden = !(lab && kit);
+  // walked away from the range: the button takes you there again
+  if (there && !range.on && hypot(me.x - lane.LINE.x, me.z - lane.LINE.z) > 9) (there = false), ($('bLane').textContent = 'Range');
+  if ($('kit').hidden === (lab && kit)) ($('kit').hidden = !(lab && kit)), ($('kit').scrollLeft = 0); // always opens at its first button
+  for (const b of $('kit').children) b.classList.toggle('on', planT > 0 && b.value === chosen);
   $('guns').hidden = lab && kit;
-  lands.plan(lab && kit && inLab(me.x, me.z) && !me.sl ? chosen : null, me);
+  // where it will stand shows once you have picked something to build, and goes when you shoot or do not build after all
+  if (planT > 0) planT -= dt;
+  if (queue || !(lab && kit) || me.sl) planT = 0;
+  lands.plan(planT > 0 ? chosen : null, me);
   document.body.classList.toggle('lab', lab);
   if (me.ride && me.ride.side === undefined) (me.ride.side = 1), (orbit.az = -0.95);
   deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : (me.sit ? null : within(me.x) && hypot(me.x - card.TABLE.x, me.z - card.TABLE.z) < 3.9 ? ['sit', 'Sit down and play'] : on('deep') && deep.close(me, 5.5) ? ['dive', 'Dive in'] : lands.offer(me, DARK())) || ledge() || (lab && !kit ? ['kit', 'Build'] : null);
@@ -3695,7 +3727,19 @@ const MAKE = {
   ...Object.fromEntries(['wall', 'low', 'tower', 'fort'].map(k => [k, () => toast(lands.build(k, me.x, me.z, me.yaw) ? { wall: 'The crew is on it: a wall right in front of you', low: 'The crew is on it: a low wall to shoot over', tower: 'The crew is on it: a tower with a floor on top', fort: 'A whole fort. It takes the crew about a minute' }[k] : 'It already stands that high')])),
   clear: () => (t < sure ? (lands.clean(), (sure = 0), toast('Fresh snow')) : ((sure = t + 3.5), toast('Press Clear again and everything built here is gone'))),
 };
-$('kit').onclick = e => e.target.value && (wake(), (chosen = ['fort', 'clear', 'guns'].includes(e.target.value) ? 'wall' : e.target.value), did(e.target.textContent), MAKE[e.target.value]());
+$('kit').onclick = e => {
+  const v = e.target.value;
+  if (!v) return;
+  wake();
+  did(e.target.textContent);
+  // what the crew builds takes two taps: the first shows where, the second says yes
+  if (['wall', 'low', 'tower', 'fort'].includes(v) && !(planT > 0 && chosen === v)) {
+    (chosen = v), (planT = 15);
+    return toast(v === 'fort' ? 'The castle goes up at the north end. Tap Castle again to start' : `Turn until the outline is where you want it, then tap ${e.target.textContent} again`, 6);
+  }
+  planT = 0;
+  MAKE[v]();
+};
 press('bDo', () => deed && DO[deed[0]](deed[2]));
 press('bMap', () => setMap($('map').hidden));
 press('mapX', () => setMap(false));
@@ -4180,6 +4224,8 @@ async function start() {
   // what a visitor gets is the game: over the shoulder, no tools. The checks ask for the test bench
   tools(!!window.testbench || !!keep1.tools);
   if (!window.testbench && on('shoulder') && on('walk')) go(!keep1.town), (cut.k = 1), draw(0.016);
+  draw(0.016); // in the clothes they really wear
+  loading = false;
   const code = /[#&]s=([\w-]+)/.exec(location.hash)?.[1];
   if (code) tools(true), restore(code), draw(0.016);
   if (window.testbench) await heavy.load();
@@ -4192,4 +4238,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { deep, card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1, blind = false) => { if (blind) n++; /* everything but the picture */ while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } if (blind) return; draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { sharper: v => ((pr = v), size()), cull, deep, card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1, blind = false) => { if (blind) n++; /* everything but the picture */ while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } if (blind) return; draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

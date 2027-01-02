@@ -189,11 +189,52 @@ export class Snow {
         const k = j * N + i;
         if (this.pack[k] > 0.4 && hypot(i * DX - SPAN / 2 - x, j * DX - SPAN / 2 - z) < r * (0.85 + 0.3 * rnd(i >> 1, j >> 1))) (this.pack[k] = 0), n++;
       }
-    if (n) this.falling.push({ x, z, r: r + 0.9, t: 0 });
+    if (n) this.falling.push({ x, z, r: r + 0.9, t: 0 }), (this.shaky = true);
+    return n;
+  }
+  // After a hit: whatever is left standing too thin to hold itself comes down as well. First everything narrower than a flipper, then every
+  // piece that is tall for the ground it stands on. Otherwise a blast leaves needles of snow in the air
+  topple() {
+    const { pack, h } = this,
+      R = Math.round(0.2 / DX),
+      solid = new Uint8Array(N * N),
+      keep = new Uint8Array(N * N),
+      seen = new Uint8Array(N * N);
+    let n = 0;
+    const drop = k => {
+      pack[k] = 0;
+      n++;
+      const x = (k % N) * DX - SPAN / 2,
+        z = ((k / N) | 0) * DX - SPAN / 2;
+      if (!this.falling.some(f => f.t < 0.3 && hypot(f.x - x, f.z - z) < 0.7)) this.falling.push({ x, z, r: 1.3, t: 0 });
+    };
+    for (let j = R; j < N - R; j++)
+      for (let i = R; i < N - R; i++) {
+        if (pack[j * N + i] < 0.4) continue;
+        let all = 1;
+        for (let b = -R; b <= R && all; b++) for (let a = -R; a <= R; a++) if (a * a + b * b <= R * R && pack[(j + b) * N + i + a] < 0.4) { all = 0; break; }
+        solid[j * N + i] = all;
+      }
+    const E = R + 1;
+    for (let j = E; j < N - E; j++) for (let i = E; i < N - E; i++) if (solid[j * N + i]) for (let b = -E; b <= E; b++) for (let a = -E; a <= E; a++) if (a * a + b * b <= E * E + 1) keep[(j + b) * N + i + a] = 1;
+    for (let k = 0; k < N * N; k++) if (pack[k] > 0.4 && !keep[k] && h[k] - this.base[k] > 0.5) drop(k);
+    for (let k = 0; k < N * N; k++) {
+      if (seen[k] || pack[k] < 0.4) continue;
+      const Q = [k];
+      let top = 0;
+      seen[k] = 1;
+      for (let q = 0; q < Q.length; q++) {
+        const c = Q[q];
+        top = max(top, h[c] - this.base[c]);
+        for (const d of [1, -1, N, -N]) if (pack[c + d] > 0.4 && !seen[c + d]) (seen[c + d] = 1), Q.push(c + d);
+      }
+      if (top > 0.8 && Q.length * DX * DX < 0.13 * top * top) Q.forEach(drop);
+    }
     return n;
   }
   falling = [];
   tick(dt) {
+    if (this.shaky && (this.wait = (this.wait || 0) + dt) > 0.12) (this.shaky = false), (this.wait = 0), this.topple();
     for (const f of this.falling) {
       f.t += dt;
       f.r = min(3, f.r + dt * 1.2);

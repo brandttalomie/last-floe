@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { U, HAZE, DECL } from './look.js';
 import { scene } from './world.js';
+import { pieces } from './cull.js';
 const C = c => new T.Color(c);
 export const TIMES = {
   day: { sun: [-0.5, 0.62, 0.5], c: '#fff3dc', i: 3.7, s: [0.16, 0.31, 0.62], l: [0.24, 0.29, 0.36], zen: '#2f7fd6', mid: '#5fb8f0', hor: '#c4ecfb', cool: '#a9dcf5', warm: '#fff0cf', belt: '#c4ecfb', haze: 0.0045, glow: 0, lit: '#ffffff', dark: '#8fb2dd', rock: '#5e7fae', star: 0, lamp: 0.35, shaft: 0.5, expo: 0.86 },
@@ -126,8 +127,8 @@ import { bump } from './look.js';
         }`,
     }),
   );
-  o.frustumCulled = false;
   scene.add((peaks = o));
+  pieces(o, g.index, (x, y, z) => Math.floor(((Math.atan2(z, x) / Math.PI + 1) / 2) * 9.999)); // the ring in ten, so what is behind you is not drawn
 }
 // Each time of day as plain numbers, so any two can be mixed
 const FULL = {};

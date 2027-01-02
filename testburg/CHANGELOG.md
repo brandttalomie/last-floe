@@ -1,5 +1,22 @@
 # Versions
 
+## 28 (1 January 2027)
+Asked for by Brandt: the blue flash, a calmer waddle, and as little drawn as possible.
+
+- **The blue flash is gone.** A phone that falls behind is given fewer pixels. That wipes the picture, and it was done right after drawing, so the blue page behind the game showed until the next one. Now it waits until just before a new picture is drawn
+- **Nothing is drawn behind your back** (`cull.js`, switch `unseen`): penguins are looked at one by one, with the end of their shadow, and the sea, the peaks and the lab's snow are in pieces. On average 252,000 triangles a view instead of 393,000, and half of them at the lake
+- Arriving somewhere by the map or through a hole no longer draws everything far away for a few frames
+- **The waddle** rocks and bounces a tenth less, for everybody
+
+From Brandt's phone test and his recording of version 25 in the snow lab. The phone: 60 fps, slowest 56 (version 21: 45 and 37). In a blizzard full of explosions 56, slowest 38, still under the 45 we ask for.
+
+- **No more needles of snow**: what a hit leaves standing too thin to hold itself comes down as well (`topple` in `snowlab/snow.mjs`)
+- **Building takes two taps**: the first shows the blue outline, the second starts the crew. The outline is gone when you shoot, and after 15 seconds
+- The row of tools always opens at its first button, and the one you picked is white
+- No empty dark strip where the hint was. The button at the top says Range again once you have walked away from the range
+- The speed test now says what the late frames were waiting for: code, new shaders, shadows or the picture itself
+- Tried and dropped: drawing the kept shadows in four parts. It made no difference that could be measured
+
 ## 27 (1 January 2027)
 Asked for by Brandt: a longer downhill through a space that could not exist, that you dive into and ride with the mechanics of Downhill Dash. Built on `main` (26), on the branch `deep-run`.
 

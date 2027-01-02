@@ -11,7 +11,9 @@ import { houses, turning, POOL, SAYS } from './homes.js';
 import { HOUSE } from './island.js';
 import * as card from './cardhouse.js';
 export { wide };
+import { SPAN } from '../snowlab/snow.mjs';
 import { Surface, uPlot } from '../snowlab/surface.mjs';
+import { pieces, grid } from './cull.js';
 import { Crew, HEIGHTS } from '../snowlab/crew.mjs';
 import { SPARE } from './craft.js';
 import { Penguin } from './game/penguin.js';
@@ -241,7 +243,8 @@ const LOD = (() => {
   }
   return new T.BufferAttribute(new Uint32Array(I), 1);
 })();
-const FULL = surface.g.index;
+const near1 = pieces(surface.mesh, surface.g.index, (x, y, z) => grid(SPAN / 3.999, -SPAN / 2, -SPAN / 2)(x, z), [-1.2, 6]); // close by: in sixteen pieces, whole only from afar
+surface.g.setIndex(LOD);
 let told = () => {};
 export const crew = new Crew(plot, [[-1.6, 5.4, 1.9], [-6.4, -2.6, 1.2], [1.6, -6, 1.2]], (k, v) => {
   if (k === 'say') told(v);
@@ -285,6 +288,7 @@ ghost.visible = false;
 ghost.whole = true;
 scene.add(ghost);
 export function plan(kind, me) {
+  if (kind === 'fort') kind = null;
   ghost.visible = !!kind;
   if (!kind) return;
   const [a, b] = kind === 'scoop' || kind === 'pack' ? [me.x - LAB.x + sin(me.yaw), me.z - LAB.z + cos(me.yaw)] : spotAt(me.x, me.z, me.yaw);
@@ -352,10 +356,13 @@ export function list(skip) {
   }
 }
 let beat = 0;
+const eye0 = new T.Vector3(1e4, 0, 0);
 export const shown = { left: 0 };
 const LQ1 = new T.Vector3();
 export function thin(eye, now = false) {
-  if (beat++ % 12 && !now) return;
+  // now and then is enough, but somewhere else all at once (the map, a hole) it cannot wait: everything far away was drawn for a moment
+  if (beat++ % 12 && !now && eye.distanceToSquared(eye0) < 36) return;
+  eye0.copy(eye);
   shown.left = 0;
   // a clump of trees you can hardly make out has a fraction of the triangles
   for (const o of wood2) {
@@ -386,7 +393,7 @@ export function tick(dt, t, me, dark, wind) {
   if (plot.dirty) surface.touch(plot.dirty), (plot.dirty = null);
   surface.tick(dt);
   const close = near(LAB, me, 15);
-  if (surface.g.index !== (close ? FULL : LOD)) surface.g.setIndex(close ? FULL : LOD);
+  near1.whole(!close);
   for (const { m, k, g } of men) {
     if (k.hidden !== !lab) k.show(lab);
     if (!lab) continue;

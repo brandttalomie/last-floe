@@ -27,6 +27,7 @@ const footOf = (g, i) => {
   if (!pairs.has(k)) pairs.set(k, g.clone().translate(i ? -X : X, 0, -Z));
   return pairs.get(k);
 };
+const WADDLE = 0.9; // how much of the rocking and bouncing is left: more of it, close to the camera, made people queasy
 export class Gait {
   // step(foot, x, z, yaw, side, weight): a foot has just come down
   constructor(k, step) {
@@ -133,10 +134,10 @@ export class Gait {
     up = this.feet.find(f => f.a);
     // weight over the standing foot, on a spring so it arrives a little late
     const go = up ? min(1, v * 0.9 + 0.25) : 0,
-      want = up ? up.s * 0.17 * go * s.roll : 0;
+      want = up ? up.s * 0.17 * WADDLE * go * s.roll : 0;
     this.rv += ((want - this.roll) * 260 - this.rv * 21) * dt;
     this.roll += this.rv * dt;
-    this.bob = up ? sin(min(1, up.t) * PI) * 0.035 * go * s.bob : this.bob * Math.exp(-14 * dt);
+    this.bob = up ? sin(min(1, up.t) * PI) * 0.035 * WADDLE * go * s.bob : this.bob * Math.exp(-14 * dt);
     this.sway = up ? up.s : (this.sway || 0) * Math.exp(-6 * dt);
     this.v = v;
   }

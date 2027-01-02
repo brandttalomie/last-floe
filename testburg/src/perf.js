@@ -1,27 +1,43 @@
 // Numbers instead of impressions: frame times as they really were, the slowest one in a hundred, and where the time goes.
 const F = [],
   C = [],
-  N = []; // what was going on in each of them
+  N = [], // what was going on in each of them
+  W = []; // and what was drawn for it: 1 shadows, 2 the kept shadows all over again, 4 something new to put together
 const low = a => {
   const w = [...a].sort((x, y) => y - x).slice(0, Math.max(1, Math.ceil(a.length / 100)));
   return w.reduce((x, y) => x + y, 0) / w.length;
 };
 export const perf = {
   now: '',
-  frame(ms, cpu) {
+  frame(ms, cpu, what = 0) {
     F.push(ms);
     C.push(cpu);
     N.push(this.now);
-    if (F.length > 900) F.shift(), C.shift(), N.shift();
+    W.push(what);
+    if (F.length > 900) F.shift(), C.shift(), N.shift(), W.shift();
   },
   clear() {
-    F.length = C.length = N.length = 0;
+    F.length = C.length = N.length = W.length = 0;
   },
   // the slowest of each thing that was going on: which weapon was it?
   each() {
     const o = {};
     F.forEach((ms, i) => N[i] && (o[N[i]] ||= []).push(ms));
     return Object.entries(o).map(([k, a]) => ({ k, low: 1000 / low(a) })).sort((a, b) => a.low - b.low);
+  },
+  // The late frames (over 20 ms): was it the code, the shadows, or only the picture? How long a frame took is known one frame later, so each
+  // is held against what was drawn in the one before it
+  late() {
+    const o = { n: 0, all: F.length, code: 0, shadow: 0, kept: 0, fresh: 0 };
+    for (let i = 1; i < F.length; i++) {
+      if (F[i] <= 20) continue;
+      o.n++;
+      if (C[i - 1] > 10) o.code++;
+      else if (W[i - 1] & 4) o.fresh++;
+      else if (W[i - 1] & 2) o.kept++;
+      else if (W[i - 1] & 1) o.shadow++;
+    }
+    return { ...o, rest: o.n - o.code - o.shadow - o.kept - o.fresh };
   },
   count: () => F.length,
   read(n = F.length) {
