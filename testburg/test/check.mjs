@@ -15,7 +15,7 @@ const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')),
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // npm run quick: the parts most changes touch, in a few minutes. npm run check -- blasts phones: only those. Neither counts as a full pass
-const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones', 'unseen'],
+const PARTS = ['lens', 'life', 'ice', 'clothes', 'hits', 'review1', 'review2', 'review4', 'review5', 'weapons', 'throws', 'grips', 'rules', 'power', 'play', 'range', 'jolt', 'roof', 'slide', 'fight', 'park', 'island', 'house', 'breakable', 'pace', 'tidy', 'stroll', 'wardrobe', 'switches', 'cost', 'blasts', 'tools', 'pictures', 'controls', 'phones', 'unseen'],
   QUICK = ['unseen', 'lens', 'review5', 'rules', 'ice', 'pace', 'cost', 'blasts', 'tools', 'controls'],
   asked = process.argv.slice(2).filter(a => !a.startsWith('--')),
   only = process.argv.includes('--quick') ? QUICK : asked.length ? asked : keep ? ['pictures'] : PARTS,
@@ -2082,6 +2082,136 @@ try {
     say(!u.blank.length && !m.errors.length, 'the picture is never wiped between two frames (the blue flash)', [...u.blank, ...m.errors].join(', '));
     say(!u.odd.length && u.left > 100 && u.less < u.more, 'leaving out what is behind you changes nothing you can see', `${u.left} penguins left out in ${8 * 6} views, ${Math.round(u.more / 48000)}k to ${Math.round(u.less / 48000)}k triangles ${u.odd.join(', ')}`);
     await m.close();
+  });
+  await part('breakable', async () => {
+    // ---- buildings that break: the cabin at the range and walls of blocks
+    const m = await open(browser, url, { width: 390, height: 844, sharp: 0.2 });
+    const r = await m.evaluate(async () => {
+      const T = testburg,
+        C = T.works.cabin,
+        V = T.T.Vector3,
+        $ = i => document.getElementById(i),
+        bad = [],
+        note = {},
+        run = n => { for (let i = 0; i < n; i++) T.tick(1 / 60); },
+        put = (x, z, yaw) => Object.assign(T.me, { x, z, x0: x, z0: z, px: undefined, y: undefined, yaw, sl: 0 }),
+        walk = (x, z, yaw, secs) => { put(x, z, yaw); for (let i = 0; i < secs * 60; i++) (T.orbit.az = yaw + Math.PI), (T.walk.y = 1), (T.walk.x = 0), T.tick(1 / 60); T.walk.y = 0; return T.me.z; };
+      T.reset();
+      T.go(true);
+      // it stands by itself, whatever it is made of, and nothing of it is left behind when it is built again
+      for (let i = 0; i < 4; i++) {
+        const mat = C.recipe.mat;
+        if (C.loosened().length) bad.push(`the ${mat} cabin does not stand`);
+        T.quietBoom(2.8, 3.8, 22.6);
+        run(200);
+        if (C.lost < 12) bad.push(`a rocket hardly marks ${mat}`);
+        if (C.parts.length < C.whole * 0.6) bad.push(`one rocket brings down ${mat}`);
+        if (C.loosened().length) bad.push(`${mat} hangs in the air`);
+        T.reset();
+        run(2);
+        if (C.parts.length !== C.whole || C.lost || T.brk.loose.length) bad.push(`${mat} is not as good as new`);
+        put(-1.5, 9, 0);
+        $('yMat').click();
+      }
+      // in at the door, not through the wall, in at a hole and out again, 25 times
+      if (walk(-0.75, 20.5, 0, 2) < 23.5) bad.push('no way in at the door');
+      for (const x of [-2.2, 1.8, 3.2]) if (walk(x, 20.5, 0, 2) > 22.5) bad.push('through the wall at ' + x);
+      if (walk(-1.5, 8.6, 0.1, 9) < 21) bad.push('you cannot walk up to it');
+      T.quietBoom(2.8, 3.8, 22.5);
+      run(500);
+      let stuck = 0;
+      for (let i = 0; i < 25; i++) {
+        const x = 2.2 + (i % 5) * 0.12;
+        if (walk(x, 20, 0, 2.6) < 23.6 || walk(T.me.x, T.me.z, Math.PI, 2.6) > 22.2) stuck++;
+      }
+      if (stuck) bad.push(`stuck in the rubble ${stuck} of 25 times`);
+      // never more pieces than planned, and it all comes to rest
+      let live = 0;
+      for (const [x, y, z] of [[3.4, 3.2, 22.7], [-2.6, 3.2, 23.3], [3.7, 3.4, 26.6], [0.5, 3.4, 22.6]]) { T.quietBoom(x, y, z); for (let i = 0; i < 60; i++) T.tick(1 / 60), (live = Math.max(live, T.brk.loose.filter(q => q.id && !q.rest).length)); }
+      note.live = live;
+      if (live > 40) bad.push(live + ' pieces moved by the physics at once');
+      run(700);
+      if (T.brk.loose.some(q => !q.rest)) bad.push('pieces that never lie still');
+      if (T.brk.loose.length > 170) bad.push(T.brk.loose.length + ' pieces lying about');
+      if (T.brk.loose.some(q => q.p.y < T.hAt(q.p.x, q.p.z) - 0.3)) bad.push('pieces under the ground');
+      note.stands = Math.round((100 * (C.whole - C.lost)) / C.whole);
+      if (note.stands > 75) bad.push('four rockets do too little');
+      // out of sight for a while: built up again
+      put(-20, -12, 0);
+      run(60 * 22);
+      if (C.broken) bad.push('it does not mend itself');
+      // how long it takes: the real buttons, held for a full shot, five logs out of the same wall
+      const mid = q => q.a.clone().add(q.b).multiplyScalar(0.5),
+        pool = () => C.parts.filter(q => q.role === 'wall' && q.wall === 'front' && mid(q).x < -1.9 && mid(q).x > -3 && !q.cut[0] && !q.cut[1] && q.row > 1 && q.row < 7).sort((a, b) => a.row - b.row);
+      while (C.recipe.mat !== 'wood') $('yMat').click();
+      for (const [g, d, rest, lo, hi] of [['rifle', 6, 0.48, 8, 14], ['shotgun', 3, 0.42, 7, 13], ['harpoon', 6, 0.66, 4, 10], ['flame', 3, 0, 5, 12]]) {
+        T.works.rebuild();
+        $('guns').querySelector(`[value=${g}]`).click();
+        const aim = () => { const q = pool()[0]; if (!q) return null; const c = mid(q); return new V(0.5 + c.x, 2.2 + c.y, 22.66); },
+          stand = () => (put(-1.9, 22.6 - d, 0), (T.orbit.az = Math.PI));
+        stand();
+        run(20);
+        let t = 0;
+        const go = s => { for (let i = 0; i < Math.round(s * 60) && pool().length; i++) T.tick(1 / 60), (t += 1 / 60); };
+        if (!rest) { T.wind(aim()); while (pool().length && t < 40) (T.snow.at = aim()), stand(), go(0.1); T.unwind(true); }
+        else while (pool().length && t < 40) stand(), T.wind(aim()), go(0.66), T.unwind(true), go(rest);
+        note[g] = t.toFixed(1);
+        if (t < lo || t > hi) bad.push(`${g} takes ${t.toFixed(1)} s for five logs, meant to be ${lo} to ${hi}`);
+        run(30);
+      }
+      // a wall of blocks: four seconds to build, weak at first, a slot to shoot through, three at most
+      T.reset();
+      T.travel('lab');
+      put(-27, 8.6, Math.PI);
+      if (T.works.wall(T.me)) bad.push('no block wall: ' + T.works.wall(T.me));
+      const w = T.works.walls[0];
+      let t = 0;
+      while (w.grow && t < 9) T.tick(1 / 60), (t += 1 / 60);
+      note.wall = t.toFixed(1);
+      if (Math.abs(t - 4) > 0.3) bad.push(`the block wall takes ${t.toFixed(1)} s`);
+      if (w.loosened().length) bad.push('the block wall does not stand');
+      if (w.parts[0].max > 65) bad.push('fresh snow is as strong as old');
+      run(300);
+      if (w.parts[0].max < 149) bad.push('the snow never sets');
+      const o = new V(0, 1.45, -3).applyMatrix4(w.M), e = new V(0, 0, 1).transformDirection(w.M), h = T.brk.cast(o, e, 6), h2 = T.brk.cast(o.clone().setY(o.y - 0.8), e, 6);
+      if (h?.part || !h2?.part) bad.push('no slot, or nothing but a slot');
+      // off: gone, and you can walk where it stood
+      T.set('breakable', false);
+      run(3);
+      if (T.brk.cast(new V(-1.9, 3, 15), new V(0, 0, 1), 20) || walk(-2.2, 20.5, 0, 2) < 23.5) bad.push('switched off it is still in the way');
+      T.set('breakable', true);
+      run(3);
+      if (T.faults.length) bad.push(T.faults.join());
+      return { bad, note };
+    });
+    say(!r.bad.length && !m.errors.length, 'buildings break, and can be walked through', [...r.bad, ...m.errors].join(', ') || JSON.stringify(r.note));
+    await m.close();
+    for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]]) {
+      const q = await open(browser, url, { width, height, sharp: 0.2, touch: width < 1000, play: true }),
+        bad = await q.evaluate(() => {
+          const T = testburg, bad = [];
+          T.tools?.(false);
+          T.travel('range');
+          T.step(1 / 60, 3);
+          if (!document.getElementById('yard').hidden) bad.push('in the way at the firing line');
+          Object.assign(T.me, { x: 0, z: 18, x0: 0, z0: 18, px: undefined, y: undefined });
+          T.works.cabin.note('rifle');
+          T.works.cabin.count(12);
+          T.step(1 / 60, 10);
+          const B = [...document.querySelectorAll('#yard button, #yOut')].map(e => [e, e.getBoundingClientRect()]),
+            rest = [...document.querySelectorAll('#bot button, #stick')].filter(e => !e.closest('#yard') && e.checkVisibility({ visibilityProperty: true })).map(e => [e, e.getBoundingClientRect()]);
+          if (document.getElementById('yard').hidden) bad.push('no buttons at the range');
+          for (const [e, r] of B) {
+            if (r.left < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) bad.push((e.id) + ' is off the screen');
+            if (e.tagName === 'BUTTON' && r.height < 43) bad.push(e.id + ' is small');
+            for (const [f, s] of rest) if (!f.closest('#guns') && Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) bad.push(`${e.id} lies on ${f.id || f.value}`);
+          }
+          return bad;
+        });
+      await q.screenshot({ path: path.join(out, `yard-${width}.png`), timeout: 180000 }).catch(() => {});
+      say(!bad.length, `the cabin's buttons fit ${width} x ${height}`, bad.join(', '));
+      await q.close();
+    }
   });
   await part('pace', async () => {
   // ---- keeping the picture moving, on made-up phones: pictures a second for a given sharpness

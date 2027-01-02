@@ -96,12 +96,20 @@ function hill(x, z) {
   return y * side;
 }
 export const WEST = -60;
+// level ground at the range for the building that breaks: half its width, half its depth, how high
+export const YARD = { x: 0.5, z: 25.2, w: 3.8, d: 3.2, y: 2.2 };
+export function yard(x, z, y) {
+  const d = hypot(max(0, abs(x - YARD.x) - YARD.w), max(0, abs(z - YARD.z) - YARD.d));
+  return d < 2.6 ? YARD.y + (y - YARD.y) * sm(0, 2.6, d) : y;
+}
 // how far outside the land you can walk on. Below 0 is inside
 export function outside(x, z) {
   const south = x > -12 ? max(5, sqrt(max(0, 169 - x * x))) : 5 + 28 * sm(-12.5, -18, x);
   return max(WEST - x, NORTH - z, z - south);
 }
-export const south = x => (x > -12 ? max(5, sqrt(max(0, 169 - x * x))) : 5 + 28 * sm(-12.5, -18, x));
+// up the range you can walk as far as behind the cabin
+export const RISE = { x0: -7.4, z0: 5, z1: 31.5 };
+export const south = x => (x > RISE.x0 - 0.01 && x < 9 ? RISE.z1 : x > -12 ? max(5, sqrt(max(0, 169 - x * x))) : 5 + 28 * sm(-12.5, -18, x));
 const FLAT = [...PLACES.filter(p => ['woods', 'village', 'cards'].includes(p.id)).map(p => [p.x, p.z, p.id === 'cards' ? (HOUSE ? 10 : 5.6) : p.id === 'village' ? 13 : p.r - 1, 4]), [LAKE.x, LAKE.z, 7, 4], [LIFT.x, LIFT.z0 + 1.5, 2, 3]];
 const PATHS = [[-13, 1, -19, 3], [-35, 3, -39, 3], [-24, 12, -26, 18], [-12, -4, -13, -12], [-20, -4, -18, -10], [-10, -12.6, -2, -14.6], ...(HOUSE ? [[-2, -14.6, -1.2, -23.5], [-1.2, -23.5, 4, -23.5]] : [[-2, -14.6, 2.6, -18.6]]), [-38, 3, -44, -14]];
 const near = (x, z, [a, b, c, d]) => {

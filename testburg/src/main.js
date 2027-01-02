@@ -31,11 +31,13 @@ import * as cull from './cull.js';
 import * as lands from './lands.js';
 import * as card from './cardhouse.js';
 import * as deal from './deal.js';
-import { HOUSE, PLACES, place as spot, south, inLab, onLake, plot, LAB, LIFT, RUNS, HOMES, HEAD, FOOT, NORTH, WEST, PIERS, pier, swing as weave, onPath } from './island.js';
+import { HOUSE, PLACES, place as spot, south, inLab, onLake, plot, LAB, LIFT, RUNS, HOMES, HEAD, FOOT, NORTH, WEST, PIERS, pier, swing as weave, onPath, RISE } from './island.js';
 import { SMOKE, HOT, RED, ICY, PARTY, DOWN } from './palette.js';
 import { speed, quick, hunt, verdict, past, wire as wireSpeed } from './speed.js';
 import { clear, none as noClear, scenery, keep as keepWhole } from './clear.js';
 import * as feet from './feet.js';
+import * as brk from './breakable.js';
+import * as works from './yard.js';
 import { lens, lean, stand as standBack, develop, choose as develops } from './lens.js';
 import { Ragdoll, crowd } from './ragdoll.js';
 import { Cloth, cloths, shapeOf } from './cloth.js';
@@ -395,6 +397,8 @@ function cast(o, d, far = 60) {
         D = u - Math.sqrt(max(0, q));
       if (q > 0 && D > 0.2 && D < best.d) best = { d: D, p: o.clone().addScaledVector(d, D), n: d.clone().negate(), folk: k, mat: 'folk' };
     }
+  const K = brk.cast(o, d, best.d);
+  if (K) best = K;
   // the ground, by walking along the line
   for (let u = 0.4; u < best.d; u += 0.25) {
     const x = o.x + d.x * u,
@@ -495,10 +499,24 @@ function land(hit, d, w) {
   if (mat === 'sky') return;
   if (hit.bird) return hurt(hit.bird, w.dmg, d, hit, w);
   if (hit.roof) return roofed(hit, d, w.push);
+  if (hit.piece) return brk.shove(hit.piece, d, w.push * 6);
+  if (hit.part) {
+    chip(hit, d, w.dmg, 'pierce');
+    // a sniper round goes clean through a wall
+    if (w.slowTail && !w.spent && ['wood', 'snow', 'glass'].includes(mat)) land(cast(p.clone().addScaledVector(d, 0.7), d), d, { ...w, dmg: w.dmg * 0.7, spent: true });
+    return;
+  }
   if (hit.folk) return lands.bump(hit.folk, d.x, d.z, min(1.4, 0.5 + w.push * 0.12)), feathers(p.x, p.y, p.z, 4);
   if (hit.prop) return heavy.hit(hit.prop, d, w.push * (w.pel > 1 ? 1.7 : 4.5), p), damage(hit.prop, 1, d, p, n, { force: w.dmg, by: 'pierce' });
   surface(mat, p, n, d);
   if (mat === 'ground' && lands.packed(p.x + d.x * 0.15, p.z + d.z * 0.15)) lands.wreck(p.x, p.z, w.pel > 1 ? 0.34 : 0.16 + min(0.5, w.push * 0.03));
+}
+// a part of a building that breaks. by: pierce, blunt or heat
+function chip(hit, d, force, by, as = gun) {
+  const { p, n, part } = hit,
+    of = part.of;
+  if (by !== 'heat') surface({ stone: 'rock' }[part.mat] || part.mat, p, n, d, part);
+  return of.harm(part, p, d, force, by, as, n);
 }
 // into the snow on the cabin
 function roofed(hit, d, f, r = 0.2 + f * 0.02, add = 0) {
@@ -744,6 +762,7 @@ function boom(x, y, z, R1 = 3.2, own) {
   }
   if (on('tail')) spark(x, y, z, 40, [0, 3, 0], undefined, 2.2);
   lands.wreck(x, z, R1 * 0.62, 0.7);
+  brk.blast(x, y, z, R1);
   lands.hitFolk(x, z, R1 * 1.1, 0, 0, 1.5);
   if (on('trails')) trails.add(x, z, R1 * 0.42, 0, [1, 1, 1], 0.9);
   if (on('mess')) blood.add(x, z, R1 * 0.62, random() * 6, [0.085, 0.08, 0.078], 0.62, random() * 9);
@@ -987,7 +1006,9 @@ function push2(h, d, s) {
     b.wake = true;
     alarm(h.p, b, 0.8);
     jolt(0.12 * s);
-  } else if (h.prop) {
+  } else if (h.part) h.part.of.harm(h.part, h.p, d, 30 + 75 * s, 'blunt', 'test', h.n);
+  else if (h.piece) brk.shove(h.piece, d, 20 + 50 * s);
+  else if (h.prop) {
     const p = h.prop;
     heavy.hit(p, d, 14 + 30 * s, h.p);
     if (on('rules')) return damage(p, 1, d, null, null, { force: s * 70, by: 'blunt' });
@@ -1026,6 +1047,13 @@ function snowTick(q, dt) {
     // a soft one sticks and makes the wall a little thicker, a hard one knocks a piece out of it
     if (q.w?.k > 0.35) lands.wreck(p.x + d.x * 0.2, p.z + d.z * 0.2, 0.34 + 0.34 * q.w.k), crumbs(p.x, p.z, 12);
     else lands.stick(p.x - d.x * 0.1, p.z - d.z * 0.1);
+  } else if (hit.piece) brk.shove(hit.piece, d, 20);
+  else if (hit.part) {
+    // a soft one patches a wall of snow. A hard one is a blow like any other
+    const a = hit.part;
+    if (a.mat === 'snow' && a.role === 'wall' && !(q.w?.k > 0.35)) (a.hp = min(a.max, a.hp + 45)), a.give && ((a.give = null), a.of.show(a));
+    else if (q.w) a.of.harm(a, p, d, q.w.cold, 'blunt', 'snowball', hit.n);
+    if (!a.gone && a.mat !== 'snow') hole(p, hit.n, 0.3, '#f4f9fd', 3, a);
   } else if (hit.roof) roofed(hit, d, q.w ? 2.2 + 3.4 * q.w.k * (q.w.best ? 1.5 : 1) : 2, 0.22, q.w?.k > 0.4 ? 0 : 0.05);
   else if (hit.prop) {
     hit.prop.wob = 1;
@@ -1052,6 +1080,7 @@ function spray(mz, d, w) {
   if (random() < 0.6) puff(mz.x + d.x * 3, mz.y + 0.5, mz.z + d.z * 3, d.x * 2, 1.6, d.z * 2, 0.7, 1, SMOKE[2], -0.6, 0.35);
   const hit = cast(V(me.x, 0.9 + hAt(me.x, me.z) + (me.lift || 0), me.z), d, far - 0.4);
   if (hit.folk) lands.bump(hit.folk, d.x, d.z, 0.7);
+  if (hit.part) chip(hit, d, w.dmg || 14, 'heat');
   // heat eats a snow wall away from the front
   if (hit.mat === 'ground' && lands.packed(hit.p.x + d.x * 0.15, hit.p.z + d.z * 0.15)) {
     lands.wreck(hit.p.x + d.x * 0.15, hit.p.z + d.z * 0.15, 0.36);
@@ -1061,7 +1090,7 @@ function spray(mz, d, w) {
   if (hit.mat === 'ground' && on('mess') && random() < 0.5) blood.add(hit.p.x + r2() * 0.4, hit.p.z + r2() * 0.4, 0.3, random() * 6, [0.02, 0.022, 0.026], 0.35, random() * 9);
   if (on('rules')) {
     if (hit.prop) damage(hit.prop, 1, d, hit.p, hit.n, { force: w.dmg || 14, by: 'heat' });
-    else if (hard(hit.mat)) surface(hit.mat, hit.p, hit.n, d, null, 'heat');
+    else if (!hit.part && !hit.piece && hard(hit.mat)) surface(hit.mat, hit.p, hit.n, d, null, 'heat');
   } else if (hit.prop && random() < 0.16) damage(hit.prop, 1, d);
   for (const b of birds) {
     if (b.rag || b.st !== 'stand') continue;
@@ -1131,6 +1160,12 @@ function dashTick(dt) {
       const px = me.x + ux * 0.9,
         pz = me.z + uz * 0.9;
       if (lands.packed(px, pz) && lands.wreck(px, pz, 0.8)) crumbs(px, pz, 24);
+      // whatever stands in front of you, as high as you aimed
+      const o = V(me.x, hAt(me.x, me.z) + (me.lift || 0) + 0.85, me.z),
+        e = V(ux, max(-0.5, min(0.6, (aim.y - o.y) / max(1, hypot(aim.x - o.x, aim.z - o.z)))), uz).normalize(),
+        h = brk.cast(o, e, 2.1);
+      if (h?.part) chip(h, e, (me.load?.dmg || 34) * 2.6, 'blunt', 'mackerel');
+      else if (h?.piece) brk.shove(h.piece, V(ux, 0.4, uz), 120);
       lands.hitFolk(px, pz, 0.9, ux, uz, 1);
     } else if (G.k) {
       const at = V(x, 1, z);
@@ -1205,7 +1240,17 @@ function shotTick(dt) {
         q.stuck = 0;
         jolt(0.15);
         if (hit.prop) heavy.hit(hit.prop, q.d, 60, hit.p);
-        if (on('rules')) {
+        if (hit.piece) brk.shove(hit.piece, q.d, 90);
+        else if (hit.part) {
+          // it takes hold, and out comes the log
+          const a = hit.part,
+            one = a.of.yank(a, V(me.x, 1, me.z));
+          if (!one) chip(hit, q.d, q.w?.dmg || W.harpoon.dmg, 'pierce', 'harpoon');
+          else works.line(one, q.m);
+          snd.wood();
+          q.t = 9;
+          if (one) return false;
+        } else if (on('rules')) {
           q.in = hit.prop;
           if (hit.prop) damage(hit.prop, 1, q.d, hit.p, hit.n, { force: q.w?.dmg || W.harpoon.dmg, by: 'pierce' });
           else if (hit.mat !== 'ground' && hit.mat !== 'folk') surface(hit.mat, hit.p, hit.n, q.d);
@@ -1901,8 +1946,10 @@ function walkTick(dt) {
   q.ox = q.x;
   q.oy = 0.4;
   q.oz = q.z;
+  if (me.z > 9 && me.x > -12) q.y = q.oy = hAt(me.x, me.z) + 0.4; // the town is level, the range is not
   for (const o of solids) o.off || o.light || press2(o, q, 0.32, 175, dt, walk.vx, walk.vz);
   if (hypot(q.x, q.z) > 9) for (const o of lands.wide) abs(o.x - q.x) + abs(o.z - q.z) < 9 && o.out(q, 0.32);
+  works.stop(me, q, walk);
   for (const k of lands.people()) {
     const d = hypot(q.x - k.x, q.z - k.z) || 0.01;
     if (d < 0.72) (q.x = k.x + ((q.x - k.x) / d) * 0.72), (q.z = k.z + ((q.z - k.z) / d) * 0.72);
@@ -1933,6 +1980,8 @@ function walkTick(dt) {
   const far = hypot(q.x, q.z),
     inn = within(q.x);
   if (inn);
+  else if (me.z > RISE.z0 && me.x >= RISE.x0 && hypot(me.x, me.z) > 12.9) q.x = max(RISE.x0, q.x); // on the hill behind the range
+  else if (q.z > RISE.z0 && q.x >= RISE.x0 && far > 13);
   else if (!on('island') ? far > 13 : far > 13 && q.x > -12 && q.z > 5) (q.x *= 13 / far), (q.z *= 13 / far);
   if (!inn) (q.x = max(WEST, q.x)), (q.z = max(NORTH, min(south(q.x), q.z)));
   // out over the water only on what has been built there
@@ -2600,6 +2649,7 @@ function reset() {
   throws.hide();
   lane.reset();
   roof.reset();
+  works.reset();
   lands.clean();
   birds.forEach(b => (b.cold = 0));
   Object.assign(me, { dash: 0, hitDone: false, px: undefined, x: START.x, z: START.z, x0: START.x, z0: START.z, yaw: PI });
@@ -2694,7 +2744,7 @@ function tick(dt) {
   heavy.tick(
     dt,
     on,
-    [range.on || me.k.hidden ? null : { x: me.x, y: hAt(me.x, me.z), z: me.z }, ...birds.map(b => (b.k.hidden || b.rag || b.old || b.st !== 'stand' ? null : { x: b.x, y: hAt(b.x, b.z), z: b.z }))],
+    [range.on || me.k.hidden ? null : { x: me.x, y: hAt(me.x, me.z) + (me.lift || 0), z: me.z }, ...birds.map(b => (b.k.hidden || b.rag || b.old || b.st !== 'stand' ? null : { x: b.x, y: hAt(b.x, b.z), z: b.z }))],
     (p, v) => {
       const n = near(p.x, p.z) * min(1, v / 7);
       p.kind === 'ball' ? snd.pop(0.25 * n) : p.mat === 'snow' ? snd.snow() : snd.thud(0.25 + 0.7 * n);
@@ -2712,6 +2762,8 @@ function tick(dt) {
   );
   lane.tick(dt, t, on);
   roof.tick(dt, on, slabbed, me);
+  brk.tick(dt, on('breakable'), me);
+  works.tick(dt, me, range.on || fight.F.on || within(me.x), muzzle);
   fightTick(dt);
   shotTick(dt);
   for (const l of loose) l.tick(dt, l === brass || l === shells ? b => b.clink++ < 2 && on('brass') && snd.clink(l === shells ? 0.55 : 1) : l === chunks ? null : null);
@@ -3384,7 +3436,7 @@ function sliding(dt, to, ice) {
 // ---- up and down: off the end of a jump you fly, and you sit on a chair of the lift ----------------------------------------------------
 function heights(dt) {
   const under = hAt(me.x, me.z),
-    g = under + lands.floor(me.x, me.z);
+    g = under + max(lands.floor(me.x, me.z), works.stand(me, under, dt));
   if (me.sit) (me.y = me.sit), (me.air = false), (me.vy = 0);
   else if (me.ride || me.hop) (me.y = (me.ride || me.hop).y ?? g), (me.air = false), (me.vy = 0);
   else if (me.y === undefined || !dt) (me.y = g), (me.air = false), (me.vy = 0);
@@ -3678,7 +3730,8 @@ const MAKE = {
     toast(plot.carried > 0.01 ? `${round((plot.carried / 0.96) * 100)}% left to pack` : 'All packed', 1.6);
   },
   ...Object.fromEntries(['wall', 'low', 'tower', 'fort'].map(k => [k, () => toast(lands.build(k, me.x, me.z, me.yaw) ? { wall: 'The crew is on it: a wall right in front of you', low: 'The crew is on it: a low wall to shoot over', tower: 'The crew is on it: a tower with a floor on top', fort: 'A whole fort. It takes the crew about a minute' }[k] : 'It already stands that high')])),
-  clear: () => (t < sure ? (lands.clean(), (sure = 0), toast('Fresh snow')) : ((sure = t + 3.5), toast('Press Clear again and everything built here is gone'))),
+  block: () => toast(works.wall(me) || 'Blocks coming: a wall you can shoot through. It is weak until the snow has set'),
+  clear: () => (t < sure ? (lands.clean(), works.clean(), (sure = 0), toast('Fresh snow')) : ((sure = t + 3.5), toast('Press Clear again and everything built here is gone'))),
 };
 $('kit').onclick = e => {
   const v = e.target.value;
@@ -3686,7 +3739,7 @@ $('kit').onclick = e => {
   wake();
   did(e.target.textContent);
   // what the crew builds takes two taps: the first shows where, the second says yes
-  if (['wall', 'low', 'tower', 'fort'].includes(v) && !(planT > 0 && chosen === v)) {
+  if (['wall', 'low', 'tower', 'fort', 'block'].includes(v) && !(planT > 0 && chosen === v)) {
     (chosen = v), (planT = 15);
     return toast(v === 'fort' ? 'The castle goes up at the north end. Tap Castle again to start' : `Turn until the outline is where you want it, then tap ${e.target.textContent} again`, 6);
   }
@@ -4047,6 +4100,7 @@ async function warm() {
   pr = 0.1;
   size();
   roof.blast(-3.1, 3, -3.4, 3.2); // blocks and heaps
+  works.rehearse(me);
   birds[0].k.dizzy = 1; // the stars round a dizzy head
   // everything a penguin can be made of, drawn many at a time: otherwise it is luck what comes by in here
   const many = [KM.steel, ...warmMats()].map(m => {
@@ -4089,6 +4143,7 @@ async function warm() {
   [1, 2, 3].forEach(i => dress(birds[i], CREW[i][1]));
   for (const o of many) scene.remove(o), o.geometry.dispose(), o.dispose?.(), o.once?.dispose();
   reset();
+  works.rehearse.end();
   arm(g);
   rehearsal = false;
 }
@@ -4125,7 +4180,9 @@ async function start() {
   const block = new T.Mesh(new T.BoxGeometry(5, 3.4, 3.8), new T.MeshBasicMaterial());
   block.position.set(-3.1, 1.6, -4.7);
   block.updateMatrixWorld();
-  walls.push(block);
+  walls.push(block, brk.proxy);
+  for (const m of brk.skins()) scenery(m, true);
+  works.start({ snd, jolt, near, say, toast, bonk: () => me.k.bonk(4) });
   lands.list(o => trees.includes(o) || props.some(p => p.m === o) || cloths.some(c => c.m === o) || o === flag.m || o === oldFlag);
   size();
   setHour(['day', 'dusk', 'alpen', 'night'].includes(keep1.hour) ? keep1.hour : hour, true);
@@ -4160,7 +4217,7 @@ async function start() {
   for (const o of [sun, sun.target, dome, me.k.p.g]) o.traverse(q => q.layers.enable(card.IN));
   ray.layers.enable(card.IN);
   deal.wire({ say, up: rise, flick: () => snd.pop(0.35), no: () => snd.thud(0.2), win: v => (v ? snd.pop(1) : snd.thud(0.4), toast(v ? 'You win the hand!' : '')) });
-  document.head.appendChild(document.createElement('style')).textContent = '.inside :is(#bThrow,#bFast,#bSlide,#bAim,#bSide,#guns,#cross,#bFight,#hint){display:none!important}.dealt :is(#bot,#bDo){display:none!important}';
+  document.head.appendChild(document.createElement('style')).textContent = '.inside #yard{display:none!important}.inside :is(#bThrow,#bFast,#bSlide,#bAim,#bSide,#guns,#cross,#bFight,#hint){display:none!important}.dealt :is(#bot,#bDo){display:none!important}';
   await warm();
   await warmIn();
   // old trails, so the snow has been walked on
@@ -4181,4 +4238,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { sharper: v => ((pr = v), size()), card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, cull, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { brk, works, chip, sharper: v => ((pr = v), size()), card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, cull, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1) => { while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

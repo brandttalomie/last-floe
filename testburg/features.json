@@ -8,6 +8,7 @@
   "Weapons"
  ],
  "features": [
+    { "key": "breakable", "name": "Buildings that break", "group": "Weapons", "status": "testing", "since": 28, "look": "Press Range: the cabin up the hill. Hit it with every weapon, walk in through the hole, climb over what fell. Then Rebuild, Logs (snow, ice, stone) and X-ray. In the snow lab, Block wall is a wall of blocks with a slot to shoot through." },
     { "key": "punch", "name": "Blasts you can see through", "group": "Water and fire", "status": "testing", "since": 23, "look": "Fire the bazooka at somebody. A white flash, a ring of snow, a little smoke that is gone in half a second. You should never lose sight of who you aimed at." },
     { "key": "frame", "name": "See past your own head", "group": "Movement", "status": "testing", "since": 23, "look": "Phone upright, over the shoulder. The camera stands higher and further back, so your head is below the cross and the street is in view." },
     { "key": "finish", "name": "The finished picture", "group": "Light and air", "status": "testing", "since": 23, "look": "Switch it off and on. Darks are dark, fire and lamps glow, the snow has wind ripples instead of being a blank sheet, clouds have soft edges, and penguins stand on the ground with light in their feathers." },
