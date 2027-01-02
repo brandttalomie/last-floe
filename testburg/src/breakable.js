@@ -581,9 +581,15 @@ export class Building {
   part(g, way = null) {
     // what had sunk further than what it was fixed to is not fixed to it any more
     for (const p of g) this.leave(p);
-    const G = new Set(g);
-    for (const p of g) for (const l of [...p.links]) if (!G.has(other(l, p)) || !touch(l.lo, l.hi, 0.08)) unjoin(l);
-    const kg = g.reduce((a, p) => a + p.kg, 0), big = kg > 1200 && !g[0].fallen;
+    const G = new Set(g), kg = g.reduce((a, p) => a + p.kg, 0), edge = new Set();
+    for (const p of g) for (const l of [...p.links]) {
+      const o = other(l, p);
+      if (!G.has(o) && !o.fallen) edge.add(o);
+      if (!G.has(o) || !touch(l.lo, l.hi, 0.08)) unjoin(l);
+    }
+    // a heavy one wrenches at what it tears away from: that is how a collapse spreads
+    if (kg > 150) for (const o of edge) for (const l of o.links) l.firm *= 0.72;
+    const big = kg > 1200 && !g[0].fallen;
     if (big) {
       // that much does not go as one block. It lets go along its seams: wall from wall, walls from roof, the roof along its ridge
       for (const p of g) for (const l of [...p.links]) if (seam(l.lo) !== seam(l.hi)) unjoin(l);
@@ -951,8 +957,8 @@ function trim() {
   if (q) q.life = q.t + 0.5;
   return loose.length < DRAWN + 20;
 }
-let asked = 0;
-function pieces(dt) {
+// no more of them moved by the engine than a phone can take. Gives back how many there are
+function enough() {
   let live = 0;
   for (const q of loose) if (q.id && !q.rest) live++;
   // kicked awake again, all at once: those that have been about the longest lie down
@@ -960,6 +966,11 @@ function pieces(dt) {
   for (const q of loose) if (live > LIVE && q.id && !q.rest && q.slow < 0.3 && q.still > 0.1 && now - (q.woke || -9) > 0.6) rubble.sleep(q.id), (q.rest = true), (q.slept = now), live--;
   // still too many: these drop without the engine
   for (const q of loose) if (live > LIVE + 2 && q.id && !q.rest && (!q.big || live > LIVE + 5)) rubble.drop(q.id), (q.id = null), (q.fake = true), live--;
+  return live;
+}
+let asked = 0;
+function pieces(dt) {
+  let live = enough();
   // and one after the other they are asked again: what a piece lay on may have gone without a word
   const ask = loose[(asked = (asked + 1) % max(1, loose.length))];
   if (ask?.rest) ask.seen = -1;
@@ -1027,6 +1038,7 @@ function pieces(dt) {
     if (q.under) q.under.due ||= now + 0.05;
     loose.splice(i, 1);
   }
+  enough();
   const n = {};
   for (const k in KINDS) n[k] = 0;
   const put = (k, c) => { const o = KINDS[k], i = n[k]; if (i >= o.instanceMatrix.count) return; o.setMatrixAt(i, O1.matrix), o.setColorAt(i, c), n[k]++; };
