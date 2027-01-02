@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { U, uPx, woven, ink } from './look.js';
-import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, uAsp, trails, blood, follow as sheets, shoreX, SEA, POND, onIce, within, INN, standAt } from './world.js';
+import { U, woven, ink } from './look.js';
+import { scene, deck, cam, hAt, norm, puff, puffs, uPt, uShape, uLean, smog, clearAir, trails, blood, follow as sheets, shoreX, SEA, POND, onIce, within, INN, standAt } from './world.js';
 import { setTime, aimTime, S, now, dome, peaks, uSt, stormAir } from './sky.js';
 import { Gait } from './gait.js';
 import { tilt, aiming, ease as aimEase, behind, zoomFirst, slow as slowTurn, sight, flip } from './shoulder.js';
@@ -55,55 +55,16 @@ import { gather, stand, quality } from './game/batch.js';
 import { jobs } from './game/assets.js';
 import { Penguin, girth, front, warmMats, lively } from './game/penguin.js';
 import { GUNS, HOLD, MUZZLE, paint, M as KM, DEBRIS, rocketG } from './game/brawl-kit.js';
+// last, so that the renderer is made once everything else has set itself up
+import { R, sun, env, envs, roomLight, pic, size, fit, frame, wire as wirePicture } from './picture.js';
+import { files, shaders, samples } from './ready.js';
 const join = L => mergeGeometries(L.map(g => ((g = g.index ? g.toNonIndexed() : g), Object.keys(g.attributes).forEach(k => ['position', 'normal', 'color'].includes(k) || g.deleteAttribute(k)), g)));
 const { sin, cos, PI, min, max, abs, hypot, atan2, random, round } = Math,
   $ = id => document.getElementById(id),
-  calm = matchMedia('(prefers-reduced-motion:reduce)').matches,
-  phone = matchMedia('(pointer:coarse)').matches;
+  calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 quality.mirror = false;
 // ---- picture ------------------------------------------------------------------------------------------------------------
 lively.off = true; // steps, hits and loose clothes are Testburg's own here, not the copies the game now has
-const R = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-R.toneMapping = T.NoToneMapping;
-R.shadowMap.enabled = true;
-R.shadowMap.type = T.PCFShadowMap;
-const sun = new T.DirectionalLight();
-sun.castShadow = true;
-sun.shadow.mapSize.setScalar(phone ? 1536 : 2048);
-Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 60 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.035;
-bake(R, sun);
-scene.add(sun, sun.target);
-sun.target.position.set(0, 0, -1);
-const pm = new T.PMREMGenerator(R),
-  envS = new T.Scene(),
-  envs = {};
-// the light that comes from the whole sky, one picture of it for each time of day
-function env(id) {
-  if (!envs[id]) {
-    const d = dome.clone();
-    envS.add(d);
-    envs[id] = pm.fromScene(envS, 0.02, 1, 400).texture;
-    envS.remove(d);
-  }
-  return envs[id];
-}
-// the light inside the card house: a warm ceiling, a dark floor, and the wall of glass on one side. Made like the skies, so nothing has to be
-// put together again when you go in
-function roomLight(id) {
-  const k = 'in ' + id;
-  if (!envs[k]) {
-    const dark = id === 'night', glow = { day: [5, '#eef3f2'], dusk: [3, '#f6b98c'], alpen: [3.4, '#efb9c6'], night: [0.8, '#5f7fb4'] }[id],
-      side = (c, v) => new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(v), side: T.BackSide }),
-      b = new T.Mesh(new T.BoxGeometry(24, 9, 22), [side(glow[1], glow[0]), side('#e8b67c', 1.5), side('#ffd29a', dark ? 2.9 : 3.3), side('#b07a4c', 1.5), side('#f0c48c', 1.9), side('#f0c48c', 1.9)]);
-    envS.add(b);
-    envs[k] = pm.fromScene(envS, 0.03, 1, 400).texture;
-    envS.remove(b);
-    b.geometry.dispose();
-  }
-  return envs[k];
-}
 // ---- what can be switched ----------------------------------------------------------------------------------------------
 // features.json says what each part is, and how far it has come: testing, trial, approved, live. This list is drawn from it.
 const NEW = FEATURES.features.filter(f => f.status === 'testing');
@@ -353,8 +314,7 @@ let gun = 'shotgun',
   slowmo = false,
   hold = 0,
   shake = 0,
-  t = 0,
-  fps = 60;
+  t = 0;
 const ray = new T.Raycaster(),
   A = V(0, 0, 0),
   B = V(0, 0, 0),
@@ -2754,26 +2714,6 @@ function tidyUp() {
 }
 // ---- the loop --------------------------------------------------------------------------------------------------------------
 const shapes = [];
-let last = 0,
-  acc = 0,
-  frames = 0,
-  PR = min(devicePixelRatio || 1, phone ? 1.5 : 2), // 1.5 is what version 3 was measured at; 1.75 was a third more to draw
-  pace = new Pace(PR),
-  pr = pace.at,
-  still = 0;
-// Another size wipes the picture. So it waits until just before the next one is drawn: done at once, the page behind it showed for a moment,
-// as a blue flash, each time a phone that could not keep up was given fewer pixels
-let loading = true,
-  resized = true;
-const size = () => (resized = true);
-function fit() {
-  resized = false;
-  R.setPixelRatio(pr);
-  R.setSize(innerWidth, innerHeight, false);
-  cam.aspect = innerWidth / innerHeight;
-  uAsp.value = cam.aspect;
-  uPx.value.set(innerWidth, innerHeight);
-}
 let away = false;
 function tick(dt) {
   t += dt;
@@ -2910,39 +2850,18 @@ function tick(dt) {
         }
   if (!on('cloth')) oldFlag.rotation.y = sin(t * 2.3) * 0.16;
 }
-let testing = false;
-function frame(ms) {
-  requestAnimationFrame(frame);
-  if (park) return void (last = ms); // the snow park is open: the town stands still
-  const took = min(1000, ms - last || 16),
-    real = min(0.1, took / 1000);
-  last = ms;
-  hold = max(0, hold - real);
-  const dt = min(real, 0.05) * (slowmo ? 0.2 : 1) * (hold > 0 ? 0.04 : 1);
-  const c0 = performance.now();
-  // shadows are drawn every other picture: half the work of the second most expensive pass, and nobody can see a sixtieth of a second
-  // While there is a lot of smoke to draw they wait a little longer, so the two never land on the same picture for long
-  still++;
-  const due = still > ((on('lean') && smog.now > 0.7) || sky.storm > 0.6 ? 2 : 1); // in a storm too: shadows are faint there
-  if (due) still = 0;
-  R.shadowMap.autoUpdate = due;
-  const made = baked.made,
-    programs = R.info.programs.length;
-  draw(dt, real);
-  R.shadowMap.autoUpdate = true;
-  perf.frame(took, performance.now() - c0, (due ? 1 : 0) | (baked.made > made ? 2 : 0) | (R.info.programs.length > programs ? 4 : 0));
-  acc += real;
-  if (++frames && acc > 0.5) {
-    fps = frames / acc;
-    $('fps').textContent = Math.round(fps) + ' fps';
-    // a phone that cannot keep up gets fewer pixels before it gets fewer effects
-    if (!document.hidden && !testing && acc < 1.2 && pace.tick(fps)) (pr = pace.at), size();
-    if (!testing) cloths.ease = pace.at < pace.top * 0.8 ? 0.6 : 1;
-    acc = frames = 0;
-  }
-}
+wirePicture({
+  parked: () => park, // the snow park is open: the town stands still
+  time(real) {
+    hold = max(0, hold - real);
+    return min(real, 0.05) * (slowmo ? 0.2 : 1) * (hold > 0 ? 0.04 : 1);
+  },
+  rest: () => ((on('lean') && smog.now > 0.7) || sky.storm > 0.6 ? 2 : 1), // in a storm too: shadows are faint there
+  draw,
+  eased: v => (cloths.ease = v ? 0.6 : 1),
+});
 export function draw(dt, real = dt) {
-  if (resized) fit();
+  fit();
   tick(dt);
   look(real);
   me.fl -= dt;
@@ -2970,7 +2889,7 @@ export function draw(dt, real = dt) {
   feet.tick(on('finish') && !range.on, [...birds, me], heavy.list);
   // Penguins that cannot be in the picture stay out of it, with all they wear, and are put back right after
   const away1 = [];
-  if (on('unseen') && !loading) { // behind the loading screen everything has to be drawn once
+  if (on('unseen') && !pic.loading) { // behind the loading screen everything has to be drawn once
     cull.look(cam, sun.dir);
     const leave = o => o?.visible && ((o.visible = false), away1.push(o));
     for (const b of birds)
@@ -3120,7 +3039,7 @@ $('guns').innerHTML = Object.entries(W)
 const arm = k => {
   range.leave?.();
   gun = k;
-  if (!testing && !rehearsal) remember({ gun: k });
+  if (!pic.testing && !rehearsal) remember({ gun: k });
   queue = me.load = null;
   unwind(false);
   for (const g in guns) guns[g].visible = g === gun;
@@ -3416,7 +3335,7 @@ function problem() {
     'Testburg report',
     [
       `Version ${VER}, ${{ day: 'day', dusk: 'dusk', alpen: 'alpenglow', night: 'night' }[hour]}, ${sky.kind}, ${range.on ? 'Weapons testing' : $('bView').textContent.toLowerCase()}, ${range.on || range.out ? range.WEAPONS[range.S.i].name : W[gun].name}${after ? '' : ', showing Before'}`,
-      `Just now: ${q ? `${Math.round(q.fps)} fps, slowest ${Math.round(q.low)}` : 'not measured'}. ${innerWidth} x ${innerHeight}, ${Math.round((pr / PR) * 100)}% sharpness`,
+      `Just now: ${q ? `${Math.round(q.fps)} fps, slowest ${Math.round(q.low)}` : 'not measured'}. ${innerWidth} x ${innerHeight}, ${Math.round((pic.pr / pic.PR) * 100)}% sharpness`,
       ...(steps.length ? ['Last: ' + steps.join(', ')] : []),
       ...(off.length ? ['Switched off: ' + off.join(', ')] : []),
       ...faults.map(f => 'Error: ' + f),
@@ -4180,70 +4099,36 @@ document.addEventListener(
 wireProps({ on, say, me, boom, clock: () => t, birds, push: () => (me.load?.push || W[gun]?.push || 3) * (me.load?.best ? 1.3 : 1), relight: () => skySet(skyT) });
 wireSpeed({
   app: {
-    get pr() { return pr; }, set pr(v) { pr = v; },
-    get PR() { return PR; },
+    get pr() { return pic.pr; }, set pr(v) { pic.pr = v; },
+    get PR() { return pic.PR; },
     get after() { return after; }, set after(v) { after = v; },
-    get testing() { return testing; }, set testing(v) { testing = v; },
+    get testing() { return pic.testing; }, set testing(v) { pic.testing = v; },
     get gun() { return gun; },
     get hour() { return hour; },
     get mode() { return mode; },
     set aim(v) { aim = v; },
     set queue(v) { queue = v; },
   },
-  R, F, W, pace, size, apply, reset, report, pane, arm, toss, setHour, setView, weather,
+  R, F, W, pace: pic.pace, size, apply, reset, report, pane, arm, toss, setHour, setView, weather,
 });
 // ---- go ---------------------------------------------------------------------------------------------------------------------
 // Gets every shader ready behind the loading screen. Otherwise the first shot, the first blast and the first flame each stop the
 // picture while the phone puts theirs together
 async function warm() {
   const extra = [new T.Mesh(rocketG, KM.steel), new T.Mesh(harpG, KM.steel), new T.Mesh(ballG, ballM), new T.Mesh(DEBRIS.boots[0], KM.prop), ...birds.filter(b => b.k.p.hat).map(b => new T.Mesh(b.k.p.hat.geo || b.k.p.hat.geo0, b.k.p.hat.mat))];
-  scene.add(...extra);
-  try {
-    if (R.extensions.has('KHR_parallel_shader_compile')) await Promise.race([R.compileAsync(scene, cam), new Promise(f => setTimeout(f, 6000))]);
-    else R.compile(scene, cam);
-  } catch {}
-  scene.remove(...extra);
+  await shaders(extra);
   // and a dress rehearsal nobody sees, very small: what is only made by a shot or a blast gets made here
   const g = gun,
-    keepPr = pr;
+    keepPr = pic.pr;
   rehearsal = true;
-  pr = 0.1;
+  pic.pr = 0.1;
   size();
   roof.blast(-3.1, 3, -3.4, 3.2); // blocks and heaps
   works.rehearse(me);
   birds[0].k.dizzy = 1; // the stars round a dizzy head
-  // everything a penguin can be made of, drawn many at a time: otherwise it is luck what comes by in here
-  const tear = birds[0].k.p.tears[0], // a tear is its own stuff, and not in the game's list
-    many = [KM.steel, ...warmMats(), tear.mat || tear.material].map(m => {
-    const o = new T.InstancedMesh(paint(new T.SphereGeometry(0.1, 8, 6), '#ffffff'), m, 1);
-    o.setMatrixAt(0, new T.Matrix4());
-    o.position.set(0, 1, 0);
-    o.castShadow = true;
-    o.frustumCulled = false;
-    scene.add(o);
-    return o;
-  });
-  // and one at a time: somebody who is the only one to wear a thing has it drawn by itself, and that is another shader
-  for (const m of [KM.steel, ...warmMats()]) {
-    const o = new T.Mesh(paint(new T.SphereGeometry(0.1, 8, 6), '#ffffff'), m);
-    o.position.set(0, 1, 0);
-    o.castShadow = o.receiveShadow = true;
-    o.frustumCulled = false;
-    scene.add(o);
-    many.push(o);
-  }
-  // and every kind of shadow. three.js only makes a new one when it goes from a heap to a loose thing or back, so they take turns
-  for (const [heap, thin] of [[1, 0], [0, 1], [1, 1], [0, 0]]) {
-    const g1 = new T.SphereGeometry(0.1, 8, 6).translate(0, 1, 0),
-      m = new T.MeshBasicMaterial({ side: thin ? T.DoubleSide : T.FrontSide }),
-      o = heap ? new T.InstancedMesh(g1, m, 1) : new T.Mesh(g1, m);
-    if (heap) o.setMatrixAt(0, new T.Matrix4());
-    o.castShadow = true;
-    o.frustumCulled = false;
-    o.once = m;
-    scene.add(o);
-    many.push(o);
-  }
+  // a tear is its own stuff, and not in the game's list
+  const tear = birds[0].k.p.tears[0],
+    many = samples([KM.steel, ...warmMats()], [tear.mat || tear.material]);
   // the outfits with paint of their own
   [{ h: 'lights', e: 'laser', p: 'shame' }, { h: 'space', p: 'dots' }, { h: 'none', p: 'none' }].forEach((o, i) => dress(birds[i + 1], o));
   birds[2].k.effect('coal'); // and soot, on a scarf that sways as well
@@ -4256,12 +4141,12 @@ async function warm() {
     for (let i = 0; i < n; i++) i % 4 ? tick(1 / 60) : (draw(1 / 60), trails.draw(R), blood.draw(R));
   }
   for (const w of words.splice(0)) w.e.remove();
-  pr = keepPr;
+  pic.pr = keepPr;
   size();
   clearAir();
   for (const l of [sparks, tails]) for (let i = 0; i < 90; i++) l.tick(0.1);
   [1, 2, 3].forEach(i => dress(birds[i], CREW[i][1]));
-  for (const o of many) scene.remove(o), o.geometry.dispose(), o.dispose?.(), o.once?.dispose();
+  many.gone();
   reset();
   works.rehearse.end();
   arm(g);
@@ -4290,9 +4175,7 @@ async function start() {
   heavy.build(props);
   for (const p of heavy.list) p.w.solid.kick = (q, x, y, z, a, b, c) => heavy.bump(q, x, y, z, a * 260, b * 260, c * 260); // how far in one step, times steps a second and a weight of about two kilos
   for (const b of birds) if (b.look.x === 'cape') b.k.p.g.updateMatrixWorld(true), b.k.pose(0, 0.01), b.k.p.g.updateMatrixWorld(true), capeOn(b);
-  let n = 0;
-  const L = [...jobs, document.fonts.load('40px Bagel'), document.fonts.load('700 16px Archivo')];
-  await Promise.all(L.map(j => Promise.resolve(j).catch(() => {}).then(() => ($('bar').style.width = (++n / L.length) * 100 + '%'))));
+  await files([...jobs, document.fonts.load('40px Bagel'), document.fonts.load('700 16px Archivo')], k => ($('bar').style.width = k * 100 + '%'));
   paintSign();
   scene.traverse(o => o.isMesh && (o.castShadow || o.solid) && !o.isInk && !o.isInstancedMesh && o.geometry.attributes.position.count > 8 && o !== flag.m && !cloths.some(c => c.m === o) && !birds.some(b => b.rod === o.parent) && solidsM.push(o));
   // whatever belongs to the place may thin out when it is in the way
@@ -4355,7 +4238,7 @@ async function start() {
   tools(!!window.testbench || !!keep1.tools);
   if (!window.testbench && on('shoulder') && on('walk')) go(!keep1.town), (cut.k = 1), draw(0.016);
   draw(0.016); // in the clothes they really wear
-  loading = false;
+  pic.loading = false;
   const code = /[#&]s=([\w-]+)/.exec(location.hash)?.[1];
   if (code) tools(true), restore(code), draw(0.016);
   if (window.testbench) await heavy.load();
@@ -4368,4 +4251,4 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { brk, works, chip, sharper: v => ((pr = v), size()), cull, deep, card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1, blind = false) => { if (blind) n++; /* everything but the picture */ while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } if (blind) return; draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+window.testburg = { brk, works, chip, sharper: v => ((pic.pr = v), size()), cull, deep, card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pic.pace, walk, MOVES, hunt, costs, sharp: () => ({ pr: pic.pr, PR: pic.PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1, blind = false) => { if (blind) n++; /* everything but the picture */ while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } if (blind) return; draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr: pic.pr, fps: pic.fps }), brass };

@@ -41,6 +41,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 
 - `src/breakable.js` buildings that break, `src/recipes.js` what they are made of, `src/yard.js` the cabin at the range and the walls of blocks
 - `src/main.js` weapons, hits, deaths, daily life, camera, buttons
+- `src/picture.js` the renderer, the sun and its shadows, the light of the sky, how sharp the picture is, and the loop. `src/ready.js` waiting for files and having shaders ready behind the loading screen. In what order things start is `start()` at the end of `main.js`
 - `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing. `src/bodies.js` how each is built and carries itself
 - `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces. `src/sway.js` clothes that swing
 - `src/fight.js` fights: who the penguins go for, when they shoot, dodge and slide. `src/roof.js` the snow on the cabin. `src/lane.js` the snowman range, `src/heavy.js` things with weight (Jolt), `src/throws.js` tap and hold, `src/grips.js` how weapons are held. `test/fight.mjs` checks the roof, the slide and the fights
