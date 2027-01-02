@@ -1,7 +1,8 @@
 // Experimental: new weapons being tried out before anybody decides whether the game gets them.
 // Same rules as contraptions.js, simple machines worked with the body, and the same paint, ink, snow and light as everything else.
 // To add one: write it here, put it in TRIAL at the bottom, and it shows up under Experimental. "asks" is the question the test should answer.
-import { V, C, sin, cos, PI, min, max, st, lerp, clamp, box, rod, orb, ringAt, wrap, part, group, ball, bar, setBar, Rope, belt, braces, paint, T } from './parts.js';
+import * as T from 'three';
+import { V, C, sin, cos, PI, min, max, st, lerp, clamp, box, rod, orb, ringAt, wrap, part, group, ball, bar, setBar, Rope, belt, braces, paint } from './parts.js';
 import { hAt } from './world.js';
 const tilt = r => r.k.p.tilt,
   D = V(),
@@ -9,20 +10,20 @@ const tilt = r => r.k.p.tilt,
   B = V(),
   iceM = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, emissive: '#1c7fb4', emissiveIntensity: 0.3 });
 // what flies: made once, shared by the one that is held and the one in the air
-export const icicle = () =>
-  part('icicle', () => [paint(new T.ConeGeometry(0.052, 0.46, 9).rotateX(PI / 2).translate(0, 0, 0.13), '#a4e3fb'), paint(new T.SphereGeometry(0.052, 9, 6).scale(1, 1, 0.8).translate(0, 0, -0.1), '#d6f4ff')], { mat: iceM });
+export const icicleBits = () => [paint(new T.ConeGeometry(0.052, 0.46, 9).rotateX(PI / 2).translate(0, 0, 0.13), '#a4e3fb'), paint(new T.SphereGeometry(0.052, 9, 6).scale(1, 1, 0.8).translate(0, 0, -0.1), '#d6f4ff')];
+export const icicle = () => part('icicle', icicleBits, { mat: iceM });
 const FISH = '#6fb0d8',
   SILVER = '#dcecf5';
-export const herring = () =>
-  part('herring', () => [
-    // frozen stiff in a bend: head one way, tail the other
-    ...[-1, 1].map(s => paint(new T.SphereGeometry(0.17, 18, 10).scale(1.15, 0.34, 0.5).rotateY(s * 0.55).translate(s * 0.13, 0, -0.07), FISH)),
-    ...[-1, 1].map(s => paint(new T.SphereGeometry(0.15, 14, 8).scale(1.1, 0.3, 0.42).rotateY(s * 0.55).translate(s * 0.13, -0.022, -0.055), SILVER)),
-    paint(new T.ConeGeometry(0.1, 0.16, 4).scale(1, 1, 0.22).rotateX(PI / 2).rotateY(-PI / 2 - 0.55).translate(-0.36, 0, -0.2), '#3f7fae'),
-    paint(new T.ConeGeometry(0.05, 0.12, 4).scale(1, 1, 0.3).rotateX(-PI / 2).translate(0, 0.01, 0.06), '#3f7fae'),
-    ...[-1, 1].map(s => orb('#ffffff', 0.028, V(0.25, s * 0.034, -0.12))),
-    ...[-1, 1].map(s => orb('#22303c', 0.015, V(0.262, s * 0.055, -0.118))),
-  ]);
+export const herringBits = () => [
+  // frozen stiff in a bend: head one way, tail the other
+  ...[-1, 1].map(s => paint(new T.SphereGeometry(0.17, 18, 10).scale(1.15, 0.34, 0.5).rotateY(s * 0.55).translate(s * 0.13, 0, -0.07), FISH)),
+  ...[-1, 1].map(s => paint(new T.SphereGeometry(0.15, 14, 8).scale(1.1, 0.3, 0.42).rotateY(s * 0.55).translate(s * 0.13, -0.022, -0.055), SILVER)),
+  paint(new T.ConeGeometry(0.1, 0.16, 4).scale(1, 1, 0.22).rotateX(PI / 2).rotateY(-PI / 2 - 0.55).translate(-0.36, 0, -0.2), '#3f7fae'),
+  paint(new T.ConeGeometry(0.05, 0.12, 4).scale(1, 1, 0.3).rotateX(-PI / 2).translate(0, 0.01, 0.06), '#3f7fae'),
+  ...[-1, 1].map(s => orb('#ffffff', 0.028, V(0.25, s * 0.034, -0.12))),
+  ...[-1, 1].map(s => orb('#22303c', 0.015, V(0.262, s * 0.055, -0.118))),
+];
+export const herring = () => part('herring', herringBits);
 
 const ballista = {
   id: 'ballista',
@@ -31,10 +32,10 @@ const ballista = {
   color: 4,
   look: { h: 'chef', f: 1 },
   at: 2.7,
-  dur: 2.7,
+  dur: 1.9,
   worn: 'A wooden rail bolted to a chest plate, held on by braces.',
-  works: 'Both flippers pump the side levers. Each pump draws the string one notch. A tug of the beak lets go.',
-  asks: 'Is one slow, exact shot fun next to all the rapid ones?',
+  works: 'Always loaded. A tug of the beak lets go at once, and then both flippers pump the next icicle in.',
+  asks: 'In a fight it is quiet: nobody knows who shot. Is that worth the wait for the next icicle?',
   tags: [['beak', 'Beak tugs the trigger'], ['tipL', 'Flippers pump the levers'], ['belly', 'Chest plate takes the kick']],
   build(r, w) {
     const P = tilt(r);
@@ -59,7 +60,7 @@ const ballista = {
     w.cord = new Rope(C.rope, 5, 0.012, P);
     w.ice = icicle();
     P.add(...w.limb.flatMap(l => l.slice(1)), ...w.string, ...w.lever.flatMap(l => l.slice(1)), w.ice);
-    Object.assign(w, { d: 0, dv: 0, want: 0, up: 1, full: 1, bite: 0 });
+    Object.assign(w, { d: 1, dv: 0, want: 1, up: 1, full: 1, bite: 0 });
   },
   knob: (s, up) => V(s * 0.36, 0.66 + 0.2 * sin(lerp(-1.1, 0.8, up)), 0.4 + 0.15 * cos(lerp(-1.1, 0.8, up))),
   idle(r, w) {
@@ -68,27 +69,27 @@ const ballista = {
     r.both(k.x, k.y, k.z, 300, 26);
   },
   use(r, w, u, dt, on, fx) {
+    // ready from the start: the work comes after the shot, not before it
     const n = 3,
-      a = clamp((u - 0.1) / 1.25) * n,
+      a = clamp((u - 0.45) / 1.15) * n,
       i = Math.floor(min(a, n - 0.001)),
       f = a - i,
-      down = u > 0.1 && u < 1.35 ? (f < 0.55 ? st(0, 0.55, f) : 1 - st(0.55, 1, f)) : 0;
+      down = u > 0.45 && u < 1.6 ? (f < 0.55 ? st(0, 0.55, f) : 1 - st(0.55, 1, f)) : 0;
     w.go = 1 - down;
-    if (u < 1.35) {
+    if (u < 0.13) (w.bite = 1), r.set({ pitch: 0.1, hx: 0.34 }), r.k.feel('angry', 0.3);
+    else if (u > 0.45 && u < 1.6) {
       w.want = (i + st(0.1, 0.55, f)) / n;
       r.set({ pitch: 0.06 + 0.2 * down, hx: -0.1 * down });
-      r.k.feel('angry', 0.3);
-    } else if (u < 1.66) (w.bite = 1), r.set({ pitch: 0.1, hx: 0.34 });
-    else r.rest();
-    for (let j = 0; j < n; j++) if (on(0.1 + ((j + 0.55) / n) * 1.25)) fx.tick();
-    if (on(1.66)) {
+    } else r.rest();
+    if (on(0.13)) {
       const p = w.ice.getWorldPosition(V());
       fx.bolt(p, fx.aim(p, 0.24, 0.95));
       Object.assign(w, { full: 0, want: 0, bite: 0, dv: -9 });
       r.kick({ pitch: -5, hx: -6 });
       r.k.feel('smug', 1.1);
     }
-    if (u > 2.0) w.full = min(1, w.full + dt * 2.4);
+    for (let j = 0; j < n; j++) if (on(0.45 + ((j + 0.55) / n) * 1.15)) fx.tick();
+    if (u > 1.35) w.full = min(1, w.full + dt * 3.4);
     const k = this.knob(1, w.up);
     r.both(k.x, k.y, k.z, 380, 26);
   },
@@ -130,10 +131,10 @@ const roller = {
   color: 2,
   look: { h: 'beanie', f: 1 },
   at: 3.2,
-  dur: 3.5,
+  dur: 2.5,
   worn: 'Nothing but a leather belly pad on braces. The weapon is whatever snow is lying about.',
-  works: 'Flippers on top, belly behind. It grows as it is pushed, then a belly bump sends it off like a bowling ball.',
-  asks: 'Is knocking over a whole row worth standing still for two seconds?',
+  works: 'Flippers on top, belly behind. It grows while you push, and a belly bump sends it off like a bowling ball.',
+  asks: 'In a fight the ball is your shield while it grows. Is a whole row at once worth walking up to them?',
   tags: [['tipL', 'Flippers steer it'], ['belly', 'Belly does the pushing'], ['feet', 'Feet dig in']],
   build(r, w) {
     tilt(r).add(part('rollPad', () => [...braces(C.dark, 0.5), belt(C.dark, 0.5, 0.024), paint(new T.SphereGeometry(0.27, 20, 12).scale(0.9, 0.85, 0.22).translate(0, 0.42, 0.36), C.wood), ...[-1, 1].flatMap(s => [orb(C.brass, 0.02, V(s * 0.17, 0.54, 0.405)), orb(C.brass, 0.02, V(s * 0.17, 0.32, 0.41))])]));
@@ -149,6 +150,7 @@ const roller = {
     r.both(0.3, 0.5, 0.38, 200, 20);
   },
   use(r, w, u, dt, on, fx) {
+    u = u < 1.1 ? u * 1.9 : u + 0.99; // the push takes half as long as it did; the rest keeps its pace
     const push = st(0.3, 1.75, u);
     r.z0 = (push * 1.05 - 0.22 * st(1.78, 2.0, u) + 0.3 * st(2.02, 2.12, u)) * (1 - st(2.35, 3.2, u));
     w.gap = 0.2 * st(1.78, 2.0, u) * (u < 2.1 ? 1 : 0);
@@ -197,10 +199,10 @@ const boomerang = {
   color: 5,
   look: { h: 'crown', f: 1 },
   at: 2.6,
-  dur: 2.9,
+  dur: 2.6,
   worn: 'A belt with two spare herring, frozen stiff in a bend.',
   works: 'Wind up from the hips, sling it flat, and catch it again. It can hit on the way out and on the way back.',
-  asks: 'Is waiting for it to come home exciting, or just waiting?',
+  asks: 'In a fight, hit somebody and the next throw is stronger. Does that make the wait exciting?',
   tags: [['tipR', 'One flipper throws and catches'], ['neck', 'Eyes follow the fish'], ['belly', 'Hips do the wind-up']],
   build(r, w) {
     const P = tilt(r);
@@ -222,13 +224,13 @@ const boomerang = {
     r.hold(1, V(0.52, 0.55, 0.3), 200, 18);
   },
   use(r, w, u, dt, on, fx) {
-    if (u < 0.5) {
-      const q = st(0, 0.42, u);
+    if (u < 0.24) {
+      const q = st(0, 0.2, u);
       r.set({ yaw: 0.85 * q, pitch: 0.08 * q, hy: -0.75 * q, roll: -0.06 * q });
       r.hold(1, V(0.66, 0.74, -0.24), 260, 20);
       r.hold(-1, V(-0.5, 0.75, 0.3), 200, 20);
       r.k.feel('angry', 0.3);
-    } else if (u < 0.8) {
+    } else if (u < 0.52) {
       r.set({ yaw: -0.6, pitch: 0.16, hy: 0.5, roll: 0.05 });
       r.hold(1, V(0.2, 0.84, 0.5), 520, 24);
       r.hold(-1, V(-0.62, 0.6, -0.2), 260, 20);
@@ -239,7 +241,7 @@ const boomerang = {
       r.set({ hx: -0.08, roll: 0.04 * sin(u * 6) });
       r.hold(1, V(0.6, 0.98, 0.22), 200, 18);
     }
-    if (on(0.57)) {
+    if (on(0.29)) {
       w.held = 0;
       fx.fling(w.fish.getWorldPosition(V()), () => r.k.p.fl[1].localToWorld(V(0, -0.6, -0.1)), () => {
         w.held = 1;

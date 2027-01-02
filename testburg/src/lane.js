@@ -37,6 +37,7 @@ const ball = (r, y) => ob('#ffffff', r, 0, y, 0, 1, 0.94, 1),
   ];
 const men = [];
 let hat, face, bits;
+export let posts; // flags and blocks
 const LUMPS = 60,
   loose = [], // heads, hats and lumps of snow, rolling about
   O = new T.Object3D(),
@@ -79,7 +80,7 @@ export function build(town) {
     P.push(rb('#ffffff', 0.76, 0.42, 0.42, x, hAt(x, z) + 0.12 + (i % 2) * 0.02, z, 0.09));
     wall(x, hAt(x, z) + 0.12, z, [0.38, 0.21, 0.21]);
   }
-  const m = new T.Mesh(all(P), mats.indoor);
+  const m = (posts = new T.Mesh(all(P), mats.indoor));
   m.castShadow = m.receiveShadow = true;
   scene.add(m);
   bits = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), mats.snow, LUMPS);

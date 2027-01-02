@@ -51,6 +51,7 @@ import { snd, wake, audio, hum, rest } from './sound.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { range } from './range.js';
+import * as arms from './arms.js';
 import { gather, stand, quality } from './game/batch.js';
 import { jobs } from './game/assets.js';
 import { Penguin, girth, front, warmMats, lively } from './game/penguin.js';
@@ -292,8 +293,10 @@ scene.add(viewGun);
 const brick = (c, w, h, d, x, y, z, r = 0.02) => paint(new RoundedBoxGeometry(w, h, d, 3, r).translate(x, y, z), c);
 HOLD.sniper = [HOLD.sniper[0], HOLD.sniper[1], HOLD.sniper[2] + 0.2];
 HOLD.snowball = [-0.62, 0.6, 0.4];
-const MODEL = { ...GUNS, snowball: paint(new T.IcosahedronGeometry(0.13, 2), '#f4f9fe'), bazooka: join([GUNS.bazooka.clone(), brick('#30373d', 0.13, 0.05, 0.1, -0.12, 0.1, 0.18)]) };
-for (const w of ['snowball', 'shotgun', 'rifle', 'minigun', 'sniper', 'bazooka', 'flame', 'harpoon', 'mackerel']) {
+HOLD.ballista = HOLD.boomerang = HOLD.roller = HOLD.harpoon;
+Object.assign(MUZZLE, { ballista: 0.56, boomerang: 0.3, roller: 0.3 });
+const MODEL = { ...GUNS, ...Object.fromEntries(arms.NEW.map(k => [k, arms.whole(k)])), snowball: paint(new T.IcosahedronGeometry(0.13, 2), '#f4f9fe'), bazooka: join([GUNS.bazooka.clone(), brick('#30373d', 0.13, 0.05, 0.1, -0.12, 0.1, 0.18)]) };
+for (const w of ['snowball', 'shotgun', 'rifle', 'minigun', 'sniper', 'bazooka', 'flame', 'harpoon', 'mackerel', ...arms.NEW]) {
   const o = (guns[w] = stand(MODEL[w], KM.steel, { cast: true }));
   o.scale.setScalar(1.22);
   kickG.add(o);
@@ -344,6 +347,9 @@ const W = {
   flame: { name: 'Flamer', n: 26, gap: 0.05, kick: 0.12, jolt: 0.015 },
   harpoon: { name: 'Harpoon', n: 1, gap: 0, dmg: 130, kick: 0.9, jolt: 0.12 },
   mackerel: { name: 'Mackerel', n: 1, gap: 0, kick: 0 },
+  ballista: { hit: 0.8, name: 'Icicle Crossbow', n: 1, gap: 0, pel: 1, kick: 0.6, jolt: 0.1, push: 3, quiet: true },
+  boomerang: { name: 'Fish Boomerang', n: 1, gap: 0, kick: 0.1, jolt: 0.03 },
+  roller: { name: 'Snow Roller', n: 1, gap: 0, kick: 0.3, jolt: 0.14 },
 };
 for (const w of Object.values(W)) w.kick ??= 0; // the Mackerel has none, and without a number here the whole view was lost
 let gun = 'shotgun',
@@ -443,6 +449,8 @@ function eject(kind) {
   (kind ? shells : brass).add(p.x, p.y + 0.08, p.z, -c * v + r2() * 0.5, 2.4 + random() * 1.4, s * v + r2() * 0.5, kind ? 1 : 1.05, on('brass') ? 90 : 1.1);
 }
 function shoot() {
+  const fresh = arms.NEW.includes(gun);
+  if (fresh) me.load ||= throws.load(gun, 0.35);
   const w = me.load ? Object.assign(Object.create(W[gun]), me.load) : W[gun];
   me.up = 1;
   me.shotAt = t;
@@ -465,6 +473,13 @@ function shoot() {
     flashM.uniforms.s.value = random() * 40;
     flash.rotation.z = random() * 6;
     light(mz, 2.4 * w.size);
+  }
+  if (fresh) {
+    arms.count(gun, 'shots');
+    if (gun === 'boomerang') shots.push(arms.fling(palm(), aim, w));
+    else if (gun === 'roller') shots.push(arms.roll(V(me.x, 0, me.z), aim, w));
+    else loose1(mz, aim, w);
+    return;
   }
   for (let i = 0; i < (w.size || 0) * (on('punch') ? 2 : 4); i++) puff(mz.x, mz.y, mz.z, dir.x * 2.6 + r2(), 0.3 + random() * 0.6, dir.z * 2.6 + r2(), 0.24 * w.size, 0.5 + random() * 0.4, pick(SMOKE), -0.5, 0.45);
   if (gun === 'bazooka' || gun === 'harpoon') {
@@ -494,6 +509,35 @@ function shoot() {
   scare(V(me.x, 1, me.z), 0.8);
   // the shot itself makes them jump, before anybody is hit
   for (const b of birds) if (!b.rag && b.st === 'stand' && random() < 0.5) b.act.look(V(me.x, 1, me.z), 1, 0.45);
+}
+// an icicle leaves the string. own: the penguin that shot it, or nobody when it is yours
+function loose1(from, to, w, own) {
+  const g = throws.LOB.ballista,
+    m = arms.bolt(),
+    vel = throws.arc(from, to, w, { g });
+  m.position.copy(from);
+  shots.push({ kind: 'ballista', m, own, p: from.clone(), d: vel.clone().normalize(), t: 0, v: w.v, g, vel, w });
+  snd.lob();
+  snd.pop(0.5 * near(from.x, from.z));
+  for (let i = 0; i < 5; i++) puff(from.x, from.y, from.z, r2() * 1.4, random(), r2() * 1.4, 0.08, 0.35, ICY[2], 4);
+}
+const fishing = () => shots.some(q => q.kind === 'boomerang');
+// a blow from something soft and heavy (arms.js): it shoves, or knocks down, and nobody bleeds
+function blow(b, n, d, hit, o) {
+  arms.count(o.by, 'hits');
+  fight.hit(b, me);
+  if (b.rag) return b.rag.push(d.x * o.push, 1.2, d.z * o.push, hit.h, hit.side * 0.4);
+  if (b.st !== 'stand') return;
+  b.hp -= n;
+  if (!o.down && b.hp > 0) return struck(b, d, hit, 0.8, me);
+  arms.count(o.by, 'outs');
+  b.last = { d: d.clone(), h: hit.h, side: hit.side, w: W.shotgun };
+  feathers(hit.p.x, hit.p.y, hit.p.z, 9);
+  limp(b, d, o.push, o.up, hit.h, hit.side);
+  b.wake = b.hp > 0 || !fight.F.on; // in a fight, out is out
+  alarm(hit.p, b, 0.8);
+  jolt(0.14);
+  if (on('kick')) hold = 0.045;
 }
 // ---- a bullet arrives -------------------------------------------------------------------------------------------------------
 function land(hit, d, w) {
@@ -577,7 +621,8 @@ const SHOVE = 9; // m/s
 function hurt(b, n, d, hit, w) {
   const p = hit.p,
     h = hit.h;
-  fight.hit(b, w.from || me);
+  fight.hit(b, w.quiet ? null : w.from || me);
+  if (!w.from) arms.count(w.by, 'hits');
   bleed(p, d, w.pel > 1 ? 4 : gun === 'minigun' ? 4 : 9, w.slowTail ? 1.7 : 1);
   snd.splat();
   if (b.rag) {
@@ -598,12 +643,12 @@ function hurt(b, n, d, hit, w) {
   b.k.bonk(on('squash') ? 0.8 + w.push * 0.5 : 3);
   b.k.feel('shock', 0.7);
   b.act.shout(0.5);
-  b.act.look(V(me.x, 1.1, me.z), 2.5, 1);
-  alarm(p, b, 0.75);
+  if (!w.quiet) b.act.look(V(me.x, 1.1, me.z), 2.5, 1), alarm(p, b, 0.75); // or it has no idea where that came from
   for (let i = 0; i < 2; i++) puff(p.x, p.y, p.z, r2() * 2, 1 + random() * 2, r2() * 2, 0.11, 1, pick(DOWN), 1.6);
   if (b.st === 'dance' || b.st === 'burn') return;
   b.hp -= n;
   if (b.hp <= 0) {
+    if (!w.from) arms.count(w.by, 'outs');
     if (on('kick') && w.push > 2) hold = 0.055;
     die(b, w.by || gun);
   } else if (on('hits')) takeHit(b, d, h, w.hit || 0.4);
@@ -930,7 +975,7 @@ function fireAt(p, s) {
   if (gun === 'snowball') return throwAt(p, s);
   if (held1() || snow.cool > 0 || range.on || range.out || me.dash || queue?.pour) return false;
   const w = (me.load = throws.load(gun, s, aimed())),
-    lob = throws.LOB[gun];
+    lob = throws.LOB[gun] || throws.AHEAD.includes(gun);
   aim.copy((lob && meet(p, w)?.p) || p);
   queue = { n: throws.POUR.includes(gun) ? 7 : w.n || 1, t: 0, fresh: true };
   Object.assign(snow, { cool: throws.WAIT[gun], swing: 0, n: snow.n + 1, last: w });
@@ -960,7 +1005,7 @@ const seen = (o, d, l) => {
   return h.mat === 'sky' ? null : h;
 };
 function snowHand(dt) {
-  snow.cool = max(0, snow.cool - dt);
+  snow.cool = max(gun === 'boomerang' && fishing() ? 0.02 : 0, snow.cool - dt); // nothing to throw until it is back
   snow.swing += dt;
   coast.now += dt;
   if (snow.ammo < throws.CARRY && (snow.load += dt) >= throws.RELOAD) (snow.load = 0), snow.ammo++;
@@ -1196,6 +1241,7 @@ function dashTick(dt) {
 function shotTick(dt) {
   shots = shots.filter(q => {
     if (q.kind === 'snow') return snowTick(q, dt);
+    if (q.fly) return q.fly(q, dt);
     if (q.stuck !== undefined) {
       q.stuck += dt;
       if (q.stuck > 9 || q.in?.dead) {
@@ -1223,6 +1269,29 @@ function shotTick(dt) {
         boom(hit.p.x, max(0.1, hit.p.y), hit.p.z, q.w?.R);
         return false;
       }
+    } else if (q.kind === 'ballista') {
+      if (q.own && !me.out) {
+        const u = struckMe(q.p.clone().addScaledVector(q.d, -step), q.d, step + 0.1);
+        if (u) return scene.remove(q.m), snd.ice(), say('Thunk!', me.x, 1.9, me.z, '#9fe8ff'), ouch(q.w.dmg * 0.3, q.own.x, q.own.z), false;
+      }
+      if (hit.bird && hit.bird !== q.own && hit.bird !== q.past) {
+        for (let i = 0; i < 12; i++) puff(hit.p.x, hit.p.y, hit.p.z, r2() * 2.4, random() * 2.4, r2() * 2.4, 0.07 + random() * 0.08, 0.5, pick(ICY), 9);
+        snd.ice();
+        say('Thunk!', hit.p.x, hit.p.y + 0.7, hit.p.z, '#9fe8ff');
+        hurt(hit.bird, q.w.dmg, q.d, hit, { ...W.ballista, ...q.w, from: q.own, by: 'ballista' });
+        if (!q.w.through || q.past) return scene.remove(q.m), false;
+        q.past = hit.bird; // a perfect one goes on into the next
+      } else if (!hit.bird && hit.mat !== 'sky') {
+        q.stuck = 4; // stays where it is for five seconds
+        q.p.copy(hit.p).addScaledVector(q.d, 0.02);
+        snd.ice();
+        for (let i = 0; i < 8; i++) puff(hit.p.x, hit.p.y, hit.p.z, r2() * 2, random() * 2, r2() * 2, 0.07, 0.4, ICY[2], 9);
+        if (hit.prop) (q.in = hit.prop), heavy.hit(hit.prop, q.d, 26, hit.p), damage(hit.prop, 1, q.d, hit.p, hit.n, { force: q.w.dmg, by: 'pierce' });
+        else if (hit.folk) lands.bump(hit.folk, q.d.x, q.d.z, 0.9), (q.stuck = 9);
+        else if (hit.roof) roofed(hit, q.d, 4);
+        else if (hit.mat === 'ground' && lands.packed(hit.p.x + q.d.x * 0.15, hit.p.z + q.d.z * 0.15)) lands.wreck(hit.p.x + q.d.x * 0.2, hit.p.z + q.d.z * 0.2, 0.3), crumbs(hit.p.x, hit.p.z, 6);
+        else if (hit.mat === 'water') q.stuck = 9;
+      } else if (q.t > 3) return scene.remove(q.m), false;
     } else {
       if (!q.vel) q.d.y -= dt * (q.b ? 0.3 : 0.1);
       if (hit.bird && !q.b) {
@@ -2121,6 +2190,7 @@ function place(dt) {
         swing: me.dash > 0.2 ? me.dash - 0.2 : -1,
         walk: min(1, hypot(...mv) / 2),
         empty: !guns.snowball.visible,
+        away: gun === 'boomerang' && fishing(),
       });
     }
   }
@@ -2191,7 +2261,7 @@ function armed() {
 let shownHow = false;
 function hud1() {
   const s = armed(),
-    verb = gun === 'snowball' ? 'Throw' : gun === 'mackerel' ? 'Swing' : 'Fire';
+    verb = gun === 'snowball' ? 'Throw' : ({ mackerel: 'Swing', boomerang: 'Throw', roller: 'Roll' })[gun] || 'Fire';
   $('bThrow').firstChild.textContent = verb;
   $('bThrow').setAttribute('aria-label', `${verb}. Tap for a quick one, hold for a strong one`);
   document.body.classList.toggle('snow', s);
@@ -2271,7 +2341,7 @@ function look(dt) {
     const tall = innerWidth < innerHeight,
       o = held[gun],
       w = tall ? 0.15 : 0.25;
-    for (const g in held) held[g].visible = g === gun;
+    for (const g in held) held[g].visible = g === gun && !(g === 'boomerang' && fishing());
     viewGun.position.copy(cam.position);
     viewGun.quaternion.copy(cam.quaternion);
     o.scale.setScalar(tall ? 0.5 : 0.62);
@@ -2505,6 +2575,8 @@ function apply() {
   $('stick').hidden = !on('walk');
   $('bPark2').hidden = !on('park');
   $('bMap').hidden = !on('island');
+  for (const q of $('guns').children) q.hidden = arms.NEW.includes(q.value) && !on('newarms');
+  if (arms.NEW.includes(gun) && !on('newarms')) arm('shotgun');
   bake.on = on('baked');
   for (const p of props) if (p.kind === 'glass') p.m.material = on('whole') ? mats.pane : mats.glass;
   for (const p of props) if (p.kind === 'board') p.m.visible = (!p.dead || on('popup')) && on('far');
@@ -2703,6 +2775,7 @@ function reset() {
   me.shotAt = -9;
   me.load = null;
   Object.assign(snow, { on: false, s: 0, ammo: throws.CARRY, load: 0, cool: 0, swing: 9, up: 0 });
+  arms.S.hot = 0;
   throws.hide();
   lane.reset();
   roof.reset();
@@ -2782,6 +2855,7 @@ function tick(dt) {
   around(dt);
   if (first && !queue && !me.dash) me.yaw = eye.yaw;
   place(dt);
+  arms.tick(dt, gun === 'roller' && hand.visible && !me.sl && !me.rag && !me.out && !me.ride && !range.on && !range.out && snow.cool <= 0 && (first || mode === 'shoulder'), snow.on ? throws.load('roller', snow.s) : null, me.yaw, mode === 'shoulder' && on('frame') ? aiming.swing : 0);
   crowd.length = 0;
   for (const b of birds) {
     if (b.k.hidden || b.st === 'gone') continue;
@@ -3007,7 +3081,8 @@ function fire1(x, y, held) {
   if (armed()) return void (held ? wind(aimed() ? null : target(x, y)) : fireAt(target(x, y), 0));
   me.load = null;
   aim.copy(target(x, y));
-  if (gun === 'sniper' || gun === 'shotgun' || gun === 'bazooka' || gun === 'harpoon' || gun === 'mackerel') {
+  if (gun === 'sniper' || gun === 'shotgun' || gun === 'bazooka' || gun === 'harpoon' || gun === 'mackerel' || arms.NEW.includes(gun)) {
+    if (gun === 'boomerang' && fishing()) return;
     if (t - (me.lastT ?? -9) < 0.42) return;
     me.lastT = t;
   }
@@ -3094,7 +3169,7 @@ const press = (id, f) => ($(id).onclick = () => (wake(), did($(id).firstChild.te
 const keep1 = store.get('set', {}),
   remember = o => store.set('set', Object.assign(keep1, o));
 $('guns').innerHTML = Object.entries(W)
-  .map(([k, w]) => `<button value="${k}" aria-pressed="false">${w.name}</button>`)
+  .map(([k, w]) => `<button value="${k}" aria-pressed="false"${arms.NEW.includes(k) ? ' class="new"' : ''}>${w.name}</button>`)
   .join('');
 const arm = k => {
   range.leave?.();
@@ -3406,7 +3481,9 @@ function problem() {
   );
 }
 // ---- the snowman range and the town, and the way between them
-let there = false;
+let there = false,
+  came = 'town'; // the view you had when you opened Weapons testing
+const HOW = { ballista: 'Hold Fire, and let go when it turns gold. Nobody hears who shot', boomerang: 'It comes back. Hit somebody and the next throw is stronger', roller: 'Hold Roll and walk: the ball grows, and shields you. Let go to bowl' };
 function go(v) {
   there = v && on('lane');
   Object.assign(me, there ? { x: lane.LINE.x, z: lane.LINE.z, yaw: 0 } : { x: START.x, z: START.z, yaw: PI }, { px: undefined, dash: 0, y: undefined, ride: null, hop: null, run: null, sl: 0, air: false });
@@ -3721,7 +3798,7 @@ function around(dt) {
   if (toastT > 0 && (toastT -= dt) <= 0 && !lands.telling()) toast('');
   const p = PLACES.find(q => hypot(q.x - me.x, q.z - me.z) < q.r + (q.id === was?.id ? 1.5 : 0));
   // what you were just told comes first: a name can wait
-  if (p && p !== was && (toastT <= 0 || was === null)) {
+  if (p && p !== was && !range.on && (toastT <= 0 || was === null)) {
     if (was !== null && p.id !== 'lake') toast(p.name + '. ' + p.for);
     was = p;
   } else if (!p && was) was = undefined;
@@ -3737,12 +3814,14 @@ function around(dt) {
   lands.plan(planT > 0 ? chosen : null, me);
   document.body.classList.toggle('lab', lab);
   if (me.ride && me.ride.side === undefined) (me.ride.side = 1), turnTo(-0.95);
-  deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : (me.sit ? null : within(me.x) && hypot(me.x - card.TABLE.x, me.z - card.TABLE.z) < 3.9 ? ['sit', 'Sit down and play'] : on('deep') && deep.close(me, 5.5) ? ['dive', 'Dive in'] : lands.offer(me, DARK())) || ledge() || (lab && !kit ? ['kit', 'Build'] : null);
+  const post = there && !range.on && !me.ride && hypot(me.x - lane.LINE.x, me.z - lane.LINE.z) < 1.6; // where you arrive at the range
+  deed = range.on || fight.F.on || !on('island') ? null : me.ride ? (t > me.ride.at + 0.5 ? ['off', 'Hop off'] : null) : (me.sit ? null : within(me.x) && hypot(me.x - card.TABLE.x, me.z - card.TABLE.z) < 3.9 ? ['sit', 'Sit down and play'] : on('deep') && deep.close(me, 5.5) ? ['dive', 'Dive in'] : lands.offer(me, DARK())) || ledge() || (post ? ['bench', 'Weapons testing'] : null) || (lab && !kit ? ['kit', 'Build'] : null);
   const b = $('bDo');
   b.hidden = !deed;
   if (deed && b.textContent !== deed[1]) b.textContent = deed[1];
 }
 const DO = {
+  bench: () => range.open(true),
   dive: () => dive(deep.close(me, 5.6)),
   door: way => {
     if (!card.push(way, (x, z, yaw) => {
@@ -3822,6 +3901,7 @@ $('kit').onclick = e => {
 press('bDo', () => deed && DO[deed[0]](deed[2]));
 press('bMap', () => setMap($('map').hidden));
 press('mapX', () => setMap(false));
+press('mapW', () => (setMap(false), range.open(true)));
 lands.onTell(
   Object.assign(s => toast(s), {
     tale: s => (s ? toast(s, 99) : toast('')),
@@ -3855,6 +3935,7 @@ $('bSlide').addEventListener('pointerdown', e => {
 // ---- the fight -----------------------------------------------------------------------------------------------------------------
 fight.init({
   me, birds, walk, onIce, groove,
+  fresh: () => on('newarms'),
   // somebody fires. Snowballs fly, the rest is as it is for you, only weaker
   fire(b, o, x, z) {
     const s = sin(b.yaw),
@@ -3869,6 +3950,7 @@ fight.init({
     b.fvz -= d.z * w.kick * 2;
     b.f.shot = t;
     light(from, 2);
+    if (g === 'ballista') return void loose1(from, V(x, 0.85 + hAt(x, z), z), { v: 24, r: 20, dmg: 60, push: 2.2 }, b);
     if (near(b.x, b.z) > 0.25 && snd[g]) snd[g]();
     if (g === 'bazooka') {
       const m = new T.Mesh(rocketG, KM.steel);
@@ -3907,6 +3989,7 @@ fight.init({
 // does a shot from o meet you before `far`? Lying down you are half as tall
 function struckMe(o, d, far) {
   if (me.out) return 0;
+  if (arms.stops(o, d, far)) return 0; // the ball you are pushing took it
   const y0 = hAt(me.x, me.z);
   for (const [y, r] of me.k.lie > 0.5 ? [[0.3, 0.32]] : [[0.4, 0.35], [0.8, 0.33], [1.2, 0.27]]) {
     A.set(me.x - o.x, y0 + y - o.y, me.z - o.z);
@@ -4208,6 +4291,9 @@ async function warm() {
     scene.add(o);
     many.push(o);
   }
+  // an icicle, a fish and a ball of snow, loose as they fly
+  const fly = arms.samples();
+  fly.forEach((o, i) => (o.position.set(i - 1, 1, 0), (o.castShadow = true), (o.frustumCulled = false), scene.add(o)));
   // the outfits with paint of their own
   [{ h: 'lights', e: 'laser', p: 'shame' }, { h: 'space', p: 'dots' }, { h: 'none', p: 'none' }].forEach((o, i) => dress(birds[i + 1], o));
   birds[2].k.effect('coal'); // and soot, on a scarf that sways as well
@@ -4225,6 +4311,7 @@ async function warm() {
   clearAir();
   for (const l of [sparks, tails]) for (let i = 0; i < 90; i++) l.tick(0.1);
   [1, 2, 3].forEach(i => dress(birds[i], CREW[i][1]));
+  scene.remove(...fly);
   for (const o of many) scene.remove(o), o.geometry.dispose(), o.dispose?.(), o.once?.dispose();
   reset();
   works.rehearse.end();
@@ -4302,7 +4389,30 @@ async function start() {
       queue = null;
       me.k.show(!v);
       hand.visible = !v;
-      if (!v) setView('town');
+      $('cross').classList.toggle('off', v);
+      // the camera here stands on the hill with the snowmen, and one of them was right in front of it
+      for (const p of props) if (p.man) p.m.visible = !v && !p.dead && (!p.man.lane || on('lane'));
+      lane.posts.visible = !v;
+      if (v) (came = mode), toast('');
+      else if (came === 'shoulder' && document.body.classList.contains('play')) go(there); // back to where you were playing
+      else setView('town');
+    },
+    // the experimental ones go out the way a player has them: in your own flippers, with the cross and the button
+    fight(k) {
+      if (!on('newarms') || !arms.NEW.includes(k)) return false;
+      go(false);
+      [...$('guns').children].find(q => q.value === k).click();
+      toast(HOW[k], 6);
+      return true;
+    },
+  });
+  arms.wire({
+    cast, blow, damage, heavy, lands, say, jolt, snd, birds, me, palm, crumbs, roofed,
+    caught(s) {
+      me.shotAt = t - 0.5;
+      me.k.sv -= 1;
+      snd.slap();
+      if (s) say(s, me.x, hAt(me.x, me.z) + 2, me.z, arms.S.hot > 1 ? '#ffd83d' : '#9fe8ff');
     },
   });
   for (const o of [sun, sun.target, dome, me.k.p.g]) o.traverse(q => q.layers.enable(card.IN));
@@ -4332,4 +4442,6 @@ start().catch(e => {
   console.error(e);
 });
 // for the tests, and for whoever builds on this
-window.testburg = { brk, works, chip, sharper: v => ((pr = v), size()), cull, deep, card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1, blind = false) => { if (blind) n++; /* everything but the picture */ while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } if (blind) return; draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };
+// what the checks measure with. Not the whole of three.js: handed out like that, all of it would have to be in the page
+const PIECES = { Vector2: T.Vector2, Vector3: T.Vector3, Quaternion: T.Quaternion, Matrix4: T.Matrix4, Box3: T.Box3, Color: T.Color, Object3D: T.Object3D, Raycaster: T.Raycaster, Frustum: T.Frustum, Sphere: T.Sphere, Mesh: T.Mesh };
+window.testburg = { brk, works, chip, sharper: v => ((pr = v), size()), cull, deep, card, deal, within, HOUSE, doing: () => deed, DO, HOMES, slap, baked, bake, lands, plot, travel, setMap, PLACES, hAt, riding, sunBox: () => sun.target.position, roof, fight, glide, startFight, endFight, ouch, quietBoom: (x, y, z) => boom(x, y, z), mark: p => (p.m.updateMatrixWorld(), hole(p.m.position.clone().setY(p.m.position.y + 0.8), V(0, 1, 0), 0.1, '#000', 0, p)), marks: marksOf, heavy, lane, damage, go, tools, grips, fireAt, snow, throwAt, wind, unwind, throws, meet, arms, blow, fishing, fire: (x, y) => fire1(x, y, false), lens, aiming, setAim, mode: () => mode, cast, pick: target, ground: hAt, speed, verdict, restore, setting, pack, problem, faults, said, boom, smog, clearAir, scene, quick, Pace, pace: () => pace, walk, MOVES, hunt, costs, sharp: () => ({ pr, PR, F: { ...F }, after }), time: () => t, halos, smash, cabin: (x, y, z) => abs(x + 3.1) < 2.4 && abs(z + 4.7) < 1.8 && y < 2.9, range, birds, props, me, F, U, tick, girth, front, cloths, wash1, cam, T: PIECES, shoot: (w, x, y, z) => ([...$('guns').children].find(b => b.value === w).click(), w === 'snowball' ? throwAt(V(x, y, z), 0) : ((me.load = null), (aim = V(x, y, z)), (queue = { n: W[w].n, t: 0 }))), set: (k, v) => ((F[k] = v), apply()), hour: id => setHour(id, true), fade: setHour, weather: setWeather, sky, view: setView, who: i => (who = i), solids, blocked, events, onIce, perf, R, walls: () => walls, dress, restyle, plain: () => birds.forEach(b => dress(b, CREW[b.i][1])), takeHit, tier, WARDROBE, EMOTES, W, showOff, next, showEnd, emote: (i, m) => (birds[i].plan = { k: 'dance', path: [], x: birds[i].x, z: birds[i].z, secs: 9, mood: m }), shots: () => shots, toss: b => limp(b, V(1, 0, 0), 5, 1.5, 0.2, 0), first: v => setView(v ? 'first' : 'town'), after: v => ((after = v), apply()), step: (s, n = 1, blind = false) => { if (blind) n++; /* everything but the picture */ while (--n > 0) { tick(s); look(s); me.fl -= s; if (n % 8 === 0) trails.draw(R), blood.draw(R); } if (blind) return; draw(s); return view.toDataURL('image/jpeg', 0.9); }, orbit, eye, reset, slow: v => (slowmo = v), info: () => ({ ...R.info.render, pr, fps }), brass };

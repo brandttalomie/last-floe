@@ -465,7 +465,7 @@ export const rubble = {
     const a = B.GetPosition(id);
     let y = a.GetY();
     const g = hAt(a.GetX(), a.GetZ()) - 0.05;
-    if (y < g) (y = g + 0.15), r1.Set(a.GetX(), y, a.GetZ()), B.SetPosition(id, r1, J.EActivation_Activate);
+    if (y < g) (y = g + 0.15), r1.Set(a.GetX(), y, a.GetZ()), t1.Set(0, 0, 0), B.SetLinearVelocity(id, t1), B.SetPosition(id, r1, J.EActivation_Activate);
     p.set(a.GetX(), y, a.GetZ());
     const b = B.GetRotation(id);
     q.set(b.GetX(), b.GetY(), b.GetZ(), b.GetW());

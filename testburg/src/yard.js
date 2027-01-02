@@ -79,11 +79,17 @@ export function reset() {
   for (const q of loose) q.life = 0;
 }
 // in your way: you are kept out of it, unless you come sliding through a wall of snow
+const wedge = { x: 0, z: 0, n: 0 };
+let squeeze = 0;
 export function stop(me, q, walk) {
   const y = me.y ?? hAt(me.x, me.z),
     x = q.x,
     z = q.z,
-    p = out(q, 0.3, y, me);
+    p = out(q, 0.3, y, me, squeeze > 0);
+  // wedged between things that fell: after a moment you push through them
+  if (p && hypot(me.x - wedge.x, me.z - wedge.z) < 0.12 && hypot(walk.vx, walk.vz) > 0.5) { if (++wedge.n > 40) (squeeze = 60), (wedge.n = 0); }
+  else if (hypot(me.x - wedge.x, me.z - wedge.z) >= 0.12) Object.assign(wedge, { x: me.x, z: me.z, n: 0 });
+  squeeze = max(0, squeeze - 1);
   if (!p || !me.sl || me.sv < 3.2 || p.mat !== 'snow' || p.role !== 'wall') return;
   const d = V(walk.vx, 0.1, walk.vz).normalize();
   for (const a of [...p.of.parts]) if (!a.hidden && a.role === 'wall' && a.topY < y + 1.5 && hypot(a.c0.x - x, a.c0.z - z) < 0.75) p.of.harm(a, a.c0, d, 90, 'blunt', 'slide');

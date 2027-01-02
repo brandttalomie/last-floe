@@ -85,7 +85,7 @@ export function adrift(L, grounded) {
 // ---- the weight. Each joint is a stiff spring, and how far a part sinks says what its joints carry. Gives back the joints that have too much
 // The sum knows no leverage: a real joint a long way from what it carries has far more to bear than the weight alone. This makes up for it, and
 // was set by trying: four rockets in the right places bring the cabin down, and with two neighbouring walls gone it falls
-export const LEVER = { wood: 8.6, snow: 7.8, ice: 9.4, stone: 11 };
+export const LEVER = { wood: 9, snow: 7.8, ice: 10.6, stone: 12.6 };
 const SOFT = 50; // a joint at its limit gives by this much, in the sum's own measure
 export function weigh(L, grounded, lever = 7) {
   const N = L.length, u = new Float64Array(N), b = new Float64Array(N), g = new Float64Array(N), J = [];
@@ -133,8 +133,8 @@ export function weigh(L, grounded, lever = 7) {
 }
 // ---- does something tip over? Level by level: what stands above it, on what it stands there, and where its middle is.
 // shove: { x, y, z, far, kg } a blow from there, in the building's own measure. Gives back { parts, links, x, z } of the largest that goes
-const LEAN = 0.08, // nothing stands on the very edge
-  TIE = 0.1; // joints that are pulled up tear one after the other, the furthest first
+const LEAN = 0.18, // nothing stands on the very edge: this share of its foot does not count
+  TIE = 0.05; // joints that are pulled up tear one after the other, the furthest first
 const WAYS = Array.from({ length: 16 }, (_, i) => [cos((i * PI) / 8), sin((i * PI) / 8)]);
 export function tips(L, tall, shove = null) {
   for (let y = 0.34; y < tall; y += 0.405) {
@@ -161,9 +161,9 @@ export function tips(L, tall, shove = null) {
       const push = hypot(px, pz), high = push ? ph / push : 0;
       let worst = 0, way = null;
       for (const [dx, dz] of WAYS) {
-        let edge = -1e9;
-        for (const l of X) edge = max(edge, max(l.x0 * dx, l.x1 * dx) + max(l.z0 * dz, l.z1 * dz));
-        let hold = W * (edge - LEAN - (cx * dx + cz * dz));
+        let edge = -1e9, back = 1e9;
+        for (const l of X) (edge = max(edge, max(l.x0 * dx, l.x1 * dx) + max(l.z0 * dz, l.z1 * dz))), (back = min(back, min(l.x0 * dx, l.x1 * dx) + min(l.z0 * dz, l.z1 * dz)));
+        let hold = W * (edge - LEAN * (edge - back) - (cx * dx + cz * dz));
         for (const l of X) hold += TIE * l.firm * (l.up ? l.hang : l.side * 0.6) * (edge - (((l.x0 + l.x1) / 2) * dx + ((l.z0 + l.z1) / 2) * dz));
         const over = max(0, px * dx + pz * dz) * max(0.2, high) - hold;
         if (over > worst) (worst = over), (way = [dx, dz]);

@@ -27,8 +27,9 @@ const PALE = '#d9a86a',
   CHAR = '#1d1612',
   UP = V(0, 1, 0),
   STEP = 0.6, // as high as you can step up
+  CLIMB = 1.05, // and what fell you clamber over
   TALL = 1.15, // what you need over your feet
-  LIVE = 34, // pieces the physics moves at one time. A few more are woken by what falls on them
+  LIVE = 30, // pieces the physics moves at one time. A few more are woken by what falls on them
   DRAWN = 150, // pieces lying about, all told
   FALLING = 7; // sections in the air at one time
 export const all = []; // every building there is
@@ -488,7 +489,9 @@ export class Building {
       for (const l of t.links) unjoin(l);
       const g = groups(t.parts);
       P1.set(t.x, 0, t.z).transformDirection(this.M);
-      for (const q of g) this.part(q, P1.clone());
+      const way = P1.clone();
+      for (const q of g) this.part(q, way);
+      this.spread();
       this.snap(t.links[0]);
       return true;
     }
@@ -529,6 +532,10 @@ export class Building {
     return n > 0;
   }
   tick(dt, me) {
+    // from the other end of the island you see the roof and the walls, not the window frames
+    const far = !!me && hypot(me.x - this.x, me.z - this.z) > 90;
+    if (far || this.far) for (const k of ['board', 'glass', 'stone']) if (this.sheets[k] && k !== this.recipe.mat) this.sheets[k].o.visible = !far;
+    this.far = far;
     // blocks that are still on their way, and snow that is still setting
     if (this.grow) this.growing(dt);
     if (this.setting) {
@@ -567,6 +574,7 @@ export class Building {
     fx.snd?.wood();
     if (L.length > 12) fx.snd?.thud(0.5 * fx.near(this.x, this.z)), fx.jolt(0.12);
     for (const g of groups(L)) this.part(g);
+    this.spread();
     for (let i = 0; i < min(24, L.length); i++) { const q = L[i].c0; puff(q.x, q.y, q.z, r2() * 0.8, -0.3, r2() * 0.8, 0.25 + random() * 0.3, 1.1, L[i].mat === 'snow' ? ICY[0] : SMOKE[0], 0.8, 0.45); }
   }
   // what hangs together leaves the building together. way: where it tips to
@@ -582,10 +590,13 @@ export class Building {
       if (!this.kick || now - this.kick.t > 0.5) this.kick = { c: V(this.x, this.y + 0.4, this.z), R: this.r, t: now, kg: 75, new: 5 };
     }
     for (const q of groups(g)) this.go(q, way);
-    if (big) this.spread(g);
+    if (big) this.torn = g;
   }
   // a roof that comes loose wrenches at the walls it stood on: the top of them goes with it, and what is left is driven apart
-  spread(g) {
+  spread() {
+    const g = this.torn;
+    this.torn = null;
+    if (!g) return;
     let y = 1e9;
     for (const p of g) y = min(y, p.lowY);
     const grip = {}, L = [];
@@ -694,7 +705,13 @@ export class Building {
 function stir(p) {
   for (const q of loose) if (q.rest && q.p.distanceToSquared(p.c0) < (p.reach + q.s.length() * 0.5 + 0.1) ** 2) wake(q);
 }
+function lies(q) {
+  const b = boxOf(q);
+  if (q.p.y - b.ax.reduce((a, x, i) => a + abs(x.y) * b.half[i], 0) < hAt(q.p.x, q.p.z) + 0.08) return true;
+  return q.of.parts.some(p => !p.hidden && touch(p, b, 0.07)) || loose.some(o => o !== q && o.rest && o.p.distanceTo(q.p) < o.s.length() * 0.5 + b.reach + 0.07 && touch(boxOf(o), b, 0.07));
+}
 function wake(q) {
+  if (q.gone) return;
   if (q.under) (q.under.due ||= now + 0.05), (q.under = null);
   if (q.id) rubble.wake(q.id);
   else if (!q.fake || q.p.y < hAt(q.p.x, q.p.z) + 0.4) return;
@@ -703,14 +720,14 @@ function wake(q) {
 }
 // and whatever lay on top of that
 function above(q) {
-  for (const o of loose) if (o.rest && o !== q && o.p.y > q.p.y && o.p.distanceTo(q.p) < (o.s.length() + q.s.length()) * 0.5 + 0.1) wake(o);
+  for (const o of loose) if (o.rest && o !== q && o.p.y > q.p.y - 0.4 && o.p.distanceTo(q.p) < (o.s.length() + q.s.length()) * 0.5 + 0.1) wake(o);
 }
 const seam = p => (p.role === 'chimney' ? 'chimney' : p.s ? (p.s < 0 ? 'west' : 'east') : p.wall ? p.wall + (p.role === 'gable' ? ' gable' : '') : p.role);
 const SHAKE = { wood: 0.7, snow: 0.7, ice: 0.8, stone: 0.6, glass: 0.7 },
   BEAT = 0.1, // how often an unquiet building is looked at again
   E = [0, 0, 0];
 // stands on the ground, or on something that lies on it
-const holds = p => p.role === 'floor' || (p.role === 'wall' && p.row === 0) || p.low || (p.on ? p.on.rest && p.on.t < p.on.life : p.lowY < hAt(p.c0.x, p.c0.z) + 0.1);
+const holds = p => p.role === 'floor' || (p.role === 'wall' && p.row === 0) || p.low || (p.on ? p.on.rest && !p.on.gone : p.lowY < hAt(p.c0.x, p.c0.z) + 0.1);
 const moved = p => {
   if (!p.give && !p.sag) return p.P;
   const P = p.P.slice(), x = p.give?.x || 0, y = (p.give?.y || 0) - p.sag, z = p.give?.z || 0;
@@ -934,14 +951,18 @@ function trim() {
   if (q) q.life = q.t + 0.5;
   return loose.length < DRAWN + 20;
 }
+let asked = 0;
 function pieces(dt) {
   let live = 0;
   for (const q of loose) if (q.id && !q.rest) live++;
   // kicked awake again, all at once: those that have been about the longest lie down
   // (not one that has just lost what it lay on: it would stay in the air)
-  for (const q of loose) if (live > LIVE && q.id && !q.rest && q.slow < 0.3 && now - (q.woke || -9) > 0.6) rubble.sleep(q.id), (q.rest = true), live--;
+  for (const q of loose) if (live > LIVE && q.id && !q.rest && q.slow < 0.3 && q.still > 0.1 && now - (q.woke || -9) > 0.6) rubble.sleep(q.id), (q.rest = true), (q.slept = now), live--;
   // still too many: these drop without the engine
-  for (const q of loose) if (live > LIVE + 4 && q.id && !q.rest && q.slow < 3) rubble.drop(q.id), (q.id = null), (q.fake = true), q.v.set(0, 0, 0), live--;
+  for (const q of loose) if (live > LIVE + 2 && q.id && !q.rest && (!q.big || live > LIVE + 5)) rubble.drop(q.id), (q.id = null), (q.fake = true), live--;
+  // and one after the other they are asked again: what a piece lay on may have gone without a word
+  const ask = loose[(asked = (asked + 1) % max(1, loose.length))];
+  if (ask?.rest) ask.seen = -1;
   for (const q of loose) {
     q.t += dt;
     if (q.wait > 0) {
@@ -955,17 +976,31 @@ function pieces(dt) {
       if (live < LIVE && rubble.ready()) (q.id = rubble.add([q.s.x / 2, q.s.y / 2, q.s.z / 2].map(h => max(0.03, h * (q.kind === 'lump' ? 0.85 : 0.88))), q.p, q.q, max(2, q.kg), q.v, q.w, q.big, q.kind === 'lump' ? 0.85 : 0.6)), live++;
       else q.fake = true;
     }
+    // at rest: on something? The engine lets a piece sleep that was only slow
+    if (q.rest && q.seen !== q.slept) (q.seen = q.slept), lies(q) || wake(q);
+    // and when it will not fall, it is made to
+    if (q.woke === now && (q.doubt = (q.doubt || 0) + 1) > 4 && q.id) rubble.drop(q.id), (q.id = null), (q.fake = true), q.v.set(0, 0, 0), q.w.set(0, 0, 0);
     if (q.id) {
       const a = rubble.read(q.id, q.p, q.q, CALM);
-      if (!a) q.rest = true;
+      if (!a) q.rest || (q.slept = now), (q.rest = true);
       else {
+        // knocked awake by something: as long as there is room
+        if (q.rest && ++live > LIVE + 2) {
+          live--;
+          if (CALM.length() < 0.4) { rubble.sleep(q.id); continue; }
+          rubble.drop(q.id);
+          Object.assign(q, { id: null, fake: true, rest: false });
+          q.v.copy(CALM);
+          continue;
+        }
         q.rest = false;
         if (q.under) (q.under.due ||= now + 0.05), (q.under = null);
         // shaking itself to sleep: that is enough
         q.slow = CALM.length();
+        q.v.copy(CALM);
         q.still = q.slow < 0.17 ? q.still + dt : 0;
-        if (q.still > 0.7) rubble.sleep(q.id), (q.rest = true);
-        if (q.t > 9 && q.slow < 0.5) rubble.sleep(q.id), (q.rest = true);
+        if (q.still > 0.7) rubble.sleep(q.id), (q.rest = true), (q.slept = now);
+        if (q.t > 9 && q.slow < 0.5 && !q.rest) rubble.sleep(q.id), (q.rest = true), (q.slept = now);
       }
       if (q.p.y < -3) q.life = 0;
     } else if (q.fake && !q.rest) {
@@ -987,6 +1022,7 @@ function pieces(dt) {
     const q = loose[i];
     if (q.t < q.life && q.of) continue;
     if (q.id) rubble.drop(q.id);
+    q.gone = true;
     if (q.of) above(q);
     if (q.under) q.under.due ||= now + 0.05;
     loose.splice(i, 1);
@@ -1054,13 +1090,14 @@ export function blast(x, y, z, R, gun = 'bazooka') {
 }
 // a body at (q.x, q.z) with its feet at y is moved out of whatever it cannot step over
 // from: where it stands now. Something that came down on you does not hold you: you can always walk out of it
-export function out(q, r, y, from = null) {
+// soft: only walls that still stand hold you
+export function out(q, r, y, from = null, soft = false) {
   if (!on) return null;
   let met = null;
   for (const b of all) {
     if (abs(q.x - b.x) + abs(q.z - b.z) > b.r * 1.6) continue;
     for (let k = 0; k < 2; k++) for (const p of b.parts) {
-      if (p.hidden || p.topY < y + STEP || p.lowY > y + TALL || p.role === 'floor') continue;
+      if (p.hidden || p.topY < y + (p.fallen ? CLIMB : STEP) || p.lowY > y + TALL || p.role === 'floor' || (soft && p.role !== 'wall')) continue;
       const dx = q.x - p.c0.x, dz = q.z - p.c0.z;
       if (dx * dx + dz * dz > (p.reach + r) ** 2) continue;
       // seen from above: a bar along its longest level axis
@@ -1086,7 +1123,7 @@ export function floorAt(x, z, y) {
   for (const b of all) {
     if (abs(x - b.x) + abs(z - b.z) > b.r * 1.6) continue;
     for (const p of b.parts) {
-      if (p.hidden || p.topY > y + STEP || p.topY <= top) continue;
+      if (p.hidden || p.topY > y + (p.fallen ? CLIMB : STEP) || p.topY <= top) continue;
       const dx = x - p.c0.x, dz = z - p.c0.z;
       if (dx * dx + dz * dz > p.reach * p.reach || abs(p.ax[1].y) > 0.7) continue;
       if (abs(dx * p.ax[1].x + dz * p.ax[1].z) < p.half[1] + 0.08 && abs(dx * p.ax[1].z - dz * p.ax[1].x) < p.half[0] + 0.12) top = p.topY;

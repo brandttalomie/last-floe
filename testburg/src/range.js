@@ -1,6 +1,7 @@
 // Weapons testing: a roped-off stretch of the street where one penguin tries out the snow side's contraptions on a snowman.
 // Town life goes on behind it. main.js hands over the camera and the taps while it is open.
-import { T, V, C, sin, cos, PI, min, max, hypot, clamp, rod, orb, ringAt, part, group, ball, cube, paint } from './parts.js';
+import * as T from 'three';
+import { V, C, sin, cos, PI, min, max, hypot, clamp, rod, orb, ringAt, part, group, ball, cube, paint } from './parts.js';
 import { deck, cam, puff, hAt, trails } from './world.js';
 import { track3 } from './game/batch.js';
 import { box } from './solids.js';
@@ -10,6 +11,7 @@ import { Rig } from './rig.js';
 import { WEAPONS as SET } from './contraptions.js';
 import { TRIAL, icicle, herring } from './trial.js';
 import { said, judge, did } from './note.js';
+import { score } from './arms.js';
 // new ones go last, so a number always means the same weapon
 const WEAPONS = [...SET, ...TRIAL];
 const $ = i => document.getElementById(i),
@@ -453,6 +455,10 @@ function pick(i) {
   $('rWorn').textContent = W.worn;
   $('rWorks').textContent = W.works;
   $('rPick').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.value === i)));
+  $('rTake').textContent = W.test ? 'Fight with it' : 'Use in town';
+  const sofar = W.test ? score(W.id) : '';
+  $('rStat').hidden = !sofar;
+  $('rStat').lastChild.textContent = sofar;
   $('rSay').hidden = !W.test; // only the undecided ones need deciding
   verdict();
   $('rTags').replaceChildren(
@@ -615,6 +621,7 @@ function take() {
   const i = S.i;
   if (S.walk) $('rWalk').click();
   open(false);
+  if (W.test && api.fight(W.id)) return;
   range.out = true;
   root.visible = true;
   man.base.visible = false;
