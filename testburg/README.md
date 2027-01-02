@@ -39,6 +39,7 @@ Limits live in `budget.json`. Raising one is its own change, with the reason in 
 
 ## Where things are
 
+- `src/breakable.js` buildings that break, `src/weight.js` what holds them up and when it gives way, `src/recipes.js` what they are made of, `src/yard.js` the cabin at the range and the walls of blocks
 - `src/main.js` weapons, hits, deaths, daily life, camera, buttons
 - `src/hits.js` how penguins take a hit: place, direction, strength. `src/gait.js` walking. `src/life.js` what they feel like doing. `src/bodies.js` how each is built and carries itself
 - `src/ragdoll.js`, `src/solids.js`, `src/cloth.js`, `src/actor.js` bodies, walls, clothes, faces. `src/sway.js` clothes that swing

@@ -388,3 +388,97 @@ export function tick(dt, on, folk, knock, lost) {
 // where a kick of a tumbling body lands: kept until the next step
 export const bump = (p, x, y, z, a, b, c) => p.w.imp.length < 24 && p.w.imp.push([x, y, z, a, b, c]);
 export const awake = () => (B ? things.filter(p => p.w.on && B.IsActive(p.w.id)).length : 0);
+// ---- pieces of buildings (breakable.js): boxes that come and go, and what stands in their way ------------------------------------------------------
+export const rubble = {
+  ready: () => running(),
+  // big ones you climb over, small ones are kicked aside
+  add(half, p, q, kg, v, w, big, grip) {
+    t1.Set(...half);
+    const sh = new J.BoxShape(t1, min(0.02, ...half.map(h => h * 0.5))),
+      id = make(sh, p.x, p.y, p.z, q, J.EMotionType_Dynamic, big ? LAYER.heavy : LAYER.light, s => {
+        s.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+        s.mMassPropertiesOverride.mMass = kg;
+        s.mFriction = grip;
+        s.mRestitution = 0.06;
+        s.mMaxLinearVelocity = 13;
+        s.mMaxAngularVelocity = 14;
+        s.mLinearDamping = 0.08;
+        s.mAngularDamping = 0.4;
+      });
+    B.AddBody(id, J.EActivation_Activate);
+    t1.Set(v.x, v.y, v.z);
+    B.SetLinearVelocity(id, t1);
+    t1.Set(w.x, w.y, w.z);
+    B.SetAngularVelocity(id, t1);
+    rubble.n++;
+    return id;
+  },
+  // many boxes that move as one
+  group(L, p, kg, v, w) {
+    const s = new J.StaticCompoundShapeSettings();
+    for (const b of L) {
+      t1.Set(...b.h.map(x => max(0.02, x)));
+      const sh = new J.BoxShape(t1, 0.01);
+      t1.Set(b.p.x, b.p.y, b.p.z);
+      q1.Set(b.q.x, b.q.y, b.q.z, b.q.w);
+      s.AddShapeShape(t1, q1, sh, 0);
+    }
+    const id = make(s.Create().Get(), p.x, p.y, p.z, { x: 0, y: 0, z: 0, w: 1 }, J.EMotionType_Dynamic, LAYER.heavy, c => {
+      c.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+      c.mMassPropertiesOverride.mMass = kg;
+      c.mFriction = 0.6;
+      c.mRestitution = 0.03;
+      c.mMaxLinearVelocity = 12;
+      c.mMaxAngularVelocity = 5;
+      c.mLinearDamping = 0.05;
+      c.mAngularDamping = 0.35;
+    });
+    J.destroy(s);
+    B.AddBody(id, J.EActivation_Activate);
+    t1.Set(v.x, v.y, v.z);
+    B.SetLinearVelocity(id, t1);
+    t1.Set(w.x, w.y, w.z);
+    B.SetAngularVelocity(id, t1);
+    rubble.n++;
+    return id;
+  },
+  spin(id, o) {
+    const a = B.GetAngularVelocity(id);
+    return o.set(a.GetX(), a.GetY(), a.GetZ());
+  },
+  still(half, p, q) {
+    t1.Set(...half);
+    const id = make(new J.BoxShape(t1, 0.01), p.x, p.y, p.z, q, J.EMotionType_Static, LAYER.still, s => (s.mFriction = 0.6));
+    B.AddBody(id, J.EActivation_DontActivate);
+    rubble.n++;
+    return id;
+  },
+  drop(id) {
+    if (!B) return;
+    B.RemoveBody(id);
+    B.DestroyBody(id);
+    rubble.n--;
+  },
+  // where it is now. Nothing is given back when it lies still
+  read(id, p, q, v) {
+    if (!B.IsActive(id)) return false;
+    const a = B.GetPosition(id);
+    let y = a.GetY();
+    const g = hAt(a.GetX(), a.GetZ()) - 0.05;
+    if (y < g) (y = g + 0.15), r1.Set(a.GetX(), y, a.GetZ()), t1.Set(0, 0, 0), B.SetLinearVelocity(id, t1), B.SetPosition(id, r1, J.EActivation_Activate);
+    p.set(a.GetX(), y, a.GetZ());
+    const b = B.GetRotation(id);
+    q.set(b.GetX(), b.GetY(), b.GetZ(), b.GetW());
+    const c = B.GetLinearVelocity(id);
+    v.set(c.GetX(), c.GetY(), c.GetZ());
+    return true;
+  },
+  sleep: id => B.DeactivateBody(id),
+  wake: id => B.ActivateBody(id),
+  push(id, f) {
+    B.ActivateBody(id);
+    t1.Set(f.x, f.y, f.z);
+    B.AddImpulse(id, t1);
+  },
+  n: 0,
+};

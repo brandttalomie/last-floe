@@ -16,6 +16,7 @@ import { Surface, uPlot } from '../snowlab/surface.mjs';
 import { pieces, grid } from './cull.js';
 import { Crew, HEIGHTS } from '../snowlab/crew.mjs';
 import { SPARE } from './craft.js';
+import { out as crossing } from './breakable.js';
 import { Penguin } from './game/penguin.js';
 import { Gait } from './gait.js';
 import { ink } from './look.js';
@@ -264,7 +265,7 @@ lumps.castShadow = true;
 lumps.count = 0;
 scene.add(lumps);
 // a line of wall across your way, a tower, or a whole fort, in the lab's own measure
-const spotAt = (x, z, yaw, d = 3) => [max(1.1 - LAB.e, min(LAB.e - 1.1, x - LAB.x + sin(yaw) * d)), max(1.1 - LAB.e, min(LAB.e - 1.1, z - LAB.z + cos(yaw) * d))];
+export const spotAt = (x, z, yaw, d = 3) => [max(1.1 - LAB.e, min(LAB.e - 1.1, x - LAB.x + sin(yaw) * d)), max(1.1 - LAB.e, min(LAB.e - 1.1, z - LAB.z + cos(yaw) * d))];
 const keep = v => max(1 - LAB.e, min(LAB.e - 1, v));
 export function build(kind, x, z, yaw) {
   const [a, b] = spotAt(x, z, yaw),
@@ -292,7 +293,7 @@ export function plan(kind, me) {
   ghost.visible = !!kind;
   if (!kind) return;
   const [a, b] = kind === 'scoop' || kind === 'pack' ? [me.x - LAB.x + sin(me.yaw), me.z - LAB.z + cos(me.yaw)] : spotAt(me.x, me.z, me.yaw);
-  const [w, h, d] = { wall: [3.8, HEIGHTS.tall, 0.7], low: [3.8, HEIGHTS.low, 0.7], tower: [1.9, HEIGHTS.tall, 1.9], scoop: [0.5, 0.06, 0.5], pack: [0.5, 0.06, 0.5] }[kind];
+  const [w, h, d] = { wall: [3.8, HEIGHTS.tall, 0.7], block: [3.6, 2.4, 0.55], low: [3.8, HEIGHTS.low, 0.7], tower: [1.9, HEIGHTS.tall, 1.9], scoop: [0.5, 0.06, 0.5], pack: [0.5, 0.06, 0.5] }[kind];
   ghost.position.set(LAB.x + a, hAt(LAB.x + a, LAB.z + b) + 0.02, LAB.z + b);
   ghost.rotation.y = me.yaw;
   foot.scale.set(w, min(h, 0.14), d);
@@ -356,6 +357,8 @@ export function list(skip) {
   }
 }
 let beat = 0;
+// the crew walks round a wall of blocks, not through it
+const round1 = k => crossing(k, 0.3, k.y);
 const eye0 = new T.Vector3(1e4, 0, 0);
 export const shown = { left: 0 };
 const LQ1 = new T.Vector3();
@@ -397,7 +400,7 @@ export function tick(dt, t, me, dark, wind) {
   for (const { m, k, g } of men) {
     if (k.hidden !== !lab) k.show(lab);
     if (!lab) continue;
-    if (!k.down) Object.assign(k, { x: LAB.x + m.x, z: LAB.z + m.z, y: m.y, yaw: m.yaw, face: m.yaw });
+    if (!k.down) Object.assign(k, { x: LAB.x + m.x, z: LAB.z + m.z, y: m.y, yaw: m.yaw, face: m.yaw }), round1(k);
     g.walk(dt, k.down ? 0 : m.vx, k.down ? 0 : m.vz, m.ice);
     k.pose(t, dt);
     g.body(t);

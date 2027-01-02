@@ -1,7 +1,8 @@
 // Experimental: new weapons being tried out before anybody decides whether the game gets them.
 // Same rules as contraptions.js, simple machines worked with the body, and the same paint, ink, snow and light as everything else.
 // To add one: write it here, put it in TRIAL at the bottom, and it shows up under Experimental. "asks" is the question the test should answer.
-import { V, C, sin, cos, PI, min, max, st, lerp, clamp, box, rod, orb, ringAt, wrap, part, group, ball, bar, setBar, Rope, belt, braces, paint, T } from './parts.js';
+import * as T from 'three';
+import { V, C, sin, cos, PI, min, max, st, lerp, clamp, box, rod, orb, ringAt, wrap, part, group, ball, bar, setBar, Rope, belt, braces, paint } from './parts.js';
 import { hAt } from './world.js';
 const tilt = r => r.k.p.tilt,
   D = V(),

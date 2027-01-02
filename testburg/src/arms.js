@@ -4,7 +4,8 @@
 //   Fish Boomerang   hits on the way out, and harder from behind on the way back. Hit somebody and the next throw is stronger, up to three times
 //   Snow Roller      bowls over a whole row. While you hold it, the ball grows, and it stops what is shot at your belly
 // What they have in common with the rest (numbers, strength, grips) is in throws.js and grips.js. main.js gives the blows.
-import { T, V, C, sin, cos, PI, min, max, hypot, clamp, lerp, box, rod, orb, wrap, weld, paint, ball } from './parts.js';
+import * as T from 'three';
+import { V, C, sin, cos, PI, min, max, hypot, clamp, lerp, box, rod, orb, wrap, weld, paint, ball } from './parts.js';
 import { scene, puff, hAt, trails, SEA, shoreX, within } from './world.js';
 import { icicle, herring, icicleBits, herringBits } from './trial.js';
 import { ICY } from './palette.js';
