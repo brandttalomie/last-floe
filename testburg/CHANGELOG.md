@@ -1,6 +1,6 @@
 # Versions
 
-## 29 (1 January 2027)
+## 30 (1 January 2027)
 What Brandt found in the Deep Run of 27, on the branch `deep-run-fixes`.
 
 - **Everything you touch now answers.** Rivals shove you and you shove them, and there is a slipstream behind them, as in Downhill Dash: 27 had left that out, so you went right through each other. For a moment after a fall nothing can hurt you; you blink for as long as that lasts, and still bounce off what you meet (Lucky!). The lamp poles and the whale's ribs are solid. What became of a snowball is always told
@@ -11,6 +11,17 @@ What Brandt found in the Deep Run of 27, on the branch `deep-run-fixes`.
 - Loading now also prepares clothes that only one penguin wears. By chance they could hold up the first shot
 - New checks: touching each of them, leaning, where the gifts are drawn
 - **Tilt and speed not tried on a real phone, and not reviewed by another chat yet**
+
+## 29 (1 January 2027)
+Asked for by Brandt, with a recording of 28 on his phone (2 min 39 s, 59 to 60 new pictures a second): the major faults in it. Not in here: the branch `card-house-fixes`, which calls itself 27.
+
+- **The lift**: every post that went by behind you threw the camera into your neck and out again, nine times a ride. On the lift nothing pushes it any more. Elsewhere only what is wide does: five lines of sight are tried, and a post covers one of them
+- **Getting on and off the lift** the view swings round in a second instead of three pictures, you are lifted onto the chair, and you drop off it at the top
+- **Trees over you** let you show through. They went by where the trunk stands, and the branches reach out a meter and a half from there
+- **The magnifying glass** of an iPhone no longer comes up over the pad
+- **Deep Run**: a pole or a rock thins out before it fills the picture, the camera looks up after you when you fly, and the words stand below you, not across you
+- **Steep snow** is looked up from the side, so a bank is no longer one long smear
+- New checks: `npm run check -- view`
 
 ## 28 (1 January 2027)
 Asked for by Brandt: the blue flash, a calmer waddle, and as little drawn as possible.
